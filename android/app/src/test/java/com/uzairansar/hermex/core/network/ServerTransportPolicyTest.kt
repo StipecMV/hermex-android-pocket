@@ -24,4 +24,19 @@ class ServerTransportPolicyTest {
         assertTrue(runCatching { requireAllowedServerTransport("http://example.com/".toHttpUrl()) }.exceptionOrNull() is ApiError.InsecureTransport)
         assertFalse(isPrivateNetworkHost("8.8.8.8"))
     }
+
+    @Test
+    fun allowsTailscaleNamesAndSingleLabelHosts() {
+        // iOS #783: MagicDNS names and single-label LAN hosts may use plain HTTP.
+        listOf(
+            "http://hp-z6-workstation.long-notothen.ts.net:9443/",
+            "http://nas/",
+            "http://hermes:8787/",
+        ).forEach { requireAllowedServerTransport(it.toHttpUrl()) }
+
+        assertTrue(isPrivateNetworkHost("nas"))
+        assertTrue(isPrivateNetworkHost("host.tailnet.ts.net"))
+        assertFalse(isPrivateNetworkHost("example.com"))
+        assertFalse(isPrivateNetworkHost("api.example.com"))
+    }
 }

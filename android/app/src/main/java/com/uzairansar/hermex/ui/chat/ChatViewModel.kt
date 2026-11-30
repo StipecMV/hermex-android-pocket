@@ -3132,6 +3132,9 @@ class ChatViewModel internal constructor(
         streamPacingOwnerId = streamId
         pendingStreamingAssistantText = ""
         var assistantText = _state.value.streamingAssistantText()
+        // Per-run fence: content queued before stream_end after a terminal event must not
+        // reach the transcript again (iOS ce911562 / #288).
+        val contentFence = ChatStreamContentFence()
         val replayBaseText = assistantText
         var replayMatchedPrefixLength = if (replayAfterSeq == 0) 0 else replayBaseText.length
         startStreamLivenessMonitoring(streamId, isReplayConnection = replayAfterSeq != null)
@@ -3155,6 +3158,8 @@ class ChatViewModel internal constructor(
                 }
                 .collect { event ->
                 if (!ownsStreamTransport(streamId)) return@collect
+                if (!contentFence.allows(event)) return@collect
+                contentFence.observe(event)
                 if (event !is SseEvent.TransportError) {
                     recordStreamTransportActivity(demoteChecking = event == SseEvent.Heartbeat)
                 }
