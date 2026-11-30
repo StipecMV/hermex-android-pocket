@@ -578,7 +578,7 @@ dd5c3e59	2026-09-06	chore	release	todo	chore(release): open the 1.7 release trai
 805fd217	2026-09-06	fix	kanban	port-1to1	fix(kanban): keep the Board picker visible for long Board names (#412)
 65a1d63c	2026-09-06	feat	sessions	port-topic	feat(sessions): show Approval, Input, and Working states on session rows (#409)
 e81c05b6	2026-09-05	fix	chat	port-1to1	"fix(chat): count ""Working for"" and ""Worked for"" from the server's turn start (#408)"
-8f2044c4	2026-09-05	fix	chat	port-1to1	fix(chat): allow sending attachments without composer text (#407)
+8f2044c4	2026-09-05	fix	chat	done	fix(chat): allow sending attachments without composer text (#407)
 68b7244e	2026-09-05	feat	chat	port-topic	feat(chat): reference workspace files from the composer with @path chips (#405)
 5732ab4a	2026-09-05	feat	chat	port-topic	feat(chat): render Markdown workspace images and zoom them in a full-bleed viewer (#404)
 34d17641	2026-09-05	feat	workspace	port-topic	feat(workspace): open chat file links in the source viewer and show file-type icons (#402)

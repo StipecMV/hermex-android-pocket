@@ -26,3 +26,4 @@ The port author solved several iOS issues differently; porting them again would 
 | `2f20d9bf` | ported | a single-backtick span holding only `MEDIA:<path|url>` is delivered; `MEDIA:` and `MEDIA:<relative>` stay code (`TranscriptMedia.kt`) |
 | `ac28f614` | ported | a bare `MEDIA:` token inside inline code stays literal — the parser now excludes inline-code ranges, like the file-URL branch already did |
 | `54b1eff3` | ported (message only) | 409 `agent_runtime_stale` explains that Hermes was updated under WebUI and asks for a restart; the "Copy fix prompt" affordance is deferred to the chat UX batch |
+| `8f2044c4` | ported | attachment without a caption is sendable: `ComposerSendAvailabilityPolicy` gates the composer and `send()` no longer returns on blank text when attachments are staged |

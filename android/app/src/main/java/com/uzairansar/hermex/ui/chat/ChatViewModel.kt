@@ -1467,8 +1467,9 @@ class ChatViewModel internal constructor(
             return
         }
         val text = _state.value.draft.trim()
-        if (text.isEmpty()) return
         val snapshot = _state.value
+        // An attachment without a caption is a valid turn (iOS 8f2044c4 / #407).
+        if (text.isEmpty() && snapshot.pendingAttachments.isEmpty()) return
         if (handleSlashCommand(text, snapshot)) return
         if (_state.value.isStreaming) return
         viewModelScope.launch {
