@@ -16,15 +16,15 @@
 
 Your server. Your phone. No middleman.
 
-[![Latest release](https://img.shields.io/github/v/release/Hungbocluaqua/hermex-android-port?label=release&color=2F6B4F)](https://github.com/Hungbocluaqua/hermex-android-port/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/StipecMV/hermex-android-pocket?include_prereleases&label=release&color=2F6B4F)](https://github.com/StipecMV/hermex-android-pocket/releases)
 [![Android 8+](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](android/README.md)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
-[![Download APK](https://img.shields.io/badge/Download-signed%20APK-2F6B4F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Hungbocluaqua/hermex-android-port/releases/latest/download/app-release.apk)
+[![Download APK](https://img.shields.io/badge/Download-signed%20APK-2F6B4F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.3.1/app-release.apk)
 
-[Latest release](https://github.com/Hungbocluaqua/hermex-android-port/releases/latest) · [Android source](android/) · [Report a bug](https://github.com/Hungbocluaqua/hermex-android-port/issues) · [Contributing](CONTRIBUTING.md)
+[Latest release](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) · [Android source](android/) · [Report a bug](https://github.com/StipecMV/hermex-android-pocket/issues) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -41,12 +41,12 @@ The original iPhone app is still maintained in this repository, but this README 
 
 Hermex is currently distributed as a signed APK through GitHub Releases and requires Android 8.0 (API 26) or newer.
 
-1. Download the latest signed [`app-release.apk`](https://github.com/Hungbocluaqua/hermex-android-port/releases/latest/download/app-release.apk) on your Android device.
+1. Download the latest signed [`app-release.apk`](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.3.1/app-release.apk) on your Android device.
 2. If prompted, allow your browser or file manager to install apps from that source.
 3. Open the APK and install Hermex. Future signed releases can be installed over the existing app.
 4. Enter your `hermes-webui` server URL and password during onboarding.
 
-The matching AAB and version-specific notes are available on the [latest release page](https://github.com/Hungbocluaqua/hermex-android-port/releases/latest) for store distribution and release verification; Android users should install the APK instead.
+The matching AAB and version-specific notes are available on the [latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) for store distribution and release verification; Android users should install the APK instead.
 
 ## Android features
 
@@ -174,7 +174,7 @@ The Android client uses tolerant JSON decoding and verifies endpoint shapes agai
 
 ## Contributing
 
-Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md), the repository working agreement in [`AGENTS.md`](AGENTS.md), and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
+Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md), the repository working agreement in [`AGENTS.android.md`](AGENTS.android.md), and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
 
 - Never invent API endpoints or JSON shapes; verify them against a running server, the official API docs, or pinned upstream source.
 - Decode upstream responses tolerantly and ignore unknown fields safely.
@@ -189,4 +189,7 @@ Hermex is an independent client and is not affiliated with the upstream [hermes-
 
 ---
 
-[Support me on Ko-fi](https://ko-fi.com/hungchayqua)
+**Credits.** The Android port this fork continues was built by
+[Hungbocluaqua](https://github.com/Hungbocluaqua/hermex-android-port-hermes); the
+original iPhone app is [uzairansaruzi/hermex](https://github.com/uzairansaruzi/hermex).
+This fork keeps their MIT notices and adds no donation links of its own.
