@@ -23,3 +23,5 @@ The port author solved several iOS issues differently; porting them again would 
 | `6167cc9a` | recovery notice resets to `Idle`/`null` once transport activity is fresh (`ChatViewModel` liveness block) |
 | `fb9d6257` | `SseReplayCursor` + `after_seq` replay in `ChatRepository.stream`/`replayAfterSeq` |
 | `0264674a` | `StreamRecoveryBackoffPolicy` retries up to `MAXIMUM_STREAM_RECOVERY_ATTEMPTS = 6` |
+| `2f20d9bf` | ported | a single-backtick span holding only `MEDIA:<path|url>` is delivered; `MEDIA:` and `MEDIA:<relative>` stay code (`TranscriptMedia.kt`) |
+| `ac28f614` | ported | a bare `MEDIA:` token inside inline code stays literal — the parser now excludes inline-code ranges, like the file-URL branch already did |
