@@ -35,7 +35,7 @@ Hermex is a native Kotlin and Jetpack Compose port of the original SwiftUI app. 
 - **Actually native.** Compose UI, Android notifications, share targets, shortcuts, widgets, encrypted local storage, and no WebView wrapper.
 - **Offline aware.** Recent sessions and messages remain available from the Room cache when the server cannot be reached.
 
-The original iPhone app is still maintained in this repository, but this README focuses on the Android port and its releases.
+The vendored iOS tree (`HermesMobile/`) is kept **read-only** as the parity reference for `ci/endpoint_parity.py`, pinned by `UPSTREAM_PARITY_TAG`; iOS development itself continues in the [upstream Hermex repository](https://github.com/uzairansaruzi/hermex). This README covers the Android port and its releases.
 
 ## Install Hermex
 
