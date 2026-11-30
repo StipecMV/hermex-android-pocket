@@ -20,6 +20,7 @@ Full machine-readable ledger: [`docs/porting/upstream-ledger.tsv`](docs/porting/
 | `port-1to1` | `fix`/`perf` commit — port one-by-one; carries a transferable lesson |
 | `port-topic` | `feat` commit — port grouped by topic (one branch/PR per area) |
 | `skip-platform` | Apple-only surface (WidgetKit, Live Activities, Watch, TestFlight…) |
+| `already-present` | the Android port already implements this behaviour — evidence recorded in `docs/porting/decisions.md` |
 | `todo` | not triaged yet |
 | `done` | ported; Android commit sha recorded in the ledger's `android_sha` column |
 

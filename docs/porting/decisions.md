@@ -13,3 +13,13 @@ Every non-trivial triage decision, so a later session does not re-litigate it.
 | `f56f4df8` | blocked-transport | "replace webui server with dashboard" only exists on the Hermes-host path |
 | `11726d7b`, `99c19151` | todo | cache fixes target a different storage engine; inspect the Room DAOs in B3 |
 | `f1ab1186` | ported | sign-in uses a no-redirect client and follows only same-origin redirects; a 307/308 never replays the password elsewhere (iOS #1282) |
+### B2 triage — behaviour already present on Android
+
+The port author solved several iOS issues differently; porting them again would be duplicate work.
+
+| iOS sha | Evidence in `android/` |
+|---|---|
+| `057c67a3` | `ChatViewModel.handleStreamTransportError` clears `error` when recovery starts; the confirmed-recovery path clears `notice` |
+| `6167cc9a` | recovery notice resets to `Idle`/`null` once transport activity is fresh (`ChatViewModel` liveness block) |
+| `fb9d6257` | `SseReplayCursor` + `after_seq` replay in `ChatRepository.stream`/`replayAfterSeq` |
+| `0264674a` | `StreamRecoveryBackoffPolicy` retries up to `MAXIMUM_STREAM_RECOVERY_ATTEMPTS = 6` |
