@@ -313,7 +313,7 @@ bd8fa14d	2026-10-05	refactor	hermes	todo	refactor(hermes): one conversation engi
 8705e614	2026-10-04	chore	ci	todo	chore(ci): build with Xcode 27.0 locally, on CI, and for release (#1009)
 209e0987	2026-10-03	docs	changelog	todo	docs(changelog): describe the 1.9 release candidate (#1008)
 76780110	2026-10-03	fix	live-activity	skip-platform	fix(live-activity): preserve waiting status in stale Bot Live Activities (#842)
-54b1eff3	2026-10-03	fix	chat	port-1to1	fix(chat): explain the restart Hermes WebUI 409 and offer a fix prompt (#1005)
+54b1eff3	2026-10-03	fix	chat	done	fix(chat): explain the restart Hermes WebUI 409 and offer a fix prompt (#1005)
 f40d0f92	2026-10-03	feat	bots	port-topic	feat(bots): save or share an attachment from the Bot preview (#1004)
 956caa93	2026-10-03	fix	chat	port-1to1	fix(chat): keep the /goal notice from hiding the live conversation (#1003)
 23197464	2026-10-02	docs	readme	todo	docs(readme): update the supporters wall for September 2026 (#975)
