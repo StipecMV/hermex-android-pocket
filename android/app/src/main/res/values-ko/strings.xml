@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hermex</string>
+    <string name="app_name">Hermex Pocket</string>
     <string name="share_target_label">보내기 ? Hermex</string>
     <string name="shortcut_sessions_short">세션</string>
     <string name="shortcut_sessions_long">세션</string>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hermex</string>
+    <string name="app_name">Hermex Pocket</string>
     <string name="share_target_label">傳送 ? Hermex</string>
     <string name="shortcut_sessions_short">工作階段</string>
     <string name="shortcut_sessions_long">工作階段</string>

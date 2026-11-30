@@ -2,7 +2,15 @@
 
 <img src="docs/assets/readme/hermex-icon.png" alt="Hermex app icon" width="96" />
 
-# Hermex for Android
+# Hermex Pocket
+
+> **Unofficial fork.** Hermex Pocket continues
+> [Hungbocluaqua/hermex-android-port-hermes](https://github.com/Hungbocluaqua/hermex-android-port-hermes),
+> a native Kotlin/Jetpack Compose port of the SwiftUI app
+> [uzairansaruzi/hermex](https://github.com/uzairansaruzi/hermex). It is not affiliated
+> with, or endorsed by, either upstream author or Nous Research. MIT licensed; the
+> original copyright notices are retained. Porting status and the upstream ledger live
+> in [PORTING.md](PORTING.md) and [PHASES.md](PHASES.md).
 
 **A native Android client for controlling your self-hosted [Hermes](https://github.com/nesquena/hermes-webui) agent.**
 

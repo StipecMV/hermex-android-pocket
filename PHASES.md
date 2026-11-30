@@ -1,0 +1,20 @@
+# PHASES — Hermex Pocket
+
+Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`).
+
+| Phase | Name | Scope | Status |
+|---|---|---|---|
+| **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed | in progress |
+| F1 | Triage | classify 649 ledger rows into buckets, acceptance criteria per bucket | planned |
+| F2 | WebUI layer: fixes + polish | `fix`/`perf` rows that apply to the existing SSE/webui client | planned |
+| F3 | Transport `/api/ws` | `:core:hermes-transport` — JSON-RPC 2.0, ws-ticket, reconnect, heartbeat | planned |
+| F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render) | planned |
+| F5 | Bots | Bot Screen, avatars, takeover | planned |
+| F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces | planned |
+| F7 | Push | E2E notifications, FCM, pairing | planned |
+| F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later) | planned |
+| F9 | Hardening & release | signing, docs, parity report, F-Droid/Play | planned |
+
+Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
+each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
+`docs/porting/`.

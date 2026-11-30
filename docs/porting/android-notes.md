@@ -1,0 +1,18 @@
+# Android-only notes
+
+Behaviour the iOS app never had to solve. Each row is knowledge this fork owns —
+upstream cannot supply it. Add a row whenever a port forces an Android-specific
+decision.
+
+| # | Area | Note | Phase |
+|---|---|---|---|
+| 1 | transport | iOS moved to `/api/ws` (JSON-RPC) in 2.0; the Android port is SSE-only (`SseStreamClient.kt`). Both transports must coexist while webui servers stay supported. | F3 |
+| 2 | transport | SSE reconnect across network changes (Wi-Fi ↔ mobile ↔ Tailscale) needs explicit backoff + `Last-Event-ID` resume; iOS relies on URLSession behaviour that has no direct OkHttp equivalent. | F2 |
+| 3 | auth | `PersistentCookieJar` keeps the webui session; Android process death can drop it, so the session must be restorable from DataStore, not memory. | F2 |
+| 4 | background | Long streams die when the app is backgrounded without a foreground service; iOS keeps them alive. Notification permission (Android 13+) must be requested before the service starts. | F8 |
+| 5 | background | Doze/App Standby delay reconnects; align heartbeat interval with the host's idle timeout instead of relying on OS wake-ups. | F8 |
+| 6 | UI | iOS top navigation → Android bottom navigation + Material 3; iOS swipe-back → predictive back gesture. Functional parity, not pixel parity. | F4 |
+| 7 | UI | Markdown/HTML rendering: iOS uses native WebKit views; Android uses Markwon + a WebView fallback for HTML reports and mermaid diagrams. | F4 |
+| 8 | sharing | iOS share extension → `ACTION_SEND` intent filter; attachments arrive as content URIs, not file paths. | F8 |
+| 9 | push | iOS Notification Service Extension decrypts E2E payloads; Android equivalent is `FirebaseMessagingService` + the same crypto, which must run before the notification is posted. | F7 |
+| 10 | build | Fork vendors the iOS tree for `ci/endpoint_parity.py`; pin the parity target via `UPSTREAM_PARITY_TAG` instead of tracking `master`. | F0 |
