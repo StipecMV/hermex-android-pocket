@@ -115,7 +115,7 @@ e94ac128	2026-11-01	docs	agents	todo	docs(agents): write down the performance in
 4c66bdde	2026-11-01	perf	chat	port-1to1	perf(chat): count transcript body evaluations during a scripted stream (#1510)
 9ab09d9f	2026-11-01	chore	ci	todo	chore(ci): build PRs and release candidates with Xcode 27.1, the Xcode used locally (#1524)
 00cb56c3	2026-11-01	chore	scripts	todo	chore(scripts): stop test-sim hangs and leftover simulators from stalling 16 GB lanes (#1522)
-6167cc9a	2026-11-01	fix	chat	port-1to1	"fix(chat): clear the stuck ""Connection lost"" banner after reconnecting (#1521)"
+6167cc9a	2026-11-01	fix	chat	already-present	"fix(chat): clear the stuck ""Connection lost"" banner after reconnecting (#1521)"
 e9eeb971	2026-11-01	feat	chat	port-topic	"feat(chat): fold a scheduled task's host prompt into a ""Scheduled task"" card (#1519)"
 df6bca1f	2026-11-01	feat	chat	port-topic	feat(chat): swipe between a message's images in the lightbox (#1518)
 6f78f869	2026-11-01	refactor	ui	todo	refactor(ui): one toast with tone, busy-to-result updates, and swipe to dismiss (#1517)
@@ -485,7 +485,7 @@ a08b9da1	2026-09-23	chore	release	skip-platform	chore(release): test and ship th
 d5d7b717	2026-09-23	chore	docs	todo	chore(docs): make CI the full-suite gate for agent runs (#633)
 90e4515d	2026-09-22	fix	chat	port-1to1	fix(chat): keep pending approvals visible after stream transitions (#631)
 a0122313	2026-09-22	chore	scripts	todo	chore(scripts): retry test-sim once when the test runner hangs before connecting (#632)
-fb9d6257	2026-09-22	fix	chat	port-1to1	fix(chat): resume live streams from the last event on reconnect (#630)
+fb9d6257	2026-09-22	fix	chat	already-present	fix(chat): resume live streams from the last event on reconnect (#630)
 6725a9b5	2026-09-22	chore	tasks	todo	chore(tasks): share pause/resume title+icon derivation on CronJob (#620)
 4a6c7520	2026-09-22	chore	audit	todo	chore(audit): make transcript media sessionID optional at the APIClient boundary (#605)
 e4838d10	2026-09-22	chore	audit	todo	chore(audit): fix dangling fragment in BotConversation.deliver doc comment (#604)
@@ -523,7 +523,7 @@ e4543ed3	2026-09-21	feat	bots	port-topic	feat(bots): dictate into bot chats on-d
 3228065f	2026-09-21	chore	test	todo	chore(test): isolate local simulator test runs (#591)
 983829c0	2026-09-20	feat	push	port-topic	feat(push): keep bot Live Activities updated while locked (#589)
 91862ce6	2026-09-20	feat	bots	port-topic	feat(bots): select text and Ask Hermex on bot messages (#588)
-0264674a	2026-09-20	fix	chat	port-1to1	fix(chat): retry the reconnect probe after a transport drop (#585)
+0264674a	2026-09-20	fix	chat	already-present	fix(chat): retry the reconnect probe after a transport drop (#585)
 24a739e8	2026-09-20	docs	push	todo	docs(push): describe the relay honestly in README and docs (#587)
 7360188e	2026-09-20	feat	bots	port-topic	feat(bots): show a working bot as a Live Activity (#584)
 23e00ad5	2026-09-20	feat	push	port-topic	feat(push): decrypt previews in a Notification Service Extension and route taps (#583)
@@ -628,7 +628,7 @@ b0bbc9af	2026-08-31	fix	chat	port-1to1	fix(chat): keep transcript spacing consis
 d53e3659	2026-08-31	fix	chat	port-1to1	fix(chat): auto-dismiss steering confirmation (#326)
 0f0c686d	2026-08-31	fix	chat	port-1to1	fix(chat): preserve partial streams after relaunch (#325)
 bd0a9760	2026-08-31	fix	voice	port-1to1	fix(voice): guard oversized transcription uploads (#324)
-057c67a3	2026-08-31	fix	chat	port-1to1	fix(chat): clear recovered connection warnings (#323)
+057c67a3	2026-08-31	fix	chat	already-present	fix(chat): clear recovered connection warnings (#323)
 a80e707f	2026-08-30	fix	voice	port-1to1	fix(voice): let Server First dictation run until the user stops it (#321)
 89e76b71	2026-08-30	fix	sessions	port-1to1	fix(sessions): continue CLI and messaging sessions (#320)
 3225a890	2026-08-30	fix	chat	port-1to1	fix(chat): scope reasoning effort changes to sessions (#319)
