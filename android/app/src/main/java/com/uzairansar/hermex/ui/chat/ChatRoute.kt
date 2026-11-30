@@ -322,7 +322,9 @@ fun ChatRoute(
     } else {
         systemLayoutDirection
     }
-    val sendButtonEnabled = if (state.isStreaming) true else state.draft.isNotBlank() && !state.isViewingCachedData
+    val hasSendableContent =
+        ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size)
+    val sendButtonEnabled = if (state.isStreaming) true else hasSendableContent && !state.isViewingCachedData
     val primaryActionTintColor = remember(tintPrimaryActionsWithThemeColor, activeHeaderColorHex, sendButtonEnabled) {
         if (primaryActionTintApplies(tintPrimaryActionsWithThemeColor, sendButtonEnabled)) {
             hermexColorFromHex(activeHeaderColorHex)
@@ -2345,7 +2347,7 @@ private fun ComposerSurface(
                     enabled = if (state.isStreaming) {
                         true
                     } else {
-                        state.draft.isNotBlank() &&
+                        ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) &&
                             !state.isViewingCachedData &&
                             !state.isRunningSessionAction &&
                             !state.isUploadingAttachment &&
@@ -2354,11 +2356,11 @@ private fun ComposerSurface(
                     },
                     filled = true,
                     filledContainerColor = hermexPrimaryActionContainerColor(
-                        if (state.isStreaming) true else state.draft.isNotBlank() && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
+                        if (state.isStreaming) true else ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
                         primaryActionTintColor,
                     ),
                     filledContentColor = hermexPrimaryActionContentColor(
-                        if (state.isStreaming) true else state.draft.isNotBlank() && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
+                        if (state.isStreaming) true else ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
                         primaryActionTintColor,
                     ),
                     modifier = Modifier.size(48.dp),
