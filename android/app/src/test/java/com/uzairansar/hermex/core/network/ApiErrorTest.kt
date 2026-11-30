@@ -1,0 +1,42 @@
+package com.uzairansar.hermex.core.network
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ApiErrorTest {
+    @Test
+    fun forbiddenShowsTheServerReasonInsteadOfPasswordCopy() {
+        val message = ApiError.Http(
+            403,
+            """{"error":"Read-only imported sessions cannot be continued from WebUI"}""",
+        ).message.orEmpty()
+
+        assertTrue(message.contains("Read-only imported sessions cannot be continued"))
+        assertFalse(message.contains("password", ignoreCase = true))
+    }
+
+    @Test
+    fun forbiddenWithoutABodyStillExplainsPermissions() {
+        val message = ApiError.Http(403, null).message.orEmpty()
+
+        assertTrue(message.contains("permissions", ignoreCase = true))
+        assertFalse(message.contains("password", ignoreCase = true))
+    }
+
+    @Test
+    fun oversizedServerMessageIsBoundedWithAnEllipsis() {
+        val body = """{"error":"${"x".repeat(400)}"}"""
+
+        val message = ApiError.Http(400, body).message.orEmpty()
+
+        assertTrue(message.endsWith("…"))
+        assertTrue(message.length < 260)
+    }
+
+    @Test
+    fun unauthorizedStatusKeepsItsOwnCopy() {
+        assertEquals("Unauthorized.", ApiError.Unauthorized.message)
+    }
+}

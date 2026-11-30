@@ -9,7 +9,7 @@ sealed class ApiError(message: String, cause: Throwable? = null) : Exception(mes
     class Decoding(cause: Throwable) : ApiError(cause.message ?: "Failed to decode response.", cause)
     class InvalidResponse(message: String) : ApiError(message)
     class ResponseTooLarge(val limitBytes: Long) : ApiError("Response exceeded the ${limitBytes / (1024 * 1024)} MB safety limit.")
-    class InsecureTransport(host: String) : ApiError("Plain HTTP is only allowed for local or private-network servers, not $host.")
+    class InsecureTransport(host: String) : ApiError("Plain HTTP is only allowed for local, private-network, or Tailscale servers, not $host.")
 }
 
 private fun httpErrorMessage(statusCode: Int, body: String?): String {
@@ -18,11 +18,20 @@ private fun httpErrorMessage(statusCode: Int, body: String?): String {
         ?.let { it.error ?: it.message ?: it.detail }
         ?.replace(Regex("\\s+"), " ")
         ?.trim()
-        ?.take(MAXIMUM_HTTP_ERROR_MESSAGE_CHARACTERS)
         ?.takeIf { it.isNotEmpty() }
+        ?.let { message ->
+            if (message.length > DISPLAYED_SERVER_MESSAGE_CHARACTERS) {
+                message.take(DISPLAYED_SERVER_MESSAGE_CHARACTERS) + "…"
+            } else {
+                message
+            }
+        }
     return when (statusCode) {
         400 -> serverMessage?.let { "The server rejected the request: $it" } ?: "The server rejected the request."
-        403 -> "The server refused access. Check the server password and permissions."
+        // A 403 is a per-request refusal (read-only session, missing permission), not a bad
+        // password: 401 owns the password copy. Mirrors iOS fix 52326039 (#333).
+        403 -> serverMessage?.let { "The server refused the request: $it" }
+            ?: "The server refused the request. Check the server permissions and try again."
         404 -> "The requested server endpoint was not found."
         408 -> "The server took too long to respond."
         429 -> "The server is receiving too many requests. Wait a moment, then try again."
@@ -39,4 +48,5 @@ private data class HttpErrorPayload(
     val detail: String? = null,
 )
 
-private const val MAXIMUM_HTTP_ERROR_MESSAGE_CHARACTERS = 500
+// Longest server-provided message interpolated into user-facing copy (iOS limit: 200).
+private const val DISPLAYED_SERVER_MESSAGE_CHARACTERS = 200

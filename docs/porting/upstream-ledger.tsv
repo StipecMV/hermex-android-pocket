@@ -1,7 +1,7 @@
 sha	date	kind	area	status	message
 2a510fec	2026-11-17	chore	release	todo	chore(release): close out Hermex 2.2 (#1764)
 b55d8a22	2026-11-17	chore	scripts	todo	chore(scripts): stop test-sim passing when an --only selection ran no tests (#1763)
-8091a5c5	2026-11-17	feat	chat	port-topic	feat(chat): show "Compacting context" while the host compacts (#1761)
+8091a5c5	2026-11-17	feat	chat	port-topic	"feat(chat): show ""Compacting context"" while the host compacts (#1761)"
 b1da6b40	2026-11-17	fix	chat	port-1to1	fix(chat): route /rollback to the rollback calls so a Webapp host stops refusing it (#1760)
 c8efb4da	2026-11-17	fix	chat	port-1to1	fix(chat): answer the host's theme requests instead of stalling the turn (#1759)
 ba40fcbc	2026-11-16	feat	app	port-topic	feat(app): report whether each Hermes server is a Webapp or a dashboard (#1725)
@@ -88,7 +88,7 @@ b22d788b	2026-11-04	feat	chat	port-topic	feat(chat): view and edit a pasted-text
 135ad1f9	2026-11-04	fix	chat	port-1to1	fix(chat): keep your place when rotating, and stop the Plus/Max rotation lag (#1573)
 88576881	2026-11-04	chore	hermes	todo	chore(hermes): advance the hermes-agent pin to 0.22.5 (#1572)
 e13f6494	2026-11-04	fix	hermes	port-1to1	fix(hermes): keep Memory on the host when a Profile's terminal is SSH (#1571)
-dcbc034d	2026-11-04	fix	hermes	port-1to1	fix(hermes): stop offering a downgrade as "Update available" (#1570)
+dcbc034d	2026-11-04	fix	hermes	port-1to1	"fix(hermes): stop offering a downgrade as ""Update available"" (#1570)"
 d40d802c	2026-11-04	fix	kanban	port-1to1	fix(kanban): count a retried Card's age from its current run (#1569)
 4b2a3fe0	2026-11-04	fix	hermes	port-1to1	fix(hermes): show the host's reason when it refuses a file read (#1568)
 5459cb76	2026-11-03	fix	chat	port-1to1	fix(chat): keep RTL replies with code on screen (#1562)
@@ -115,8 +115,8 @@ e94ac128	2026-11-01	docs	agents	todo	docs(agents): write down the performance in
 4c66bdde	2026-11-01	perf	chat	port-1to1	perf(chat): count transcript body evaluations during a scripted stream (#1510)
 9ab09d9f	2026-11-01	chore	ci	todo	chore(ci): build PRs and release candidates with Xcode 27.1, the Xcode used locally (#1524)
 00cb56c3	2026-11-01	chore	scripts	todo	chore(scripts): stop test-sim hangs and leftover simulators from stalling 16 GB lanes (#1522)
-6167cc9a	2026-11-01	fix	chat	port-1to1	fix(chat): clear the stuck "Connection lost" banner after reconnecting (#1521)
-e9eeb971	2026-11-01	feat	chat	port-topic	feat(chat): fold a scheduled task's host prompt into a "Scheduled task" card (#1519)
+6167cc9a	2026-11-01	fix	chat	port-1to1	"fix(chat): clear the stuck ""Connection lost"" banner after reconnecting (#1521)"
+e9eeb971	2026-11-01	feat	chat	port-topic	"feat(chat): fold a scheduled task's host prompt into a ""Scheduled task"" card (#1519)"
 df6bca1f	2026-11-01	feat	chat	port-topic	feat(chat): swipe between a message's images in the lightbox (#1518)
 6f78f869	2026-11-01	refactor	ui	todo	refactor(ui): one toast with tone, busy-to-result updates, and swipe to dismiss (#1517)
 5b2255e6	2026-11-01	feat	widgets	port-topic	feat(widgets): show provider limits on the Home Screen and Lock Screen (#1515)
@@ -152,11 +152,11 @@ fc7bb332	2026-10-30	chore	release	todo	chore(release): add build 3's changes to 
 557be4a7	2026-10-29	feat	chat	port-topic	feat(chat): keep answered questions readable in the transcript (#1450)
 2bcf2b20	2026-10-29	feat	chat	port-topic	feat(chat): show the latest thought while thinking, and Thought once settled (#1447)
 93e77b8e	2026-10-29	feat	chat	port-topic	feat(chat): name what a tool group did instead of counting hidden calls (#1446)
-a8cb5b67	2026-10-29	fix	networking	port-1to1	fix(networking): stop telling Hermes users to check hermes-webui (#1445)
+a8cb5b67	2026-10-29	fix	networking	blocked-transport	fix(networking): stop telling Hermes users to check hermes-webui (#1445)
 f1eae3e8	2026-10-29	perf	chat	port-1to1	perf(chat): stop rebuilding settled reply selection hosts when nothing changed (#1443)
 31593d70	2026-10-29	fix	chat	port-1to1	fix(chat): make rendered replies and code follow Dynamic Type (#1442)
 be9712e5	2026-10-29	feat	sessions	port-topic	feat(sessions): lift sessions waiting for you above the rest of the list (#1441)
-6e4e7b33	2026-10-29	fix	home	port-1to1	fix(home): say "Reconnecting" on populated Sessions and Bots lists instead of going quiet (#1439)
+6e4e7b33	2026-10-29	fix	home	port-1to1	"fix(home): say ""Reconnecting"" on populated Sessions and Bots lists instead of going quiet (#1439)"
 abe9f6f1	2026-10-29	fix	chat	port-1to1	fix(chat): delay and hold the stream recovery chip so quick recoveries don't flash (#1438)
 15f89b6e	2026-10-29	other	-	todo	test: trim redundant tests from the #1360 epic PRs (#1437)
 0eaf060a	2026-10-29	fix	live-activity	skip-platform	fix(live-activity): declare frequent updates for push-driven Live Activities (#1434)
@@ -229,7 +229,7 @@ f7f4c587	2026-10-14	fix	chat	port-1to1	fix(chat): keep a settled reply's header 
 daf23b09	2026-10-14	docs	hermes	todo	docs(hermes): Hermes-first agent docs and vocabulary (#1244)
 3cc8732e	2026-10-14	feat	hermes	port-topic	feat(hermes): provider limits in Hermes Usage through the companion plugin (#1242)
 ce78bf89	2026-10-14	feat	hermes	port-topic	feat(hermes): Fetch, Pull and New branch in Hermes chats through the companion plugin (#1243)
-b5900d19	2026-10-14	fix	networking	port-1to1	fix(networking): report a dropped SSE connection to the stream's consumer (#1206)
+b5900d19	2026-10-14	fix	networking	skip-platform	fix(networking): report a dropped SSE connection to the stream's consumer (#1206)
 0ce93c99	2026-10-14	fix	hermes	port-1to1	fix(hermes): open a share while a chat covers the Sessions list (#1240)
 19f4fb7a	2026-10-14	feat	hermes	port-topic	feat(hermes): companion capabilities route that gates plugin features (#1238)
 0c88b150	2026-10-14	fix	bots	port-1to1	fix(bots): offer only Deny when an approval's choices are present but malformed (#1104)
@@ -302,7 +302,7 @@ a845f4b8	2026-10-06	feat	hermes	port-topic	feat(hermes): manage Tasks on a Herme
 32f64055	2026-10-06	feat	hermes	port-topic	feat(hermes): keep attachment thumbnails and preview sent files in a Hermes session (#1039)
 490120d1	2026-10-05	feat	hermes	port-topic	feat(hermes): set reasoning and personality in the Hermes composer (#1037)
 832084c4	2026-10-05	feat	hermes	port-topic	feat(hermes): pick the model and Profile in the Hermes composer (#1034)
-f56f4df8	2026-10-05	fix	auth	port-1to1	fix(auth): offer to replace a saved webui server with a Hermes dashboard (#1032)
+f56f4df8	2026-10-05	fix	auth	blocked-transport	fix(auth): offer to replace a saved webui server with a Hermes dashboard (#1032)
 5bc431ef	2026-10-05	feat	bots	port-topic	feat(bots): show sent images and files as attachments in Bot Chat user bubbles (#1031)
 8c13bfc0	2026-10-05	feat	hermes	port-topic	feat(hermes): drive the Live Activity from a Hermes session (#1026)
 9ddb842e	2026-10-05	feat	hermes	port-topic	feat(hermes): /goal, /btw and background in a Hermes session (#1024)
@@ -367,11 +367,11 @@ a1f65219	2026-09-29	fix	sessions	port-1to1	fix(sessions): a new chat started und
 94977e25	2026-09-29	perf	chat	port-1to1	perf(chat): put limits on the transcript image caches (#923)
 b55375c1	2026-09-29	feat	chat	port-topic	feat(chat): fold long user messages (#922)
 ffd49a68	2026-09-29	other	-	todo	perf: signposts on hot paths and a debug hitch meter (#920)
-e9b91fce	2026-09-29	feat	sessions	skip-platform	feat(sessions): multi-word search, live "2m ago" labels, and iPad chat shortcuts (#921)
+e9b91fce	2026-09-29	feat	sessions	skip-platform	"feat(sessions): multi-word search, live ""2m ago"" labels, and iPad chat shortcuts (#921)"
 f652ea2b	2026-09-29	feat	sessions	port-topic	feat(sessions): undo archive from a toast (#919)
 5027fca1	2026-09-29	fix	chat	port-1to1	fix(chat): keep transcript link rows from re-rendering on every update (#929)
 30ad1185	2026-09-29	feat	chat	port-topic	feat(chat): open web links in an in-app Safari sheet (#917)
-121941a3	2026-09-29	feat	chat	port-topic	feat(chat): transcript polish — reading width, table edge fade, tool-row entrance, "Forked from" row (#915)
+121941a3	2026-09-29	feat	chat	port-topic	"feat(chat): transcript polish — reading width, table edge fade, tool-row entrance, ""Forked from"" row (#915)"
 cd64a45d	2026-09-29	feat	chat	port-topic	feat(chat): show file edits as diffs in tool rows (#912)
 4d5a3f2b	2026-09-29	feat	chat	port-topic	feat(chat): smoother Send and Stop, a tap on autocomplete, and a shorter composer in landscape (#918)
 c9561057	2026-09-29	feat	chat	port-topic	feat(chat): choose Queue, Steer or Stop & send per message (#916)
@@ -379,8 +379,8 @@ c9561057	2026-09-29	feat	chat	port-topic	feat(chat): choose Queue, Steer or Stop
 74d220df	2026-09-29	fix	chat	port-1to1	fix(chat): a refused steer must not stop the run (#906)
 214b2824	2026-09-29	feat	notifications	port-topic	feat(notifications): offer notifications once after the first run (#910)
 16cf0a56	2026-09-29	feat	notifications	port-topic	feat(notifications): local alerts name the chat, open it, and cover failed runs (#905)
-36a70585	2026-09-29	feat	chat	port-topic	feat(chat): reconnect when the network returns and say "Waiting for network" (#908)
-fcafd000	2026-09-29	feat	chat	port-topic	feat(chat): show elapsed time in the "Hermes is working" pill (#904)
+36a70585	2026-09-29	feat	chat	port-topic	"feat(chat): reconnect when the network returns and say ""Waiting for network"" (#908)"
+fcafd000	2026-09-29	feat	chat	port-topic	"feat(chat): show elapsed time in the ""Hermes is working"" pill (#904)"
 a9034a7f	2026-09-29	fix	privacy	port-1to1	fix(privacy): declare required-reason APIs in the app and share extension (#927)
 a5dda218	2026-09-29	fix	bots	port-1to1	fix(bots): answer connection cards in the shape the host's release takes (#907)
 699074e7	2026-09-28	fix	sessions	port-1to1	fix(sessions): refresh the session list when the app returns to the foreground (#337)
@@ -410,10 +410,10 @@ e73852c2	2026-09-26	chore	scripts	todo	chore(scripts): let test-sim repeat tests
 6cc0e4ff	2026-09-25	other	-	todo	ci: run the full suite on every push to master (#814)
 8befd374	2026-09-25	feat	bots	port-topic	feat(bots): react to Bot Chat messages with Tapbacks that sync with Desktop (#791)
 c01cbcf4	2026-09-25	feat	bots	port-topic	feat(bots): play the Sessions chat haptics for send, answers, Stop and turn completion (#787)
-2dd11bca	2026-09-25	feat	bots	port-topic	feat(bots): fold a finished Bot turn behind the Sessions "Worked for" row (#784)
+2dd11bca	2026-09-25	feat	bots	port-topic	"feat(bots): fold a finished Bot turn behind the Sessions ""Worked for"" row (#784)"
 249b255d	2026-09-25	feat	bots	port-topic	feat(bots): show a read-only status section on the Hermes connection screen (#785)
-25cd2202	2026-09-25	fix	push	port-1to1	fix(push): say notifications are off, not "could not reach host", when iOS permission is denied (#788)
-46a34d6c	2026-09-25	fix	networking	port-1to1	fix(networking): let plain HTTP reach .local, single-label and Tailscale ts.net names (#783)
+25cd2202	2026-09-25	fix	push	port-1to1	"fix(push): say notifications are off, not ""could not reach host"", when iOS permission is denied (#788)"
+46a34d6c	2026-09-25	fix	networking	done	fix(networking): let plain HTTP reach .local, single-label and Tailscale ts.net names (#783)
 943bbb24	2026-09-25	fix	bots	port-1to1	fix(bots): say what to check when a Bot connection fails (#780)
 ab283260	2026-09-25	fix	voice	port-1to1	fix(voice): fall back across the user's languages when the current locale has no dictation model (#797)
 015a9cdd	2026-09-25	fix	push	port-1to1	fix(push): add the Time Sensitive entitlement so approval banners break through Focus (#790)
@@ -442,7 +442,7 @@ ca5ca944	2026-09-25	docs	bots	todo	docs(bots): correct the host claims in bots.m
 2acdc5a2	2026-09-24	perf	model-picker	port-1to1	perf(model-picker): make each model its own List row and store allModels (#725)
 112ca1c6	2026-09-24	perf	share	port-1to1	perf(share): map shared files instead of holding every attachment in memory (#734)
 c4751f8b	2026-09-24	perf	bots	port-1to1	perf(bots): stop rewriting the Bot history file on cursor-only room polls (#722)
-b1d2edfa	2026-09-24	perf	networking	port-1to1	perf(networking): share URLSessions across APIClient instances (#731)
+b1d2edfa	2026-09-24	perf	networking	skip-platform	perf(networking): share URLSessions across APIClient instances (#731)
 11726d7b	2026-09-24	perf	cache	port-1to1	perf(cache): stop full-table scans and per-row fetches on cache writes (#724)
 511e8210	2026-09-24	perf	workspace	port-1to1	perf(workspace): draw only the reachable part of very long diff lines (#733)
 3ff9b8fe	2026-09-24	perf	workspace	port-1to1	perf(workspace): build diff rows once per file as responses land (#729)
@@ -474,7 +474,7 @@ eccd3d9f	2026-09-23	fix	push	port-1to1	fix(push): give the notification extensio
 7cf4f1f5	2026-09-23	docs	agents	todo	docs(agents): stop claiming there is no Hermex relay (#655)
 b2e274d1	2026-09-23	feat	push	port-topic	feat(push): show relay pushes in the app and quiet the open chat (#653)
 1a39eb96	2026-09-23	feat	bots	port-topic	feat(bots): set instructions and skip bundled skills when creating a bot (#647)
-34f8b627	2026-09-23	fix	live-activity	skip-platform	fix(live-activity): hide "Updated" when it would repeat the elapsed timer (#648)
+34f8b627	2026-09-23	fix	live-activity	skip-platform	"fix(live-activity): hide ""Updated"" when it would repeat the elapsed timer (#648)"
 306e8d7b	2026-09-23	feat	live-activity	skip-platform	feat(live-activity): show tool count and freshness instead of filler on webui activities (#645)
 3caa4df3	2026-09-23	fix	scripts	port-1to1	fix(scripts): make Hermex Branch uploads reach the phone (#643)
 59ad42a1	2026-09-23	feat	live-activity	skip-platform	feat(live-activity): hand webui runs off to the push relay (#642)
@@ -577,7 +577,7 @@ dd5c3e59	2026-09-06	chore	release	todo	chore(release): open the 1.7 release trai
 69bbd1c9	2026-09-06	fix	chat	port-1to1	fix(chat): unify corner radius of surfaces stacked above the composer (#411)
 805fd217	2026-09-06	fix	kanban	port-1to1	fix(kanban): keep the Board picker visible for long Board names (#412)
 65a1d63c	2026-09-06	feat	sessions	port-topic	feat(sessions): show Approval, Input, and Working states on session rows (#409)
-e81c05b6	2026-09-05	fix	chat	port-1to1	fix(chat): count "Working for" and "Worked for" from the server's turn start (#408)
+e81c05b6	2026-09-05	fix	chat	port-1to1	"fix(chat): count ""Working for"" and ""Worked for"" from the server's turn start (#408)"
 8f2044c4	2026-09-05	fix	chat	port-1to1	fix(chat): allow sending attachments without composer text (#407)
 68b7244e	2026-09-05	feat	chat	port-topic	feat(chat): reference workspace files from the composer with @path chips (#405)
 5732ab4a	2026-09-05	feat	chat	port-topic	feat(chat): render Markdown workspace images and zoom them in a full-bleed viewer (#404)
@@ -620,7 +620,7 @@ dd3f9a7c	2026-09-02	feat	chat	port-topic	feat(chat): pin the clarification card 
 56a03a73	2026-09-02	feat	chat	port-topic	feat(chat): answer disclosures, copies, and Git edges with haptics (#342)
 88a817d1	2026-09-02	fix	chat	port-1to1	fix(chat): make transcript auto-follow an explicit latch (#341)
 c9b70dc2	2026-09-01	fix	kanban	port-1to1	fix(kanban): restore the browsed Board per server after relaunch (#339)
-52326039	2026-09-01	fix	networking	port-1to1	fix(networking): show the server's reason on HTTP 403 (#338)
+52326039	2026-09-01	fix	networking	done	fix(networking): show the server's reason on HTTP 403 (#338)
 6becdc72	2026-09-01	perf	chat	port-1to1	perf(chat): keep streaming thinking responsive (#336)
 62dd92ff	2026-09-01	fix	chat	port-1to1	fix(chat): render inline assignment math (#334)
 75211ad0	2026-08-31	fix	settings	port-1to1	fix(settings): hide all chat git controls (#329)
@@ -640,7 +640,7 @@ d92d574c	2026-08-30	chore	release	todo	chore(release): open the 1.6 release trai
 46bb052b	2026-08-29	fix	picker	port-1to1	fix(picker): expose the full model catalog
 ebb376bf	2026-08-29	perf	chat	port-1to1	perf(chat): skip replay buffering on normal streams
 b2bd812c	2026-08-29	fix	onboarding	port-1to1	fix(onboarding): invalidate stale auth status when URL or headers change (#294)
-ce911562	2026-08-29	fix	streaming	port-1to1	fix(streaming): ignore late events after response completion
+ce911562	2026-08-29	fix	streaming	done	fix(streaming): ignore late events after response completion
 99c19151	2026-08-28	perf	cache	port-1to1	perf(cache): batch cached-message lookups during transcript upsert (#309)
 683dd476	2026-08-28	other	-	todo	chore: document the Tailscale ATS exception and the PR triage stance (#307)
 ade22473	2026-08-28	other	-	todo	docs: open PRs ready for review, not as drafts (#306)

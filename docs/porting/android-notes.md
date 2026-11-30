@@ -16,3 +16,4 @@ decision.
 | 8 | sharing | iOS share extension → `ACTION_SEND` intent filter; attachments arrive as content URIs, not file paths. | F8 |
 | 9 | push | iOS Notification Service Extension decrypts E2E payloads; Android equivalent is `FirebaseMessagingService` + the same crypto, which must run before the notification is posted. | F7 |
 | 10 | build | Fork vendors the iOS tree for `ci/endpoint_parity.py`; pin the parity target via `UPSTREAM_PARITY_TAG` instead of tracking `master`. | F0 |
+| 11 | transport | iOS `LDSwiftEventSource` silently drops `onError` when its connection-error handler answers `.shutdown`, so iOS had to re-deliver the error itself (`b5900d19`). OkHttp has no such gap: `IOException` reaches `SseStreamClient`'s callback and a clean EOF is classified by `ChatStreamRecoveryPolicy`. Do not add a second synthetic error — two existing tests define that contract. | F2 |

@@ -32,6 +32,11 @@ internal fun isPrivateNetworkHost(host: String): Boolean {
         return true
     }
 
+    // Tailscale MagicDNS names (host.tailnet.ts.net) and single-label LAN names ("nas").
+    // Android equivalent of iOS NSAllowsLocalNetworking + the ts.net ATS exception (#783).
+    if (normalized.endsWith(".ts.net")) return true
+    if ('.' !in normalized && ':' !in normalized && ipv4Octets(normalized) == null) return true
+
     ipv4Octets(normalized)?.let { octets ->
         return when {
             octets[0] == 10 -> true
