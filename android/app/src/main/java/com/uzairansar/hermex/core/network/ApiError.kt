@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.core.network
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 sealed class ApiError(message: String, cause: Throwable? = null) : Exception(message, cause) {
@@ -34,10 +35,37 @@ private fun httpErrorMessage(statusCode: Int, body: String?): String {
             ?: "The server refused the request. Check the server permissions and try again."
         404 -> "The requested server endpoint was not found."
         408 -> "The server took too long to respond."
+        // hermes-webui refuses every local agent action with this 409 after `hermes update`
+        // ran under it (iOS 54b1eff3 / #1005); the app cannot restart it, so say what to do.
+        409 -> staleAgentRuntimeMessage(body)
+            ?: serverMessage?.let { "The server rejected the request: $it" }
+            ?: "HTTP 409 request failed."
         429 -> "The server is receiving too many requests. Wait a moment, then try again."
         500 -> "The Hermes server hit an internal error. Check the server logs, then try again."
         502, 503, 504 -> "The server or tunnel is unavailable. Check that Hermes Web UI is running and reachable."
         else -> serverMessage?.let { "HTTP $statusCode: $it" } ?: "HTTP $statusCode request failed."
+    }
+}
+
+/**
+ * `agent_runtime_stale` payload from `api/agent_runtime.py`. Decoded apart from
+ * [HttpErrorPayload] so another error shape cannot hide the message.
+ */
+@Serializable
+private data class AgentRuntimeStalePayload(
+    val type: String? = null,
+    @SerialName("agent_update_state") val agentUpdateState: String? = null,
+)
+
+internal fun staleAgentRuntimeMessage(body: String?): String? {
+    val payload = body
+        ?.let { runCatching { HermesJson.decodeFromString<AgentRuntimeStalePayload>(it) }.getOrNull() }
+        ?: return null
+    if (payload.type != "agent_runtime_stale") return null
+    return when (payload.agentUpdateState) {
+        "active" -> "Hermes is still updating on your server. Wait for it to finish, restart Hermes WebUI, then try again."
+        "incomplete" -> "A Hermes update on your server did not finish. Check it, restart Hermes WebUI, then try again."
+        else -> "Hermes was updated on your server. Restart Hermes WebUI there, then try again."
     }
 }
 
