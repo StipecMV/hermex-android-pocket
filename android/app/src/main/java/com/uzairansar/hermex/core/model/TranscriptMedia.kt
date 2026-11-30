@@ -218,7 +218,24 @@ object TranscriptMediaParser {
         val inlineCodeRanges = inlineCodeRanges(line)
 
         while (cursor < line.length) {
-            if (line.startsWith("MEDIA:", cursor)) {
+            // A single-backtick span that holds only a MEDIA: tag is a delivered file
+            // (iOS 2f20d9bf / #1548): models format attachments this way.
+            val codeSpan = inlineCodeRanges.firstOrNull { it.first == cursor }
+            if (codeSpan != null) {
+                val wrapped = codeWrappedMediaReference(line, codeSpan)
+                if (wrapped != null) {
+                    appendText(line.substring(textStart, cursor), segments)
+                    segments += TranscriptMediaSegment.Media(TranscriptMediaReference(wrapped))
+                    cursor = codeSpan.last
+                    textStart = cursor
+                    continue
+                }
+            }
+            if (
+                line.startsWith("MEDIA:", cursor) &&
+                // A bare MEDIA: token inside inline code stays literal (iOS ac28f614 / #1546).
+                inlineCodeRanges.none { range -> cursor >= range.first && cursor < range.last }
+            ) {
                 val range = referenceRange(
                     line = line,
                     markerStart = cursor,
@@ -323,6 +340,29 @@ object TranscriptMediaParser {
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
         return decodedPath ?: rawUrl.removePrefix(FILE_URL_MARKER)
+    }
+
+    /**
+     * The reference inside a single-backtick span whose whole content is `MEDIA:<reference>`.
+     * `MEDIA:` and `MEDIA:<not-a-path>` stay code, matching iOS.
+     */
+    private fun codeWrappedMediaReference(line: String, span: IntRangeBounds): String? {
+        if (span.last - span.first < 4) return null
+        if (line[span.first] != '`' || line[span.first + 1] == '`') return null
+        if (line[span.last - 1] != '`' || line[span.last - 2] == '`') return null
+        val content = line.substring(span.first + 1, span.last - 1)
+        if (!content.startsWith("MEDIA:")) return null
+        val reference = content.removePrefix("MEDIA:")
+        if (reference.isEmpty() || reference.any { it.isWhitespace() }) return null
+        val tail = reference.drop(1)
+        val isWindowsPath = reference.first().isLetter() &&
+            (tail.startsWith(":/") || tail.startsWith(":\\"))
+        val looksLikePath = isWindowsPath ||
+            reference.startsWith("/") ||
+            reference.startsWith("~/") ||
+            reference.startsWith("http://") ||
+            reference.startsWith("https://")
+        return reference.takeIf { looksLikePath }
     }
 
     private fun inlineCodeRanges(line: String): List<IntRangeBounds> {

@@ -26,6 +26,37 @@ class TranscriptMediaParserTest {
     }
 
     @Test
+    fun deliversBacktickedMediaTags() {
+        val segments = TranscriptMediaParser.segments(
+            "Here is the chart: `MEDIA:/tmp/chart.png` and `MEDIA:https://example.com/plot.webp`",
+        )
+
+        val media = segments.filterIsInstance<TranscriptMediaSegment.Media>()
+        assertEquals(listOf("/tmp/chart.png", "https://example.com/plot.webp"), media.map { it.reference.rawReference })
+    }
+
+    @Test
+    fun keepsMediaTokensInsideCodeThatIsMoreThanTheTag() {
+        val segments = TranscriptMediaParser.segments(
+            "Use `run MEDIA:/tmp/chart.png` in a prompt, then MEDIA:/tmp/real.png",
+        )
+
+        val media = segments.filterIsInstance<TranscriptMediaSegment.Media>()
+        assertEquals(listOf("/tmp/real.png"), media.map { it.reference.rawReference })
+        assertTrue(
+            segments.filterIsInstance<TranscriptMediaSegment.Text>()
+                .any { it.text.contains("`run MEDIA:/tmp/chart.png`") },
+        )
+    }
+
+    @Test
+    fun doesNotTreatCodeWrappedNonPathsAsMedia() {
+        val segments = TranscriptMediaParser.segments("Syntax: `MEDIA:` and `MEDIA:relative.png`")
+
+        assertTrue(segments.filterIsInstance<TranscriptMediaSegment.Media>().isEmpty())
+    }
+
+    @Test
     fun classifiesRasterCandidatesLikeIos() {
         assertTrue(TranscriptMediaReference("/tmp/image.jpeg").isRasterImageCandidate)
         assertTrue(TranscriptMediaReference("https://example.com/render").isRasterImageCandidate)
