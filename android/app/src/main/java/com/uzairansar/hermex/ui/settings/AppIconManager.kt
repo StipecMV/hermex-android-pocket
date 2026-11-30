@@ -6,6 +6,12 @@ import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
 import com.uzairansar.hermex.R
 
+// Must match `namespace` in android/app/build.gradle.kts, not `applicationId`.
+// The activity-alias names in the manifest are relative (".launcher.AppIcon…"), so
+// they resolve against the Kotlin namespace; ComponentName needs that class name
+// while its package stays the applicationId.
+internal const val APP_NAMESPACE = "com.uzairansar.hermex"
+
 internal enum class AppIconChoice(
     val title: String,
     val subtitle: String,
@@ -64,7 +70,7 @@ internal enum class AppIconChoice(
     );
 
     internal fun componentName(packageName: String): ComponentName =
-        ComponentName(packageName, "$packageName.launcher.$aliasName")
+        ComponentName(packageName, "$APP_NAMESPACE.launcher.$aliasName")
 }
 
 internal enum class AppIconComponentState {
