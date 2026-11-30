@@ -4,7 +4,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 
 | Phase | Name | Scope | Status |
 |---|---|---|---|
-| **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed | in progress |
+| **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed — signed prerelease [`android-v1.1.3.1`](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) (535 unit + 71 device tests, 0 failures) | **done** (2026-11-30) |
 | F1 | Triage | classify 649 ledger rows into buckets, acceptance criteria per bucket | planned |
 | F2 | WebUI layer: fixes + polish | `fix`/`perf` rows that apply to the existing SSE/webui client | planned |
 | F3 | Transport `/api/ws` | `:core:hermes-transport` — JSON-RPC 2.0, ws-ticket, reconnect, heartbeat | planned |
