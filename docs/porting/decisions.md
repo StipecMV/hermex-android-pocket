@@ -12,3 +12,4 @@ Every non-trivial triage decision, so a later session does not re-litigate it.
 | `a8cb5b67` | blocked-transport | copy change is for Hermes-host users; revisit with F3/F4 |
 | `f56f4df8` | blocked-transport | "replace webui server with dashboard" only exists on the Hermes-host path |
 | `11726d7b`, `99c19151` | todo | cache fixes target a different storage engine; inspect the Room DAOs in B3 |
+| `f1ab1186` | ported | sign-in uses a no-redirect client and follows only same-origin redirects; a 307/308 never replays the password elsewhere (iOS #1282) |

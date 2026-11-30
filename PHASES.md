@@ -6,7 +6,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 |---|---|---|---|
 | **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed — signed prerelease [`android-v1.1.3.1`](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) (535 unit + 71 device tests, 0 failures) | **done** (2026-11-30) |
 | **F1** | Triage | 649 ledger rows → 5 buckets (`docs/porting/buckets.md`), acceptance criteria, per-row decisions log | **done** (2026-11-30) |
-| F2 | WebUI layer: fixes + polish | `fix`/`perf` rows that apply to the existing SSE/webui client — B1 (transport/auth/network) closed: 3 ported, 2 skip-platform, 2 blocked-transport | in progress |
+| F2 | WebUI layer: fixes + polish | `fix`/`perf` rows for the existing SSE/webui client. **B1 closed** (transport/auth/network, 10 rows): 4 ported, 2 skip-platform, 2 blocked-transport, 2 cache deferred to B3 | in progress (B2 next) |
 | F3 | Transport `/api/ws` | `:core:hermes-transport` — JSON-RPC 2.0, ws-ticket, reconnect, heartbeat | planned |
 | F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render) | planned |
 | F5 | Bots | Bot Screen, avatars, takeover | planned |

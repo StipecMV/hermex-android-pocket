@@ -62,7 +62,70 @@ class HermesApiClient(
 
     suspend fun health(): HealthResponse = get(Endpoint.Health)
     suspend fun authStatus(): AuthStatusResponse = get(Endpoint.AuthStatus)
-    suspend fun login(password: String): LoginResponse = post(Endpoint.Login, LoginRequest(password))
+    suspend fun login(password: String): LoginResponse = postLoginWithoutCredentialLeak(LoginRequest(password))
+
+    /** Client that never follows a redirect on its own, so credentials stay on one origin. */
+    private val noRedirectClient: OkHttpClient = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    /**
+     * Sign-in carries a password, so a 307/308 must never replay it on another origin
+     * (iOS f1ab1186 / #1282). Redirects are followed manually and only within the
+     * configured server origin; anything else surfaces as an explicit refusal.
+     */
+    private suspend fun postLoginWithoutCredentialLeak(body: LoginRequest): LoginResponse {
+        var request = requestBuilder(Endpoint.Login)
+            .method("POST", json.encodeToString(LoginRequest.serializer(), body).toRequestBody(jsonMediaType))
+            .header("Accept", "application/json")
+            .build()
+
+        repeat(MAX_LOGIN_REDIRECTS + 1) {
+            val response = noRedirectClient.newCall(request).awaitResponse()
+            try {
+                if (!response.isRedirect) return decodeLoginResponse(response)
+
+                val location = response.header("Location")
+                    ?: throw ApiError.InvalidResponse("The server answered ${response.code} without a Location header.")
+                val target = response.request.url.resolve(location)
+                    ?: throw ApiError.InvalidResponse("The server redirected sign-in to an invalid address.")
+                if (!target.isSameOriginAs(baseUrl)) {
+                    // Diagnose an insecure target first: a redirect to public plain HTTP is
+                    // rejected as a transport problem, not merely as an off-origin redirect.
+                    requireAllowedServerTransport(target)
+                    throw ApiError.InvalidResponse(
+                        "The server redirected sign-in to ${target.host}. Refusing to send the password to another host.",
+                    )
+                }
+                request = request.newBuilder().url(target).build()
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { response.close() }
+            }
+        }
+        throw ApiError.InvalidResponse("The server redirected sign-in too many times.")
+    }
+
+    private suspend fun decodeLoginResponse(response: Response): LoginResponse =
+        withContext(Dispatchers.IO) {
+            val body = if (response.isSuccessful) {
+                response.body.readLimited(MAX_JSON_RESPONSE_BYTES, failOnOverflow = true)
+            } else {
+                response.body.readLimited(MAX_ERROR_RESPONSE_BYTES, failOnOverflow = false)
+            }
+            if (response.code == 401) {
+                onUnauthorized(baseUrl)
+                throw ApiError.Unauthorized
+            }
+            if (!response.isSuccessful) {
+                throw ApiError.Http(response.code, body.bytes.decodeToString())
+            }
+            try {
+                json.decodeFromString<LoginResponse>(body.bytes.decodeToString())
+            } catch (error: Throwable) {
+                throw ApiError.Decoding(error)
+            }
+        }
     suspend fun logout(): LoginResponse = post(Endpoint.Logout, EmptyBody())
     suspend fun sessions(includeArchived: Boolean = false, archivedLimit: Int? = null): SessionsResponse =
         get(Endpoint.Sessions(includeArchived, archivedLimit))
@@ -622,6 +685,7 @@ class HermesApiClient(
         private const val MAX_REMOTE_MEDIA_RESPONSE_BYTES = 16L * 1024L * 1024L
         private const val MAX_BINARY_RESPONSE_BYTES = 64L * 1024L * 1024L
         private const val MAX_ERROR_RESPONSE_BYTES = 64L * 1024L
+        private const val MAX_LOGIN_REDIRECTS = 3
     }
 }
 

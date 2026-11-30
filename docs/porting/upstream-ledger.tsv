@@ -206,7 +206,7 @@ af7d22e3	2026-10-16	fix	chat	port-1to1	fix(chat): open the continuation when a c
 2466b916	2026-10-16	chore	deps	todo	chore(deps): bump swift-eventsource to 3.4.0 and ignore its close after a finished run (#1285)
 43ab837d	2026-10-16	chore	release	todo	chore(release): Hermex 2.0 changelog catch-up (#1287)
 c7280305	2026-10-16	docs	release	todo	docs(release): one runbook from release pack to close-out (#1283)
-f1ab1186	2026-10-16	fix	networking	port-1to1	fix(networking): stop a redirect from carrying a sign-in password to another host (#1282)
+f1ab1186	2026-10-16	fix	networking	done	fix(networking): stop a redirect from carrying a sign-in password to another host (#1282)
 fe7d1349	2026-10-15	feat	hermes	port-topic	feat(hermes): offer to remove the webui server when a move finishes (#1270)
 2be89353	2026-10-15	feat	hermes	port-topic	feat(hermes): ask webui users once to move, then keep a banner (#1273)
 eba61524	2026-10-15	feat	hermes	port-topic	feat(hermes): move through the normal Hermes sign-in (#1271)
