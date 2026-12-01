@@ -156,6 +156,31 @@ confirm on `master` afterwards. A red `master` is the next tick's first priority
 
 A PR that conflicts with an already-merged one goes back to its author as `BLOCKED: rebase on master`.
 
+## 4b. The road to 2.2.0 — the gate never stops early
+
+The port is done only when **`2.2.0` is released and verified**. Every phase release is a
+checkpoint, not the end. The gate drives the roadmap:
+
+| phase | area labels for its issues | after a green release |
+|---|---|---|
+| F4 chat | `area:chat` | seed F5 |
+| F5 bots | `area:bots` | seed F6 |
+| F6 sessions/settings/workspace/kanban | `area:sessions` | seed F7 |
+| F7 push | `area:platform` | seed F8 |
+| F8 Android adaptations | `area:platform` | seed F9 |
+| F9 hardening | `area:arch`, `area:tests` | release **2.2.0** as a full (non-prerelease) release, then `PORT COMPLETE` |
+
+Seeding a phase means creating its first five issues from `docs/porting/upstream-ledger.tsv`
+for that area, each with acceptance criteria, labels `status:todo` + `area:*` + `role:dev`.
+
+Guard rails:
+
+- never seed the next phase while the current one still has open issues,
+- never release twice for the same version (check `gh release list` first),
+- if a phase's release fails twice, stop at `BLOCKED:` rather than rolling forward,
+- when F9's `2.2.0` is verified: report `PORT COMPLETE`, pause job A and job B, and say so in
+  the report — that is the only legitimate stop.
+
 ## 5. What the PM must never do
 
 - merge a red PR "because the code looked fine",
