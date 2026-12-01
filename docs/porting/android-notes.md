@@ -17,6 +17,7 @@ decision.
 | 9 | push | iOS Notification Service Extension decrypts E2E payloads; Android equivalent is `FirebaseMessagingService` + the same crypto, which must run before the notification is posted. | F7 |
 | 10 | build | Fork vendors the iOS tree for `ci/endpoint_parity.py`; pin the parity target via `UPSTREAM_PARITY_TAG` instead of tracking `master`. | F0 |
 | 11 | transport | iOS `LDSwiftEventSource` silently drops `onError` when its connection-error handler answers `.shutdown`, so iOS had to re-deliver the error itself (`b5900d19`). OkHttp has no such gap: `IOException` reaches `SseStreamClient`'s callback and a clean EOF is classified by `ChatStreamRecoveryPolicy`. Do not add a second synthetic error — two existing tests define that contract. | F2 |
+| 12 | transport | iOS probes a socket after `NWPathMonitor` fires; Android's equivalent is `ConnectivityManager.registerNetworkCallback`, which fires for every network that appears (VPN + Wi-Fi together) and often more than once per handover. Debounce through `HermesNetworkPath.publishesChangeFrom` (same satisfied+interfaces rule) before calling `HermesSocketClient.probe()`; the call blocks up to 8 s, so run it on a background executor, never the main thread. `NET_CAPABILITY_VALIDATED` is the closest `satisfied`; `NET_CAPABILITY_NOT_SUSPENDED` guards Doze's suspended path. | F4 |
 
 ## 11. Raw `Text("…")` literals fail CI, symbols do not
 

@@ -1,6 +1,9 @@
 name: Android CI
 
 on:
+  # Automatic push/pull_request triggers are disabled for forks, so the team dispatches
+  # this workflow explicitly against a sprint branch (see docs/team/RUNBOOK.md).
+  workflow_dispatch:
   pull_request:
     paths:
       - android/**

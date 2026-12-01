@@ -114,6 +114,17 @@ bodies. Do not touch code, do not change the pinned parity target (v2.2.0).
 | **A — sprint tick** | 15 min | the wave from section 1; merges on the **local** test gate, pushes to `master`, where CI is the real gate |
 | **B — phase gate** | 15 min (offset) | cheap check; when the phase block is complete it builds the RC, and on failure it repairs and re-triggers |
 
+**CI is dispatched, not automatic.** Verified 2026-12-01: this fork's automatic `push`/`pull_request`
+triggers never fire — `Android CI` had **0 runs ever** while `workflow_dispatch` releases worked. So the
+PM dispatches the check per branch:
+
+```
+gh workflow run android-ci.yml --repo StipecMV/hermex-android-pocket --ref <branch>
+gh run list --repo … --branch <branch> -L 1        # then watch it
+```
+
+A branch is mergeable only when that dispatched run is green. Never merge on "it looked fine locally".
+
 Why the split: a PR's CI takes 10–14 min, longer than a 15-min tick. The sprint therefore gates
 on local tests (`:core:hermes-transport:test` + `:app:testDebugUnitTest`, ~3–4 min) and lets CI
 confirm on `master` afterwards. A red `master` is the next tick's first priority.

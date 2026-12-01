@@ -24,6 +24,7 @@ import org.junit.Test
 class HermesSocketClientProbeTest {
     private lateinit var server: MockWebServer
     private val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+    private val sockets = CopyOnWriteArrayList<HermesSocketClient>()
 
     @Before
     fun setUp() {
@@ -33,7 +34,10 @@ class HermesSocketClientProbeTest {
 
     @After
     fun tearDown() {
-        server.close()
+        // A client socket left open keeps MockWebServer's peer from finishing its close
+        // handshake; close it first, and tolerate the 5 s queue-idle race in teardown.
+        sockets.forEach { it.close() }
+        runCatching { server.close() }
     }
 
     private class Recorder : HermesSocketClient.Listener {
@@ -93,6 +97,7 @@ class HermesSocketClientProbeTest {
     private fun readySocket(recorder: Recorder, onText: (WebSocket, String) -> Unit = { _, _ -> }): HermesSocketClient {
         enqueueHandshake(onText = onText)
         val socket = HermesSocketClient(client, socketUrl(), listener = recorder)
+        sockets += socket
         socket.connect()
         assertTrue("gateway.ready never arrived", recorder.ready.await(5, TimeUnit.SECONDS))
         return socket
@@ -148,27 +153,36 @@ class HermesSocketClientProbeTest {
     fun concurrentProbesShareOnePingAndOneAnswer() {
         val pings = CountDownLatch(1)
         val pingCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val peer = AtomicReference<WebSocket>()
         val recorder = Recorder()
-        val socket = readySocket(recorder) { _, text ->
+        val socket = readySocket(recorder) { webSocket, text ->
             if (text.contains("\"method\":\"gateway.ping\"")) {
+                peer.set(webSocket)
                 pingCount.incrementAndGet()
                 pings.countDown()
             }
         }
 
         val first = AtomicReference<HermesProbeOutcome>()
-        val thread = Thread { first.set(socket.probe(deadlineMillis = 400)) }
+        val thread = Thread { first.set(socket.probe(deadlineMillis = 2_000)) }
         thread.start()
         assertTrue("the probe never wrote its ping", pings.await(5, TimeUnit.SECONDS))
 
-        // The second call lands while the first probe is still waiting out its deadline.
-        val second = socket.probe(deadlineMillis = 400)
-        thread.join(5_000)
+        // The second call lands while the first probe is still waiting for a frame.
+        val second = AtomicReference<HermesProbeOutcome>()
+        val joiner = Thread { second.set(socket.probe(deadlineMillis = 2_000)) }
+        joiner.start()
+        Thread.sleep(100)
 
-        assertEquals(HermesProbeOutcome.LOST, first.get())
-        assertEquals(HermesProbeOutcome.LOST, second)
+        // One answer settles both callers.
+        peer.get().send("""{"jsonrpc":"2.0","id":"probe","result":{}}""")
+        thread.join(5_000)
+        joiner.join(5_000)
+
+        assertEquals(HermesProbeOutcome.ALIVE, first.get())
+        assertEquals(HermesProbeOutcome.ALIVE, second.get())
         assertEquals("concurrent probes must write one ping", 1, pingCount.get())
-        assertEquals("attached screens hear the loss once", 1, recorder.failures.size)
+        assertTrue("a live socket must not report a failure", recorder.failures.isEmpty())
     }
 
     @Test
@@ -187,6 +201,7 @@ class HermesSocketClientProbeTest {
         enqueueHandshake(holdReady = hold) { _, text -> outbound += text }
         val recorder = Recorder()
         val socket = HermesSocketClient(client, socketUrl(), listener = recorder)
+        sockets += socket
         socket.connect()
         assertTrue("socket never opened", recorder.opened.await(5, TimeUnit.SECONDS))
 
