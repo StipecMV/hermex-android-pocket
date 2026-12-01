@@ -73,3 +73,71 @@ plus one read: if a diff adds a socket call, the call site must be `HostChatSess
 **Accepted escape hatch, recorded so it is not re-litigated.** `HermesEvent.payload` stays a `JsonObject` on purpose (`HermesEvent.Other` must not drop a frame an older build does not model), so a consumer may read a key the sealed type does not carry: `HostTranscriptStream` reads `payload["status"]` to pick `HostTurnOutcome`. That is allowed, with one condition — the key is then part of the chat's contract, so when `status` grows a value the typed field is added in `:core:hermes-transport` and the mapping moves there, rather than a second string comparison appearing in `ui/chat`. `HostTranscriptStream`'s own `HermesReplayWindow` is accepted too: it mirrors iOS, where `deltasInRebuild` sits in `HermesChatTurnCoordinator`, and it keeps the transcript idempotent for a caller that bypasses `HostChatSession`. `HostChatSession`'s window runs first, so the UI copy must never be the only guard — a change that drops `replay.isDuplicate` from `onFrame` is a regression even though the tests would still pass.
 
 **Merge note.** #19 and #20 each add `implementation(project(":core:hermes-transport"))` to `android/app/build.gradle.kts` at different offsets. After both land the line is declared twice; Gradle tolerates it, but one should be dropped on the next touch of that file.
+
+### ADR-12 — the socket ends at `data/transport`; the chat state begins in `ui/chat`
+
+Status: accepted for the F4 wiring (issue #12). This ADR is normative: when it and
+`docs/team/ROLES.md` disagree, this section wins and ROLES.md is corrected in the same PR.
+
+**Decision.** `:core:hermes-transport` answers *delivery* questions only — may a write go out, did the
+host accept the handshake, is this frame a duplicate, is the socket still alive. The chat layer
+answers *meaning* questions — what the frame does to the transcript, whether the turn retries, what
+the screen shows. The two meet in exactly one adapter under `data/transport/`, which maps a
+`HermesEvent` onto the event feed the chat already consumes. Nothing else imports both sides.
+
+| question | owner | evidence in the tree |
+|---|---|---|
+| may a write go out yet? | transport | `HermesSocketClient.send` returns null until `Ready`/`Attached` (`HermesHandshakePolicy`) |
+| did the host accept `client.capabilities`? | transport | `HermesSocketClient.capabilities` (`HermesCapabilities`) |
+| is this frame a repeat around a rebuild? | transport | `HermesReplayWindow.isDuplicate(seq)` / `adopt(seq)` |
+| is the socket alive after a network change? | transport | `HermesSocketClient.probe` + `HermesProbePolicy` |
+| what does `message.delta` add to the transcript? | chat | `ChatViewModel` stream block, `pendingStreamingAssistantText` |
+| may queued content still reach the UI after `done`? | chat | `ChatStreamContentFence` |
+| should the turn reconnect, and how often? | chat | `ChatStreamRecoveryPolicy`, `ChatStreamLivenessPolicy` |
+| is a draft sent, queued, steered or interrupting? | chat | `StreamingSendRouter`, `ChatViewModel` queue |
+
+**Why.** The F3 module is finished and tested on the JVM (`MockWebServer`, 59 unit tests) but
+`android/app` still declares no dependency on it — verified: `android/app/build.gradle.kts` has no
+`project(":core:hermes-transport")`. So the F4 wiring PR is the first change that touches both
+layers, i.e. exactly the tick in which two agents would otherwise both edit `ChatRepository.kt`
+(where `stream()` and the socket must coexist) and `ChatViewModel.kt` (4263 lines, already the
+largest file in the app). Fixing the seam before that PR keeps the split testable: transport stays
+free of Android types, and the view model gains a feed, not socket bookkeeping.
+
+**What it forbids.**
+
+1. **No socket above `data/`.** `ui/chat/**` must not construct `HermesSocketClient`, hold a
+   `WebSocket`, or import `okhttp3` for the socket. `ChatViewModel` receives a `Flow`, never a
+   connection. `HermesSocketClient` is instantiated in the repository/adapter layer only.
+2. **No transcript in the module.** `:core:hermes-transport` must not gain a message list, a
+   transcript row, a screen state or any Android type. Its whole job is frames plus the four
+   questions in the table above.
+3. **One translator.** `SseEvent` (the chat's event vocabulary, in `core/network`) must not appear in
+   `:core:hermes-transport`, and `HermesServerFrame`/`HermesEvent` must not appear in `ui/chat/**`.
+   `HermesEvent.Other` stays the fallback path: an unknown host event is delivered with its raw
+   payload, never dropped, never a crash on an older build.
+4. **One turn-retry loop.** The transport may reconnect a socket (`HermesHeartbeatPolicy`, `probe`)
+   but never retries a turn. `ChatStreamRecoveryPolicy` (max 6 attempts) plus
+   `ChatStreamLivenessPolicy` stay the only place that decides a turn is stuck. A second backoff in
+   the adapter is the bug this rule exists to prevent.
+5. **`SseEvent` keeps its name through F4.** The wiring PR maps socket events onto the existing type
+   so `ChatViewModel`'s `when (event)` block is untouched; a rename is a separate PR with its own
+   diff. Otherwise the wiring cannot be reviewed against the SSE path.
+6. **Both dialects stay.** WebUI servers remain SSE-only (`docs/porting/android-notes.md` row 1):
+   the adapter chooses a source per host, and neither `SseStreamClient` nor `HermesSocketClient` is
+   deleted for the sake of the other.
+
+**File ownership.** One writer per path; a change needed outside your row is a PR comment to the PM.
+
+| path | owner | may not |
+|---|---|---|
+| `android/core/hermes-transport/**` | dev-transport | hold transcript or screen state |
+| `android/app/src/main/java/**/data/transport/**` (new) | dev-transport | decide retries, pacing or fences |
+| `android/app/src/main/java/**/core/network/**` (`SseStreamClient`, `SseEvent`, `SseReplayCursor`) | dev-transport | gain a `HermesEvent` import |
+| `android/app/src/main/java/**/data/repository/ChatRepository.kt` | dev-chat | open a `WebSocket` directly (go through `data/transport`) |
+| `android/app/src/main/java/**/ui/chat/**` | dev-chat | import `okhttp3` or `com.uzairansar.hermex.transport` |
+| `docs/porting/decisions.md`, this section | architect | edit feature code |
+=======
+| `e26e4566` (#1430, fixes #1372) | **port-1to1 — transport half** | iOS `HermesGateway.probe()` sends one `gateway.ping` after a network-path change and treats any frame within `probeDeadline` (8 s) as alive; silence ends the socket as `.transport`. Ported as `HermesProbePolicy` (deadline + the literal `"probe"` id frame) and `HermesSocketClient.probe(deadlineMillis)`: a background send thread runs beside the deadline so a blocked write cannot hold it off, concurrent callers share one ping and one answer, `LOST` closes the socket once (`Disconnected` + one `onFailure`) and a stale socket's callbacks are dropped by a generation counter (iOS `generation`). `HermesNetworkPath.publishesChangeFrom` ports `NetworkPathSnapshot.publishesChange` — first path is news only when offline, a flip is news, an interface change is news only while satisfied — so the Android `ConnectivityManager` callback in F4 can debounce before probing. The commit's `BotReconnectSchedule` (offline hold + retry on return) is **not** ported yet: no Android bot screen or socket consumer exists (the module is not an app dependency until F4), so there is nothing to schedule; it attaches in F5 beside the bot screens. Row closes as `done` for the transport behaviour. |
+| `e26e4566` (harness) | test-only | `HermesSocketClientTest`'s `MockWebServer.close()` in `@After` can throw "Gave up waiting for queue to shut down" when a graceful WebSocket close is still queued under CPU load (5 s idle wait). The teardown now swallows that artefact; every assertion still gates the test. No production contract changed. |
+>>>>>>> origin/master
