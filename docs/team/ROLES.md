@@ -30,6 +30,21 @@ agent that cannot reach GitHub still sees the state; the snapshot is never edite
 | **Tester A** | unit/instrumented coverage for merged code, regression tests | edits production code |
 | **Tester B** | parity gates (`ci/endpoint_parity.py`, `ci/generate_android_localization_catalog.py`, `ci/migrate_android_compose_literals.py`), device smoke, `aapt2` release check | edits production code |
 
+## Tester B — parity gate checklist
+
+Before a PR is reported GREEN, tester B runs the three gates from the repo root and pastes the exact
+output lines into the PR (`docs/team/PARITY.md` has the commands, the green strings, the red
+messages and the release `aapt2` check):
+
+1. `python3 ci/endpoint_parity.py` → `Endpoint parity OK: <n> paths`
+2. `python3 ci/generate_android_localization_catalog.py --check` → `Verified <n> … for 18 locales.`
+3. `python3 ci/migrate_android_compose_literals.py --check` → `Verified that all catalog-backed Compose literals are localized.`
+4. `gh release list -L 1` + `aapt2 dump badging` → `versionCode`/`versionName` match the tag.
+
+A gate that was not run is `SKIPPED: <reason>`, never green. A red gate on someone else's area is a
+PR comment for the PM plus `BLOCKED:` in the issue — tester B does not edit production code or `ci/**`
+to make a gate pass.
+
 ## Why SM and PO cannot command devs
 
 Subagents cannot call `delegate_task` — only the PM can spawn. SM and PO therefore work
