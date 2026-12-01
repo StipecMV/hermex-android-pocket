@@ -1696,6 +1696,8 @@ data class ProfilesResponse(
 data class ProfileSummary(
     val name: String? = null,
     @SerialName("display_name") val displayName: String? = null,
+    /** Free-text blurb the roster may carry; absent on hosts that never set one. */
+    val description: String? = null,
     val path: String? = null,
     @SerialName("is_default") val isDefault: Boolean? = null,
     @SerialName("is_active") val isActive: Boolean? = null,
