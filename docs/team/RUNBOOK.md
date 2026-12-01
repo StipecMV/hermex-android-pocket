@@ -77,6 +77,7 @@ Do not change production code. One branch, one PR, same build command. Report te
 You are tester B. Run the parity gates on master: python3 ci/endpoint_parity.py,
 python3 ci/generate_android_localization_catalog.py --check, python3 ci/migrate_android_compose_literals.py --check.
 Then verify the newest release APK with aapt2 dump badging (versionCode/versionName must match the tag).
+Commands, expected green lines and the PR checklist: docs/team/PARITY.md.
 Report pass/fail per gate with the exact failing line.
 ```
 
