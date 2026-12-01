@@ -133,6 +133,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.okhttp.sse)
+    implementation(project(":core:hermes-transport"))
     implementation(libs.prism4j) {
         exclude(group = "org.jetbrains", module = "annotations-java5")
     }

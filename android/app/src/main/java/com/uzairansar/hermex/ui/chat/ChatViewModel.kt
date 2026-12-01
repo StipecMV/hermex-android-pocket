@@ -48,6 +48,7 @@ import com.uzairansar.hermex.data.repository.withLatestAssistantResponseSpeed
 import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.transport.HermesEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -361,6 +362,7 @@ class ChatViewModel internal constructor(
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state
     private var streamJob: Job? = null
+    private val hostTranscript = HostTranscriptStream()
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
     private var pendingStreamingAssistantText: String = ""
@@ -436,6 +438,91 @@ class ChatViewModel internal constructor(
     fun clearError() {
         _state.update { it.copy(error = null) }
     }
+
+    /**
+     * One host socket event (`session.events`) rendered into this transcript (F4,
+     * iOS `apply(_:live:)` in `HermesChatTurnCoordinator`).
+     *
+     * The ordering and dedupe live in [HostTranscriptStream]: a replayed delta never appends a
+     * second time. The text itself goes through the streaming pace queue the SSE stream uses
+     * ([enqueueStreamingAssistantText]), so the reveal cadence and the streaming markdown row
+     * are the ones already in use instead of a second renderer. The socket that feeds this is
+     * wired in #2.
+     */
+    fun applyHostEvent(event: HermesEvent) {
+        hostTranscript.apply(event).forEach { change -> applyHostTranscriptChange(change) }
+    }
+
+    private fun applyHostTranscriptChange(change: HostTranscriptChange) {
+        when (change) {
+            is HostTranscriptChange.Started -> {
+                flushPendingStreamingAssistant()
+                streamPacingOwnerId = HOST_STREAM_OWNER_ID
+                _state.update { current ->
+                    val messages = current.messages.mapNotNull { message ->
+                        when {
+                            message.id != STREAMING_ASSISTANT_ID -> message
+                            // The previous turn's row stays readable; it stops being the live one.
+                            message.displayText.isBlank() -> null
+                            else -> message.copy(id = null)
+                        }
+                    }.toMutableList()
+                    messages += ChatMessage(id = STREAMING_ASSISTANT_ID, role = "assistant", content = "")
+                    current.copy(
+                        messages = messages,
+                        isStreaming = true,
+                        liveReasoning = "",
+                        liveToolActivity = null,
+                        notice = null,
+                        error = null,
+                    )
+                }
+            }
+
+            is HostTranscriptChange.Append -> {
+                streamPacingOwnerId = HOST_STREAM_OWNER_ID
+                enqueueStreamingAssistantText(HOST_STREAM_OWNER_ID, change.text)
+            }
+
+            is HostTranscriptChange.ReplaceLiveText -> {
+                flushPendingStreamingAssistant()
+                streamPacingOwnerId = HOST_STREAM_OWNER_ID
+                upsertStreamingAssistant(change.text)
+            }
+
+            is HostTranscriptChange.Reasoning -> _state.update { it.copy(liveReasoning = it.liveReasoning + change.text) }
+
+            is HostTranscriptChange.Settled -> settleHostTurn(change)
+
+            // iOS keeps the turn running past an `error`: the host settles it with its own
+            // `message.complete` / idle `session.info`, so the row is not torn down here.
+            is HostTranscriptChange.Failed -> _state.update { it.copy(error = change.message) }
+        }
+    }
+
+    private fun settleHostTurn(change: HostTranscriptChange.Settled) {
+        flushPendingStreamingAssistant()
+        val reply = change.text?.takeIf { it.isNotBlank() }
+        val failed = change.outcome == HostTurnOutcome.Failed
+        // A failed turn's text is its error unless the host marked it a partial reply.
+        if (!failed && reply != null) upsertStreamingAssistant(reply)
+        _state.update { current ->
+            current.copy(
+                messages = current.messages.map { message ->
+                    if (message.id == STREAMING_ASSISTANT_ID) message.copy(id = null) else message
+                },
+                isStreaming = false,
+                responseCompletionTrigger = current.responseCompletionTrigger + 1,
+                // The host's canonical transcript is the record; read it back after the turn.
+                responseCompletionNeedsTranscriptRefresh = true,
+                liveReasoning = "",
+                liveToolActivity = null,
+                notice = null,
+                error = if (failed) reply ?: HOST_TURN_FAILED_MESSAGE else null,
+            )
+        }
+    }
+
 
     fun updateDraft(value: String) {
         _state.update { it.copy(draft = value, error = null, notice = null) }
@@ -4175,6 +4262,9 @@ private fun File.isInside(directory: File): Boolean {
         const val STREAMING_MAX_REVEAL_LAG_MS = 1_000L
         const val MAXIMUM_MESSAGE_ATTACHMENTS = 10
         const val MAXIMUM_ATTACHMENT_BYTES = 20L * 1_024L * 1_024L
+        const val STREAMING_ASSISTANT_ID = "streaming"
+        const val HOST_STREAM_OWNER_ID = "hermes-host-stream"
+        const val HOST_TURN_FAILED_MESSAGE = "The host ended this turn with an error."
 
         val PERSONALITY_CLEAR_ARGS = setOf("none", "default", "clear")
         val REASONING_DISPLAY_ARGS = setOf("show", "hide", "on", "off")
