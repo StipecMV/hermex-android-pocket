@@ -39,6 +39,8 @@ sealed interface HermesServerFrame {
     data class Event(
         val type: String,
         val payload: JsonObject,
+        /** The whole `params` object: events carry `seq`, `admission_id` beside `payload`. */
+        val raw: JsonObject = JsonObject(emptyMap()),
     ) : HermesServerFrame
 }
 
@@ -62,7 +64,7 @@ object HermesFrameCodec {
         val params = root["params"]?.jsonObject ?: JsonObject(emptyMap())
         val type = params["type"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
         val payload = params["payload"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: JsonObject(emptyMap())
-        return HermesServerFrame.Event(type = type, payload = payload)
+        return HermesServerFrame.Event(type = type, payload = payload, raw = params)
     }
 
     private fun kotlinx.serialization.json.JsonPrimitive.contentOrNullSafe(): String? =
