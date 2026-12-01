@@ -376,7 +376,7 @@ cd64a45d	2026-09-29	feat	chat	port-topic	feat(chat): show file edits as diffs in
 4d5a3f2b	2026-09-29	feat	chat	port-topic	feat(chat): smoother Send and Stop, a tap on autocomplete, and a shorter composer in landscape (#918)
 c9561057	2026-09-29	feat	chat	port-topic	feat(chat): choose Queue, Steer or Stop & send per message (#916)
 2cbef96a	2026-09-29	fix	chat	port-1to1	fix(chat): keep queued messages when leaving a chat mid-run (#913)
-74d220df	2026-09-29	fix	chat	port-1to1	fix(chat): a refused steer must not stop the run (#906)
+74d220df	2026-09-29	fix	chat	done	fix(chat): a refused steer must not stop the run (#906)
 214b2824	2026-09-29	feat	notifications	port-topic	feat(notifications): offer notifications once after the first run (#910)
 16cf0a56	2026-09-29	feat	notifications	port-topic	feat(notifications): local alerts name the chat, open it, and cover failed runs (#905)
 36a70585	2026-09-29	feat	chat	port-topic	"feat(chat): reconnect when the network returns and say ""Waiting for network"" (#908)"
