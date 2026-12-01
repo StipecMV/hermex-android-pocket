@@ -150,4 +150,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.mockwebserver)
+    // The transport is a plain Kotlin/JVM module with no Android types, so its on-device smoke
+    // has to live in :app — the only module here that can run instrumented tests. Test-only.
+    androidTestImplementation(project(":core:hermes-transport"))
 }
