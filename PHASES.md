@@ -15,7 +15,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 | F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render) | planned |
 | F5 | Bots | Bot Screen, avatars, takeover | planned |
 | F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces | planned |
-| F7 | Push | E2E notifications, FCM, pairing | planned |
+| F7 | Push | client groundwork: pairing model, state machine, encrypted per-server store, host contract + tests ([`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md)); **next**: FCM service, preview decryptor, tap routing. No relay/notification service yet | in progress |
 | F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later) | planned |
 | F9 | Hardening & release | signing, docs, parity report, F-Droid/Play | planned |
 
