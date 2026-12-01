@@ -127,12 +127,21 @@ class HermesSocketClient(
      */
     fun probe(deadlineMillis: Long = HermesProbePolicy.DEADLINE_MILLIS): HermesProbeOutcome {
         val waiter: ProbeWaiter
+        val owner: Boolean
         synchronized(probeLock) {
-            probeInFlight?.let { existing -> return existing.await() }
-            if (socket == null || !HermesProbePolicy.mayProbe(state)) return HermesProbeOutcome.NOT_OPEN
-            waiter = ProbeWaiter()
-            probeInFlight = waiter
+            val existing = probeInFlight
+            if (existing != null) {
+                waiter = existing
+                owner = false
+            } else {
+                if (socket == null || !HermesProbePolicy.mayProbe(state)) return HermesProbeOutcome.NOT_OPEN
+                waiter = ProbeWaiter()
+                probeInFlight = waiter
+                owner = true
+            }
         }
+        // Waited on outside the lock: the owner clears `probeInFlight` under it.
+        if (!owner) return waiter.await()
         return runProbe(waiter, deadlineMillis)
     }
 
