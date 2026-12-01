@@ -1058,6 +1058,7 @@ fun ChatRoute(
                         onClarificationSubmit = viewModel::respondClarification,
                         onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
                         onRetryUploads = viewModel::retryPendingLocalUploads,
+                        onDismissError = viewModel::clearError,
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
@@ -1783,6 +1784,7 @@ private fun ChatStatusStack(
     onClarificationSubmit: () -> Unit,
     onClarificationChoice: (String) -> Unit,
     onRetryUploads: () -> Unit,
+    onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1798,7 +1800,7 @@ private fun ChatStatusStack(
             state.notice?.let { InlineNotice(it) }
         }
         if (!state.showsTranscriptErrorState) {
-            state.error?.let { InlineNotice(it, isError = true) }
+            state.error?.let { message -> InlineNotice(message, isError = true, onDismiss = onDismissError) }
         }
         if (state.pendingLocalUploadCount > 0 && !state.isUploadingAttachment) {
             HermexPillButton(
@@ -2055,16 +2057,34 @@ private fun StreamRecoveryStatusPill(label: String) {
 private fun InlineNotice(
     text: String,
     isError: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
 ) {
-    Text(
-        text = text,
-        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-        style = MaterialTheme.typography.bodySmall,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .hermexGlass(shape = HermexCardShape, castsShadow = false)
             .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = text,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        if (onDismiss != null) {
+            Text(
+                text = "\u00d7",
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 6.dp)
+                    .testTag("inline_notice_dismiss"),
+            )
+        }
+    }
 }
 
 @Composable
