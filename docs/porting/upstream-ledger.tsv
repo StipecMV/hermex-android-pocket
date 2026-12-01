@@ -169,7 +169,7 @@ e26e4566	2026-10-29	fix	hermes	port-1to1	fix(hermes): probe the gateway socket w
 9905e063	2026-10-29	perf	chat	port-1to1	perf(chat): load transcript media only once it scrolls into view (#1424)
 033cdf0e	2026-10-29	feat	chat	port-topic	feat(chat): make hardware-keyboard sending truthful and complete (#1428)
 3d8be3ab	2026-10-29	fix	chat	port-1to1	fix(chat): keep the composer editable while the chat is offline (#1425)
-d4201689	2026-10-29	fix	chat	port-1to1	fix(chat): queue a file-only draft mid-run instead of offering Stop (#1423)
+d4201689	2026-10-29	fix	chat	done	fix(chat): queue a file-only draft mid-run instead of offering Stop (#1423)
 b9b426b9	2026-10-28	fix	hermes	port-1to1	fix(hermes): balance the Bots and Sessions switch (#1345)
 faec02c3	2026-10-28	feat	chat	port-topic	feat(chat): explain approval commands in plain words (#1326)
 153f755b	2026-10-28	fix	voice	port-1to1	fix(voice): record Server First dictation as 24 kHz / 48 kbps AAC (#1356)
@@ -647,4 +647,4 @@ ade22473	2026-08-28	other	-	todo	docs: open PRs ready for review, not as drafts 
 cecd810a	2026-08-28	other	-	todo	docs: rewrite AGENTS.md and trim repo docs to what agents need (#305)
 b4f26bfb	2026-08-26	fix	models	port-1to1	fix(models): persist and match the default model with its provider
 1a9f409b	2026-08-26	fix	chat	port-1to1	fix(chat): persist composer attachments and settings with drafts (#298)
-b1605f91	2026-08-24	fix	chat	port-1to1	fix(chat): preserve unsent composer text (#289)
+b1605f91	2026-08-24	fix	chat	already-present	fix(chat): preserve unsent composer text (#289)
