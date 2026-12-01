@@ -1,0 +1,65 @@
+package com.uzairansar.hermex.transport
+
+/**
+ * Canonical Hermes host method names.
+ *
+ * Mirrors `HermesCall.method` in Hermex iOS 2.2.0
+ * (`HermesMobile/Networking/Hermes/HermesCall.swift`). Only the chat-critical subset is
+ * listed so far; add names as the transport grows, never invent one.
+ */
+object HermesMethod {
+    const val GatewayPing = "gateway.ping"
+    const val ClientCapabilities = "client.capabilities"
+
+    const val ProfilesList = "profiles.list"
+    const val ProfilesDescribe = "profiles.describe"
+
+    const val SessionList = "session.list"
+    const val SessionCreate = "session.create"
+    const val SessionResume = "session.resume"
+    const val SessionEventsSince = "session.events.since"
+    const val SessionDetach = "session.detach"
+    const val SessionActiveList = "session.active_list"
+    const val SessionMostRecent = "session.most_recent"
+    const val SessionTitle = "session.title"
+    const val SessionClose = "session.close"
+    const val SessionDelete = "session.delete"
+    const val SessionBranch = "session.branch"
+    const val SessionUndo = "session.undo"
+    const val SessionCompress = "session.compress"
+    const val SessionInterrupt = "session.interrupt"
+    const val SessionSteer = "session.steer"
+    const val SessionRedirect = "session.redirect"
+    const val SessionCwdSet = "session.cwd.set"
+    const val SessionControl = "session.control"
+    const val SessionControlRead = "session.control.read"
+
+    const val PromptSubmit = "prompt.submit"
+    const val PromptCancel = "prompt.cancel"
+    const val PromptResolveUnknown = "prompt.resolve_unknown"
+    const val PromptBtw = "prompt.btw"
+    const val PromptBackground = "prompt.background"
+    const val FileAttach = "file.attach"
+
+    const val ApprovalPending = "approval.pending"
+    const val ApprovalRespond = "approval.respond"
+    const val ClarifyRespond = "clarify.respond"
+    const val ClarifyLock = "clarify.lock"
+    const val RequestAnswer = "request.answer"
+    const val ConnectionRespond = "connection.respond"
+
+    const val ModelOptions = "model.options"
+    const val ConfigSet = "config.set"
+    const val CommandsCatalog = "commands.catalog"
+    const val CommandDispatch = "command.dispatch"
+    const val SlashExec = "slash.exec"
+    const val CompletePath = "complete.path"
+    const val CompleteSlash = "complete.slash"
+    const val InsightsGet = "insights.get"
+
+    /** Frames the host sends without an id: `{"method":"event","params":{...}}`. */
+    const val EventMethod = "event"
+
+    /** The first event after attach; carries `replay_epoch` and `session_authority`. */
+    const val GatewayReady = "gateway.ready"
+}
