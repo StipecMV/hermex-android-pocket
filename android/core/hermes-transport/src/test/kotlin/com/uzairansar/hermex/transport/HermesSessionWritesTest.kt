@@ -1,0 +1,212 @@
+package com.uzairansar.hermex.transport
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The four session writes in both host dialects, shaped after iOS `HermesCall.params` /
+ * `canonicalParams` and `BotTransport.mutateStoredSession` at v2.2.0.
+ */
+class HermesSessionWritesTest {
+    @Test
+    fun aCreateNamesTheProfileAndSourceAndSendsOnlyWhatIsSet() {
+        assertEquals(
+            """{"profile":"work","source":"gui"}""",
+            HermesSessionWrites.request(HermesSessionWrite.Create(profile = "work")).params.toString(),
+        )
+
+        val titled = HermesSessionWrites.request(
+            HermesSessionWrite.Create(
+                profile = "work",
+                title = "Bot Chat",
+                hidden = true,
+                followProfileConfig = true,
+            ),
+        ).params.toString()
+
+        assertEquals(HermesMethod.SessionCreate, HermesSessionWrites.request(HermesSessionWrite.Create("work")).method)
+        assertEquals(
+            """{"profile":"work","source":"gui","title":"Bot Chat","hidden":true,"follow_profile_config":true}""",
+            titled,
+        )
+    }
+
+    @Test
+    fun aClearCreateCarriesItsFolderAndModel() {
+        val params = HermesSessionWrites.request(
+            HermesSessionWrite.Create(
+                profile = "work",
+                cwd = "/src/app",
+                modelId = "gpt-5",
+                modelProvider = "openai",
+            ),
+        ).params.toString()
+
+        assertEquals(
+            """{"profile":"work","source":"gui","cwd":"/src/app","model":"gpt-5","provider":"openai"}""",
+            params,
+        )
+    }
+
+    @Test
+    fun aRenameIsTheSessionAndItsTitle() {
+        val request = HermesSessionWrites.request(HermesSessionWrite.Rename("s-1", "Deploy notes"))
+
+        assertEquals(HermesMethod.SessionTitle, request.method)
+        assertEquals("""{"session_id":"s-1","title":"Deploy notes"}""", request.params.toString())
+    }
+
+    @Test
+    fun aDeleteNamesTheSessionAndProfileNeverASessionKey() {
+        val request = HermesSessionWrites.request(HermesSessionWrite.Delete(profile = "work", sessionId = "s-1"))
+
+        assertEquals(HermesMethod.SessionDelete, request.method)
+        assertEquals("""{"session_id":"s-1","profile":"work"}""", request.params.toString())
+        assertFalse(request.params.toString().contains("session_key"))
+    }
+
+    @Test
+    fun aBranchSendsOnlyTheNameAndCountItWasGiven() {
+        assertEquals(
+            """{"session_id":"s-1"}""",
+            HermesSessionWrites.request(HermesSessionWrite.Branch("s-1")).params.toString(),
+        )
+        assertEquals(
+            """{"session_id":"s-1","name":"Copy plan","count":20}""",
+            HermesSessionWrites.request(HermesSessionWrite.Branch("s-1", name = "Copy plan", count = 20))
+                .params.toString(),
+        )
+    }
+
+    @Test
+    fun aCanonicalRenameIsAFencedMutationWithoutTheGeneration() {
+        val request = HermesSessionWrites.request(
+            HermesSessionWrite.Rename("s-1", "Deploy notes"),
+            fence = HermesSessionFence(profile = "work", sessionId = "s-1", requestId = "r-1", revision = 7),
+        )
+
+        assertEquals(HermesMethod.SessionMutate, request.method)
+        assertEquals(
+            """{"profile":"work","session_id":"s-1","request_id":"r-1","expected_revision":7,""" +
+                """"operation":"rename","payload":{"title":"Deploy notes"}}""",
+            request.params.toString(),
+        )
+    }
+
+    @Test
+    fun aCanonicalDeleteCarriesTheGenerationItRead() {
+        val request = HermesSessionWrites.request(
+            HermesSessionWrite.Delete(profile = "work", sessionId = "s-1"),
+            fence = HermesSessionFence(
+                profile = "work",
+                sessionId = "s-1",
+                requestId = "r-2",
+                revision = 7,
+                generation = 3,
+            ),
+        )
+
+        assertEquals(HermesMethod.SessionMutate, request.method)
+        assertEquals(
+            """{"profile":"work","session_id":"s-1","request_id":"r-2","expected_revision":7,""" +
+                """"operation":"delete","payload":{},"expected_generation":3}""",
+            request.params.toString(),
+        )
+    }
+
+    @Test
+    fun aCanonicalBranchCopiesThroughTheRowItNames() {
+        val request = HermesSessionWrites.request(
+            HermesSessionWrite.Branch("s-1", name = "Copy plan", throughMessageId = 42),
+            fence = HermesSessionFence(profile = "work", sessionId = "s-1", requestId = "r-3", revision = 2),
+        )
+
+        assertEquals(
+            """{"profile":"work","session_id":"s-1","request_id":"r-3","expected_revision":2,""" +
+                """"operation":"branch","payload":{"title":"Copy plan","through_message_id":42}}""",
+            request.params.toString(),
+        )
+    }
+
+    @Test
+    fun aCanonicalCreateIsTheDashboardCreate() {
+        val write = HermesSessionWrite.Create(profile = "work")
+        val fence = HermesSessionFence(profile = "work", sessionId = "s-1", requestId = "r-4", revision = 1)
+        val canonical = HermesSessionWrites.request(write, fence = fence)
+
+        assertEquals(HermesMethod.SessionCreate, canonical.method)
+        assertEquals(HermesSessionWrites.params(write).toString(), canonical.params.toString())
+        assertFalse(HermesSessionWrites.requiresFence(write))
+        assertTrue(HermesSessionWrites.requiresFence(HermesSessionWrite.Delete("work", "s-1")))
+    }
+
+    @Test
+    fun aFenceReadOmitsMessagesAndDropsCloseOnDisconnect() {
+        val params = HermesSessionWrites.fenceReadParams(profile = "work", sessionId = "s-1").toString()
+
+        assertEquals(
+            """{"profile":"work","session_id":"s-1","source":"gui","omit_messages":true}""",
+            params,
+        )
+    }
+
+    @Test
+    fun aWriteTheHostMustNeverSeeIsRefusedBeforeTheFrame() {
+        assertFalse(HermesSessionWrites.isAdmissible(HermesSessionWrite.Rename("s-1", "   ")))
+        assertThrows(IllegalArgumentException::class.java) {
+            HermesSessionWrites.request(HermesSessionWrite.Rename("", "Title"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            HermesSessionWrites.request(HermesSessionWrite.Branch("s-1", name = ""))
+        }
+        assertFalse(HermesSessionWrites.isAdmissible(HermesSessionWrite.Create(profile = "")))
+    }
+
+    @Test
+    fun aTitleInUseIsTheHostsOwnWords() {
+        val refusal = HermesSessionWrites.refusal(code = 4022, detail = "A session titled \"Plan\" already exists.")
+
+        assertEquals(
+            HermesSessionRefusal.Rejected("A session titled \"Plan\" already exists."),
+            refusal,
+        )
+        assertEquals(
+            HermesSessionRefusal.Rejected("too long"),
+            HermesSessionWrites.refusal(code = 400, detail = "too long"),
+        )
+    }
+
+    @Test
+    fun aMovedOrBusySessionSaysWhyNothingWasWritten() {
+        assertEquals(
+            HermesSessionRefusal.Changed,
+            HermesSessionWrites.refusal(reason = "revision_conflict"),
+        )
+        assertEquals(HermesSessionRefusal.Changed, HermesSessionWrites.refusal(reason = "stale_generation"))
+        assertEquals(HermesSessionRefusal.Busy, HermesSessionWrites.refusal(reason = "session_busy"))
+        assertEquals(
+            HermesSessionRefusal.UpdateRequired,
+            HermesSessionWrites.refusal(reason = "mutation_identity_required"),
+        )
+        assertEquals(
+            HermesSessionRefusal.UpdateRequired,
+            HermesSessionWrites.refusal(reason = "client_upgrade_required:2.1"),
+        )
+        assertEquals(HermesSessionRefusal.Refused, HermesSessionWrites.refusal(reason = "permission_denied"))
+    }
+
+    @Test
+    fun aHeldSessionIsNotDeleted() {
+        assertEquals(HermesSessionRefusal.HeldElsewhere, HermesSessionWrites.refusal(code = 4023))
+    }
+
+    @Test
+    fun aMissingMethodIsNoSessionRefusal() {
+        assertNull(HermesSessionWrites.refusal(code = -32601, reason = "method_not_found"))
+        assertNull(HermesSessionWrites.refusal(code = 500, detail = "boom"))
+    }
+}

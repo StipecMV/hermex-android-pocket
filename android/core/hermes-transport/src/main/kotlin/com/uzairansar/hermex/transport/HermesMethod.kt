@@ -25,6 +25,7 @@ object HermesMethod {
     const val SessionClose = "session.close"
     const val SessionDelete = "session.delete"
     const val SessionBranch = "session.branch"
+    const val SessionMutate = "session.mutate"
     const val SessionUndo = "session.undo"
     const val SessionCompress = "session.compress"
     const val SessionInterrupt = "session.interrupt"

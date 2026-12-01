@@ -70,6 +70,97 @@ object HermesCalls {
         put("subscription_id", subscriptionId)
     }
 
+    /**
+     * `session.create` (iOS `HermesCall.sessionNew`, `sessionCreate`): a new session under
+     * `profile`. The host writes no row until its first prompt, so `title` is the one way to
+     * persist it; `hidden`/`followProfileConfig` are the canonical Bot Chat's shape. `cwd` and
+     * the model pair are `/clear`'s (iOS `sessionNew`), sent only when named.
+     */
+    fun sessionCreate(
+        profile: String,
+        title: String? = null,
+        cwd: String? = null,
+        modelId: String? = null,
+        modelProvider: String? = null,
+        hidden: Boolean = false,
+        followProfileConfig: Boolean = false,
+    ): JsonObject = buildJsonObject {
+        put("profile", profile)
+        put("source", SOURCE)
+        if (title != null) put("title", title)
+        if (hidden) put("hidden", true)
+        if (followProfileConfig) put("follow_profile_config", true)
+        if (cwd != null) put("cwd", cwd)
+        if (modelId != null) {
+            put("model", modelId)
+            if (modelProvider != null) put("provider", modelProvider)
+        }
+    }
+
+    /**
+     * `session.title` (iOS `sessionTitle`, `sessionRename`): renames the session `sessionId`
+     * names. A title in use, over 100 characters or the canonical Bot Chat's is 4022 with the
+     * host's message. A canonical host has no such call and takes a fenced `session.mutate`
+     * rename instead (`HermesSessionWrites`).
+     */
+    fun sessionTitle(sessionId: String, title: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("title", title)
+    }
+
+    /**
+     * `session.delete` (iOS `sessionDelete`): deletes that stored session and its messages under
+     * `profile`. The host refuses with 4023 while a runtime holds it; REST `DELETE` has no such
+     * check, which is why a delete never goes over the dashboard's REST route.
+     */
+    fun sessionDelete(profile: String, sessionId: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("profile", profile)
+    }
+
+    /**
+     * `session.branch` (iOS `sessionBranch`): forks `sessionId` into a new session. `name` titles
+     * the branch, else the host takes the parent's next title in its lineage; `count` keeps the
+     * first rows of the host's visible history, else every row is copied. Nothing to copy is
+     * 4008 and a name in use is 5008. A canonical host takes a fenced `session.mutate` branch
+     * instead (`HermesSessionWrites`).
+     */
+    fun sessionBranch(sessionId: String, name: String? = null, count: Int? = null): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        if (name != null) put("name", name)
+        if (count != null) put("count", count)
+    }
+
+    /**
+     * `session.mutate` (iOS `HermesCall.SessionMutation.params`): the one fenced edit a canonical
+     * host takes in place of the dashboard's rename, delete and branch calls. `expected_revision`
+     * comes from the session's own snapshot; every edit but a rename carries the snapshot's
+     * `expected_generation` too. A retry of a lost reply resends the same `requestId`, so the host
+     * answers from its receipt instead of applying the edit twice.
+     */
+    fun sessionMutate(
+        profile: String,
+        sessionId: String,
+        requestId: String,
+        revision: Int,
+        operation: String,
+        payload: JsonObject = JsonObject(emptyMap()),
+        generation: Int? = null,
+    ): JsonObject = buildJsonObject {
+        put("profile", profile)
+        put("session_id", sessionId)
+        put("request_id", requestId)
+        put("expected_revision", revision)
+        put("operation", operation)
+        put("payload", payload)
+        if (operation != MUTATION_RENAME && generation != null) put("expected_generation", generation)
+    }
+
+    /** The operation names `session.mutate` takes (iOS `SessionMutation.Operation.name`). */
+    const val MUTATION_RENAME = "rename"
+    const val MUTATION_DELETE = "delete"
+    const val MUTATION_BRANCH = "branch"
+
     fun promptSubmit(
         sessionId: String,
         text: String,
