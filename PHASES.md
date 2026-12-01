@@ -6,7 +6,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 |---|---|---|---|
 | **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed — signed prerelease [`android-v1.1.3.1`](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) (535 unit + 71 device tests, 0 failures) | **done** (2026-11-30) |
 | **F1** | Triage | 649 ledger rows → 5 buckets (`docs/porting/buckets.md`), acceptance criteria, per-row decisions log | **done** (2026-11-30) |
-| F2 | WebUI layer: fixes + polish | `fix`/`perf` rows for the existing SSE/webui client. **B1 closed** (10 rows: 4 ported, 2 skip-platform, 2 blocked-transport, 2 deferred). **B2 started** (chat, 97 rows): 13 triaged — 9 ported (MEDIA wrapping/inline-code, stale-runtime 409, attachment-only send, dismissable composer error, reasoning session scope, currency-vs-math, refused-steer queue), 4 already-present | in progress (B2) |
+| F2 | WebUI layer: fixes + polish | `fix`/`perf` rows for the existing SSE/webui client. **B1 closed** (10 rows: 4 ported, 2 skip-platform, 2 blocked-transport, 2 deferred). **B2 started** (chat, 97 rows): 15 triaged — 10 ported (MEDIA wrapping/inline-code, stale-runtime 409, attachment-only send, dismissable composer error, reasoning session scope, currency-vs-math, refused-steer queue, file-only mid-run routing), 5 already-present (draft persistence included) | in progress (B2) |
 | — | **B2 next up** | `ec08613f` dismissable composer error, `3225a890` reasoning effort per session, `f177b4ab`/`c6cb3a95` math+currency (needs device smoke), then steer/drafts sub-batches | todo |
 
 | F3 | Transport `/api/ws` | `:core:hermes-transport` — JSON-RPC 2.0, ws-ticket, reconnect, heartbeat | planned |

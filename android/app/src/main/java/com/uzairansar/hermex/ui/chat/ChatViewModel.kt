@@ -1504,15 +1504,26 @@ class ChatViewModel internal constructor(
     fun submitStreamingDraft(behavior: StreamingSendBehavior) {
         val snapshot = _state.value
         val text = snapshot.draft.trim()
-        if (text.isEmpty()) return
-        if (!snapshot.isStreaming) {
-            send()
-            return
-        }
-        when (behavior) {
-            StreamingSendBehavior.Steer -> steer(text)
-            StreamingSendBehavior.Queue -> queueDraft(text, snapshot)
-            StreamingSendBehavior.Interrupt -> {
+        when (
+            StreamingSendRouter.route(
+                text = text,
+                attachmentCount = snapshot.pendingAttachments.size,
+                isStreaming = snapshot.isStreaming,
+                behavior = behavior,
+            )
+        ) {
+            StreamingSendRoute.Ignore -> return
+            StreamingSendRoute.Send -> {
+                send()
+                return
+            }
+            StreamingSendRoute.QueueOnly -> {
+                queueDraft("", snapshot)
+                return
+            }
+            StreamingSendRoute.Queue -> queueDraft(text, snapshot)
+            StreamingSendRoute.Steer -> steer(text)
+            StreamingSendRoute.Interrupt -> {
                 viewModelScope.launch {
                     if (!cancelActiveStream(drainQueue = false)) return@launch
                     submitMessage(
