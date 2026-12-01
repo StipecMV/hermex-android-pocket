@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "HermexAndroid"
 include(":app")
+include(":core:hermes-transport")
