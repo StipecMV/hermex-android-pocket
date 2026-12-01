@@ -631,7 +631,7 @@ bd0a9760	2026-08-31	fix	voice	port-1to1	fix(voice): guard oversized transcriptio
 057c67a3	2026-08-31	fix	chat	already-present	fix(chat): clear recovered connection warnings (#323)
 a80e707f	2026-08-30	fix	voice	port-1to1	fix(voice): let Server First dictation run until the user stops it (#321)
 89e76b71	2026-08-30	fix	sessions	port-1to1	fix(sessions): continue CLI and messaging sessions (#320)
-3225a890	2026-08-30	fix	chat	port-1to1	fix(chat): scope reasoning effort changes to sessions (#319)
+3225a890	2026-08-30	fix	chat	done	fix(chat): scope reasoning effort changes to sessions (#319)
 ed636f2e	2026-08-30	other	-	todo	chore: ignore local research notes (#318)
 4fa0b31b	2026-08-30	fix	chat	port-1to1	fix(chat): keep uncached optimistic messages across active-stream reloads
 cf0e59ce	2026-08-30	perf	chat	port-1to1	perf(chat): skip redundant stream observation writes (#296)

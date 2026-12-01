@@ -259,6 +259,7 @@ data class ReasoningRequest(
     val display: String? = null,
     val model: String? = null,
     val provider: String? = null,
+    @SerialName("session_id") val sessionId: String? = null,
 )
 
 @Serializable

@@ -347,8 +347,8 @@ class ChatRepository(
     suspend fun reasoning(model: ModelSummary?): ReasoningResponse = client.reasoning(model?.id ?: model?.name, model?.provider)
     suspend fun workspaces(): WorkspacesResponse = client.workspaces()
     suspend fun workspaceSuggestions(prefix: String): List<String> = client.workspaceSuggestions(prefix).suggestions.orEmpty()
-    suspend fun setReasoning(effort: String, model: ModelSummary?) {
-        client.setReasoning(effort, model?.id ?: model?.name, model?.provider)
+    suspend fun setReasoning(effort: String, sessionId: String, model: ModelSummary?) {
+        client.setReasoning(effort, sessionId, model?.id ?: model?.name, model?.provider)
     }
 
     suspend fun setReasoningDisplay(display: String): ReasoningResponse = client.setReasoningDisplay(display)
