@@ -106,6 +106,33 @@ criteria (observable outcome + test), and order them by dependency and user valu
 bodies. Do not touch code, do not change the pinned parity target (v2.2.0).
 ```
 
+## 3b. Two jobs, not one
+
+| job | interval | does |
+|---|---|---|
+| **A — sprint tick** | 15 min | the wave from section 1; merges on the **local** test gate, pushes to `master`, where CI is the real gate |
+| **B — phase gate** | 15 min (offset) | cheap check; when the phase block is complete it builds the RC, and on failure it repairs and re-triggers |
+
+Why the split: a PR's CI takes 10–14 min, longer than a 15-min tick. The sprint therefore gates
+on local tests (`:core:hermes-transport:test` + `:app:testDebugUnitTest`, ~3–4 min) and lets CI
+confirm on `master` afterwards. A red `master` is the next tick's first priority.
+
+### The release gate (job B)
+
+1. Read `PHASES.md`. If the current phase still has open `status:todo`/`doing`/`review` issues in
+   its area, do nothing and report `waiting: <n> open`.
+2. If the block is complete and `master` CI is green: bump `versionCode`/`versionName`, commit,
+   push, `gh workflow run android-named-release.yml -f tag_name=android-v<ver> …`, wait for the
+   run, then verify with `aapt2 dump badging` (versionCode + versionName must match the tag).
+3. **On success**: mark the phase done in `PHASES.md`, close its milestone issues, seed the next
+   phase's five issues from the ledger, report the released tag.
+4. **On failure**: do not retry blindly. Read the failing step, open an issue
+   `status:todo area:<area> priority:release-fix` containing the exact error, spawn up to two
+   fix children in their own branches, merge their PRs when local tests pass, then re-dispatch the
+   release run in the same tick. At most **two** repair rounds per tick; a third failure stops and
+   reports `BLOCKED: release …` with the log excerpt.
+5. Never report a version that `aapt2` did not confirm, and never mark a phase done on a red release.
+
 ## 4. Merge order
 
 1. `area:arch` (docs only, no risk), 2. `area:transport`, 3. `area:chat`, 4. `area:bots`,
