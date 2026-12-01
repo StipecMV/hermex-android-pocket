@@ -45,9 +45,15 @@ turns into assignments. Anyone who claims to have "assigned a dev" is wrong by c
 
 ## File ownership (conflict avoidance)
 
+The full boundary — including which layer answers which question — is ADR-12 in
+`docs/porting/decisions.md`. That ADR wins if this table disagrees with it.
+
 | path | owner |
 |---|---|
 | `android/core/hermes-transport/**` | dev-transport |
+| `android/app/src/main/java/**/data/transport/**` (the transport→chat adapter) | dev-transport |
+| `android/app/src/main/java/**/core/network/**` (`SseStreamClient`, `SseEvent`, `SseReplayCursor`) | dev-transport |
+| `android/app/src/main/java/**/data/repository/ChatRepository.kt` | dev-chat |
 | `android/app/src/main/java/**/ui/chat/**` | dev-chat |
 | `android/app/src/main/java/**/ui/bots/**` | dev-bots |
 | `android/app/src/main/java/**/ui/sessions/**`, `ui/settings/**` | dev-sessions |
