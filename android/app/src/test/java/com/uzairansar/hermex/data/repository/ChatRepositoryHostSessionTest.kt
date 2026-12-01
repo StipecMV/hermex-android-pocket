@@ -9,6 +9,7 @@ import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -87,14 +88,16 @@ class ChatRepositoryHostSessionTest {
             repository.hostSessionEvents().collect { seen += it }
         }
 
-        var result: ResultState<Unit>? = null
-        backgroundScope.launch { result = repository.openHostSession("session-1", "personal") }
+        // `openHostSession` suspends until the host answers, so it is started here and settled
+        // by `transport.ready` below. It must run on the test scope: a `backgroundScope` task is
+        // only drained when the test ends, and `advanceUntilIdle` would never start it.
+        val opening = async { repository.openHostSession("session-1", "personal") }
         advanceUntilIdle()
         assertEquals(1, transport.opened)
 
         transport.ready(canonical = true)
         advanceUntilIdle()
-        assertEquals(ResultState.Data(Unit), result)
+        assertEquals(ResultState.Data(Unit), opening.await())
         assertEquals(
             HostSessionState.Attached("personal", "session-1", canonical = true),
             repository.hostSessionState.value,
@@ -120,11 +123,13 @@ class ChatRepositoryHostSessionTest {
         val transport = FakeChatHostTransport()
         val repository = repository(transport, enabled = true, scope = backgroundScope)
 
-        backgroundScope.launch { repository.openHostSession("session-1", "personal") }
+        val opening = async { repository.openHostSession("session-1", "personal") }
         advanceUntilIdle()
         transport.ready()
         advanceUntilIdle()
+        opening.await()
 
+        assertEquals("the socket must have carried the attach", 1, transport.opened)
         assertEquals(
             "the attach must not fall back to REST or SSE",
             0,
