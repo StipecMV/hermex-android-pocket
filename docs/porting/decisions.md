@@ -41,6 +41,7 @@ The port author solved several iOS issues differently; porting them again would 
 | iOS sha | Decision | Reason |
 |---|---|---|
 | `7801a098` (#775) | **port-1to1 — transport half** | iOS sends `client.capabilities {server_requests: true}` as the first frame after `gateway.ready` and refuses to let a screen write before the handshake returns; without it the host withdraws approvals, answers clarify empty and skips sudo/secret. `HermesHandshakePolicy` + `HermesSocketClient` now do the same: `send()` returns null until `Ready`/`Attached`, the announcement goes out immediately after ready, and any JSON-RPC refusal is recorded as `HermesCapabilities.Unsupported` without failing the socket (an older host connects as before). The keepalive half already existed as `HermesHeartbeatPolicy`. The commit's Bots half (`thinking.delta` spinner text, `reasoning.available` consumed) stays open for F5 — the row keeps `port-1to1` until then. |
+<<<<<<< HEAD
 
 ### ADR-12 — the socket ends at `data/transport`; the chat state begins in `ui/chat`
 
@@ -105,3 +106,7 @@ free of Android types, and the view model gains a feed, not socket bookkeeping.
 | `android/app/src/main/java/**/data/repository/ChatRepository.kt` | dev-chat | open a `WebSocket` directly (go through `data/transport`) |
 | `android/app/src/main/java/**/ui/chat/**` | dev-chat | import `okhttp3` or `com.uzairansar.hermex.transport` |
 | `docs/porting/decisions.md`, this section | architect | edit feature code |
+=======
+| `e26e4566` (#1430, fixes #1372) | **port-1to1 — transport half** | iOS `HermesGateway.probe()` sends one `gateway.ping` after a network-path change and treats any frame within `probeDeadline` (8 s) as alive; silence ends the socket as `.transport`. Ported as `HermesProbePolicy` (deadline + the literal `"probe"` id frame) and `HermesSocketClient.probe(deadlineMillis)`: a background send thread runs beside the deadline so a blocked write cannot hold it off, concurrent callers share one ping and one answer, `LOST` closes the socket once (`Disconnected` + one `onFailure`) and a stale socket's callbacks are dropped by a generation counter (iOS `generation`). `HermesNetworkPath.publishesChangeFrom` ports `NetworkPathSnapshot.publishesChange` — first path is news only when offline, a flip is news, an interface change is news only while satisfied — so the Android `ConnectivityManager` callback in F4 can debounce before probing. The commit's `BotReconnectSchedule` (offline hold + retry on return) is **not** ported yet: no Android bot screen or socket consumer exists (the module is not an app dependency until F4), so there is nothing to schedule; it attaches in F5 beside the bot screens. Row closes as `done` for the transport behaviour. |
+| `e26e4566` (harness) | test-only | `HermesSocketClientTest`'s `MockWebServer.close()` in `@After` can throw "Gave up waiting for queue to shut down" when a graceful WebSocket close is still queued under CPU load (5 s idle wait). The teardown now swallows that artefact; every assertion still gates the test. No production contract changed. |
+>>>>>>> origin/master
