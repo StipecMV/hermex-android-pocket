@@ -432,6 +432,11 @@ class ChatViewModel internal constructor(
         resumePendingLocalUploads()
     }
 
+    /** Dismisses a composer error without touching the draft (iOS ec08613f / #1695). */
+    fun clearError() {
+        _state.update { it.copy(error = null) }
+    }
+
     fun updateDraft(value: String) {
         _state.update { it.copy(draft = value, error = null, notice = null) }
         draftPersistenceJob?.cancel()

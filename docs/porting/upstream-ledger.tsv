@@ -22,7 +22,7 @@ e6b80e3b	2026-11-15	other	-	todo	HTML reports: --muted and --primary-foreground 
 8624f8fd	2026-11-14	feat	models	port-topic	feat(models): show readable model names in place of raw ids (#1699)
 18529cac	2026-11-13	fix	chat	port-1to1	fix(chat): open the share sheet from the image lightbox (#1697)
 34a4df01	2026-11-13	feat	i18n	port-topic	feat(i18n): add Persian (fa) localization (#1474)
-ec08613f	2026-11-13	fix	chat	port-1to1	fix(chat): let the user dismiss a composer error, and clear it on the next edit (#1695)
+ec08613f	2026-11-13	fix	chat	done	fix(chat): let the user dismiss a composer error, and clear it on the next edit (#1695)
 5f07e0a8	2026-11-13	feat	sessions	port-topic	feat(sessions): copy a deeplink to a Hermes session (#1691)
 9e29e6c5	2026-11-13	feat	usage	port-topic	feat(usage): a 24-hour window in Usage on Hermes (#1690)
 04c2c90d	2026-11-13	feat	chat	port-topic	feat(chat): attach any file type in a Hermes chat (#1688)
