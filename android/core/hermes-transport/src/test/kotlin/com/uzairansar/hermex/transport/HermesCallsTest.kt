@@ -1,0 +1,103 @@
+package com.uzairansar.hermex.transport
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HermesCallsTest {
+    @Test
+    fun aLegacyResumeClosesOnDisconnectAndACanonicalOneDoesNot() {
+        val legacy = HermesCalls.sessionResume("work", "s-1").toString()
+        val canonical = HermesCalls.sessionResume("work", "s-1", canonical = true).toString()
+
+        assertTrue(legacy.contains("\"close_on_disconnect\":false"))
+        assertTrue(legacy.contains("\"source\":\"gui\""))
+        assertFalse(canonical.contains("close_on_disconnect"))
+        assertTrue(canonical.contains("\"profile\":\"work\""))
+    }
+
+    @Test
+    fun omittingMessagesIsOptIn() {
+        assertTrue(
+            HermesCalls.sessionResume("work", "s-1", omitMessages = true).toString()
+                .contains("\"omit_messages\":true"),
+        )
+        assertFalse(HermesCalls.sessionResume("work", "s-1").toString().contains("omit_messages"))
+    }
+
+    @Test
+    fun replayNamesTheSessionsEpochOnACanonicalHost() {
+        val params = HermesCalls.sessionEventsSince(
+            sessionId = "s-1",
+            lastSeen = 42,
+            profile = "work",
+            replayEpoch = "e-9",
+        ).toString()
+
+        assertTrue(params.contains("\"last_seen\":42"))
+        assertTrue(params.contains("\"profile\":\"work\""))
+        assertTrue(params.contains("\"replay_epoch\":\"e-9\""))
+    }
+
+    @Test
+    fun aSubmitIsQueuedAndCarriesOnlyPathAndMime() {
+        val params = HermesCalls.promptSubmit(
+            sessionId = "s-1",
+            text = "hello",
+            submissionId = "sub-1",
+            fenceProfile = "work",
+            attachments = listOf(HermesAttachment("/tmp/a.png", "image/png")),
+        ).toString()
+
+        assertTrue(params.contains("\"queued\":true"))
+        assertTrue(params.contains("\"submission_id\":\"sub-1\""))
+        assertTrue(params.contains("\"attachments\":[{\"path\":\"/tmp/a.png\",\"mime\":\"image/png\"}]"))
+    }
+
+    @Test
+    fun aFenceAddsTheProfileAndGeneration() {
+        val params = HermesCalls.sessionSteer(
+            sessionId = "s-1",
+            text = "go on",
+            fence = HermesFence(profile = "work", generation = 3),
+        ).toString()
+
+        assertTrue(params.contains("\"execution_generation\":3"))
+        assertTrue(params.contains("\"profile\":\"work\""))
+    }
+
+    @Test
+    fun anInterruptWithoutAFenceIsJustTheSession() {
+        assertEquals("""{"session_id":"s-1"}""", HermesCalls.sessionInterrupt("s-1").toString())
+    }
+
+    @Test
+    fun aCanonicalApprovalAnswersByPromptId() {
+        val canonical = HermesCalls.approvalRespond(
+            sessionId = "s-1",
+            requestId = "req-1",
+            choice = "approve",
+            promptId = "prompt-1",
+        ).toString()
+
+        assertFalse(canonical.contains("request_id"))
+        assertTrue(canonical.contains("\"prompt_id\":\"prompt-1\""))
+        assertTrue(canonical.contains("\"choice\":\"approve\""))
+    }
+
+    @Test
+    fun aLegacyApprovalKeepsTheRequestId() {
+        val legacy = HermesCalls.approvalRespond("s-1", "req-1", "deny").toString()
+
+        assertTrue(legacy.contains("\"request_id\":\"req-1\""))
+        assertFalse(legacy.contains("prompt_id"))
+    }
+
+    @Test
+    fun aDetachNamesTheSubscription() {
+        val params = HermesCalls.sessionDetach("work", "s-1", "sub-7").toString()
+
+        assertTrue(params.contains("\"subscription_id\":\"sub-7\""))
+    }
+}
