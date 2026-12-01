@@ -38,6 +38,7 @@ class HermesSocketClientTest {
         val frames = CopyOnWriteArrayList<HermesServerFrame>()
         val failures = CopyOnWriteArrayList<String>()
         val ready = CountDownLatch(1)
+        val opened = CountDownLatch(1)
         val firstRequest = AtomicReference<String>()
         val firstResult = CountDownLatch(1)
 
@@ -50,6 +51,7 @@ class HermesSocketClientTest {
 
         override fun onFrame(frame: HermesServerFrame) {
             frames += frame
+            if (frame is HermesServerFrame.Event && frame.type == "socket.open") opened.countDown()
             if (frame is HermesServerFrame.Event && frame.type == "message.delta") delta.countDown()
         }
 
@@ -58,15 +60,34 @@ class HermesSocketClientTest {
         }
     }
 
-    private fun enqueueHandshake(onText: (WebSocket, String) -> Unit = { _, _ -> }) {
+    private companion object {
+        const val READY_FRAME =
+            """{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"replay_epoch":"e-1","session_authority":true}}}"""
+    }
+
+    /**
+     * Enqueues the socket. `holdReady` lets a test keep the handshake unfinished, so the
+     * pre-ready behaviour is exercised without racing the server. Returns the server's end.
+     */
+    private fun enqueueHandshake(
+        holdReady: CountDownLatch? = null,
+        onText: (WebSocket, String) -> Unit = { _, _ -> },
+    ): AtomicReference<WebSocket> {
+        val peer = AtomicReference<WebSocket>()
         server.enqueue(
             MockResponse.Builder()
                 .webSocketUpgrade(
                     object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
-                            webSocket.send(
-                                """{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"replay_epoch":"e-1","session_authority":true}}}""",
-                            )
+                            peer.set(webSocket)
+                            if (holdReady == null) {
+                                webSocket.send(READY_FRAME)
+                            } else {
+                                Thread {
+                                    holdReady.await(5, TimeUnit.SECONDS)
+                                    webSocket.send(READY_FRAME)
+                                }.apply { isDaemon = true }.start()
+                            }
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -76,6 +97,24 @@ class HermesSocketClientTest {
                 )
                 .build(),
         )
+        return peer
+    }
+
+    private fun idOf(frame: String): String =
+        Regex("\"id\":(\\d+)").find(frame)?.groupValues?.get(1)
+            ?: throw AssertionError("no id in $frame")
+
+    private fun awaitCapabilities(
+        socket: HermesSocketClient,
+        expected: HermesCapabilities,
+        timeoutMillis: Long = 5_000,
+    ): HermesCapabilities {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            if (socket.capabilities == expected) return expected
+            Thread.sleep(20)
+        }
+        return socket.capabilities
     }
 
     private fun socketUrl(): String = server.url("/api/ws").toString().replace("http://", "ws://")
@@ -98,7 +137,7 @@ class HermesSocketClientTest {
         val reply = CountDownLatch(1)
         enqueueHandshake { webSocket, text ->
             if (text.contains("\"method\":\"session.resume\"")) {
-                webSocket.send("""{"jsonrpc":"2.0","id":1,"result":{"ok":true}}""")
+                webSocket.send("""{"jsonrpc":"2.0","id":${idOf(text)},"result":{"ok":true}}""")
                 webSocket.send("""{"jsonrpc":"2.0","method":"event","params":{"type":"message.delta","payload":{"text":"hi"}}}""")
             }
         }
@@ -138,5 +177,76 @@ class HermesSocketClientTest {
         client.close()
 
         assertEquals(HermesTransportState.Disconnected, client.state)
+    }
+
+    @Test
+    fun theCapabilityAnnouncementIsTheFirstFrameAfterReady() {
+        val firstFrame = AtomicReference<String>()
+        val announced = CountDownLatch(1)
+        enqueueHandshake { _, text ->
+            if (firstFrame.compareAndSet(null, text)) announced.countDown()
+        }
+        val recorder = Recorder()
+        val socket = HermesSocketClient(client, socketUrl(), listener = recorder)
+        socket.connect()
+
+        assertTrue("gateway.ready never arrived", recorder.ready.await(5, TimeUnit.SECONDS))
+        assertTrue("no outbound frame after the handshake", announced.await(5, TimeUnit.SECONDS))
+        val frame = firstFrame.get()
+        assertTrue("first outbound frame was $frame", frame.contains("\"method\":\"client.capabilities\""))
+        assertTrue("the announcement must ask for server requests: $frame", frame.contains("\"server_requests\":true"))
+    }
+
+    @Test
+    fun nothingIsSentBeforeTheHandshakeCompletes() {
+        val hold = CountDownLatch(1)
+        enqueueHandshake(holdReady = hold)
+        val recorder = Recorder()
+        val socket = HermesSocketClient(client, socketUrl(), listener = recorder)
+        socket.connect()
+
+        assertTrue("socket never opened", recorder.opened.await(5, TimeUnit.SECONDS))
+        assertNull(
+            "a call before gateway.ready must not be written",
+            socket.send(HermesMethod.GatewayPing),
+        )
+        assertEquals(HermesCapabilities.Unknown, socket.capabilities)
+
+        hold.countDown()
+        assertTrue("gateway.ready never arrived", recorder.ready.await(5, TimeUnit.SECONDS))
+        assertNotNull("a ready socket must accept calls", socket.send(HermesMethod.GatewayPing))
+    }
+
+    @Test
+    fun aRefusedCapabilityAnnouncementLeavesTheSocketUsable() {
+        val answered = CountDownLatch(1)
+        enqueueHandshake { webSocket, text ->
+            if (text.contains("\"method\":\"client.capabilities\"")) {
+                webSocket.send(
+                    """{"jsonrpc":"2.0","id":${idOf(text)},"error":{"code":-32601,"message":"method not found"}}""",
+                )
+                answered.countDown()
+            } else if (text.contains("\"method\":\"session.resume\"")) {
+                webSocket.send("""{"jsonrpc":"2.0","id":${idOf(text)},"result":{"ok":true}}""")
+            }
+        }
+        val recorder = Recorder()
+        val socket = HermesSocketClient(client, socketUrl(), listener = recorder)
+        socket.connect()
+
+        assertTrue("gateway.ready never arrived", recorder.ready.await(5, TimeUnit.SECONDS))
+        assertTrue("the announcement was never refused", answered.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            "an older host must read as Unsupported, not as a dead socket",
+            HermesCapabilities.Unsupported,
+            awaitCapabilities(socket, HermesCapabilities.Unsupported),
+        )
+        assertTrue(recorder.failures.isEmpty())
+        assertTrue(socket.state is HermesTransportState.Ready)
+
+        val replied = CountDownLatch(1)
+        val id = socket.send(HermesMethod.SessionResume, HermesCalls.sessionResume("work", "s-1")) { replied.countDown() }
+        assertNotNull("a refused capability must not block the chat calls", id)
+        assertTrue("the chat call got no reply", replied.await(5, TimeUnit.SECONDS))
     }
 }
