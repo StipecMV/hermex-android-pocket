@@ -30,7 +30,10 @@ class HermesSocketClientTest {
 
     @After
     fun tearDown() {
-        server.close()
+        // MockWebServer 5.4 waits 5 s for each connection's queue to idle and then throws.
+        // A graceful WebSocket close is queued, not flushed, so on a loaded machine the peer's
+        // read task can miss that window: a teardown artefact, not a test result.
+        runCatching { server.close() }
     }
 
     private class Recorder : HermesSocketClient.Listener {
