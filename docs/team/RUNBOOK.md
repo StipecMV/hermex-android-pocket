@@ -125,6 +125,10 @@ gh run list --repo … --branch <branch> -L 1        # then watch it
 
 A branch is mergeable only when that dispatched run is green. Never merge on "it looked fine locally".
 
+Device tests are not part of that gate: the three managed-device `*DebugAndroidTest` runs live in
+`android-device-tests.yml` (workflow_dispatch only, non-blocking), so a red device run never blocks a
+merge — dispatch it only when a change touches device-only behaviour.
+
 Why the split: a PR's CI takes 10–14 min, longer than a 15-min tick. The sprint therefore gates
 on local tests (`:core:hermes-transport:test` + `:app:testDebugUnitTest`, ~3–4 min) and lets CI
 confirm on `master` afterwards. A red `master` is the next tick's first priority.
