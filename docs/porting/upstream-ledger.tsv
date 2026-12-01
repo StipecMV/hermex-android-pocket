@@ -168,7 +168,7 @@ e26e4566	2026-10-29	fix	hermes	port-1to1	fix(hermes): probe the gateway socket w
 988063ce	2026-10-29	perf	bots	port-1to1	perf(bots): show the cached roster while the inbox connects (#1427)
 9905e063	2026-10-29	perf	chat	port-1to1	perf(chat): load transcript media only once it scrolls into view (#1424)
 033cdf0e	2026-10-29	feat	chat	port-topic	feat(chat): make hardware-keyboard sending truthful and complete (#1428)
-3d8be3ab	2026-10-29	fix	chat	port-1to1	fix(chat): keep the composer editable while the chat is offline (#1425)
+3d8be3ab	2026-10-29	fix	chat	done	fix(chat): keep the composer editable while the chat is offline (#1425)
 d4201689	2026-10-29	fix	chat	done	fix(chat): queue a file-only draft mid-run instead of offering Stop (#1423)
 b9b426b9	2026-10-28	fix	hermes	port-1to1	fix(hermes): balance the Bots and Sessions switch (#1345)
 faec02c3	2026-10-28	feat	chat	port-topic	feat(chat): explain approval commands in plain words (#1326)

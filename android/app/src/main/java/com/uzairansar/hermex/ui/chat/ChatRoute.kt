@@ -2290,7 +2290,9 @@ private fun ComposerSurface(
                     .heightIn(min = 52.dp, max = 132.dp)
                     .padding(horizontal = 18.dp, vertical = 14.dp)
                     .semantics { contentDescription = messageDescription },
-                enabled = !state.isViewingCachedData,
+                // iOS 3d8be3ab / #1425: the composer stays editable while the chat is offline,
+                // so a reply can be drafted before the connection returns. Sending stays gated.
+                enabled = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = if (state.isViewingCachedData) {
                         MaterialTheme.colorScheme.secondary
