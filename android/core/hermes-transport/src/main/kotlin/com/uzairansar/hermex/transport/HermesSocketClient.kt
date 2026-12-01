@@ -42,8 +42,17 @@ class HermesSocketClient(
     var state: HermesTransportState = HermesTransportState.Disconnected
         private set
 
+    /**
+     * Whether this socket's `client.capabilities` announcement was accepted. `Unknown` until the
+     * host answers; every new socket starts over because the answer belongs to the host reached.
+     */
+    @Volatile
+    var capabilities: HermesCapabilities = HermesCapabilities.Unknown
+        private set
+
     /** Opens the socket; the state becomes `Ready` only when `gateway.ready` arrives. */
     fun connect() {
+        capabilities = HermesCapabilities.Unknown
         updateState(HermesTransportState.Connecting)
         val request = Request.Builder()
             .url(url)
@@ -53,16 +62,29 @@ class HermesSocketClient(
     }
 
     /**
-     * Sends one request. Returns the id it used, or null when the socket is not open — a caller
+     * Sends one request. Returns the id it used, or null when nothing may be sent yet — a caller
      * that gets null must treat the turn as unsent rather than assume delivery.
+     *
+     * Before `gateway.ready` the answer is always null: iOS sends `client.capabilities` as the
+     * first outbound frame and no screen writes until the handshake returns, so a chat call can
+     * never overtake the announcement.
      */
     fun send(
         method: String,
         params: JsonObject = JsonObject(emptyMap()),
         onResponse: ((HermesServerFrame) -> Unit)? = null,
     ): Long? {
+        if (!HermesHandshakePolicy.maySend(state)) return null
+        return write(method, params, onResponse)
+    }
+
+    /** Writes a frame regardless of handshake state; only the handshake's own calls bypass. */
+    private fun write(
+        method: String,
+        params: JsonObject = JsonObject(emptyMap()),
+        onResponse: ((HermesServerFrame) -> Unit)? = null,
+    ): Long? {
         val webSocket = socket ?: return null
-        if (state == HermesTransportState.Disconnected) return null
         val id = nextId.incrementAndGet()
         if (onResponse != null) pending[id] = onResponse
         val frame = HermesRequest(id = id, method = method, params = params).encode()
@@ -73,6 +95,22 @@ class HermesSocketClient(
         return id
     }
 
+    /**
+     * Announces server→client request support, the first frame after the handshake. A refusal is
+     * recorded as [HermesCapabilities.Unsupported] and the socket keeps working; a failed write
+     * means the socket is already gone, which the listener reports.
+     */
+    private fun announceCapabilities() {
+        write(
+            method = HermesMethod.ClientCapabilities,
+            params = HermesHandshakePolicy.capabilitiesParams(),
+        ) { frame ->
+            HermesHandshakePolicy.capabilityAnswer(frame)?.let { answer ->
+                capabilities = capabilities.after(answer)
+            }
+        }
+    }
+
     /** Sends a heartbeat; the host answers with a `gateway.ping` result. */
     fun ping(onResponse: ((HermesServerFrame) -> Unit)? = null): Long? =
         send(HermesMethod.GatewayPing, JsonObject(emptyMap()), onResponse)
@@ -81,6 +119,7 @@ class HermesSocketClient(
         socket?.close(NORMAL_CLOSURE, reason)
         socket = null
         pending.clear()
+        capabilities = HermesCapabilities.Unknown
         updateState(HermesTransportState.Disconnected)
     }
 
@@ -102,7 +141,10 @@ class HermesSocketClient(
         override fun onMessage(webSocket: WebSocket, text: String) {
             val frame = HermesFrameCodec.decode(text) ?: return
             if (frame is HermesServerFrame.Event) {
-                HermesHandshake.ready(frame)?.let { ready -> updateState(ready) }
+                HermesHandshake.ready(frame)?.let { ready ->
+                    updateState(ready)
+                    announceCapabilities()
+                }
             }
             frame.idOrNull()?.let { id -> pending.remove(id)?.invoke(frame) }
             listener.onFrame(frame)
@@ -115,12 +157,14 @@ class HermesSocketClient(
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             socket = null
             pending.clear()
+            capabilities = HermesCapabilities.Unknown
             updateState(HermesTransportState.Disconnected)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             socket = null
             pending.clear()
+            capabilities = HermesCapabilities.Unknown
             updateState(HermesTransportState.Disconnected)
             listener.onFailure(t.message ?: "socket failure")
         }

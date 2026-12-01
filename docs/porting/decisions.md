@@ -36,3 +36,8 @@ The port author solved several iOS issues differently; porting them again would 
 | `3d8be3ab` | ported | the composer no longer disables itself while the transcript comes from cache (`isViewingCachedData`); drafting offline works and the draft is persisted, sending stays gated. Needs a device smoke test. |
 | `6c96d1dd` | skip-platform | Android has no transcript fold layer and no `delegation_completion` handling — every message is its own row, so the folding bug (#1706) cannot occur. |
 | `62aee355` | skip-platform | the empty trailing button is a SwiftUI `ToolbarItem` artefact; Compose composes actions conditionally, so there is no blank cluster to remove. |
+### F3 transport
+
+| iOS sha | Decision | Reason |
+|---|---|---|
+| `7801a098` (#775) | **port-1to1 — transport half** | iOS sends `client.capabilities {server_requests: true}` as the first frame after `gateway.ready` and refuses to let a screen write before the handshake returns; without it the host withdraws approvals, answers clarify empty and skips sudo/secret. `HermesHandshakePolicy` + `HermesSocketClient` now do the same: `send()` returns null until `Ready`/`Attached`, the announcement goes out immediately after ready, and any JSON-RPC refusal is recorded as `HermesCapabilities.Unsupported` without failing the socket (an older host connects as before). The keepalive half already existed as `HermesHeartbeatPolicy`. The commit's Bots half (`thinking.delta` spinner text, `reasoning.available` consumed) stays open for F5 — the row keeps `port-1to1` until then. |
