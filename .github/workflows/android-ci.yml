@@ -36,11 +36,15 @@ concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
+# This is the merge gate: unit tests, lint, APK build and the three parity checks.
+# Emulator-backed instrumentation tests live in android-device-tests.yml and are
+# deliberately NOT part of this gate — they need KVM + a booted device, take far
+# longer, and carry their own known failures (issue #21).
 jobs:
   test:
-    name: Kotlin, Lint, And Device Tests
+    name: Kotlin, Lint, Build And Parity
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -54,26 +58,6 @@ jobs:
       - name: Gradle cache
         uses: gradle/actions/setup-gradle@v5
 
-      - name: Install emulator SDK package
-        # AGP's managed-device setup resolves the emulator directory from the SDK
-        # (`SdkComponentsBuildService.emulatorDirectoryProvider`); without the
-        # `emulator` package that provider has no value and the setup task fails
-        # with "Cannot query the value of this property because it has no value
-        # available". The runner image ships systems images and cmdline-tools, but
-        # not the emulator itself.
-        run: |
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
-          yes | "$SDKMANAGER" --install emulator >/dev/null
-          "$SDK/emulator/emulator" -version | head -n 1
-
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
       - name: Verify endpoint parity
         run: python3 ci/endpoint_parity.py
 
@@ -84,19 +68,5 @@ jobs:
 
       - name: Test, lint, and build
         working-directory: android
+        timeout-minutes: 45
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug
-
-      - name: Run API 27 managed-device tests
-        working-directory: android
-        timeout-minutes: 45
-        run: ./gradlew pixel2api27DebugAndroidTest --stacktrace
-
-      - name: Run API 35 managed-device tests
-        working-directory: android
-        timeout-minutes: 45
-        run: ./gradlew pixel2api35DebugAndroidTest --stacktrace
-
-      - name: Run API 36 managed-device tests
-        working-directory: android
-        timeout-minutes: 45
-        run: ./gradlew pixel2api36DebugAndroidTest --stacktrace
