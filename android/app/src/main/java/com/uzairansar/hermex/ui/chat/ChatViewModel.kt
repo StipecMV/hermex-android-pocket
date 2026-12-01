@@ -2195,19 +2195,35 @@ class ChatViewModel internal constructor(
                         ?.trim()
                         ?.takeIf { it.isNotBlank() }
                         ?.replace('_', ' ')
-                    _state.update {
-                        it.copy(
-                            draft = if (accepted) draftAfterConsuming(it.draft, text) else it.draft,
-                            isRunningSessionAction = false,
-                            notice = if (accepted) "Steering sent." else null,
-                            error = if (accepted) null else responseError ?: rejection?.let { reason ->
-                                "Steering was not accepted: $reason."
-                            } ?: "The active response could not be steered.",
-                        )
+                    if (accepted) {
+                        _state.update {
+                            it.copy(
+                                draft = draftAfterConsuming(it.draft, text),
+                                isRunningSessionAction = false,
+                                notice = "Steering sent.",
+                                error = null,
+                            )
+                        }
+                    } else {
+                        queueDraft(text, _state.value)
+                        _state.update {
+                            it.copy(
+                                isRunningSessionAction = false,
+                                error = null,
+                                notice = SteerFallbackPolicy.notice(responseError ?: rejection),
+                            )
+                        }
                     }
                 }
                 .onFailure { error ->
-                    _state.update { it.copy(isRunningSessionAction = false, error = error.message ?: "Could not steer the response.") }
+                    queueDraft(text, _state.value)
+                    _state.update {
+                        it.copy(
+                            isRunningSessionAction = false,
+                            error = null,
+                            notice = SteerFallbackPolicy.notice(error.message),
+                        )
+                    }
                 }
         }
     }
