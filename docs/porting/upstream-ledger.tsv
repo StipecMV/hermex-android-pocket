@@ -163,7 +163,7 @@ abe9f6f1	2026-10-29	fix	chat	port-1to1	fix(chat): delay and hold the stream reco
 84d83869	2026-10-29	feat	sessions	port-topic	feat(sessions): archive a session with a full swipe (#1433)
 6c9156d8	2026-10-29	fix	hermes	port-1to1	fix(hermes): let the composer's `@` panel find files in any folder (#1432)
 a1db996e	2026-10-29	fix	sessions	skip-platform	fix(sessions): restore iPad keyboard commands on the Hermes home (#1431)
-e26e4566	2026-10-29	fix	hermes	port-1to1	fix(hermes): probe the gateway socket when the network changes (#1430)
+e26e4566	2026-10-29	fix	hermes	done	fix(hermes): probe the gateway socket when the network changes (#1430)
 217beb69	2026-10-29	other	-	todo	test: share observation waits and flag sleep-based test ordering in CI (#1429)
 988063ce	2026-10-29	perf	bots	port-1to1	perf(bots): show the cached roster while the inbox connects (#1427)
 9905e063	2026-10-29	perf	chat	port-1to1	perf(chat): load transcript media only once it scrolls into view (#1424)
