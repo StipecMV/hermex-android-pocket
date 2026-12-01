@@ -1,0 +1,121 @@
+package com.uzairansar.hermex.data.transport
+
+import com.uzairansar.hermex.transport.HermesCapabilities
+import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.transport.HermesTransportState
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * A scripted host: no socket, no OkHttp. Every frame the transport "receives" is delivered by
+ * the test, and every frame it writes is recorded, so the attach / stream / detach sequence can
+ * be asserted exactly.
+ */
+internal class FakeChatHostTransport(
+    private var current: HermesTransportState = HermesTransportState.Disconnected,
+) : ChatHostTransport {
+
+    data class Sent(val id: Long, val method: String, val params: JsonObject)
+
+    val sent = CopyOnWriteArrayList<Sent>()
+    val listeners = CopyOnWriteArrayList<ChatHostTransport.Listener>()
+
+    var opened = 0
+        private set
+    var closed = 0
+        private set
+    var closeReason: String? = null
+        private set
+
+    private val ids = AtomicLong(0)
+
+    /**
+     * The host's answer to one request: a frame, or null for silence. The default accepts a
+     * canonical `session.resume` with a subscription id, which is what a 0.22.1+ listener does.
+     */
+    var answer: (method: String, id: Long) -> HermesServerFrame? = { method, id ->
+        when (method) {
+            HermesMethod.SessionResume -> HermesServerFrame.Response(
+                id = id,
+                result = buildJsonObject {
+                    put("session_id", SESSION_ID)
+                    put("subscription_id", SUBSCRIPTION_ID)
+                },
+            )
+
+            else -> null
+        }
+    }
+
+    override val state: HermesTransportState
+        get() = current
+
+    override val capabilities: HermesCapabilities
+        get() = HermesCapabilities.Unknown
+
+    override fun open(listener: ChatHostTransport.Listener) {
+        opened += 1
+        listeners += listener
+        current = HermesTransportState.Connecting
+        listener.onState(current)
+    }
+
+    override fun send(
+        method: String,
+        params: JsonObject,
+        onResponse: ((HermesServerFrame) -> Unit)?,
+    ): Long? {
+        val id = ids.incrementAndGet()
+        sent += Sent(id, method, params)
+        answer(method, id)?.let { frame -> onResponse?.invoke(frame) }
+        return id
+    }
+
+    override fun close(reason: String) {
+        closed += 1
+        closeReason = reason
+        current = HermesTransportState.Disconnected
+    }
+
+    /** The host finished its handshake; a canonical host says so with `session_authority`. */
+    fun ready(epoch: String = "epoch-1", canonical: Boolean = true) {
+        current = HermesTransportState.Ready(epoch, canonical)
+        listeners.lastOrNull()?.onState(current)
+    }
+
+    fun deliver(frame: HermesServerFrame) {
+        listeners.lastOrNull()?.onFrame(frame)
+    }
+
+    fun event(type: String, payload: JsonObject = JsonObject(emptyMap()), seq: Int? = null) {
+        val raw = buildJsonObject {
+            if (seq != null) put("seq", seq)
+            put("payload", payload)
+        }
+        deliver(HermesServerFrame.Event(type = type, payload = payload, raw = raw))
+    }
+
+    fun emphasisDelta(text: String, seq: Int? = null) {
+        event("message.delta", buildJsonObject { put("text", text) }, seq)
+    }
+
+    /** The socket ends under the caller: the transport reports the drop, then `Disconnected`. */
+    fun drop(reason: String = "socket failure") {
+        current = HermesTransportState.Disconnected
+        listeners.lastOrNull()?.onFailure(reason)
+        listeners.lastOrNull()?.onState(current)
+    }
+
+    fun methods(): List<String> = sent.map { it.method }
+
+    fun sentOf(method: String): Sent? = sent.lastOrNull { it.method == method }
+
+    companion object {
+        const val SESSION_ID = "session-1"
+        const val SUBSCRIPTION_ID = "sub-1"
+    }
+}
