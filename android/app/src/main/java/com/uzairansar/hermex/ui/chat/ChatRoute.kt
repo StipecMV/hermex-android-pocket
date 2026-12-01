@@ -2074,14 +2074,11 @@ private fun InlineNotice(
             modifier = Modifier.weight(1f),
         )
         if (onDismiss != null) {
-            Text(
-                text = "\u00d7",
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 6.dp)
-                    .testTag("inline_notice_dismiss"),
+            HermexIconButton(
+                label = localizedString("Close"),
+                symbol = "\u00d7",
+                onClick = onDismiss,
+                modifier = Modifier.testTag("inline_notice_dismiss"),
             )
         }
     }
