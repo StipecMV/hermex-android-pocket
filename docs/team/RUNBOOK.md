@@ -1,0 +1,122 @@
+# Team runbook — one cron tick
+
+Short prompt, versioned procedure. The cron job says only: *read this file and run a tick*.
+Everything below is what the PM (the cron agent) executes.
+
+## 0. Preconditions
+
+- Repo: `/home/hp-z6-workstation/workspace/hermex-android-pocket` (branch `master`, remote `origin`).
+- Build: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/home/hp-z6-workstation/Android/Sdk ./gradlew …` inside `android/`.
+- iOS reference: `/tmp/ios-2.2` (sparse checkout of `v2.2.0`; re-clone if missing, see PHASES.md).
+- Board: GitHub Issues + `docs/team/BOARD.md` (regenerate with `python3 scripts/team_board.py`).
+- Hard limits: **at most 10 subagents per tick**; a subagent cannot delegate, ask questions, or merge.
+
+## 1. Tick budget
+
+One tick = one wave. Do not try to finish a phase in a tick.
+
+| wave | agents | who |
+|---|---|---|
+| 1 | 5 | dev-transport, dev-chat, dev-bots, dev-sessions, dev-platform |
+| 1b | 3 | tester A, tester B, architect |
+| 1c | 2 | SM (board hygiene), PO (acceptance criteria for the next 5 issues) |
+
+Total 10 children — the ceiling. If an issue is not ready, spawn a smaller wave rather than
+inventing work.
+
+## 2. PM sequence
+
+1. `python3 scripts/team_board.py` — refresh the snapshot.
+2. Read `BOARD.md`; pick up to five `status:todo` issues, one per area, respecting dependencies
+   (transport before chat; nothing in F5+ before F4's socket wiring is merged).
+3. For each pick: `gh issue edit <n> --add-label status:doing --remove-label status:todo` and
+   `gh issue edit <n> --add-assignee @me`.
+4. Spawn wave 1 with `delegate_task` (all five in one call). Give each child the brief from
+   section 3, the issue number, and its worktree path.
+5. While wave 1 runs, spawn wave 1b (testers + architect) against the previous tick's merged code.
+6. Collect results. For each PR: wait for CI (`gh pr checks <n> --watch`), then merge with
+   `gh pr merge <n> --merge --delete-branch` **only if green**.
+7. On merge: close the issue (`status:done`), update `PHASES.md`/ledger, regenerate `BOARD.md`.
+8. When a block is complete: bump `versionCode`/`versionName`, run
+   `gh workflow run android-named-release.yml -f tag_name=android-v<ver> …`, then verify the APK
+   with `aapt2 dump badging` before reporting the version.
+9. Report (Telegram, ≤15 lines): merged PRs, tests, version, blockers, next tick's picks.
+
+## 3. Child briefs
+
+Every brief must contain: repo path, worktree path, branch name, the issue number, the iOS file
+to read, the acceptance criteria, the build command, and the rules below. A child that is not
+told where to work will work in `master`.
+
+### dev-<area>
+
+```
+You are dev-<area> on the Hermex Pocket port. Work ONLY in <worktree> on branch <branch>.
+Issue: #<n> — <title> (acceptance criteria are in the issue body; read it with gh issue view <n>).
+Read the iOS implementation first: /tmp/ios-2.2/<path>. Copy the behaviour, cite the commit in the
+commit message ("[ios <sha> #<issue>]").
+Rules:
+- never touch master, never edit files outside <area> ownership (docs/team/ROLES.md)
+- add at least one unit test that fails without your change
+- run: cd android && ./gradlew :core:hermes-transport:test :app:testDebugUnitTest --no-daemon
+- commit, push branch, open a PR with `gh pr create --fill --base master`, mark the issue status:review
+- if blocked: comment "BLOCKED: …" on the issue, return "BLOCKED: …" as your first line, stop
+Report: branch, commit hash, test counts, PR number, or BLOCKED.
+```
+
+### tester A
+
+```
+You are tester A. Add or fix tests for the code merged since the last tick (git log --since="60 min ago").
+Do not change production code. One branch, one PR, same build command. Report test counts.
+```
+
+### tester B
+
+```
+You are tester B. Run the parity gates on master: python3 ci/endpoint_parity.py,
+python3 ci/generate_android_localization_catalog.py --check, python3 ci/migrate_android_compose_literals.py --check.
+Then verify the newest release APK with aapt2 dump badging (versionCode/versionName must match the tag).
+Report pass/fail per gate with the exact failing line.
+```
+
+### architect
+
+```
+You are the architect. Read one merged PR (PM names it) and decide whether the boundary between
+:core:hermes-transport and the chat layer is still honest. Write ONE ADR into
+docs/porting/decisions.md (decision, why, what it forbids), open a PR, and return a verdict:
+APPROVE / CHANGES: <one line>. Never merge, never edit feature code.
+```
+
+### SM
+
+```
+You are the scrum master. Do not touch code. Report: issues stuck in status:doing > 60 min,
+issues in status:review with failing CI, issues missing acceptance criteria, and the proposed
+split of the next five issues into one increment each. Write the report as an issue comment on
+the oldest affected issue and return a 10-line summary.
+```
+
+### PO
+
+```
+You are the product owner. For the next five status:todo issues write or tighten acceptance
+criteria (observable outcome + test), and order them by dependency and user value. Edit the issue
+bodies. Do not touch code, do not change the pinned parity target (v2.2.0).
+```
+
+## 4. Merge order
+
+1. `area:arch` (docs only, no risk), 2. `area:transport`, 3. `area:chat`, 4. `area:bots`,
+5. `area:sessions`, 6. `area:platform`, 7. `area:tests`.
+
+A PR that conflicts with an already-merged one goes back to its author as `BLOCKED: rebase on master`.
+
+## 5. What the PM must never do
+
+- merge a red PR "because the code looked fine",
+- mark a ledger row `done` without a merged commit,
+- let a child push to `master`,
+- report a version that `aapt2` did not confirm,
+- spawn more than 10 children, or a child that is asked to spawn its own team.

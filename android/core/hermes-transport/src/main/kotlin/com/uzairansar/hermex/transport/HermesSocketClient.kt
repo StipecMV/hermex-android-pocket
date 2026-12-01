@@ -7,7 +7,9 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -35,8 +37,19 @@ class HermesSocketClient(
     private val nextId = AtomicLong(0)
     private val pending = ConcurrentHashMap<Long, (HermesServerFrame) -> Unit>()
 
+    /** Frames this socket has received; the probe's proof of life. */
+    private val activity = AtomicLong(0)
+
     @Volatile
     private var socket: WebSocket? = null
+
+    /**
+     * Numbers sockets. A frame, failure or close from an older one is ignored, so a socket
+     * closed by the probe (or by a reconnect) cannot report over its replacement. iOS
+     * `HermesGateway.generation` does the same.
+     */
+    @Volatile
+    private var generation = 0
 
     @Volatile
     var state: HermesTransportState = HermesTransportState.Disconnected
@@ -50,6 +63,29 @@ class HermesSocketClient(
     var capabilities: HermesCapabilities = HermesCapabilities.Unknown
         private set
 
+    private val probeLock = Any()
+
+    /** The probe in flight, if any; every `probe()` call made meanwhile waits on it. */
+    private var probeInFlight: ProbeWaiter? = null
+
+    private class ProbeWaiter {
+        private val done = CountDownLatch(1)
+
+        @Volatile
+        var outcome: HermesProbeOutcome = HermesProbeOutcome.NOT_OPEN
+            private set
+
+        fun await(): HermesProbeOutcome {
+            done.await()
+            return outcome
+        }
+
+        fun finish(result: HermesProbeOutcome) {
+            outcome = result
+            done.countDown()
+        }
+    }
+
     /** Opens the socket; the state becomes `Ready` only when `gateway.ready` arrives. */
     fun connect() {
         capabilities = HermesCapabilities.Unknown
@@ -58,7 +94,8 @@ class HermesSocketClient(
             .url(url)
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
-        socket = client.newWebSocket(request, SocketListener())
+        val owner = ++generation
+        socket = client.newWebSocket(request, SocketListener(owner))
     }
 
     /**
@@ -76,6 +113,85 @@ class HermesSocketClient(
     ): Long? {
         if (!HermesHandshakePolicy.maySend(state)) return null
         return write(method, params, onResponse)
+    }
+
+    /**
+     * Checks the open socket after the network path changed (#1372): writes one `gateway.ping`
+     * and counts any frame from this socket within `deadlineMillis` as proof of life. Silence
+     * closes it as lost and tells the listener, so reconnects start from a fresh socket instead
+     * of waiting out the heartbeat.
+     *
+     * Blocks the calling thread until the probe settles (at most `deadlineMillis`); call it from
+     * a background thread. Concurrent calls share one ping and one answer, like iOS
+     * `HermesGateway.probe()`. Nothing is sent while no socket is open or while it connects.
+     */
+    fun probe(deadlineMillis: Long = HermesProbePolicy.DEADLINE_MILLIS): HermesProbeOutcome {
+        val waiter: ProbeWaiter
+        synchronized(probeLock) {
+            probeInFlight?.let { existing -> return existing.await() }
+            if (socket == null || !HermesProbePolicy.mayProbe(state)) return HermesProbeOutcome.NOT_OPEN
+            waiter = ProbeWaiter()
+            probeInFlight = waiter
+        }
+        return runProbe(waiter, deadlineMillis)
+    }
+
+    private fun runProbe(waiter: ProbeWaiter, deadlineMillis: Long): HermesProbeOutcome {
+        val owned = socket
+        val startedAt = activity.get()
+        // Sent beside the deadline rather than before it, so a blocked send cannot hold it off.
+        val sendFailed = AtomicBoolean(false)
+        Thread({
+            if (owned == null || !owned.send(HermesProbePolicy.probeFrame())) {
+                sendFailed.set(true)
+            }
+        }, "hermes-probe-send").apply { isDaemon = true }.start()
+
+        val deadline = System.currentTimeMillis() + deadlineMillis
+        var outcome = HermesProbeOutcome.LOST
+        while (System.currentTimeMillis() < deadline) {
+            if (activity.get() != startedAt) {
+                outcome = HermesProbeOutcome.ALIVE
+                break
+            }
+            // The socket ended for another reason: its listeners were already told once.
+            if (socket !== owned) {
+                outcome = HermesProbeOutcome.ALIVE
+                break
+            }
+            if (sendFailed.get()) {
+                outcome = HermesProbeOutcome.LOST
+                break
+            }
+            try {
+                Thread.sleep(POLL_INTERVAL_MILLIS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                outcome = HermesProbeOutcome.ALIVE
+                break
+            }
+        }
+        synchronized(probeLock) { probeInFlight = null }
+        if (outcome == HermesProbeOutcome.LOST) {
+            loseSocket("no frame within $deadlineMillis ms after the network changed; closing")
+        }
+        waiter.finish(outcome)
+        return outcome
+    }
+
+    /**
+     * Ends the socket as lost: the state is `Disconnected` once and the listener hears it once.
+     * Anything later from this socket is dropped by its generation.
+     */
+    private fun loseSocket(reason: String) {
+        val lost = socket ?: return
+        socket = null
+        generation += 1
+        pending.clear()
+        capabilities = HermesCapabilities.Unknown
+        updateState(HermesTransportState.Disconnected)
+        lost.close(NORMAL_CLOSURE, "no frame after the network changed")
+        listener.onFailure(reason)
     }
 
     /** Writes a frame regardless of handshake state; only the handshake's own calls bypass. */
@@ -116,10 +232,12 @@ class HermesSocketClient(
         send(HermesMethod.GatewayPing, JsonObject(emptyMap()), onResponse)
 
     fun close(reason: String = "client closing") {
-        socket?.close(NORMAL_CLOSURE, reason)
+        val open = socket
         socket = null
+        generation += 1
         pending.clear()
         capabilities = HermesCapabilities.Unknown
+        open?.close(NORMAL_CLOSURE, reason)
         updateState(HermesTransportState.Disconnected)
     }
 
@@ -128,8 +246,11 @@ class HermesSocketClient(
         listener.onState(next)
     }
 
-    private inner class SocketListener : WebSocketListener() {
+    private inner class SocketListener(private val owner: Int) : WebSocketListener() {
+        private fun isCurrent(): Boolean = owner == generation
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (!isCurrent()) return
             listener.onFrame(
                 HermesServerFrame.Event(
                     type = "socket.open",
@@ -139,6 +260,8 @@ class HermesSocketClient(
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (!isCurrent()) return
+            activity.incrementAndGet()
             val frame = HermesFrameCodec.decode(text) ?: return
             if (frame is HermesServerFrame.Event) {
                 HermesHandshake.ready(frame)?.let { ready ->
@@ -151,10 +274,12 @@ class HermesSocketClient(
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent()) return
             webSocket.close(NORMAL_CLOSURE, null)
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (!isCurrent()) return
             socket = null
             pending.clear()
             capabilities = HermesCapabilities.Unknown
@@ -162,6 +287,7 @@ class HermesSocketClient(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!isCurrent()) return
             socket = null
             pending.clear()
             capabilities = HermesCapabilities.Unknown
@@ -172,6 +298,9 @@ class HermesSocketClient(
 
     private companion object {
         const val NORMAL_CLOSURE = 1000
+
+        /** How often the probe re-reads activity; 8 s of quiet costs ~800 cheap reads. */
+        const val POLL_INTERVAL_MILLIS = 10L
     }
 }
 
