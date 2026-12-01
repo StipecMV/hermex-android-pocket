@@ -11,7 +11,9 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
 }
 
 tasks.withType<Test>().configureEach {
