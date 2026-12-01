@@ -291,7 +291,11 @@ private fun MarkdownAndroidView(
             return@LaunchedEffect
         }
         renderState = try {
-            MarkdownRenderState.Rendered(withContext(Dispatchers.Default) { markwon.toMarkdown(markdown) })
+            MarkdownRenderState.Rendered(
+                withContext(Dispatchers.Default) {
+                    markwon.toMarkdown(MarkdownMathEscaper.escapeCurrencyDollars(markdown))
+                },
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
