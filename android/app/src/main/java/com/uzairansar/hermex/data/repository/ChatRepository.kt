@@ -44,12 +44,29 @@ import com.uzairansar.hermex.data.db.CacheDao
 import com.uzairansar.hermex.data.db.CachedMessageEntity
 import com.uzairansar.hermex.data.db.CachedSessionEntity
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
+import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HostChatSession
+import com.uzairansar.hermex.data.transport.HostSessionOpenResult
+import com.uzairansar.hermex.data.transport.HostSessionState
+import com.uzairansar.hermex.transport.HermesEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 private const val MESSAGE_PAGE_LIMIT = 50
+
+/** The answer while the flag is off: no session exists to report on. */
+private val IDLE_HOST_SESSION_STATE: StateFlow<HostSessionState> =
+    MutableStateFlow<HostSessionState>(HostSessionState.Idle).asStateFlow()
 
 data class ChatSessionSnapshot(
     val messages: List<ChatMessage>,
@@ -78,15 +95,36 @@ data class ChatSessionClearResult(
     val error: String? = null,
 )
 
+/**
+ * The chat's data layer.
+ *
+ * Two transports live here and only one of them is on: the SSE stream the chat has always
+ * used, and — behind [hostSocketsEnabled] — the host WebSocket from `:core:hermes-transport`.
+ * The socket path is attach / stream / detach around [openHostSession], [hostSessionEvents]
+ * and [closeHostSession]; it never takes over `send` or `stream`, so a build with the flag
+ * off behaves exactly as it did before F3 (issue #2).
+ */
 class ChatRepository(
     private val client: HermesApiClient,
     private val cacheDao: CacheDao,
     private val cacheOwnership: ServerCacheOwnership,
     private val sse: SseStreamClient,
+    private val hostTransport: ChatHostTransport? = null,
+    private val hostSocketsEnabled: Boolean = ChatHostSessionPolicy.ENABLED_BY_DEFAULT,
+    hostSessionScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     val serverUrl: String = client.baseUrl.toString()
     private val streamEventIds = ConcurrentHashMap<String, String>()
     private val streamCacheGenerations = ConcurrentHashMap<String, Long>()
+
+    /**
+     * The chat's hold on the host socket, or null while the flag is off — in which case nothing
+     * is dialled and the SSE path stays the only transport.
+     */
+    private val hostSession: HostChatSession? = when {
+        !hostSocketsEnabled || hostTransport == null -> null
+        else -> HostChatSession(hostTransport, hostSessionScope)
+    }
 
     suspend fun loadCachedSessionSnapshot(sessionId: String): ChatSessionSnapshot? =
         loadCachedSessionSnapshot(
@@ -170,6 +208,46 @@ class ChatRepository(
         sse.stream(client.streamUrl(streamId, replayAfterSeq)) { eventId ->
             streamEventIds[streamId] = eventId
         }
+
+    /** True when this repository was built with the host socket path switched on. */
+    val canOpenHostSession: Boolean get() = hostSession != null
+
+    /** The host session's state; `Idle` while the flag is off or nothing is attached. */
+    val hostSessionState: StateFlow<HostSessionState>
+        get() = hostSession?.state ?: IDLE_HOST_SESSION_STATE
+
+    /**
+     * Opens the host socket and attaches [sessionId] on [profile] (iOS `BotClient.connect()`:
+     * `gateway.ready`, then `session.resume`). [omitMessages] says the local transcript already
+     * covers the session, so the host may answer without the message list.
+     *
+     * Fails with [ChatHostSessionPolicy.DISABLED_REASON] while the flag is off; the SSE path is
+     * then the caller's only transport and needs no cleanup. Re-opening an attached session is
+     * a no-op.
+     */
+    suspend fun openHostSession(
+        sessionId: String,
+        profile: String,
+        omitMessages: Boolean = false,
+    ): ResultState<Unit> {
+        val session = hostSession ?: return ResultState.Error(ChatHostSessionPolicy.DISABLED_REASON)
+        return when (val result = session.open(sessionId, profile, omitMessages)) {
+            HostSessionOpenResult.Attached -> ResultState.Data(Unit)
+            is HostSessionOpenResult.Failed -> ResultState.Error(result.reason)
+        }
+    }
+
+    /** Detaches the host session and closes the socket; the SSE path is left alone. */
+    fun closeHostSession() {
+        hostSession?.close()
+    }
+
+    /**
+     * Host events of the attached session — `message.delta`, `message.complete`, tool events,
+     * approval and clarify prompts — in arrival order, without the duplicates a rebuild
+     * replays. Empty while the flag is off or no session is attached.
+     */
+    fun hostSessionEvents(): Flow<HermesEvent> = hostSession?.events ?: emptyFlow()
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)

@@ -1,0 +1,322 @@
+package com.uzairansar.hermex.data.transport
+
+import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.transport.HermesEvent
+import com.uzairansar.hermex.transport.HermesEventParser
+import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesReconnectPolicy
+import com.uzairansar.hermex.transport.HermesReplayWindow
+import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.transport.HermesSubscriptionRegistry
+import com.uzairansar.hermex.transport.HermesTransportState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * One chat's hold on the host socket: attach, stream, detach — the chat half of
+ * `HermesGateway` + `BotClient` in Hermex iOS 2.2.0, with the socket itself left to
+ * [ChatHostTransport].
+ *
+ * The sequence is iOS's:
+ *  1. `open` starts the socket and waits. Nothing is written before `gateway.ready`, because
+ *     `HermesSocketClient.send` refuses a call in that state and a chat call must never
+ *     overtake `client.capabilities`.
+ *  2. On `Ready`, `session.resume` goes out with the profile, the session, `source: gui` and
+ *     `close_on_disconnect: false` (dropped entirely on a canonical host, whose sessions
+ *     outlive the socket). `omit_messages` is the caller's call: the chat sets it when its
+ *     local transcript already covers the session.
+ *  3. A canonical reply names the session the host reached and a `subscription_id`; that id
+ *     is what a later `session.detach` carries, and only the last holder of a session may
+ *     detach it (iOS `HermesCanonicalSubscriptions`).
+ *  4. Every event frame is parsed and offered on [events], dropping anything a rebuild
+ *     replayed (iOS `deltasInRebuild` / `last_seen`).
+ *  5. `close` sends the detach first, then closes the socket: a lost detach is recovered by
+ *     the host when the socket ends, the other order would lose the subscription id.
+ *
+ * A socket that drops while a session is held is reopened with `HermesReconnectPolicy`'s
+ * backoff, and the resume is written again once the replacement is ready. A drop the caller
+ * caused (a `close`, a switch to another session) is never retried.
+ *
+ * Threading: the transport reports on its own threads, so every field below is read and
+ * written under [lock]; the flows are safe to emit into from any thread.
+ */
+class HostChatSession(
+    private val transport: ChatHostTransport,
+    private val scope: CoroutineScope,
+    private val retryDelay: suspend (Long) -> Unit = { delay(it) },
+    private val maximumAttempts: Int = HermesReconnectPolicy.MAX_ATTEMPTS,
+) : ChatHostTransport.Listener {
+
+    private data class Target(val profile: String, val sessionId: String, val omitMessages: Boolean)
+
+    private val lock = Any()
+
+    private var target: Target? = null
+    private var attached = false
+    private var closing = false
+    private var canonical = false
+    private var attempts = 1
+    private var opening: CompletableDeferred<HostSessionOpenResult>? = null
+    private var reconnectScheduled = false
+
+    private val replay = HermesReplayWindow()
+    private val subscriptions = HermesSubscriptionRegistry()
+
+    private val _state = MutableStateFlow<HostSessionState>(HostSessionState.Idle)
+    val state: StateFlow<HostSessionState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<HermesEvent>(
+        extraBufferCapacity = EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Every host event of the held session, in arrival order and without replayed duplicates. */
+    val events: SharedFlow<HermesEvent> = _events.asSharedFlow()
+
+    /**
+     * Opens the socket when it is closed and resumes `sessionId` on `profile`; returns once the
+     * host answered. Re-opening the session that is already attached is a no-op.
+     */
+    suspend fun open(
+        sessionId: String,
+        profile: String,
+        omitMessages: Boolean = false,
+    ): HostSessionOpenResult {
+        val request = Target(profile, sessionId, omitMessages)
+        val held = synchronized(lock) {
+            if (attached && target == request) return HostSessionOpenResult.Attached
+            target
+        }
+        // A different session on the same repository: end this one before starting the next,
+        // so the host never holds two subscriptions for a chat. An untouched socket (one
+        // another chat opened) is joined rather than closed.
+        if (held != null) close(silent = true)
+
+        val deferred = CompletableDeferred<HostSessionOpenResult>()
+        synchronized(lock) {
+            target = request
+            attached = false
+            closing = false
+            attempts = 1
+            reconnectScheduled = false
+            canonical = (transport.state as? HermesTransportState.Ready)?.canonicalSessions == true
+            replay.reset()
+            opening = deferred
+        }
+        _state.value = HostSessionState.Opening(profile, sessionId)
+
+        when (val current = transport.state) {
+            // A socket another chat opened: nothing to dial, only a resume to write.
+            is HermesTransportState.Ready, is HermesTransportState.Attached -> resume()
+            HermesTransportState.Connecting -> Unit
+            HermesTransportState.Disconnected -> transport.open(this)
+        }
+        return deferred.await()
+    }
+
+    /** Detaches the session (canonical hosts) and closes the socket. */
+    fun close() = close(silent = false)
+
+    private fun close(silent: Boolean) {
+        val detaches: List<JsonObject>
+        synchronized(lock) {
+            closing = true
+            detaches = subscriptions.release(CONSUMER)
+            target = null
+            attached = false
+            opening?.complete(HostSessionOpenResult.Failed(CLOSED_REASON))
+            opening = null
+            if (!silent) _state.value = HostSessionState.Idle
+        }
+        detaches.forEach { params -> transport.send(HermesMethod.SessionDetach, params) }
+        transport.close("client closing")
+    }
+
+    override fun onState(state: HermesTransportState) {
+        when (state) {
+            is HermesTransportState.Ready -> {
+                synchronized(lock) { canonical = state.canonicalSessions }
+                resume()
+            }
+
+            HermesTransportState.Disconnected -> lost(LOST_REASON)
+            HermesTransportState.Connecting, is HermesTransportState.Attached -> Unit
+        }
+    }
+
+    override fun onFrame(frame: HermesServerFrame) {
+        if (frame !is HermesServerFrame.Event) return
+        // The handshake and the local "socket opened" marker belong to the transport, not to
+        // the transcript: iOS consumes `gateway.ready` before its reader ever delivers.
+        if (frame.type == HermesMethod.GatewayReady || frame.type == SOCKET_OPEN) return
+        synchronized(lock) {
+            if (closing || target == null) return
+            val seq = seqOf(frame)
+            if (replay.isDuplicate(seq)) return
+            replay.adopt(seq)
+            _events.tryEmit(HermesEventParser.parse(frame))
+        }
+    }
+
+    override fun onFailure(message: String) {
+        lost(message.ifBlank { LOST_REASON })
+    }
+
+    /** Writes the resume for the held session; the reply settles the open and the state. */
+    private fun resume() {
+        val request: Target
+        val isCanonical: Boolean
+        synchronized(lock) {
+            if (closing || attached) return
+            request = target ?: return
+            isCanonical = canonical
+        }
+        if (isCanonical) {
+            synchronized(lock) {
+                subscriptions.acquire(CONSUMER, request.profile, request.sessionId)
+            }
+        }
+        val params = HermesCalls.sessionResume(
+            profile = request.profile,
+            sessionId = request.sessionId,
+            omitMessages = request.omitMessages,
+            canonical = isCanonical,
+        )
+        val sent = transport.send(HermesMethod.SessionResume, params) { frame ->
+            onResumeReply(frame, request, isCanonical)
+        }
+        if (sent == null) {
+            // The socket is not writable (closed between the handshake and the write): nothing
+            // was sent, so the chat may fall back to the SSE path rather than wait for a reply.
+            lost(UNSENT_REASON)
+        }
+    }
+
+    private fun onResumeReply(
+        frame: HermesServerFrame,
+        request: Target,
+        isCanonical: Boolean,
+    ) {
+        when (frame) {
+            is HermesServerFrame.Response -> {
+                val result = frame.result as? JsonObject
+                val reached = (result?.get("session_id") as? JsonPrimitive)?.contentOrNull
+                    ?.takeIf { it.isNotBlank() } ?: request.sessionId
+                val subscription = (result?.get("subscription_id") as? JsonPrimitive)?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+                val settle = synchronized(lock) {
+                    if (closing || target !== request) return
+                    if (subscription != null) {
+                        // The host may resolve a resume to a newer compression tip; the id it
+                        // named is the one a detach must carry.
+                        if (reached != request.sessionId) {
+                            subscriptions.release(CONSUMER)
+                            subscriptions.acquire(CONSUMER, request.profile, reached)
+                        }
+                        subscriptions.noteSubscription(request.profile, reached, subscription)
+                        target = request.copy(sessionId = reached)
+                    }
+                    attached = true
+                    attempts = 1
+                    reconnectScheduled = false
+                    _state.value = HostSessionState.Attached(request.profile, reached, isCanonical && subscription != null)
+                    opening.also { opening = null }
+                }
+                settle?.complete(HostSessionOpenResult.Attached)
+            }
+
+            is HermesServerFrame.Failure -> {
+                val reason = refusal(frame.error)
+                val settle = synchronized(lock) {
+                    if (closing || target !== request) return
+                    attached = false
+                    _state.value = HostSessionState.Lost(reason, retrying = false)
+                    opening.also { opening = null }
+                }
+                settle?.complete(HostSessionOpenResult.Failed(reason))
+            }
+
+            is HermesServerFrame.Event -> Unit
+        }
+    }
+
+    /**
+     * The socket ended under the session. Anything the caller did not ask for is retried on
+     * `HermesReconnectPolicy`'s backoff; the held session's replay window survives, so a
+     * resumed stream does not repeat what the chat already applied.
+     */
+    private fun lost(reason: String) {
+        var request: Target? = null
+        var settle: CompletableDeferred<HostSessionOpenResult>? = null
+        var waits = 0L
+        var launch = false
+        var retrying = false
+        synchronized(lock) {
+            if (closing) return
+            request = target ?: return
+            attached = false
+            settle = opening.also { opening = null }
+            if (!reconnectScheduled && HermesReconnectPolicy.shouldRetry(attempts, maximumAttempts)) {
+                waits = HermesReconnectPolicy.delayMillis(attempts)
+                attempts += 1
+                reconnectScheduled = true
+                launch = true
+            }
+            // A drop reported twice (failure, then close) must not clear a retry that is on
+            // its way: the state keeps saying so until the replacement is ready.
+            retrying = reconnectScheduled
+            _state.value = HostSessionState.Lost(reason, retrying = retrying)
+        }
+        settle?.complete(HostSessionOpenResult.Failed(reason))
+        val held = request ?: return
+        if (!launch) return
+        scope.launch {
+            retryDelay(waits)
+            synchronized(lock) {
+                if (closing || target !== held) return@launch
+                reconnectScheduled = false
+            }
+            transport.open(this@HostChatSession)
+        }
+    }
+
+    private fun seqOf(frame: HermesServerFrame.Event): Int? =
+        (frame.raw["seq"] as? JsonPrimitive)?.intOrNull
+
+    private fun refusal(error: JsonObject): String {
+        val message = (error["message"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val code = (error["code"] as? JsonPrimitive)?.intOrNull
+        return when {
+            message != null && code != null -> "$message ($code)"
+            message != null -> message
+            code != null -> "The host refused the session resume ($code)."
+            else -> "The host refused the session resume."
+        }
+    }
+
+    private companion object {
+        /** The repository owns one session per server, so one consumer id is enough. */
+        const val CONSUMER = "chat"
+
+        /** The synthetic frame the socket emits on open; it is not a host event. */
+        const val SOCKET_OPEN = "socket.open"
+
+        const val EVENT_BUFFER = 256
+        const val CLOSED_REASON = "The host session was closed."
+        const val LOST_REASON = "The host socket closed."
+        const val UNSENT_REASON = "The host socket was not ready to carry the session resume."
+    }
+}

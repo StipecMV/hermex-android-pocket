@@ -97,6 +97,8 @@ kapt {
 }
 
 dependencies {
+    implementation(project(":core:hermes-transport"))
+
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))
 
