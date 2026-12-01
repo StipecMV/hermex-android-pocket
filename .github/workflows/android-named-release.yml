@@ -106,7 +106,9 @@ jobs:
 
       - name: Test and build Android artifacts
         working-directory: android
-        run: ./gradlew testDebugUnitTest lintRelease pixel2api35DebugAndroidTest assembleRelease bundleRelease
+        # Device tests are not part of the release build: they live in the
+        # non-blocking android-device-tests.yml workflow (issue #21).
+        run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v5
