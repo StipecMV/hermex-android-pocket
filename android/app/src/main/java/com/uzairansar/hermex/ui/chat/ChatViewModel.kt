@@ -984,6 +984,16 @@ class ChatViewModel internal constructor(
             _state.update { it.copy(error = "Wait for the current response to finish before changing reasoning.") }
             return
         }
+        val resolvedSessionId = ReasoningSessionPolicy.normalized(sessionId)
+        if (resolvedSessionId == null) {
+            _state.update {
+                it.copy(
+                    draft = consumedDraft?.let { consumed -> draftAfterConsuming(it.draft, consumed) } ?: it.draft,
+                    error = ReasoningSessionPolicy.MISSING_SESSION_MESSAGE,
+                )
+            }
+            return
+        }
         val previousEffort = snapshot.selectedReasoning
         if (effort.equals(previousEffort, ignoreCase = true)) {
             if (consumedDraft != null) {
@@ -1004,7 +1014,7 @@ class ChatViewModel internal constructor(
         }
         reasoningSwitchJob = viewModelScope.launch {
             try {
-                repository.setReasoning(effort, snapshot.selectedModel)
+                repository.setReasoning(effort, resolvedSessionId, snapshot.selectedModel)
                 if (generation != reasoningSwitchGeneration) return@launch
                 _state.update { it.copy(isRunningSessionAction = false, notice = "Reasoning set to $effort.") }
             } catch (error: CancellationException) {

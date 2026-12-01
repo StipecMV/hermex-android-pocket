@@ -28,3 +28,4 @@ The port author solved several iOS issues differently; porting them again would 
 | `54b1eff3` | ported (message only) | 409 `agent_runtime_stale` explains that Hermes was updated under WebUI and asks for a restart; the "Copy fix prompt" affordance is deferred to the chat UX batch |
 | `8f2044c4` | ported | attachment without a caption is sendable: `ComposerSendAvailabilityPolicy` gates the composer and `send()` no longer returns on blank text when attachments are staged |
 | `ec08613f` | ported | the composer error banner has a dismiss control (`ChatViewModel.clearError()` + `InlineNotice.onDismiss`); the next draft edit already cleared it. Needs a device smoke test. |
+| `3225a890` | ported | reasoning effort is a session setting: `/api/reasoning` now carries `session_id`; a blank session fails locally with the iOS copy instead of a server 400 |
