@@ -1,0 +1,91 @@
+name: Android Device Tests (non-blocking)
+
+# Emulator-backed instrumentation tests on Gradle-managed devices.
+#
+# This is NOT a merge gate: it is workflow_dispatch only, it is not required for a
+# branch to be mergeable, and a red run here does not block anyone. The gate is
+# android-ci.yml (unit tests + lint + build + parity). Run this by hand when you
+# touch device-only behaviour (intents, storage, rendering, database migrations):
+#
+#   gh workflow run android-device-tests.yml --ref <branch>
+#
+# Why it is separate (issue #21):
+#   * the managed-device setup task resolves the emulator directory from the SDK,
+#     so the `emulator` package must be installed explicitly on the runner;
+#   * each device boots a real emulator (KVM), which costs 5-10 minutes per API
+#     level and is not worth putting in front of every merge;
+#   * failures here are frequently environmental or device-specific rather than
+#     product regressions, so they need a human reader, not an automatic block.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-device-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device-tests:
+    name: API ${{ matrix.api }} managed device
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      # Report every API level, not just the first one that fails.
+      fail-fast: false
+      matrix:
+        include:
+          - api: 27
+            task: pixel2api27DebugAndroidTest
+          - api: 35
+            task: pixel2api35DebugAndroidTest
+          - api: 36
+            task: pixel2api36DebugAndroidTest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Install emulator SDK package
+        # AGP's managed-device setup reads SdkComponentsBuildService's emulator
+        # directory; without the `emulator` package that provider has no value and
+        # setup fails with "Cannot query the value of this property because it has
+        # no value available" (the API-level system image itself is auto-installed).
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --install emulator >/dev/null
+          "$SDK/emulator/emulator" -version | head -n 1
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Run ${{ matrix.task }}
+        working-directory: android
+        timeout-minutes: 60
+        run: ./gradlew ${{ matrix.task }} --stacktrace
+
+      - name: Upload device test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-device-reports-api${{ matrix.api }}
+          if-no-files-found: ignore
+          path: |
+            android/app/build/reports/androidTests/**
+            android/app/build/outputs/androidTest-results/**
