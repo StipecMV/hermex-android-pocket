@@ -11,7 +11,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 
 | — | **B2 next up** | `ec08613f` dismissable composer error, `3225a890` reasoning effort per session, `f177b4ab`/`c6cb3a95` math+currency (needs device smoke), then steer/drafts sub-batches | todo |
 
-| F3 | Transport `/api/ws` | `:core:hermes-transport` — **done**: JSON-RPC 2.0 frames, `HermesMethod`, `HermesCalls` (legacy + canonical), `gateway.ready` handshake, 17 unit tests. **Next**: WebSocket client, ws-ticket, reconnect, heartbeat, subscription registry | in progress |
+| F3 | Transport `/api/ws` | `:core:hermes-transport` — **done**: JSON-RPC 2.0 frames, `HermesMethod`, `HermesCalls` (legacy + canonical), `gateway.ready` handshake, 17 unit tests. **Next**: ws-ticket auth, event typing, heartbeat scheduling | in progress |
 | F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render) | planned |
 | F5 | Bots | Bot Screen, avatars, takeover | planned |
 | F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces | planned |
