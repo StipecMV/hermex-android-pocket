@@ -46,6 +46,7 @@ import com.uzairansar.hermex.data.db.CachedSessionEntity
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.FileAttachReply
 import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionState
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -401,6 +403,16 @@ class ChatRepository(
     suspend fun respondClarification(sessionId: String, response: String, clarifyId: String?): ClarificationRespondResponse =
         client.respondClarification(sessionId, response, clarifyId)
     suspend fun upload(sessionId: String, file: File, mimeType: String?) = client.upload(sessionId, file, mimeType)
+
+    /**
+     * Sends one `file.attach` over the attached host socket with exactly [params] (the chat's
+     * [com.uzairansar.hermex.ui.chat.AttachmentAttachPolicy] builds them: `path` and `mime`
+     * only). [FileAttachReply.Unavailable] while the socket path is off or not attached, so a
+     * server without sockets keeps the upload-only behaviour of the SSE path.
+     */
+    suspend fun attachHostFile(params: JsonObject): FileAttachReply =
+        hostSession?.fileAttach(params) ?: FileAttachReply.Unavailable
+
     suspend fun transcribe(file: File): TranscribeResponse = client.transcribe(file)
     suspend fun transcriptMediaData(sessionId: String, reference: TranscriptMediaReference): ByteArray =
         client.transcriptMediaData(reference, sessionId)
