@@ -523,3 +523,279 @@ together; the pin test keeps them equal. Later iOS pin bumps (`1ba4db7b`, `88576
 ```sh
 grep -rn 'HERMES_AGENT_TESTED_SHA\|HermesAgentVersion' android/app/src docs/porting
 ```
+
+### ADR-18 — one registrar owns the relay credential; the banner path only reads
+
+**Numbering.** `ADR-17` is the hermes-agent pin (merged in #93, `c4ddb0b`), so this section is
+`ADR-18`. No existing ADR is renumbered or rewritten.
+
+Status: accepted before #50 (`a2d27584`, device registration) and #51 (`f4b4f147`,
+connection-screen enablement) land, so the two PRs build against one written boundary instead of
+each inventing half of it. This ADR adds no code.
+
+**Decision.** Getting an FCM registration token, telling the relay about it, and writing it down is
+one unit with one owner inside `android/app/src/main/java/com/uzairansar/hermex/push/`. The
+connection screen — `ui/onboarding/OnboardingRoute.kt` and `ui/settings/SettingsRoute.kt`, the two
+surfaces ADR-17 already renders the untested-release note on — drives `PushPairingMachine` and draws
+`PushPairingState`; it never builds a relay URL, never touches `PushPairingStore` or `SecretStore`,
+and never sees a push payload. Decrypting a preview stays where ADR-15 put it: inside `push/`, at
+intake, in the app process.
+
+| layer | owns | may not |
+|---|---|---|
+| `push/` registrar (new, #50) | the FCM token, the relay's two device calls, the only writes to `PushPairingStore` | look at a payload, post a banner |
+| `push/` intake (shipped, ADR-15) | the relay's `data` map, `PushPreviewCipher`, the banner | write the pairing document, mint a token |
+| `PushPairingMachine` (shipped) | the order of enable/disable and what may be persisted | do I/O |
+| `ui/onboarding`, `ui/settings` (#51) | permission request, the switch, the copy for each `PushPairingFailure` | a relay URL, a key, a token, a store |
+| `data/secure/SecretStore` (shipped) | an opaque encrypted document | which field is a credential |
+| `:core:hermes-transport`, `data/transport/**` | nothing about push (ADR-15) | any of the above |
+
+#### 1. What the app persists, and where
+
+Exactly one document. `PushPairingStore` writes the whole map under `push.pairings` in `SecretStore`
+(`PushPairingStore.kt:19`, `:66`), one entry per configured server, with `relay_url`, `install_key`,
+`preview_key`, `registered_token`, `prefs` and `preferences_need_sync` (`PushPairing.kt:53-60`).
+
+`SecretStore` is the only Keystore-encrypted store in the app: `AndroidSecretStore` keeps that map as
+one AES-256-GCM payload in `hermex_secure_v2` under alias `hermex_secure_v2_key` in `AndroidKeyStore`
+(`SecretStore.kt:143-150`), and the old `EncryptedSharedPreferences` file (`hermex_secure`) is only
+migrated *from* (`:116-130`). #50's "`EncryptedSharedPreferences` / Keystore" is therefore already
+built; a second `EncryptedSharedPreferences` file, a DataStore entry, a Room row or a `ServerAccount`
+field is not.
+
+Device identity. The FCM registration token is the only device identity the app holds, and it is
+persisted *only* as `PushPairing.registeredToken`, one value per server entry. `applicationId =
+sk.stipecmv.hermex.pocket` (`android/app/build.gradle.kts:23`) is a build constant and is never
+stored; there is no app-instance UUID, no `ANDROID_ID`, no advertising id in either tree (inference:
+nothing in the iOS or Android source reads one). No new persisted field may be invented for the
+relay's Android registration — see Open question 2.
+
+One writer, serialized. `PushPairingStore.save` is a read-modify-write of the whole map (`:33-40`)
+and `SecretStore`'s `@Synchronized` covers a single call, not a read → network → write sequence
+(`SecretStore.kt:35-53`). iOS serializes every device write through one queue for exactly this reason
+(`PushRegistrar.swift:80-82`, `:314`). So the registrar owns the store and runs enable, rotation,
+disable and forget on one queue.
+
+#### 2. What the relay sees, and must never see
+
+It is addressed by the install key in the path, `{relay}/installs/{install_key}/devices` (push doc's
+relay table; iOS `PushRelayClient.swift:152-159`), so no URL built here is ever logged, attached to
+an error or shown to the user (`:44-46`): an install key in a log is a capability leak.
+
+Registration body: `device_token`, `bundle_id`, `environment`, and `prefs` with `replies`,
+`mute_subagents`, `previews`, `presence_suppression` (`push-pairing-host-api.md`; iOS
+`PushRelayClient.swift:58-69`, `:161-172`). Re-registering the same token replaces that device's
+preferences, which is what makes the launch refresh and a rotation idempotent.
+
+Notification envelope, cleartext outside `sealed`: `v`, `event_id`, `thread_id`, `session_id`,
+`source`, `kind`, `is_subagent`, `sent_at`, `collapse_id`, plus the blob (iOS
+`PushRelayClient.swift:176-195`; the receive-side key list is `RelayPushPayload.fromData`,
+`RelayPushPayload.kt:50-56`). `install_hash` is `sha256(install_key)` — an index the relay can compute
+for itself, so it hides the key from APNs/FCM logs, not from the relay.
+
+Must never see: `preview_key` (the plugin mints it and it reaches only the plugin and the phone —
+iOS keeps it solely for the extension, `PushPairing.swift:14-17`; on Android only
+`PushPreviewCipher` reads it), any plaintext (title, subtitle, body, `bot_name`, approval text,
+transcript), the host's URL, cookie or password, and the app's other credentials. The relay is a
+different host and its calls must not ride the app's authenticated client: iOS says so explicitly
+("it does not go through `Endpoint`/`APIClient`", `PushRelayClient.swift:41-45`). Inference: the
+relay learns the host only from what the plugin posts, never from the phone. No device identifier
+beyond the FCM token — no user id, no e-mail.
+
+#### 3. Where a preview is decrypted
+
+In `push/`, at intake, in the app process: `FirebaseMessagingService.onMessageReceived` →
+`AndroidRelayPushNotificationSink.post(data)` (`:48`) → `RelayPushContent.of` (`:48-74`) →
+`PushPreviewCipher.open(payload, pairing)` (`:38-44`, AAD `hermex-preview-v1:<install_hash>`, `:36`,
+`:62`). ADR-15 rules 2 and 3 stand unchanged: one decryptor, nothing above the banner holds
+plaintext, and no plaintext travels in the `PendingIntent` (`AndroidRelayPushNotificationSink.kt:97-116`).
+
+Two consequences the two PRs must respect. First, the banner path must not depend on the
+registration path: a rotated token, an unregistered device or a `Registering` state changes nothing
+about how an arriving push is drawn, and the connection screen never decrypts and never reads
+`sealed`. Second, there is exactly one *local* preview gate, `RelayPushContent.of:58`, which refuses
+to open when the stored `prefs.previews` is false — the plugin already omits `sealed` when the user
+turned previews off (iOS `PushPreview.swift:20-22`), so a second gate would be two answers to one
+question. #50 keeps `prefs.previews` in sync because every registration carries `prefs`; #51 adds no
+third gate on the screen.
+
+The token does not choose the key: a payload names its pairing by `install_hash` and
+`PushPreviewCipher.open(payload, pairing)` refuses a pairing whose `sha256(install_key)` differs
+(`:42`). The overload that skips that check is still public (ADR-15 finding); #50 and #51 must not
+call it.
+
+#### 4. Reinstall and token rotation
+
+**Reinstall.** `AndroidSecretStore.reset` deletes `hermex_secure_v2` and the Keystore alias
+(`SecretStore.kt:155-163`), and an uninstall clears both in any case. After a reinstall the phone
+holds no pairing and no install key, so it cannot revoke anything at the relay and must not pretend
+otherwise: no "still paired" state, no ghost switch. The relay's device entry dies when FCM
+invalidates the uninstalled app's token (inference: that answer is the relay's to act on; nothing on
+the phone can send a `DELETE`). Re-enabling reads `GET pairing` again, and because that route "reads
+(and on first use mints) the install's keys", `install_key` and `install_hash` come back unchanged:
+the relay sees a second device for a known install, which is why the 32-device 409 must surface as
+copy and not be swallowed. iOS re-registers every stored pairing at launch because "the relay
+revokes a device on its own when Apple reports the token invalid" (`PushRegistrar.swift:50-58`); the
+Android launch refresh has the same duty and is idempotent by contract, but it may only run when a
+pairing exists — before that there is nowhere to send a token.
+
+**Rotation.** `onNewToken` while paired is `Paired` + `DeviceTokenMinted(other)` → `Registering`
+(`PushPairingState.kt:141-147`), and `Paired` requires a `registeredToken` (`:29-35`), so a rotation
+can only end in a token the relay accepted. Order, from the doc's invariant and iOS
+`reregisterAllPairings` (`PushRegistrar.swift:368-397`): register the new token, keep the old one
+stored until the relay answers 200, then `DELETE …/devices/{old}` — idempotent, "unknown token still
+200" (push doc). Never delete first. Two entries that reach one install (LAN and tunnel) each keep
+their own `registeredToken` (`PushPairing.kt:50-51`, `PushPairingStore.sharesInstall`), and both go
+in one pass of one document write: `save` replaces the whole map, so a rotation loop that re-reads
+`all()` per entry can resurrect an entry a disable just removed.
+
+#### 5. When the host has no push plugin
+
+Classification is already written (`PushPairingHostApi.readPairing`, `:33-40`) and must not be
+re-derived on a screen:
+
+| host answer | reading | what the screen says |
+|---|---|---|
+| 200 with usable keys | `PushPairingRead.Paired` | pair |
+| 409 | `RelayUrlUnset` — plugin loaded, `HERMEX_PUSH_RELAY_URL` unset | the host has no relay yet; the fix is on the host |
+| 404 `{"detail":"Plugin not found"}` | `PushRouteMissing.PluginOff` — off or not installed | notifications need the plugin, on the host |
+| 404 `"No such API endpoint…"` / `{"error":"Headless backend…"}` | `NotMounted` — on disk, never mounted | the host needs a dashboard restart |
+| any other 404 or 5xx | `Refused(status)` | retryable; says nothing about the plugin |
+| 200 with unusable keys | `Unusable` | "update the plugin" |
+
+Every one of these is a `PushPairingMachine` `Failed` state, and `persistable` is only `Paired`
+(`:184`), so nothing is stored, no token is sent and the switch stays off. No automatic retry loop,
+no "done" that is really a 404, no touching another server's pairing, and no `capabilities` read to
+decide any of it: "Any 404 reads as 'supports nothing' … only `GET pairing` distinguishes them"
+(push doc).
+
+Android cannot install or restart the plugin from the phone. The two routes in
+`push-pairing-host-api.md` are the whole host contract and neither is `installPlugin`/`restartGateway`,
+which iOS has (`HermexPushProvisioner.swift:346-353`). That is the deviation, and it belongs in
+`deviations.md` beside row 1, written by whichever PR lands the behaviour (#50 owns that file).
+
+**Why.**
+
+1. *The credential is a bearer capability in a URL path, so it can only live behind one writer.*
+   The document is read-modify-write, and `all()` drops an entry it cannot parse (`:24-29`) while the
+   next `save` persists the pruned map: two writers do not fail loudly, they unpaired a server.
+2. *The two PRs then meet in exactly one place, and neither needs the other's internals.* #50 is
+   testable with a fake relay and a fake token source, #51 with the state machine alone, and a screen
+   that never holds a key cannot leak one.
+3. *Decryption stays decoupled because the banner path already works with no registration.*
+   `AndroidRelayPushNotificationSink` takes `pairings: () -> Map<String, PushPairing>`; a missing
+   pairing yields the content-free banner, not an error. Merging the registrar into the sink would let
+   a failed relay call break a notification that already arrived.
+
+**What it forbids.**
+
+1. **No second store.** No `EncryptedSharedPreferences`, DataStore entry, `ServerAccount` field or
+   Room table for a token, install key, preview key or relay URL. `push.pairings` in `SecretStore` is
+   the only place.
+2. **One writer.** `PushPairingStore` is constructed in `AppContainer` and nowhere else;
+   `AppContainer.secretStore` is private (`HermexApplication.kt:58-59`), so #50 adds the accessor
+   there. A `FirebaseMessagingService`, a view model or a composable that writes the document is the
+   boundary moving.
+3. **The intake never writes.** A received push may read the document to find its pairing, post a
+   banner and route a tap; it may not write `registeredToken`, flip `prefs`, or register anything.
+   This is ADR-15 rule 4 read as its subject: *a received notification*.
+4. **No relay URL, key or token above `push/`.** `ui/**` gets `PushPairingState`,
+   `PushPairingFailure` and the `PushPairingRead` classification, nothing else.
+5. **No new persisted field for the relay's Android shape.** The registration body is built from what
+   the relay's contract names; `PushPairing` gains a field only when a relay field has to survive a
+   restart, and that is its own ADR.
+6. **No install key in a log, error, crash report or user-visible string.** `RelayPushPayload` and
+   `RelayPushContent` already redact `toString`; the registrar's exceptions must too.
+7. **No delete before accept.** Rotation registers then deletes; disable deletes then removes;
+   forget removes regardless of the relay, but only when `sharesInstall` is false.
+8. **No second preview gate and no second decryptor.** `RelayPushContent.of` is the only local
+   `previews` check; `PushPreviewCipher.open(payload, pairing)` the only open.
+9. **No automatic retry of the enable run.** A failed enable leaves nothing stored; the user's next
+   tap is the retry (`PushPairingMachine` `Failed` + `Retry`, `:164-178`).
+
+**Consequences.**
+
+- *Simplifies:* #50 and #51 review separately (pipe versus switch); no new store and no second crypto
+  path; the banner path keeps working with no registration at all, so a relay outage never silences a
+  notification that already arrived; one grep answers "is this phone on the relay".
+- *Makes hard:* a reinstall cannot be revoked from the phone, so the relay has to age dead tokens out
+  itself; rotation and preference writes must serialize against one document, a queue the app does
+  not have yet; decryption happens in the app's own process against the app's own Keystore document,
+  so anything that can read `SecretStore` can decrypt — iOS narrows that key into a separate
+  Notification Service Extension process, which Android has no equivalent of; and a host without the
+  plugin cannot be fixed from the phone at all.
+- *The one thing a future FCM service must not break:* **it may not write the pairing document.** A
+  `FirebaseMessagingService` that saves a token, a `PushPairingStore` constructed per screen, or a
+  second `EncryptedSharedPreferences` file each turns one credential with one owner into two, and the
+  read-modify-write document loses an entry silently instead of failing. Everything else here can be
+  re-litigated in review; this cannot, because its failure mode is a phone that keeps receiving
+  pushes it can no longer revoke.
+
+**Findings** (reported, not fixed here).
+
+1. **The store has no production construction.** `grep -rn 'PushPairingStore(' android/app/src/main/java`
+   prints only the declaration (`PushPairingStore.kt:19`); every other hit is a test. #50 constructs
+   it once, in `AppContainer`.
+2. **Nothing serializes a read → relay call → write.** `PushPairingStore.kt:33-40` plus
+   `SecretStore`'s per-call `@Synchronized` means a rotation and a disable interleaving today lose one
+   of them; rule 2's queue is the only thing that prevents it and the store detects nothing.
+3. **A corrupt entry is pruned by the next write.** `all()` skips what it cannot decode (`:24-29`) and
+   `save` persists the result, so one bad entry makes that server look unpaired after the next write,
+   with no message. Recommendation: keep the entry opaque or surface a read failure.
+4. **Two preview gates.** `RelayPushContent.of:58` checks `prefs.previews`; the host already omits
+   `sealed`, and iOS checks only `sealed` (`PushPreview.swift:124-132`). Harmless while both agree,
+   but nothing keeps them in agreement except the registration call — hence rule 3's "every
+   registration carries `prefs`".
+5. **No `bot_name` on Android.** iOS titles a banner `"<bot> · Approval needed"` / `"<bot> · Question"`
+   from the sealed `bot_name` plus the cleartext `kind` (`PushPreview.swift:143-161`), but
+   `RelayPushPreview` decodes title/subtitle/body/profile/request_id only
+   (`RelayPushPayload.kt:87-98`), so an Android banner falls back to the plugin's English `title` and
+   then to `"Hermex"` (`AndroidRelayPushNotificationSink.kt:82`). Intake scope, not #50/#51.
+6. **#51 has no push surface yet.** No `ui/` or `data/` file mentions the pairing vocabulary (grep 2
+   below is empty), and #51 adds the row without adding a second push model.
+
+**Open questions.**
+
+1. **ADR-15 rule 4's subject.** Read as "the `push/` package never writes the pairing document" it
+   forbids #50's entire job; read as "a received notification never writes" it leaves the registrar
+   free. The sentence — "No received notification may flip `preferences.previews`, re-register a token
+   or mint a key; that is `PushPairingState`'s path" — supports the second reading and names
+   `PushPairingState` as the writer, which is how this ADR reads it (rule 3). ADR-15's owner should
+   confirm the subject in a one-line edit rather than let #50 argue it in review.
+2. **The relay's Android registration body.** `push-pairing-host-api.md` lists the APNs fields
+   (`bundle_id`, `environment`) and states the relay "must accept an Android registration (new field
+   or a relaxed `bundle_id`) before FCM work starts". FCM has no sandbox/production split, so no
+   `environment` value is correct for an Android device and this ADR does not invent one (inference:
+   FCM tokens are environment-free by construction). Until the relay's owner names the shape, #50 may
+   land token acquisition and local persistence, and the *registration call* is the only thing gated —
+   not the store, not the banner path. A placeholder value is the relay owner's decision, recorded
+   here, never a `null` sent quietly.
+3. **`capabilities` and the enable run.** The doc says a feature needing a POST route "shows only
+   where the list says it is mounted", and also that only `GET pairing` distinguishes plugin state.
+   For now the enable run reads `pairing` only and `capabilities` gates nothing #50/#51 ship. A ported
+   self-test notification (the relay's `POST …/notify`) reads `capabilities` first, as its own row.
+
+**Reviewer check.**
+
+```sh
+# 1. one store, one writer
+grep -rn 'PushPairingStore(' android/app/src/main/java            # declaration + AppContainer only
+grep -rn 'EncryptedSharedPreferences' android/app/src/main/java    # SecretStore's legacy migration only
+# 2. no credential above push/
+grep -rn 'installKey\|previewKey\|registeredToken\|relayUrl\|relay_url\|install_key' \
+  android/app/src/main/java/com/uzairansar/hermex/ui \
+  android/app/src/main/java/com/uzairansar/hermex/data \
+  android/core/hermes-transport/src
+# 3. the banner path still opens through one entry point
+grep -rn 'PushPreviewCipher' android/app/src/main/java | grep -v '/push/'
+# 4. ADR-15's own check, still empty
+grep -rn 'preview_key\|install_key\|install_hash\|RelayPushContent\|PushPreviewCipher' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
+grep -rn 'FirebaseMessaging\|onNewToken\|RemoteMessage' \
+  android/app/src/main/java/com/uzairansar/hermex/ui
+```
+
+One read: the diff's intake call passes the relay's raw `data` map to
+`AndroidRelayPushNotificationSink.post`, and the registration call takes its keys from
+`PushPairingStore` through the registrar. A screen that builds `{relay}/installs/…` itself, or a
+service that calls `store.save`, is the boundary moving.
