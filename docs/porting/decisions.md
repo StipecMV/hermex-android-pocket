@@ -1006,11 +1006,75 @@ grep -rn "foldersMissing\|without a folder\|not on this host" $A
 grep -rn -i "session.workspace.move\|workspaceMove" $A
 ```
 
+### F8 — Move to Hermes: scan, reconcile, writes and draft routing are ported; the runner and the screen are not
+
+**Decision: the pure scan and reconcile are ported to `android/app/src/main/java/com/uzairansar/hermex/move/`
+(Kotlin, no Android imports, JVM-tested), and the write half now has a production implementation
+over the merged transport: the title and the pin are the host's `PATCH /api/sessions/{key}`, the
+folder is `session.workspace.move` (#144).** The draft transfer's selection logic is ported
+against a store seam; the render state that shows it and the runner that drives it are #146/#147.
+Deviations from `MoveToHermesScan.swift` / `MoveToHermesReconcile.swift`, each deliberate:
+
+| iOS | Android | Why |
+|---|---|---|
+| `BotTransport` (`sessionScanPage`, `sessionRow`, host `PATCH /api/sessions/{id}`, `call(.sessionWorkspaceMove)`) | `MoveToHermesReadTransport` / `MoveToHermesWrites` interfaces; `HermesApiMoveReads` implements the reads over `HermesApiClient`, `HermesApiMoveWrites` the writes (`PATCH` over `HermesApiClient`, the RPC through `MoveHostCalls`) | Android reads the host over REST, so the reads ride `HermesApiClient`; the folder move is a socket RPC, so the writes take a `MoveHostCalls` seam that `HermesSocketMoveCalls` fills from the app's `ChatHostTransport`. The interfaces are unchanged from the core-only commit, so the runner (#146) plugs in without touching callers. |
+| `BotTransport.updateSession` reads the session's mutation snapshot first (the write fence) | the PATCH carries its one field and `profile`, no `expected_revision` | Android has no write fence yet; fencing only the Move's title and pin while its folder move goes over the RPC would make one write checked and the other not, which is worse than neither. The fence is a separate port (`session.mutate`), named in `AGENTS`-level follow-up work, not invented here. The reconcile's own re-read before every write already re-checks the field, so the fence's absence costs the host-side revision check, not the local one. |
+| `MoveToHermesRequests.map` = `TaskGroup`, 4 at a time | same bound with `Semaphore(MoveToHermesRequests.PER_SERVER)` + `async`/`await` | Kotlin has no structured `TaskGroup` with a per-server cap; the semaphore keeps the same 4-in-flight bound and answers-in-order contract. `MoveToHermesScanTest` asserts the observed maximum. |
+| five `catch` clauses (`HermesSessionRefusal`, fence, `BotFailure`, `BotSettingFailure`, everything else) | one `MoveWriteFailure` taxonomy: `Refused(code, reason)`, `Superseded`, `Unavailable`, `Unsupported` | OkHttp/`HermesApiClient` surfaces a status + message, not five exception types. The outcome mapping is unchanged: 4017 → `FolderMissing`, 4007/404 → `Missing`, other 4xx → `Rejected`, 408/429/5xx/network → `settle` → `Uncertain`. |
+| `MoveToHermesReconcile.Planned.plan(Plan)` | `Planned.Ready(Plan)` | `plan` is a function name in the same object; `Ready` keeps the case readable. |
+| `String.UnicodeScalarView` for the 100-scalar cap and the sanitizer | `String.codePoints` / `offsetByCodePoints` (one code point == one Unicode scalar for the ranges the host strips) | Kotlin/Java have no separate scalar type. Surrogate pairs are never split (`MoveToHermesTitleTest`). |
+| `targets(entries:outcomes:firstMove:)` takes `WebuiSessionTransfer.Outcome` | takes `Map<String, MoveToHermesReconcile.ImportOutcome>` (`Imported`/`AlreadyPresent`/`Failed`/`Skipped`) | `WebuiSessionTransfer` is not ported; the two cases the function reads are modelled, so the first-move/second-move rule is tested without the import. |
+| `Plan.draftSession` + `moveDrafts` (`ChatDraftStore.transferDraft`, `ChatDraftKey`) | `draftSession` carried on the plan; `MoveToHermesDrafts.move` ports the same six-way decision and transfer over a `MoveDraftStore` seam (`hasDraft`, `transferDraft`) | The decision is pure and is ported as-is; the store is not. Android has no `ChatDraftStore`: a draft is the chat screen's own state (`ChatViewModel`'s `draft`, persisted per session by `ChatDraftPersistencePolicy`), keyed by neither server URL, Hermes connection nor profile, so `ChatDraftKey.session` / `.hermesSession` have nothing to resolve to. Implementing the seam over a store that does not exist would be inventing one, and the seam is what the UI's draft work plugs into. |
+| a `BotSettingFailure` code the RPC answers with no number (JSON-RPC `error` without `code`) | `MoveWriteFailure.Refused.NO_CODE`, which the reconcile reports as `Rejected(reason)` | iOS's `BotSettingFailure.rejected(_, message)` never has a null code to handle. Kotlin's `Refused` carries an `Int`, and a host that refuses in words without a number still wrote nothing, so it is the host's words that must reach the user, not `Uncertain`. |
+
+Endpoint shapes are reused, not duplicated: `Endpoint.Sessions` grew the scan's
+`all_profiles`/`profile`/`order`/`archived`/`limit`/`offset` parameters, `Endpoint.SessionRow`
+builds `GET /api/sessions/{key}?profile=` (the path iOS builds as
+`Self.url(base, "api/sessions/\(key)", profile:)`), `Endpoint.SessionPatch` builds the same path
+for the write with no query at all, and `SessionsResponse`/`SessionSummary`/`SessionDetail` gained
+`total`, `all_profiles`, `active_profile`, `_lineage_root_id`, `cwd` and `hidden` as optional
+fields (tolerant decoding, rule 3 of `AGENTS.md`).
+
+**Why the title and the pin are a `PATCH`, not `/api/session/rename`.** Android already writes
+session titles and pins, through `Endpoint.RenameSession` / `Endpoint.PinSession`
+(`POST /api/session/rename`, `session_id` in the body). Those address the dashboard's *active*
+session on the server: no `profile`, and only the row that server has open. A Move writes a chat
+that may sit in any destination Profile and was never opened there, which is exactly what iOS's
+`updateSession` does with `PATCH /api/sessions/{key}` + `profile` in the body. Reusing the
+dashboard call would have written the wrong row or nothing, silently. `Endpoint.SessionPatch`
+exists for that one reason, and a test asserts the method is `PATCH`, the path is
+`/api/sessions/{key}`, and the body carries the field plus `profile` and no `session_id`.
+
+**What a failed write becomes.** `HermesApiMoveWrites` maps every `ApiError` onto the
+`MoveWriteFailure` taxonomy the reconcile already reads: a 400/403/other 4xx is
+`Refused(status, detail)` with the host's own `detail` (else `message`/`error`/the status line),
+404 is `Refused(404, …)` so the core reports `Missing`, and 401/408/429/5xx, a network failure, an
+undecodable reply or a socket that was not ready is `Unavailable` (or `Superseded` for a 409), which
+the core settles with a re-read and never resends. The folder RPC's answer goes through
+`HermesCalls.workspaceMoveRefusal`, so 4017 is `Refused(4017, …)` → `FolderMissing` and any other
+code keeps the host's words.
+
+**Reviewer check.**
+
+```sh
+cd android && ./gradlew :app:testDebugUnitTest --rerun --tests 'com.uzairansar.hermex.move.*'
+grep -rn "import android" app/src/main/java/com/uzairansar/hermex/move   # empty: no Android imports
+grep -c "" app/build/test-results/testDebugUnitTest/TEST-com.uzairansar.hermex.move.*.xml
+grep -rn "session.workspace.move\|workspaceMoveRequest" app/src/main/java/com/uzairansar/hermex/move
+```
+
+**What this does not prove.** That a host accepts any of the three writes. No server was curled
+and no emulator ran; the PATCH shape is the pinned-2.2.0 client's, the RPC shape is #144's, and
+MockWebServer pins the HTTP side of the Kotlin to that shape while a fake `MoveHostCalls` pins the
+RPC side. No production caller constructs `HermesApiMoveWrites` yet — the runner that would
+(#146) is not in this PR — so nothing in the app can send a Move write today.
+
 ### F8 — `session.workspace.move` lands as a transport call first, with no UI
 
 **Decision: #144 adds only the RPC — method constant, params builder, validity guard, tolerant
 answer and the 4017 mapping in `core/hermes-transport`. Nothing in `:app` calls it yet; the
-Move-to-Hermes / Move-to-Project surface (`122adb7a`, `#1052`) is what consumes it.**
+Move-to-Hermes / Move-to-Project surface (`122adb7a`, `#1052`) is what consumes it.** (The Move to
+Hermes writes above now do; the entry is kept as #144 landed it.)
 
 **The contract is copied, not invented** from the pinned v2.2.0 client
 (`.codex-tmp/ios-2.2/HermesMobile/Networking/Hermes/HermesCall.swift`): the case at `:170`, the

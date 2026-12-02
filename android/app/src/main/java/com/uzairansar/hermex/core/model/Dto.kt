@@ -53,6 +53,12 @@ data class SessionsResponse(
     @SerialName("archived_count") val archivedCount: Int? = null,
     @SerialName("server_time") val serverTime: Double? = null,
     @SerialName("server_tz") val serverTz: String? = null,
+    /** A paged read's row count; `GET /api/sessions` sends it beside `sessions`. */
+    @Serializable(with = LossyNullableIntSerializer::class)
+    val total: Int? = null,
+    /** Whether `all_profiles=1` was honoured; false means the reply lists `active_profile` alone. */
+    @SerialName("all_profiles") val allProfiles: Boolean? = null,
+    @SerialName("active_profile") val activeProfile: String? = null,
 )
 
 @Serializable
@@ -182,6 +188,8 @@ data class SessionSummary(
     @SerialName("read_only") val readOnly: Boolean? = null,
     @SerialName("is_read_only") val isReadOnly: Boolean? = null,
     @SerialName("match_type") val matchType: String? = null,
+    /** A compressed chain's root id: the scan lists both the tip and the root it names. */
+    @SerialName("_lineage_root_id") val lineageRootId: String? = null,
 ) {
     val stableId: String
         get() = sessionId?.takeIf { it.isNotBlank() }
@@ -217,6 +225,10 @@ data class SessionDetail(
     val archived: Boolean? = null,
     @SerialName("project_id") val projectId: String? = null,
     val profile: String? = null,
+    /** The folder the chat opens in; `MoveToHermesReconcile` reads it as the snapshot's folder. */
+    val cwd: String? = null,
+    /** A hidden row lists nowhere; a reconcile never plans a change for one. */
+    val hidden: Boolean? = null,
     val messages: List<ChatMessage>? = null,
     @Serializable(with = LossyNullableIntSerializer::class)
     @SerialName("_messages_offset") val messagesOffset: Int? = null,
@@ -2390,3 +2402,46 @@ data class GitCommitMessageResponse(
     val truncated: Boolean? = null,
     val error: String? = null,
 )
+
+/**
+ * One row of the Hermes host's `GET /api/sessions/{key}?profile=`: the fields a Move to Hermes
+ * reconcile reads as a chat's snapshot. The host answers the row at the top level (iOS
+ * `MoveToHermesReconcile.Snapshot`), and its SQLite flags may arrive as `0`/`1`.
+ */
+@Serializable
+data class SessionRowResponse(
+    val id: String? = null,
+    val title: String? = null,
+    @Serializable(with = FlagBooleanSerializer::class)
+    val pinned: Boolean? = null,
+    @Serializable(with = FlagBooleanSerializer::class)
+    val hidden: Boolean? = null,
+    /** The folder the chat opens in, which the host calls `cwd`. */
+    val cwd: String? = null,
+    @SerialName("parent_session_id") val parentSessionId: String? = null,
+)
+
+/** A JSON flag that may arrive as `true`/`false` or as SQLite's `1`/`0`. */
+object FlagBooleanSerializer : KSerializer<Boolean?> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("FlagBoolean") {
+        element<Boolean?>("value")
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean? {
+        val jsonDecoder = decoder as? JsonDecoder ?: return decoder.decodeBoolean()
+        return when (val element = jsonDecoder.decodeJsonElement()) {
+            JsonNull -> null
+            is JsonPrimitive -> element.booleanOrNull ?: element.contentOrNull?.toIntOrNull()?.let { it != 0 }
+            else -> null
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Boolean?) {
+        val jsonEncoder = encoder as? JsonEncoder
+        if (jsonEncoder != null) {
+            jsonEncoder.encodeJsonElement(value?.let(::JsonPrimitive) ?: JsonNull)
+        } else {
+            encoder.encodeBoolean(value == true)
+        }
+    }
+}

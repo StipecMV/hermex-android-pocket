@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -129,6 +130,58 @@ class HermesApiClient(
     suspend fun logout(): LoginResponse = post(Endpoint.Logout, EmptyBody())
     suspend fun sessions(includeArchived: Boolean = false, archivedLimit: Int? = null): SessionsResponse =
         get(Endpoint.Sessions(includeArchived, archivedLimit))
+
+    /**
+     * Move to Hermes's webui listing (#1213): every chat across Profiles, archived included. The
+     * reply's `all_profiles` says whether the server honoured it or listed one Profile.
+     */
+    suspend fun moveScanListing(): SessionsResponse =
+        get(Endpoint.Sessions(includeArchived = true, allProfiles = true))
+
+    /** One destination-Profile page of a Move to Hermes scan: `order=created`, archived included. */
+    suspend fun scanSessionsPage(profile: String, offset: Int, limit: Int = 100): SessionsResponse =
+        get(
+            Endpoint.Sessions(
+                profile = profile,
+                order = "created",
+                archivedMode = "include",
+                limit = limit,
+                offset = offset,
+            ),
+        )
+
+    /** One session's row on the Hermes host; null when the host has no such session (404). */
+    suspend fun sessionRow(profile: String, key: String): SessionRowResponse? = try {
+        get<SessionRowResponse>(Endpoint.SessionRow(key, profile))
+    } catch (error: ApiError.Http) {
+        if (error.statusCode == 404) null else throw error
+    }
+
+    /**
+     * Sets one stored session's title, `PATCH /api/sessions/{key}` with `{"title": …, "profile": …}`
+     * (iOS `HermesREST.updateSession(.title)`): the row is addressed by its key under `profile`, not
+     * the dashboard's active session, so a chat the server never opened can still be written. A 400
+     * carries the host's own `detail`, such as a title already in use.
+     */
+    suspend fun setHostSessionTitle(profile: String, key: String, title: String) =
+        patchHostSession(key, buildJsonObject { put("title", title); put("profile", profile) })
+
+    /**
+     * Pins or unpins one stored session, `PATCH /api/sessions/{key}` with
+     * `{"pinned": …, "profile": …}` (iOS `HermesREST.updateSession(.pinned)`). `pinned: true` also
+     * unhides the row host-side, so only a visible chat is ever pinned.
+     */
+    suspend fun setHostSessionPinned(profile: String, key: String, pinned: Boolean) =
+        patchHostSession(key, buildJsonObject { put("pinned", pinned); put("profile", profile) })
+
+    /** The one write route both field writes take; its reply body is the host's, unread. */
+    private suspend fun patchHostSession(key: String, payload: JsonObject) {
+        val request = requestBuilder(Endpoint.SessionPatch(key))
+            .method("PATCH", json.encodeToString(payload).toRequestBody(jsonMediaType))
+            .header("Accept", "application/json")
+            .build()
+        executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+    }
     suspend fun searchSessions(query: String, content: Boolean, depth: Int): SessionSearchResponse =
         get(Endpoint.SessionsSearch(query, content, depth))
     suspend fun session(id: String, includeMessages: Boolean = true, limit: Int? = 50, before: Int? = null): SessionResponse =
