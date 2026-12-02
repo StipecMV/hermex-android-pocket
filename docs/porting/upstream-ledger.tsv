@@ -623,7 +623,7 @@ c9b70dc2	2026-09-01	fix	kanban	port-1to1	fix(kanban): restore the browsed Board 
 52326039	2026-09-01	fix	networking	done	fix(networking): show the server's reason on HTTP 403 (#338)
 6becdc72	2026-09-01	perf	chat	port-1to1	perf(chat): keep streaming thinking responsive (#336)
 62dd92ff	2026-09-01	fix	chat	port-1to1	fix(chat): render inline assignment math (#334)
-75211ad0	2026-08-31	fix	settings	port-1to1	fix(settings): hide all chat git controls (#329)
+75211ad0	2026-08-31	fix	settings	done	fix(settings): hide all chat git controls (#329)
 b0bbc9af	2026-08-31	fix	chat	port-1to1	fix(chat): keep transcript spacing consistent (#328)
 d53e3659	2026-08-31	fix	chat	port-1to1	fix(chat): auto-dismiss steering confirmation (#326)
 0f0c686d	2026-08-31	fix	chat	port-1to1	fix(chat): preserve partial streams after relaunch (#325)
