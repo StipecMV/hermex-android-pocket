@@ -6,7 +6,7 @@ Generated from StipecMV/hermex-android-pocket issues. Do not edit by hand.
 
 _empty_
 
-## REVIEW (16)
+## REVIEW (20)
 
 | # | area | title | assignee |
 |---|---|---|---|
@@ -24,20 +24,20 @@ _empty_
 | [#45](https://github.com/StipecMV/hermex-android-pocket/issues/45) | sessions | F6: match the Default Profile sheet to the shared model picker (#373) [2739afe3] | StipecMV |
 | [#46](https://github.com/StipecMV/hermex-android-pocket/issues/46) | sessions | F6: share the composer's model picker with Settings > Default Model (#372) [b4f1d4b4] | StipecMV |
 | [#47](https://github.com/StipecMV/hermex-android-pocket/issues/47) | platform | F7: keep bot notifications live while the phone is locked | StipecMV |
+| [#48](https://github.com/StipecMV/hermex-android-pocket/issues/48) | platform | F7: describe the relay honestly in README and docs (#587) [24a739e8] | StipecMV |
 | [#49](https://github.com/StipecMV/hermex-android-pocket/issues/49) | platform | F7: decrypt notification previews on device and route taps to the session | StipecMV |
+| [#50](https://github.com/StipecMV/hermex-android-pocket/issues/50) | platform | F7: register the device and keep the relay token in the Keystore | StipecMV |
+| [#51](https://github.com/StipecMV/hermex-android-pocket/issues/51) | platform | F7: enable notifications from the Hermes connection screen (#581) [f4b4f147] | StipecMV |
+| [#52](https://github.com/StipecMV/hermex-android-pocket/issues/52) | platform | F8: fail PRs that add UI strings missing from the String Catalog (#668) [952c7477] | StipecMV |
 | [#87](https://github.com/StipecMV/hermex-android-pocket/issues/87) | tests | CI: leaked coroutine poisons the next runTest (UncaughtExceptionsBeforeTest) and fails random PRs | StipecMV |
 
-## TODO (16)
+## TODO (13)
 
 | # | area | title | assignee |
 |---|---|---|---|
-| [#48](https://github.com/StipecMV/hermex-android-pocket/issues/48) | platform | F7: describe the relay honestly in README and docs (#587) [24a739e8] | — |
-| [#50](https://github.com/StipecMV/hermex-android-pocket/issues/50) | platform | F7: register the device and keep the relay token in the Keystore | — |
-| [#51](https://github.com/StipecMV/hermex-android-pocket/issues/51) | platform | F7: enable notifications from the Hermes connection screen (#581) [f4b4f147] | — |
-| [#52](https://github.com/StipecMV/hermex-android-pocket/issues/52) | platform | F8: fail PRs that add UI strings missing from the String Catalog (#668) [952c7477] | — |
 | [#53](https://github.com/StipecMV/hermex-android-pocket/issues/53) | platform | F8: translate the 320 UI strings missing from the String Catalog (#664) [5c80fd75] | — |
 | [#54](https://github.com/StipecMV/hermex-android-pocket/issues/54) | platform | F8: map shared files instead of holding every attachment in memory (#734) [112ca1c6] | — |
-| [#55](https://github.com/StipecMV/hermex-android-pocket/issues/55) | platform | F8: count chats, not folders, in the missing-folder report line (#1231) [6518fdcf] | — |
+| [#55](https://github.com/StipecMV/hermex-android-pocket/issues/55) | platform | F8: count chats, not folders, in the missing-folder report line (#1231) [6518fdcf] | StipecMV |
 | [#56](https://github.com/StipecMV/hermex-android-pocket/issues/56) | platform | F8: round the chat's Files button and float the home's bottom bar (#1251) [23fa26b4] | — |
 | [#57](https://github.com/StipecMV/hermex-android-pocket/issues/57) | tests | F9: open the 1.6 release train (#313) [d92d574c] | — |
 | [#58](https://github.com/StipecMV/hermex-android-pocket/issues/58) | tests | F9: open the 1.7 release train (#414) [dd5c3e59] | — |
@@ -47,6 +47,7 @@ _empty_
 | [#62](https://github.com/StipecMV/hermex-android-pocket/issues/62) | platform | F9: release 2.2.0 checklist and store metadata | — |
 | [#63](https://github.com/StipecMV/hermex-android-pocket/issues/63) | tests | F9: crash-free smoke on a real device | — |
 | [#64](https://github.com/StipecMV/hermex-android-pocket/issues/64) | arch | F9: document the deviations from iOS once, in one table | — |
+| [#97](https://github.com/StipecMV/hermex-android-pocket/issues/97) | tests | test(chat): ChatReplayStreamDedupTest is flaky on master (replayed token tail re-appended) | — |
 
 ## DONE (15)
 
