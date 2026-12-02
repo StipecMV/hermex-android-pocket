@@ -1177,3 +1177,74 @@ path the app has.
 test was run; the receive path is exercised only through `RelayMessagingCallbacks` and the intake
 it delegates to. The on-device pass in `docs/porting/push-relay.md` stays an open step of #110.
 
+## Tick 37 architecture review
+
+**Scope.** The two slices merged on master this tick: Move to Hermes scan + reconcile core
+(`0ef09d37`, PR #150, issue #145) and Add Server dashboard detection + sign-in (`0d608ab0`,
+PR #165, issue #148). This is a read-only review: no Gradle task, no emulator, no live host. Every
+claim is a citation or a grep of `0d608ab0`, plus one run of `python3 ci/endpoint_parity.py`
+(123 paths, exit 0) because it needs no build.
+
+### Iron rules
+
+| rule | verdict | evidence |
+|---|---|---|
+| tolerant decoding: every field optional | **holds**, with one deviation (D5) | `HostStatusResponse` is five nullable fields (`HostSignIn.kt:12-19`) and `AuthIdentityResponse` reads two of the host's many (`HostSignIn.kt:77-80`); `SessionRowResponse` is all-nullable with `FlagBooleanSerializer` accepting SQLite `0`/`1` as well as `true`/`false` (`Dto.kt:2412-2447`); `total` rides `LossyNullableIntSerializer` and `all_profiles`/`active_profile` are optional (`Dto.kt:56-62`); the decoder is `ignoreUnknownKeys + coerceInputValues + isLenient` (`JsonSupport.kt:7-13`) |
+| no invented endpoints | **holds** | `/api/status` = `HermesREST.swift:412`; `POST /auth/password-login` with `{provider: "basic", username, password}` = `HermesREST.swift:433-436` vs `Requests.kt:37-46` + `HermesApiClient.kt:75-90`; `/api/auth/me` = `HermesREST.swift:444`; `PATCH /api/sessions/{key}` with `profile` in the **body** = `HermesREST.swift:567-570` vs `Endpoint.kt:49-57` (no `?profile=`) + `HermesApiClient.kt:193-210`; scan listing `all_profiles=1&include_archived=1` = `APIClient+SessionExport.swift:151` vs `HermesApiClient.kt:166-171`; `session.workspace.move` params `{session_key, cwd, profile}` = `HermesCall.swift:693-694` vs `HermesCalls.kt:177-181`. The three new paths are constants, not `Endpoint`s, exactly so `ci/endpoint_parity.py`'s path-set equality still holds (`HermesApiClient.kt:795-800`), and it passes |
+| credentials never logged or persisted | **holds** | no `Log.`/`Timber`/`println` in `AuthRepository.kt`, `AddServerProbe.kt`, `SettingsViewModel.kt`, `HostSignIn.kt`; the only interceptor is `SameOriginCustomHeaderInterceptor` (`HermesApiClient.kt:53`), not a body logger; `addServerPassword` is absent from `SettingsSavedState` (`SettingsViewModel.kt:158-172`), so it never reaches the saved-state bundle; an address or header edit clears it (`SettingsViewModel.kt:1049-1081`); a failed add clears the cookie jar for that origin (`AuthRepository.kt:192-197`) |
+| redirects are not header- or body-based | **holds** | a no-redirect client (`HermesApiClient.kt:93-97`) plus a manual follow that compares the *resolved URL* to the configured origin and refuses off-origin with `ApiError.InvalidResponse` (`HermesApiClient.kt:106-140`), after checking the transport rule for a plain-HTTP target; the same path now carries the dashboard login, so a 307/308 cannot replay the password elsewhere |
+
+### Deviations from iOS
+
+Verdicts: **acceptable** = recorded, no code change forced by this slice; **must fix** = the
+behaviour is wrong or missing in a way this tick's users can hit, and the note carries the issue
+title to file.
+
+| # | area | iOS | `android/` at `0d608ab0` | verdict |
+|---|---|---|---|---|
+| D1 | settings | a JSON-object 401 from `/api/status` is `notDashboard` → the webui path runs; a non-JSON 401 is `blocked` (`BotProtocol.swift:38-49`) | `probeHost` rethrows `ApiError.Unauthorized` and `Http(403)` (`AuthRepository.kt:107-114`), so `SettingsViewModel.detectOrAddServer` fails and `addServer` never runs. Before this PR the Add path started at `/health` (`AuthRepository.kt:87`) and could add an auth-gated webui. The 401 branch of `catch (ApiError.Http)` is unreachable: a 401 is thrown as `ApiError.Unauthorized` (`HermesApiClient.kt:711,740`), a separate class (`ApiError.kt:8-9`) | **must fix** — *port(settings): a 401 from `/api/status` must fall through to the webui path, not block Add Server* |
+| D2 | settings | signs in only a release ≥ `HermesCompatibility.minimumVersion` = `0.21.3` (`HermesCompatibility.swift:8`), before any password (`HermesConnection.swift:255-256`, `BotProtocol.swift:61-63`) | the release is read and stored (`AuthRepository.kt:127,187`) and never compared; 0 grep hits for `isSupported`/minimum-version in `android/app` | **must fix** — *port(settings): refuse a dashboard release below the supported minimum before sign-in* |
+| D3 | settings | `requireSameInstall` pins the connection to the `install_id` `/api/status` reports (`HermesConnection.swift:256,302`; `BotConnection.swift:32`) | `installId` is parsed into `DetectedHost` (`AuthRepository.kt:128`) and has no other reader — 3 hits, all declaration/parse (`HostSignIn.kt:17`, `AuthRepository.kt:55,128`); `ServerRegistry` has no install field | acceptable for this slice (it only adds new servers, where iOS's check is a trust-on-first-use no-op); it must be kept when a dashboard re-sign-in path lands |
+| D4 | settings | adding a dashboard at an address already saved as a webui offers to replace it (`OnboardingViewModel.swift:531-538`, `:569` `replaceWebuiServer`) | `AuthRepository.kt:152-154` throws `IllegalArgumentException("This server is already configured.")`; 0 hits for `replaceWebuiServer` in `android/app` | **must fix** — *port(settings): replace a saved webui server at the same address when a dashboard is added (iOS #1027)* |
+| D5 | move | a row that fails to decode is skipped and the page still reads (`MoveToHermesScan.swift:65-77`) | the page is decoded whole, so one malformed row aborts the listing (`HermesApiMoveReads.kt:23-24,46-48`); the failure is reported as a fatal scan error, as iOS's own "a reply without `sessions` is a failed read" (`APIClient+SessionExport.swift:153`) | acceptable — the run fails loudly, never silently; a per-row skip is a robustness improvement, not a parity break |
+| D6 | move | the session PATCH carries `request_id` + `expected_revision` whenever the host offers `mutation-snapshot` (`HermesREST.swift:88-93`, `:1002-1010`, `:567-583`), and omits them only on a host whose snapshot route 404s (`BotClient.swift:240-259`) | `patchHostSession` sends `{title|pinned, profile}` only (`HermesApiClient.kt:193-210`); on a host past the 0.21.5 pin that is 409 `client_upgrade_required`, mapped to `Superseded` (`MoveToHermesWrites.kt:137-142`) and then to `Outcome.NotSent` (`MoveToHermesReconcile.kt:252-253`), i.e. every title and pin write silently reports "not sent". `HermesCalls.sessionMutate` already carries the fence (`HermesCalls.kt:224-231`) | **must fix** before the reference leaves the 0.21.5 pin (at the pin this is exactly iOS's no-identity branch) — *port(move): send `request_id` + `expected_revision` with the Move session PATCH, or use `session.mutate`* |
+| D7 | settings | stores the `user_id` `/api/auth/me` returns with `provider` (`HermesConnection.swift:296-301`) | only `provider` is checked (`AuthRepository.kt:173-176`); `AuthIdentityResponse.userId` is unread | acceptable — nothing in the app keys an account by it yet |
+| D8 | move | the folder write is `session.workspace.move` parsed into `MoveToHermesReconcile.Outcome` (`MoveToHermesReconcile.swift:352-355`) | same call, same three params, same 4017→`FolderMissing` and 4007/404→`Missing` mapping (`MoveToHermesWrites.kt:70-89,117-142`; `HermesCalls.kt:177-221`) | holds — no deviation |
+
+Two stale comments, code unaffected: `MoveToHermesTransport.kt:9-11` still says the write half has
+"no production implementation yet" while `HermesApiMoveWrites` exists (`MoveToHermesWrites.kt:59`),
+and `AuthRepository.kt:110-114`'s 401 branch is dead (D1).
+
+### What is not wired, and must not be described as wired
+
+* `HermesApiMoveReads`, `HermesApiMoveWrites` and `HermesSocketMoveCalls` have **no production
+  constructor** and `MoveToHermesScan.run` / `MoveToHermesReconcile.apply` have **no caller** —
+  grep over `android/app/src/main/java` returns only their own declarations. `MoveDraftStore` has
+  no implementation at all (`MoveToHermesDrafts.kt:56-67`). The F8 slice is tested logic plus a
+  seam, which is what #145 asked for, and #146/#55 own the runner and the surface.
+* The host socket is dark: `ChatHostSessionPolicy.ENABLED_BY_DEFAULT = false`
+  (`ChatHostSessionPolicy.kt:12`), `ChatRepository` defaults `hostTransport = null` and
+  `hostSocketsEnabled` to that flag (`ChatRepository.kt:114-115`), nothing injects either, and
+  `openHostSession` has no caller outside its definition — its own KDoc says "only one of them is
+  on" (`ChatRepository.kt:104-108`). Issue #158 is open on exactly this.
+
+### PHASES.md corrections made with this review
+
+| row | claim before | evidence it was wrong |
+|---|---|---|
+| F4 | "Socket wired into the chat repository (#2/#3)" | `ChatHostSessionPolicy.kt:12`, `ChatRepository.kt:114-115`, 0 callers of `openHostSession` |
+| F4 | "`ConnectivityManager` callback through `HermesNetworkPath` probe is live" | 0 `ConnectivityManager`/`NetworkCallback` hits in `android/` except a test comment (`HermesSocketClientNetworkChangeTest.kt:27`); `HermesNetworkPath` has no production caller |
+| F3 | "Next: F4 wires the socket into the chat repository and adds the Android `ConnectivityManager` callback" — read against F4's `done` this asserted a wiring that never happened | same evidence; repointed at #158 |
+| F8 | "#55 blocked — … the `session.workspace.move` call it edits are not ported" | `session.workspace.move` is ported (`HermesCalls.kt:177-193`, `0ef09d37`); only the report surface is missing, so #55 stays blocked for that reason alone |
+| F9 | "#140 … the flake is *not* fixed on master until #140 lands" | `gh pr view 140` → `MERGED` 2026-12-02T12:36Z |
+
+F7 was audited too and needed no change: its tick-21 line about `SettingsRoute.kt:187` building
+`HermesPushPairingSession.Unavailable()` is a dated snapshot that the same row's tick-22 entry
+corrects (`#128`), and the live composition root injects the real registrar. The remaining
+`Unavailable()` at `SettingsRoute.kt:144` is a default parameter, not the production value.
+
+**What this review does not prove.** That any of it builds. No Gradle task ran and no test was
+executed — the tester's `docs/porting/verification-tick-37.md` owns that measurement. Nothing was
+sent to a live dashboard, and D6's 409 claim comes from the iOS client's own comment
+(`HermesREST.swift:88-93`, "read at hermes-agent main, past the pin"), not from a host.
+
