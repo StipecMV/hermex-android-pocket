@@ -184,7 +184,14 @@ jobs:
           # Upload one file at a time with --clobber. `gh release create` takes every asset at
           # once and aborts on a duplicate basename inside dist, and a rerun of an already
           # published tag has to be able to repair a partial upload instead of failing.
-          mapfile -t release_assets < <(find dist -type f | sort)
+          # Only the signed artefacts belong on a release. The build job also writes emulator
+          # screenshots and logs into its output directory, and a plain `find dist` once published
+          # 27 of them next to the APK.
+          mapfile -t release_assets < <(
+            find dist -type f \
+              \( -name 'app-release.apk' -o -name 'app-release.aab' -o -name '*.apk.sha256' -o -name '*.aab.sha256' \) \
+              | sort
+          )
           if [ "${#release_assets[@]}" -eq 0 ]; then
             echo "No release assets found in dist"
             exit 1
