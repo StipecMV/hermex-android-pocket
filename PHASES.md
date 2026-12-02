@@ -185,3 +185,23 @@ every tap falls to `BotChatTarget.Create`) and **#155** moved to `status:blocked
 is socket-only `profiles.configure`, no REST route, so it waits on #158). Next tick: merge
 #171/#172/#173 on green, resume `wt-t37-158` and `wt-t37-159` (do not rebuild from scratch),
 then #160/#161/#162/#163/#174. Do not redo merged rows (#166/#169/#153); do not start #152.
+
+**Tick 39 (2026-12-02 21:00, job A):** merged the three green PRs of tick 38 — **#171**
+(tester: master `84334acb` = 185 classes / 1302 tests / 0 failures), **#172** (`e32e2fec`,
+Move to Hermes runner + resumable journal), **#173** (`3985d1e7`, JSON-401 `/api/status`
+falls through to webui); both `Closes` issues auto-closed (**#146**, **#170**). Spawned
+4 devs + tester + architect: two resumed the uncommitted tick-37 worktrees instead of
+rebuilding — **#158** ws gateway (`481f1b91`, app 190 classes / 1331 tests / 0 failures,
+core transport + lint green, PR **#180**) and **#159** push enrollment (`72ec7739`, full
+suite 1364/0, lint 0, PR **#179**); **#161** sessions unread/attention and **#162**
+settings gaps hit their caps mid-implementation — both WIP-pushed (`46769f5a`,
+`089f3672`) on `issue/161-sessions-unread` / `issue/162-settings-gaps` with **no PR**,
+to be resumed, not restarted. Tester PR **#175** (master `3985d1e7` = 187 classes / 1329
+tests / 0 failures, transport 118/0, relay 46/46, four real gates exit 0; new gaps:
+`MoveToHermesRunner.kt:113` has no construction site, `HermesProfileCalls` still no
+caller) and architect PR **#178** (two must-fix defects filed as **#176** 403/500
+misclassified as "not a dashboard" and **#177** journal sequence race reproduced with
+two chats; five should-fix/notes in `docs/porting/architecture-tick-39.md`).
+**Next tick:** merge #175/#178/#179/#180 on green (close #158/#159 if their PRs carry the
+full acceptance), resume the two WIP branches, then #176/#177 before new feature rows;
+#174/#155 still wait on #158 landing. Do not redo merged rows; do not start #152.
