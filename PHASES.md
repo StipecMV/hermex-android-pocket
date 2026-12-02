@@ -165,3 +165,23 @@ that label is the gate's step-2 stand-down signal, so it was removed from all si
 blocker that would have frozen every future release). No genuine release-fix issue exists.
 Labels are now `status:* / area:* / role:dev` only; nothing was closed, merged or re-seeded.
 Do not redo merged rows; a release waits on the F8/F9 blocks reaching `done`.
+
+**Tick 38 (2026-12-02 20:32, job A):** merged the four green PRs of tick 37 — **#166**
+(`abd6d579`, `profiles.describe/configure` call shapes), **#169** (`ee8b1dc3`, bot roster
+opens a chat), **#167**/**#168** (tester + architect docs) — and closed **#153**. Spawned
+5 devs + tester + architect off `84334acb`: **#172** (#146 Move to Hermes runner + resumable
+journal, `956ecdca`, 22 new tests, app suite green, lint 0, Android CI green), **#173**
+(#170 the JSON-401 `/api/status` fall-through, `f36ead3c`, AuthRepositoryTest 29/0, new tests
+for both branches), **#171** (tester: master `84334acb` = 185 classes / 1302 tests / 0 failures,
+core transport 17/118, relay 46/46, four gates exit 0). #166 is confirmed **core-only**
+(`HermesProfileCalls` 12 tests, zero call sites; no bot editor screen on master) and the ws
+gateway is still dark (`ChatHostSessionPolicy.kt:12` false, `openHostSession` only in tests).
+Three children hit their caps: **#158** (ws gateway) now has host kind persisted + `ServerKind`
+policy and compiles main+test but is **uncommitted** with no PR; **#159** (push enrollment) has
+`HttpPushHostPreparing` wired at the composition root but its compile still fails — uncommitted,
+no PR; the architect wrote no file, but its evidence produced two board changes: **#174** filed
+(roster tap reads `canonical_session` off the REST `/api/profiles` row that does not carry it, so
+every tap falls to `BotChatTarget.Create`) and **#155** moved to `status:blocked` (per-bot model
+is socket-only `profiles.configure`, no REST route, so it waits on #158). Next tick: merge
+#171/#172/#173 on green, resume `wt-t37-158` and `wt-t37-159` (do not rebuild from scratch),
+then #160/#161/#162/#163/#174. Do not redo merged rows (#166/#169/#153); do not start #152.
