@@ -10,6 +10,10 @@ on:
       - ci/endpoint_parity.py
       - ci/generate_android_localization_catalog.py
       - ci/migrate_android_compose_literals.py
+      - ci/android_compose_strings.py
+      - ci/check_android_ui_copy.py
+      - ci/check_android_ui_copy_test.py
+      - ci/android_ui_copy_baseline.json
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
       - HermesMobile/Networking/Endpoints.swift
@@ -23,6 +27,10 @@ on:
       - ci/endpoint_parity.py
       - ci/generate_android_localization_catalog.py
       - ci/migrate_android_compose_literals.py
+      - ci/android_compose_strings.py
+      - ci/check_android_ui_copy.py
+      - ci/check_android_ui_copy_test.py
+      - ci/android_ui_copy_baseline.json
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
       - HermesMobile/Networking/Endpoints.swift
@@ -38,7 +46,7 @@ concurrency:
   group: android-ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
-# This is the merge gate: unit tests, lint, APK build and the three parity checks.
+# This is the merge gate: unit tests, lint, APK build and the four parity checks.
 # Emulator-backed instrumentation tests live in android-device-tests.yml and are
 # deliberately NOT part of this gate — they need KVM + a booted device, take far
 # longer, and carry their own known failures (issue #21).
@@ -67,6 +75,14 @@ jobs:
         run: |
           python3 ci/generate_android_localization_catalog.py --check
           python3 ci/migrate_android_compose_literals.py --check
+
+      # Android port of iOS 952c7477: new Compose UI copy must exist in the string
+      # catalog. The committed baseline keeps pre-existing copy green.
+      - name: Verify localization copy gate
+        run: python3 ci/check_android_ui_copy.py
+
+      - name: Test the localization copy gate
+        run: python3 ci/check_android_ui_copy_test.py
 
       - name: Test, lint, and build
         working-directory: android

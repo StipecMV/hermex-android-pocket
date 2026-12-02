@@ -462,7 +462,7 @@ ea7678ad	2026-09-24	perf	kanban	port-1to1	perf(kanban): keep the event stream ac
 f2c73c3c	2026-09-24	perf	kanban	port-1to1	perf(kanban): keep the loaded Board when returning from Card detail (#695)
 9673aac6	2026-09-24	perf	sessions	port-1to1	perf(sessions): pause the active-row poll while a chat covers the list (#694)
 d0b33bed	2026-09-24	perf	chat	port-1to1	perf(chat): start chat-open requests immediately and run them in parallel (#696)
-952c7477	2026-09-23	ci	i18n	todo	ci(i18n): fail PRs that add UI strings missing from the String Catalog (#668)
+952c7477	2026-09-23	ci	i18n	done	ci(i18n): fail PRs that add UI strings missing from the String Catalog (#668)
 1db155fa	2026-09-23	docs	changelog	todo	docs(changelog): note the 1.7 translation fix (#667)
 04496109	2026-09-23	fix	privacy	port-1to1	fix(privacy): declare the push device token in the privacy manifest (#665)
 ea0ec385	2026-09-23	docs	signing	todo	docs(signing): keep contributor builds off our bundle IDs (#666)
