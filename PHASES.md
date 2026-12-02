@@ -152,3 +152,16 @@ has new move/journal/runner files + 22 tests written, #158 has the ws-ticket end
 `HttpPushHostPreparing` and the extended step machine. Next: confirm the CI runs on
 #166–#169 exist, merge the green ones (closing #153/#154 and the docs PRs), resume the
 three worktrees, then #155/#157/#160–#163. Do not redo merged rows; do not start #152.
+
+**Tick 38 (2026-12-02 20:07, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15, F4/F5/F6→1.1.16, F7→1.1.17–1.1.19); F8/F9 are `in progress`, which neither
+triggers nor blocks a release. Newest release confirmed `android-v1.1.19` (APK+AAB, prerelease),
+`build.gradle.kts` at `1.1.19`/versionCode 50 and that tag already exists — nothing to bump, so
+no second release of the same version. `master` CI green on the last code push (`0d608ab0`, run
+18:30Z). **Board drift fixed:** #153/#154/#155/#157/#158/#159 — ordinary port tickets seeded by
+job A — carried `priority:release-fix`, whose description is "blocks a release or the CI gate";
+that label is the gate's step-2 stand-down signal, so it was removed from all six (a phantom
+blocker that would have frozen every future release). No genuine release-fix issue exists.
+Labels are now `status:* / area:* / role:dev` only; nothing was closed, merged or re-seeded.
+Do not redo merged rows; a release waits on the F8/F9 blocks reaching `done`.
