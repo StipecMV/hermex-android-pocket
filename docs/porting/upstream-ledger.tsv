@@ -220,7 +220,7 @@ c51fa3a2	2026-10-14	feat	settings	port-topic	feat(settings): one Thinking & Tool
 243f06fb	2026-10-14	other	-	todo	perf: signposts for launch, Hermes chat opens and Load Earlier (#1257)
 f94b0a7a	2026-10-14	perf	hermes	port-1to1	perf(hermes): show the cached sessions and transcript while the host connects (#1258)
 37371ad0	2026-10-14	feat	settings	port-topic	feat(settings): open Settings on a short index of focused pages (#1255)
-23fa26b4	2026-10-14	fix	ui	port-1to1	fix(ui): round the chat's Files button and float the home's bottom bar (#1251)
+23fa26b4	2026-10-14	fix	ui	already-present	fix(ui): round the chat's Files button and float the home's bottom bar (#1251)
 41af21aa	2026-10-14	chore	release	todo	chore(release): Hermex 2.0 (#1250)
 cec29c6a	2026-10-14	feat	hermes	port-topic	feat(hermes): sign in to a browser-only Hermes host (#1248)
 617ee9da	2026-10-14	feat	hermes	port-topic	feat(hermes): keep a browser sign-in's tokens and send its bearer (#1247)
