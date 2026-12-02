@@ -335,3 +335,136 @@ and leaves `PushPairingStore.save` untouched.
 grep -rn 'preview_key\|install_key\|install_hash\|hermex-preview-v1\|RelayPushContent\|PushPreviewCipher' \
   android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
 ```
+
+### ADR-16 — a bot's face and name are the host's look block, resolved once in `ui/bots`
+
+Status: accepted after PR #85 (`492afe81`, #38). Adds a read path that never enters ADR-12's tree:
+a roster row is not a frame, and an avatar asset is not a socket call.
+
+**Decision.** A bot's display identity and face come from the host. `ui/bots` owns the seam end to
+end: `BotIdentity.resolve` (`BotIdentity.kt:42-51`) turns a `ProfileSummary` into a title and a
+description, `BotRoster.fromProfile` (`BotSummary.kt:52-71`) is the only builder of `BotSummary`,
+and `BotAvatarStore` (`BotAvatarStore.kt:18`) is the only cache of avatar bytes — keyed by
+`(serverId, profileId)` plus the host's look revision, memory only.
+`:core:hermes-transport` and `data/transport/**` gain nothing: not a method name, not a byte, not
+a bitmap.
+
+| question | owner | evidence |
+|---|---|---|
+| what is this bot called? | `BotIdentity` | Desktop `ui_meta["hermes-bots"].title` → `bot_title` → `display_name` → Profile name, `default` reading "Hermes" (`BotIdentity.kt:43-47`) |
+| what sits under the name? | `BotIdentity` | look `description` → core `description` → Profile id (`BotIdentity.kt:50`, `BotsPreviewScreen.kt:140`) |
+| does the host have a face for it? | the host's `has_avatar` | `BotSummary.kt:68`; the client never infers it |
+| what is that face? | `BotAvatarPolicy` | `parseDataUrl` (`BotAvatarStore.kt:153-171`): base64 `data:image/…` only, 3 MB cap |
+| may a cached face be reused? | the host's look revision | `mayReuse` (`BotAvatarStore.kt:144-145`) |
+| what shows when there is no usable face? | `BotAvatarTile` | hashed-colour initial, 48dp (`BotAvatarTile.kt:48-62`) |
+| what fetches the asset? | the transport, by method name only | `profiles.get_asset`; no Android method exists yet (`HermesMethod.kt:14-15`) |
+
+**Why.**
+
+1. *Not a transport fact.* ADR-12's questions are delivery questions about one gateway socket.
+   "What is this bot called" is a render question, and the REST roster already carries the answer
+   (`Dto.kt:1700-1719`), so it must stay answerable with no socket open. Putting identity behind
+   `/api/ws` would blank every name on a WebUI-only host.
+2. *Not `data/`'s.* `data/` maps frames and owns persisted app state; a display name is neither,
+   and the cache persists nothing — the bytes die with the process, so there is no document to
+   own. A `BotSummary` in `data/` would also drag Compose-adjacent types (`Avatar`) downward.
+3. *Host-shaped, not invented.* iOS `BotProfile.init` reads the same fields in the same order
+   (`BotConnection.swift:237-240`): `look["title"]`, then `display_name`, then the Profile name
+   with `default` as "Hermes", and the description follows the title order. Android folds iOS's
+   separate `title` and `name` into one `Identity.title`, and `bot_title` is the REST row's
+   stand-in for `look["title"]` — no new shape, one fewer field.
+
+**What it forbids.**
+
+1. **One resolver.** `BotIdentity.resolve` / `BotRoster.fromProfile` is the only place a Profile
+   becomes a bot title or description. No composable, view model, notification or shortcut runs
+   its own `displayName ?: name` cascade, and no surface invents a second "default" label.
+2. **No invented identity.** A row the host did not name is dropped (`BotSummary.kt:53`); a row
+   with no text field at all shows the Profile id, and `default` shows "Hermes"
+   (`BotIdentity.kt:47`). Never a generated person, handle or e-mail, never "Unknown bot", never
+   an empty title.
+3. **The host is the only source of a face.** No generated image, no initials bitmap, no URL
+   guess (`…/avatar/<name>.png`), no Gravatar-style lookup: without a host asset the row keeps its
+   letter tile (`BotAvatarTile.kt:48-62`). The tile is decorative (`contentDescription = null`,
+   `BotAvatarTile.kt:41`) because the row's text is the accessible content.
+4. **Bytes stop at `ui/bots`.** No `data:image`, `Bitmap`, `BitmapFactory`, `BotAvatarStore` or
+   `BotIdentity` in `:core:hermes-transport`, `data/transport/**` or `data/repository/**`. The
+   transport may own the method name and hand back the payload as a `String` — the ADR-13 shape of
+   a protocol primitive — and nothing more.
+5. **One cache, memory only.** `BotAvatarStore` is the only cache: no screen-local `remember` of an
+   image keyed by name, no disk cache, no DataStore entry. A face must not survive the process;
+   the host's look revision is the only invalidation anyone may trust (`MaxEntries = 256` bounds
+   the rest, `BotAvatarStore.kt:134`).
+6. **The cache key keeps the server.** `Key(serverId, profileId)` (`BotAvatarStore.kt:22`) exists
+   so two hosts' `default` Profiles never share an image. A screen drawing one server's roster asks
+   for `avatars(serverId)` (`:49`); a map keyed by Profile name alone is forbidden.
+7. **A failure is silent and local.** A failed fetch ends the pass (`BotAvatarStore.kt:99-101`); an
+   unusable payload drops one entry (`:112-114`). No error banner, no retry loop, no roster
+   mutation, no empty state — the roster never depends on an avatar.
+8. **The look block is decoration only.** Only `title` and `description` may be read
+   (`BotIdentity.kt:42-50`). Pins, hides, sections or ordering in `ui_meta` are not ported and may
+   not enter `BotRoster`'s filtering or sorting without their own ADR.
+9. **Identity is display-only.** `BotSummary.id` stays the Profile `name` verbatim
+   (`BotSummary.kt:53`) — the value the host matches sessions, `profile` fields and
+   `profiles.describe` on. A resolved title may never be used as an id, key or request parameter.
+
+**Findings** (reported, not fixed here).
+
+1. **The avatar half has no production caller.** `BotAvatarStore` is constructed only in
+   `BotAvatarStoreTest`: `grep -rn 'BotAvatarStore(' android/app/src/main/java` prints the class
+   declaration at `BotAvatarStore.kt:18` and nothing else. The transport has no
+   `profiles.get_asset` (`HermesMethod.kt:14-15` lists `ProfilesList`/`ProfilesDescribe` only), and
+   `BotsPreviewScreen`'s `avatars` parameter (`BotsPreviewScreen.kt:39`) is never supplied at its
+   only call site (`SessionListRoute.kt:312-317`), so every row paints the letter tile.
+   Recommendation: the wiring PR constructs one store above the screen (app container, never a
+   composable, so the cache survives the inbox closing), adds `profiles.get_asset` beside
+   `ProfilesList`, and passes `store.avatars(serverId)` at `SessionListRoute:312`.
+2. **Four owners of "what is this Profile called", three answers.** `BotIdentity.resolve` says
+   `default` → "Hermes" (`BotIdentity.kt:47`); `SessionListRoute.kt:2087-2091` says "Default";
+   `SettingsPickerModels.kt:92-95` says "Default"; `ChatRoute.kt:6559-6562` says the raw
+   "default"; `ProfileShortcutPublisher.kt:26-27` is a fifth `displayName ?: name`. One bot is
+   therefore "Hermes" in the Bots inbox, "Default" in the session header and "default" in the chat
+   header. Recommendation: the inbox resolver wins for anything that names a *bot*; the other
+   surfaces delegate to it or take an explicit label argument, and no sixth cascade is added. This
+   duplicate-mapping path is what rule 1 forbids from now on; it predates #85 and is left as is.
+3. **The thumbnail is decoded on the main thread.** `BotAvatarTile.kt:35-37` decodes inside
+   `remember(avatar)`, i.e. on the composition thread, and `decodeThumbnail` (`:89-99`) runs
+   `inJustDecodeBounds` plus a full `BitmapFactory.decodeByteArray` on a payload the store accepts
+   up to `MaxPayloadBytes = 3_000_000` (`BotAvatarStore.kt:131`). iOS does it in
+   `Task.detached(priority: .utility)` (`BotAvatarStore.swift:63`). Recommendation:
+   `produceState`/`LaunchedEffect` on `Dispatchers.Default`, keyed by `avatar`; the JVM-tested
+   store half does not change.
+4. **Desktop's default face is painted as a real avatar.** iOS drops a 160×160 PNG as Desktop's
+   face copy and lets the row draw its initial (`BotAvatarStore.swift:111-114`);
+   `BotAvatarPolicy.parseDataUrl` (`BotAvatarStore.kt:153-171`) accepts any base64 `data:image/…`,
+   so the same asset would show a grey square where iOS shows the coloured letter. Recommendation:
+   port the rule into `BotAvatarPolicy` (a PNG header probe is JVM-testable) or have the host stop
+   sending `has_avatar = true` for the face copy.
+5. **A rejected payload is re-fetched forever.** `BotAvatarStore.kt:112-114` removes the entry when
+   `parseDataUrl` returns null, so a bot whose asset is not an image — or whose look has no
+   revision, which `mayReuse` also refuses — is requested again on every roster refresh. iOS keeps
+   a nil-image entry with its revision for exactly this reason (`BotAvatarStore.swift:19-21`,
+   `:59`). Recommendation: keep the negative result with its revision, or gate attempts per key;
+   do not drop the entry.
+6. **The screen's map drops the server dimension the cache keeps.** `BotsPreviewScreen` takes
+   `avatars: Map<String, BotAvatarStore.Avatar>` (`BotsPreviewScreen.kt:39`) and reads
+   `avatars[bot.id]` (`:111`) while the cache is keyed by `Key(serverId, profileId)`
+   (`BotAvatarStore.kt:22`). Today `profileOptions` is one server's roster
+   (`SessionListViewModel.kt:464`), so nothing cross-wires; the moment a multi-account roster feeds
+   this screen, two `default` Profiles share one face — the collision the key exists to prevent.
+   Recommendation: pass `serverId` (or the store) and let the screen call `avatars(serverId)`.
+
+**Reviewer check.** Two greps must come back empty, and one classifies every resolver:
+
+```sh
+grep -rn 'data:image\|Bitmap\|BitmapFactory\|BotAvatarStore\|BotIdentity' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/data
+grep -rn 'BotAvatarStore(' android/app/src/main/java | grep -v 'ui/bots/BotAvatarStore.kt'
+grep -rn 'ProfileSummary.displayTitle\|settingsDisplayName\|BotIdentity.resolve' \
+  android/app/src/main/java/com/uzairansar/hermex/ui
+```
+
+Every hit of the third grep must be one of the sites ruled on in Finding 2. Two reads:
+`BotSummary(` may only be constructed in `BotRoster.fromProfile` (`BotSummary.kt:61`), and a new
+`avatars` argument must be `store.avatars(serverId)` — a map assembled from bare Profile names is
+the boundary moving.
