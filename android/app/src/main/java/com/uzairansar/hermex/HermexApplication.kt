@@ -1,6 +1,7 @@
 package com.uzairansar.hermex
 
 import android.app.Application
+import android.content.Context
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
@@ -20,6 +21,7 @@ import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
@@ -29,6 +31,7 @@ import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -43,7 +46,28 @@ class HermexApplication : Application() {
         super.onCreate()
         AppVisibilityTracker.register(this)
         container = AppContainer(this)
+        reportPushToken()
     }
+
+    /** The intake a [com.uzairansar.hermex.push.RelayMessagingService] callback uses. */
+    fun relayMessagingIntake(): RelayMessagingIntake? = container.relayMessagingIntake(this)
+
+    /**
+     * Ask FCM for this install's token at launch, so a device that was paired before the token
+     * existed still registers (iOS refreshes at launch for the same reason). A build without
+     * `google-services.json` has no initialised FirebaseApp; `getInstance` throws and the
+     * silent catch leaves push off instead of failing startup.
+     */
+    private fun reportPushToken() {
+        val messaging = runCatching { FirebaseMessaging.getInstance() }.getOrNull() ?: return
+        messaging.token.addOnCompleteListener { task ->
+            val token = if (task.isSuccessful) task.result?.takeIf { it.isNotBlank() } else null
+            val intake = token?.let { relayMessagingIntake() } ?: return@addOnCompleteListener
+            pushScope.launch { intake.onNewToken(token) }
+        }
+    }
+
+    private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     suspend fun resetSecureStorage(): Result<Unit> {
         val replacement = withContext(Dispatchers.IO) {
@@ -186,6 +210,21 @@ class AppContainer(private val application: Application) {
      * A fresh instance per call is deliberate — the screen's `remember(serverKey)` owns its
      * lifetime, and the first frame is the document rather than a cache.
      */
+    /**
+     * What a messaging callback needs, built from the same store the connection screen uses.
+     * Null when secure storage never opened, so a callback can do nothing instead of crashing.
+     */
+    fun relayMessagingIntake(context: Context): RelayMessagingIntake? {
+        val store = pushStore ?: return null
+        return runCatching {
+            RelayMessagingIntake.create(
+                context = context,
+                store = store,
+                registrar = PushDeviceRegistrar.create(secretStore),
+            )
+        }.getOrNull()
+    }
+
     fun pushSession(serverKey: String): HermesPushPairingSession =
         HermesPushPairingSession.forServer(
             serverKey = serverKey,
