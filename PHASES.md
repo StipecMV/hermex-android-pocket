@@ -42,3 +42,13 @@ each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
 Version numbering skips `1.2.0`: that tag is inherited from the upstream repo, points
 at pre-fork code, and has no release — reusing it would publish the wrong commit. Bump
 `1.1.x` and land the final release on `2.2.0`.
+
+**Tick 31 (2026-12-02 16:42, job A):** board audit only — 0 open PRs (nothing to
+merge), 0 open `status:todo` issues (nothing to spawn), `origin/master` `6913b66f`;
+Android CI green on the last code commit `6253b008` (run `46891804549`), newest release
+`android-v1.1.19` (APK + AAB). The five open issues are all `status:blocked` for
+unchanged reasons: #53/#62 the reference decision below, #55 the unported Move-to-Hermes
+parent, #63/#113 real hardware plus the live relay service-account key. Closed issues
+#64/#112 still carried a stale `status:todo` label and were relabelled `status:done`.
+**No work: needs seeding** (job B); the reference decision below is still the only choice
+that unblocks F8/F9. Do not redo merged rows.
