@@ -125,6 +125,13 @@ jobs:
     timeout-minutes: 10
     needs: android-artifacts
     steps:
+      # The README step below edits tracked files, so this job needs the repository:
+      # without a checkout it started from an empty workspace and the script was missing.
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          ref: master
+
       - name: Download Android artifacts
         uses: actions/download-artifact@v5
         with:
