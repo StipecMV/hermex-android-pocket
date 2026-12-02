@@ -183,6 +183,7 @@ The Android client uses tolerant JSON decoding and verifies endpoint shapes agai
 - [`android/`](android/README.md): native Android source, tests, Gradle configuration, Fastlane metadata, and release docs.
 - [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml): Android build, test, and lint validation.
 - [`.github/workflows/android-named-release.yml`](.github/workflows/android-named-release.yml): signed APK/AAB GitHub release workflow.
+- [`docs/release/2.2.0.md`](docs/release/2.2.0.md): the prepared 2.2.0 release checklist, changelog and store copy — preparation only, nothing in it has been executed or published.
 - [`PROJECT_SPEC.md`](PROJECT_SPEC.md): original product and API source of truth.
 - [`DEVELOPMENT.md`](DEVELOPMENT.md): local development and maintainer workflows.
 - [`CONTRACT_TESTS.md`](CONTRACT_TESTS.md): upstream contract-test readiness and pin policy.
