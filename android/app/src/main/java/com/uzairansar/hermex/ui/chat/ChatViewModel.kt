@@ -1322,8 +1322,26 @@ class ChatViewModel internal constructor(
             return
         }
         try {
-            val upload = repository.upload(sessionId, file, pending.mimeType)
-            require(upload.error.isNullOrBlank()) { upload.error ?: "Upload failed." }
+            val result = if (repository.canOpenHostSession) {
+                hostAttachmentUploader(repository, sessionId).uploadAndAttach(file, pending.mimeType)
+            } else {
+                HostAttachmentResult.Attached(
+                    repository.upload(sessionId, file, pending.mimeType)
+                        .also { stored -> require(stored.error.isNullOrBlank()) { stored.error ?: "Upload failed." } },
+                )
+            }
+            if (result is HostAttachmentResult.Failed) {
+                _state.update {
+                    it.afterAttachmentAttachFailure(
+                        failure = result.failure,
+                        uploadsInFlight = (it.attachmentUploadsInFlight - 1).coerceAtLeast(0),
+                        pendingLocalUploadCount = pendingLocalUploads.size,
+                    )
+                }
+                persistPendingState(durable = true)
+                return
+            }
+            val upload = (result as HostAttachmentResult.Attached).upload
             pendingLocalUploads.remove(pending.id)
             _state.update {
                 it.copy(

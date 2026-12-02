@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,6 +25,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 
 /**
  * One chat's hold on the host socket: attach, stream, detach — the chat half of
@@ -304,6 +307,38 @@ class HostChatSession(
             message != null -> message
             code != null -> "The host refused the session resume ($code)."
             else -> "The host refused the session resume."
+        }
+    }
+
+    /**
+     * Sends one `file.attach` with exactly the params it is given and waits for the host's
+     * answer (iOS `HermesGateway.send`). The socket call lives here, beside the other host
+     * writes, so no screen ever holds a frame (ADR-12). A socket that cannot carry the write
+     * right now is [FileAttachReply.Unavailable], never a thrown failure.
+     */
+    suspend fun fileAttach(params: JsonObject): FileAttachReply {
+        val settled = AtomicBoolean(false)
+        return suspendCancellableCoroutine { continuation ->
+            fun settle(reply: FileAttachReply) {
+                if (settled.compareAndSet(false, true)) continuation.resume(reply)
+            }
+            val writable = synchronized(lock) {
+                if (closing || target == null) return@synchronized false
+                transport.send(HermesMethod.FileAttach, params) { frame ->
+                    when (frame) {
+                        is HermesServerFrame.Response -> settle(FileAttachReply.Accepted)
+                        is HermesServerFrame.Failure -> settle(
+                            FileAttachReply.Refused(
+                                code = (frame.error["code"] as? JsonPrimitive)?.intOrNull,
+                                message = (frame.error["message"] as? JsonPrimitive)?.contentOrNull,
+                            ),
+                        )
+
+                        is HermesServerFrame.Event -> Unit
+                    }
+                } != null
+            }
+            if (!writable) settle(FileAttachReply.Unavailable)
         }
     }
 
