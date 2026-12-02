@@ -629,6 +629,8 @@ class RelayHandler(BaseHTTPRequestHandler):
                 return self._register(install)
             if len(segments) == 3 and segments[2] == "push":
                 return self._push(install)
+            if len(segments) == 3 and segments[2] == "notify":
+                return self._notify(install)
             return self._send_json(404, {"error": "not_found"})
         except RelayError as error:
             self._fail(error)
@@ -683,6 +685,15 @@ class RelayHandler(BaseHTTPRequestHandler):
                 "created": created,
             },
         )
+
+    def _notify(self, install: str) -> None:
+        """The host plugin's path for the same event: `POST /installs/{key}/notify`.
+
+        Its body is exactly what `/push` already accepts (both mirror the documented
+        contract), so the two paths share one implementation instead of drifting apart.
+        The plugin reads an optional `result` word back, which `/push` does not send.
+        """
+        self._push(install)
 
     def _push(self, install: str) -> None:
         payload = parse_push(self._read_json())
