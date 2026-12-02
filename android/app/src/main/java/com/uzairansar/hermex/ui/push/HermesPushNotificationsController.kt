@@ -91,7 +91,9 @@ class HermesPushNotificationsController(
     }
 
     private fun run(kind: HermesPushRun) {
-        if (!session.deviceRegistrationAvailable) return
+        // Enable needs a device token; a teardown only needs the token the document holds,
+        // so it is not blocked by a build that cannot mint one.
+        if (kind == HermesPushRun.Enable && !session.deviceRegistrationAvailable) return
         scope.launch {
             session.provision(kind) { event -> dispatch(event) }
         }
@@ -118,6 +120,7 @@ class HermesPushNotificationsController(
         signedIn = isSignedIn(),
         notificationsPermissionGranted = notificationsPermissionGranted(),
         deviceRegistrationAvailable = session.deviceRegistrationAvailable,
+        teardownAvailable = session.teardownAvailable,
         host = hostStatus,
     )
 }

@@ -44,6 +44,12 @@ object HermesPushNotificationsPolicy {
          * instead of pretending a run could finish.
          */
         val deviceRegistrationAvailable: Boolean,
+        /**
+         * Whether a paired phone can be turned off. A revocation reuses the token the stored
+         * pairing already carries, so it does not need this build to mint a new one — the
+         * two facts only coincide while no registrar is wired at all.
+         */
+        val teardownAvailable: Boolean = deviceRegistrationAvailable,
         val host: HostStatus = HostStatus.Unchecked,
     )
 
@@ -198,7 +204,7 @@ object HermesPushNotificationsPolicy {
             relayHost = relayHost(state.pairing.relayUrl),
             action = Button(
                 labelKey = ACTION_TURN_OFF,
-                enabled = settings.deviceRegistrationAvailable,
+                enabled = settings.teardownAvailable,
                 destructive = true,
                 action = Action.TurnOff,
             ),
@@ -298,7 +304,7 @@ object HermesPushNotificationsPolicy {
                 relayHost = state.candidate?.let { relayHost(it.relayUrl) },
                 action = Button(
                     labelKey = ACTION_TURN_OFF,
-                    enabled = settings.deviceRegistrationAvailable,
+                    enabled = settings.teardownAvailable,
                     destructive = true,
                     action = Action.TurnOff,
                 ),
@@ -402,10 +408,18 @@ object HermesPushNotificationsPolicy {
     }
 
     private fun disableFailure(failure: PushPairingFailure): Copy = when (failure) {
-        is PushPairingFailure.RelayRefused -> Copy(
-            "This phone is still paired. The relay refused the request (%lld).",
-            listOf(failure.status),
-        )
+        is PushPairingFailure.RelayRefused ->
+            if (failure.status == RELAY_UNREACHED_STATUS) {
+                Copy(
+                    "This phone is still paired. The relay could not be reached; " +
+                        "try again when you are online.",
+                )
+            } else {
+                Copy(
+                    "This phone is still paired. The relay refused the request (%lld).",
+                    listOf(failure.status),
+                )
+            }
 
         else -> Copy(
             "This phone is still paired. Removing it from the relay did not finish; " +
