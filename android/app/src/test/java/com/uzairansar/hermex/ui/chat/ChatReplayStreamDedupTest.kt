@@ -64,6 +64,7 @@ class ChatReplayStreamDedupTest {
             }
             server.start()
             val viewModel = ChatViewModel("session-1", repository(server))
+                .also { mainDispatcherRule.trackViewModel(it) }
 
             viewModel.load()
             withContext(Dispatchers.Default) {
