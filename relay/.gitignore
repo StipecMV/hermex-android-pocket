@@ -1,0 +1,6 @@
+# Local relay state and sender output are runtime artifacts, never committed.
+*.state.json
+hermes-relay-state.json
+hermes-relay-outbox.jsonl
+*.jsonl
+__pycache__/
