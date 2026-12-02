@@ -10,6 +10,7 @@ enum Endpoint {
     case session(id: String, includeMessages: Bool, messageLimit: Int?, messageBefore: Int?, expandRenderable: Bool = false)
     case sessionStatus(id: String)
     case sessionUsage(id: String)
+    case importCLISession
     case newSession
     case renameSession
     case deleteSession
@@ -148,6 +149,8 @@ enum Endpoint {
             return "/api/session/status"
         case .sessionUsage:
             return "/api/session/usage"
+        case .importCLISession:
+            return "/api/session/import_cli"
         case .newSession:
             return "/api/session/new"
         case .renameSession:
