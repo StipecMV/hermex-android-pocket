@@ -22,7 +22,7 @@ _empty_
 | [#47](https://github.com/StipecMV/hermex-android-pocket/issues/47) | platform | F7: keep bot notifications live while the phone is locked | StipecMV |
 | [#49](https://github.com/StipecMV/hermex-android-pocket/issues/49) | platform | F7: decrypt notification previews on device and route taps to the session | StipecMV |
 
-## TODO (20)
+## TODO (21)
 
 | # | area | title | assignee |
 |---|---|---|---|
@@ -46,6 +46,7 @@ _empty_
 | [#62](https://github.com/StipecMV/hermex-android-pocket/issues/62) | platform | F9: release 2.2.0 checklist and store metadata | — |
 | [#63](https://github.com/StipecMV/hermex-android-pocket/issues/63) | tests | F9: crash-free smoke on a real device | — |
 | [#64](https://github.com/StipecMV/hermex-android-pocket/issues/64) | arch | F9: document the deviations from iOS once, in one table | — |
+| [#87](https://github.com/StipecMV/hermex-android-pocket/issues/87) | tests | CI: leaked coroutine poisons the next runTest (UncaughtExceptionsBeforeTest) and fails random PRs | — |
 
 ## DONE (15)
 
