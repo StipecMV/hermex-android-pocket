@@ -1351,6 +1351,8 @@
     <string name="l10n_e972ad1daa70f255" formatted="false">"Hermes aracınız, Tailscale üzerinden Android'dan erişilebilir."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld arşivlenmiş oturum"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld arşivlenmiş oturum"</string>
+    <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld/%2$lld"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld araç"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Her zaman"</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Geri"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Arka planda ak?? kurtarma ba?lat?lamad?."</string>
@@ -1364,12 +1366,16 @@
     <string name="l10n_663da9347806aa18" formatted="false">"Dosya değişiklikleri"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtreler"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?ifrelenmi? hesap verilerini a?amad?. S?f?rlama, kay?tl? sunucular?, oturum a?ma ?erezlerini ve ?zel ba?l?klar? bu cihazdan kald?r?r."</string>
+    <string name="l10n_b6bd42e4e7302e5e" formatted="false">"Devam ediyor"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Uyumsuz Kanban yanıtı"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Uzak görseli yükle"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Ad: Değer"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Aç"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Farkı aç"</string>
+    <string name="l10n_96f608c16cef16ca" formatted="false">"Bekliyor"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Bekleyen istemler: %lld"</string>
+    <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
+    <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Kuyruğa al"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Sesli not kaydediliyor"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"G?venli verileri s?f?rla"</string>
@@ -1385,4 +1391,5 @@
     <string name="l10n_3e44c920427e845d" formatted="false">"Değiştir"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Hazırlamayı kaldır"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Sesli dikte. Sesli not kaydetmek için basılı tutun."</string>
+    <string name="l10n_3b4dfc9713939494" formatted="false">"Çalışıyor"</string>
 </resources>
