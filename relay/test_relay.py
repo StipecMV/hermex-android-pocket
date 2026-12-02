@@ -438,5 +438,47 @@ class HealthTest(RelayTestCase):
         self.assertEqual(404, self.call("GET", self.devices_path())[0])
 
 
+class NotifyPathTest(RelayTestCase):
+    """The host plugin posts to `/installs/{key}/notify`; same body as `/push`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.assertEqual(201, self.register()[0])
+
+    def test_notify_is_the_push_path_the_plugin_calls(self) -> None:
+        body = {
+            "v": 1,
+            "kind": "reply",
+            "event_id": "e1",
+            "thread_id": "t1",
+            "collapse_id": "c1",
+            "session_id": "s1",
+            "source": "webui",
+            "is_subagent": False,
+            "sent_at": 1700000000,
+            "sealed": SEALED,
+        }
+        status, response = self.call(
+            "POST", "/installs/%s/notify" % INSTALL_KEY, body
+        )
+        self.assertEqual(202, status, response)
+        self.assertEqual(1, response["accepted"])
+        message = self.sender.sent[0]
+        self.assertEqual(DEVICE_TOKEN, message["token"])
+        self.assertEqual(SEALED, message["data"]["sealed"])
+        self.assertEqual("reply", message["data"]["kind"])
+        self.assertEqual("s1", message["data"]["session_id"])
+
+    def test_notify_without_a_registered_device_is_unknown_install(self) -> None:
+        status, response = self.call(
+            "POST",
+            "/installs/%s/notify" % ("f" * 64),
+            {"kind": "reply", "session_id": "s", "sealed": SEALED},
+        )
+        self.assertEqual(404, status, response)
+        self.assertEqual("unknown_install", response["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
