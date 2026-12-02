@@ -1,7 +1,13 @@
 package com.uzairansar.hermex.transport
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
@@ -25,6 +31,30 @@ data class HermesAttachment(
 )
 
 /**
+ * The answer to `session.workspace.move`: the folder now set, its git branch and the repo root
+ * above it. Every field is optional and every shape decodes — the host may add, rename or drop one
+ * (AGENTS.md rule 3), and no caller needs all three to know a move landed.
+ */
+@Serializable
+data class HermesWorkspaceMoveAnswer(
+    val cwd: String? = null,
+    val branch: String? = null,
+    @SerialName("git_repo_root") val gitRepoRoot: String? = null,
+)
+
+/**
+ * What a failed `session.workspace.move` means to a move flow (iOS
+ * `MoveToHermesReconcile.Outcome.folderMissing` / `.rejected`).
+ */
+sealed interface HermesWorkspaceMoveRefusal {
+    /** 4017: the host has no such folder. Nothing moved. */
+    data object FolderMissing : HermesWorkspaceMoveRefusal
+
+    /** The host's own words; it wrote nothing. */
+    data class Rejected(val message: String) : HermesWorkspaceMoveRefusal
+}
+
+/**
  * Typed params for the chat-critical host calls, shaped exactly like
  * `HermesCall.params(hostVersion:)` and `HermesCall.canonicalParams(_:)` in Hermex iOS 2.2.0.
  *
@@ -38,6 +68,9 @@ data class HermesAttachment(
 object HermesCalls {
     /** The host records this as the client kind; iOS sends `gui` too. */
     const val SOURCE = "gui"
+
+    /** The decoder an answer may be read with: unknown fields and unknown shapes never throw. */
+    private val answerJson = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
     fun sessionResume(
         profile: String,
@@ -129,6 +162,63 @@ object HermesCalls {
         put("session_id", sessionId)
         if (name != null) put("name", name)
         if (count != null) put("count", count)
+    }
+
+    /**
+     * `session.workspace.move` (iOS `sessionWorkspaceMove`, `122adb7a`): sets that exact stored
+     * session's working folder to `cwd` under `profile`, and any runtime on the session follows,
+     * even mid-turn. The answer is [HermesWorkspaceMoveAnswer]; a folder the host lacks is 4017
+     * ([workspaceMoveRefusal]).
+     *
+     * The key is `session_key`, not `session_id`: this call moves the *stored* row, so the
+     * runtime id `session.resume` answered is the wrong handle. A blank `cwd` is refused by
+     * [workspaceMoveRequest] before a frame is written.
+     */
+    fun sessionWorkspaceMove(profile: String, sessionKey: String, cwd: String): JsonObject = buildJsonObject {
+        put("session_key", sessionKey)
+        put("cwd", cwd)
+        put("profile", profile)
+    }
+
+    /** iOS `HermesCall.isValid` for `sessionWorkspaceMove`: no empty profile or key, no blank folder. */
+    fun isWorkspaceMoveAdmissible(profile: String, sessionKey: String, cwd: String): Boolean =
+        profile.isNotEmpty() && sessionKey.isNotEmpty() && cwd.isNotBlank()
+
+    /** The one way in for a move: the method and its params, or a refusal to build. */
+    fun workspaceMoveRequest(profile: String, sessionKey: String, cwd: String): HermesHostRequest {
+        require(isWorkspaceMoveAdmissible(profile, sessionKey, cwd)) {
+            "a session.workspace.move this app must never send: profile=$profile cwd=$cwd"
+        }
+        return HermesHostRequest(HermesMethod.SessionWorkspaceMove, sessionWorkspaceMove(profile, sessionKey, cwd))
+    }
+
+    /**
+     * Decodes a `session.workspace.move` `result`, null when it is not an object at all. Absent
+     * fields stay null rather than failing the decode: a bare `{}` is a valid short answer.
+     */
+    fun decodeWorkspaceMoveAnswer(result: JsonElement?): HermesWorkspaceMoveAnswer? {
+        if (result == null) return null
+        val element = runCatching { result.jsonObject }.getOrNull() ?: return null
+        return runCatching { answerJson.decodeFromJsonElement<HermesWorkspaceMoveAnswer>(element) }.getOrNull()
+    }
+
+    /** The host's code for a folder it does not have; `session.workspace.move` answers it (4017). */
+    const val ERROR_FOLDER_MISSING = 4017
+
+    /**
+     * What a failed `session.workspace.move` means to the move flow (iOS
+     * `MoveToHermesReconcile.Outcome`): the folder is gone, or the host refused it in its own
+     * words. Null for a failure that names no code — that is the transport's to report.
+     *
+     * This mapping is its own: [HermesSessionWrites.refusal] keeps every code it already reads.
+     */
+    fun workspaceMoveRefusal(code: Int? = null, reason: String? = null, detail: String? = null): HermesWorkspaceMoveRefusal? {
+        if (code == ERROR_FOLDER_MISSING) return HermesWorkspaceMoveRefusal.FolderMissing
+        if (code == null) return null
+        val message = detail?.trim()?.takeIf { it.isNotBlank() }
+            ?: reason?.trim()?.takeIf { it.isNotBlank() }
+            ?: "The host refused the move."
+        return HermesWorkspaceMoveRefusal.Rejected(message)
     }
 
     /**

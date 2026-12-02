@@ -32,6 +32,9 @@ object HermesMethod {
     const val SessionSteer = "session.steer"
     const val SessionRedirect = "session.redirect"
     const val SessionCwdSet = "session.cwd.set"
+    /** iOS `HermesCall.sessionWorkspaceMove`: Move to Project / Move to Hermes (`122adb7a`). */
+    const val SessionWorkspaceMove = "session.workspace.move"
+
     const val SessionControl = "session.control"
     const val SessionControlRead = "session.control.read"
 

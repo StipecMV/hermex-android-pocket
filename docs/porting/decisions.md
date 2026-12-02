@@ -980,9 +980,11 @@ the line:
 - `SettingsRoute.kt` sections are Identity, Archived Sessions, Appearance, Interaction, Chat, Main
   Page, Preview, Servers, Active Server, Notifications, Android & Shortcuts, Sessions, Offline Data,
   App, Account — no import or move entry point.
-- The RPC the report acts through is missing too: `session.workspace.move` /
+- The RPC the report acts through was missing too: `session.workspace.move` /
   `WorkspaceMove` — 0 hits anywhere in the repo. iOS reaches it at
-  `MoveToHermesReconcile.swift:354`; Android's `HermesMethod` has no equivalent.
+  `MoveToHermesReconcile.swift:354`; Android's `HermesMethod` had no equivalent.
+  (#144 has since added the transport call alone — params, answer and 4017 — with no UI;
+  see the next entry. The *surface* is still absent, so this decision stands.)
 
 **Why the string alone is not the port.** Adding `%lld chats open without a folder` to
 `localization_catalog.xml` would ship a key with no caller, and any number it showed would be
@@ -1003,6 +1005,41 @@ grep -rn "MoveToHermes\|Move to Hermes" $A
 grep -rn "foldersMissing\|without a folder\|not on this host" $A
 grep -rn -i "session.workspace.move\|workspaceMove" $A
 ```
+
+### F8 — `session.workspace.move` lands as a transport call first, with no UI
+
+**Decision: #144 adds only the RPC — method constant, params builder, validity guard, tolerant
+answer and the 4017 mapping in `core/hermes-transport`. Nothing in `:app` calls it yet; the
+Move-to-Hermes / Move-to-Project surface (`122adb7a`, `#1052`) is what consumes it.**
+
+**The contract is copied, not invented** from the pinned v2.2.0 client
+(`.codex-tmp/ios-2.2/HermesMobile/Networking/Hermes/HermesCall.swift`): the case at `:170`, the
+method string at `:538`, the params at `:693` and the validity rule at `:917`.
+
+| piece | shape |
+|---|---|
+| method | `session.workspace.move` |
+| params | `{"session_key": <stored key>, "cwd": <folder>, "profile": <profile>}` |
+| answer | `{cwd, branch, git_repo_root}`, every field optional |
+| missing folder | error code `4017` |
+
+**Why `session_key` and not `session_id`.** `session.resume` answers a *runtime* id, and the
+dashboard's `session.delete` takes a `session_id`; this call moves the stored row, so the runtime
+id is the wrong handle and the host keys it by `session_key`. Sending `session_id` here would be a
+silently different call, which is why a test asserts the params carry no `session_id` at all.
+
+**Why the answer is all-optional and its own refusal type.** iOS ignores the result (`_ = try await
+call(...)`), so the Kotlin side is the first code to read it; every field is a nullable with a
+default so a `{}`, an added field or a renamed one still decodes (AGENTS.md rule 3), and
+`decodeWorkspaceMoveAnswer` answers null only for a result that is not an object. The 4017 mapping
+lives in `HermesCalls.workspaceMoveRefusal` rather than `HermesSessionWrites.refusal` so no
+existing session-refusal code moves; a test pins that `HermesSessionWrites.refusal(4017)` is still
+null.
+
+**What this does not prove.** That a host accepts the call. No server was curled and no emulator
+ran; the wire shape is the pinned-2.2.0 client's, and the tests pin the Kotlin to that shape
+(`HermesWorkspaceMoveTest`, 12 tests). The ledger row for `122adb7a` stays `port-topic` until the
+F8 surface exists.
 
 ### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
 
