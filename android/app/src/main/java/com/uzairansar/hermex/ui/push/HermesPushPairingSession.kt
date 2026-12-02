@@ -5,6 +5,7 @@ import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingEvent
 import com.uzairansar.hermex.push.PushPairingMachine
 import com.uzairansar.hermex.push.PushPairingState
+import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.PushRevocationOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -137,6 +138,37 @@ interface HermesPushPairingSession {
                         emit(PushPairingEvent.RelayRevokeRefused(RELAY_UNREACHED_STATUS))
                 }
             }
+        }
+    }
+
+    companion object {
+        /**
+         * The session one server gets in the shipping app (#123): the [Registrar] over the
+         * pairing document the app already holds, or [Unavailable] when there is no document
+         * to read.
+         *
+         * The store and the registrar are passed in, never built here: `AppContainer` owns the
+         * one `AndroidSecretStore` (two instances would each cache their own map and let a
+         * stale write resurrect deleted pairing keys), so this stays a pure decision the JVM
+         * suite can assert.
+         *
+         * @param store the app's one pairing document, or null when secure storage failed to
+         *   open. A store that throws on the first read also lands here rather than taking the
+         *   settings screen down with it.
+         */
+        fun forServer(
+            serverKey: String,
+            store: PushPairingStore?,
+            registrar: () -> PushDeviceRegistrar,
+        ): HermesPushPairingSession {
+            if (store == null) return Unavailable()
+            return runCatching {
+                Registrar(
+                    serverKey = serverKey,
+                    stored = { store.pairing(serverKey) },
+                    registrar = registrar(),
+                )
+            }.getOrElse { Unavailable() }
         }
     }
 }

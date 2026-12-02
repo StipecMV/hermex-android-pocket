@@ -19,13 +19,13 @@ real gap, and they are what this branch changes.
 | # | Claim | Verdict | Evidence |
 |---|-------|---------|----------|
 | a1 | An enable/disable toggle is reachable from the Hermes connection screen | `already-present` | `ui/settings/SettingsRoute.kt:629-641` renders `SettingsSection("Notifications") → HermesPushNotificationsSection` whenever `loggedIn != null`; the section is a pure render of the policy snapshot (`ui/push/HermesPushNotificationsSection.kt:40-155`). Proven by `HermesPushNotificationsPolicyTest.onlyTheConfirmationStartsTheRun` (policy:186) and `HermesPushNotificationsControllerTest.aConfirmedEnableHandsTheMachineThePermissionThenTheRun` (controller:117). |
-| a2 | …and reflects the **persisted pairing state** | `gap` (closed at the seam, wiring pending) | `SettingsRoute.kt:187` constructs `HermesPushPairingSession.Unavailable()` unconditionally, so the row is always `Off` no matter what `PushPairingStore` holds. Before this branch there was **no** `HermesPushPairingSession` implementation that read the document at all. This branch adds `HermesPushPairingSession.Registrar` (`ui/push/HermesPushPairingSession.kt`), seeded from the stored pairing, tested by `HermesPushNotificationsSessionTest.theRowDrawsThePersistedPairingOnTheFirstFrame`. |
+| a2 | …and reflects the **persisted pairing state** | `gap` (closed at the seam; #123 constructs it) | `SettingsRoute.kt:187` constructs `HermesPushPairingSession.Unavailable()` unconditionally, so the row is always `Off` no matter what `PushPairingStore` holds. Before this branch there was **no** `HermesPushPairingSession` implementation that read the document at all. This branch adds `HermesPushPairingSession.Registrar` (`ui/push/HermesPushPairingSession.kt`), seeded from the stored pairing, tested by `HermesPushNotificationsSessionTest.theRowDrawsThePersistedPairingOnTheFirstFrame`. |
 | b1 | Disabling removes the device token **on the relay** and then deletes the local pairing document | `already-present` (registrar) | `push/PushDeviceRegistrar.kt:124-142`: `revoke` calls `relay.deleteDevice` first, returns without touching the store on `Unreachable`/`Refused`, tolerates 404, and only then `store.remove(serverKey)`. Proven by `PushDeviceRegistrarTest.revokingDropsTheDeviceBeforeTheKeys` (:191), `aRefusedRevokeKeepsTheKeys` (:203), `anUnreachableRevokeKeepsTheKeys` (:219). |
 | b2 | …reached from the UI | `gap` (was unreachable) | Two blockers: (i) the screen's session was `Unavailable` (no revoke), and (ii) the policy disabled the "Turn off" button whenever `deviceRegistrationAvailable` was false — but a revocation reuses the token already in the document and needs no fresh one (`HermesPushNotificationsStateGatingTest.aPairedHostWithoutDeviceRegistrationCannotStartATeardown` encoded that coupling). This branch splits the fact (`HermesPushNotificationsPolicy.Settings.teardownAvailable`, default = old behaviour) and runs the teardown through the real registrar: `HermesPushNotificationsSessionTest.onlyAConsideredTurnOffRemovesTheDeviceAndThenTheDocument`, `aRefusedTurnOffKeepsThePhonePaired`, `anUnreachableRelayLeavesTheDocumentAndNamesTheConnection`. |
 | c1 | A foreground service keeps work alive while a turn runs | `already-present` (for stream recovery) | `AndroidManifest.xml:35-38` — `.ui.chat.StreamRecoveryService`, `foregroundServiceType="dataSync"`, `exported="false"`, `stopWithTask="false"`; started from `StreamStatusNotifier` (:64) and resumed at launch from `MainActivity.kt:49`; `StreamRecoveryService.kt:84` returns `START_STICKY`, `ensureForeground` (:184) calls `startForeground(..., FOREGROUND_SERVICE_TYPE_DATA_SYNC)`, `stopForeground` when the last record ends (:143-157). Policy covered by `ChatStreamRecoveryPolicyTest` / `StreamStatusNotifierIdTest`. |
 | c2 | …with **one** ongoing notification | `already-present` | The service re-uses one id per `(serverId, sessionId)` (`StreamStatusNotifier.notificationId` :203, asserted by `StreamStatusNotifierIdTest`); the bot-turn relay retires the previous turn's card before drawing a new one (`push/BotTurnNotificationRelay.kt:60-66`, test `BotTurnNotificationRelayTest.aNewTurnRetiresTheOneStillShowing` :119) and removes it when the turn ends (`aFinalStatusRemovesTheNotificationAndForgetsTheTurn` :102). |
 | c3 | "keeps the **connection** alive" | `already-present` but re-framed | There is no client socket to keep alive: delivery is the relay → push-provider path, and `BotTurnNotificationRelay` deliberately holds "no wake lock, no foreground service, and no timer of its own" (`BotTurnNotificationRelay.kt:26-30`). The FGS that exists keeps the *stream recovery poll* alive, which is the Android equivalent of the iOS Live Activity lifetime. Nothing to add for a socket. |
-| d | No notification when push is off | `gap` (closed at the seam, wiring pending) | Before this branch nothing consulted the pairing state before posting: the relay posts on every delta and `AndroidRelayPushNotificationSink` only checks the OS permission/channel (:64-76), not whether this server is paired. This branch adds `ui/push/HermesPushNotificationGate.kt` — a `BotTurnNotificationSink` decorator that drops posts while the pairing is not live — tested by `HermesPushNotificationGateTest` (4 tests, including one that drives a real turn-off through the section). |
+| d | No notification when push is off | `gap` (closed at the seam; #123 constructs it) | Before this branch nothing consulted the pairing state before posting: the relay posts on every delta and `AndroidRelayPushNotificationSink` only checks the OS permission/channel (:64-76), not whether this server is paired. This branch adds `ui/push/HermesPushNotificationGate.kt` — a `BotTurnNotificationSink` decorator that drops posts while the pairing is not live — tested by `HermesPushNotificationGateTest` (4 tests, including one that drives a real turn-off through the section). |
 | e | The pairing state machine is driven by the UI, not only by tests | `gap` (last mile) | The controller → session → machine path is production code (`SettingsRoute.kt:188-204`, `HermesPushNotificationsController.onAction`), but the session it drives was the inert `Unavailable`, so the machine could never leave `Unpaired` in the app. With `HermesPushPairingSession.Registrar` the path is live for the disable direction (`HermesPushNotificationsSessionTest.onlyAConsideredTurnOffRemovesTheDeviceAndThenTheDocument` drives it through the controller, not by dispatching events by hand). The remaining wiring is listed below. |
 
 ## What this branch changed
@@ -47,26 +47,48 @@ real gap, and they are what this branch changes.
 Not touched: `SettingsRoute.kt` (no change was needed for the findings above),
 `AndroidManifest.xml`, `push/**`, `StreamRecoveryService`.
 
-## Remaining wiring (why `a2`/`d`/`e` are not closed end-to-end)
+## Remaining wiring
 
-Both new classes are seams waiting on one owner outside this tick's file ownership
-(`push/**` and `HermesApplication.kt` belong to the F7/F8 children):
+#119 left the seams built but unreferenced. #123 constructed them; what is left is the parts
+that need a surface that does not exist yet.
 
-1. `AppContainer` (`HermexApplication.kt:58-59`, the `secretStore` it already holds) must expose
-   `fun pushSession(serverKey: String): HermesPushPairingSession` returning
-   `HermesPushPairingSession.Registrar(serverKey, { pushStore.pairing(serverKey) },
-   PushDeviceRegistrar.create(secretStore))` when the store is available, else `Unavailable`.
-   Do **not** construct a second `AndroidSecretStore` inside `SettingsRoute`: each instance
-   caches its own map, so a screen instance writing the document would let an app-instance
-   write resurrect deleted pairing keys.
-2. `SettingsRoute.kt:187` then becomes
-   `remember(activeServerKey) { container.pushSession(activeServerKey) }`.
-3. Enable stays `Unavailable` until a device token provider (FCM, F8) and a host `pairing`
-   read (`PushPairingHostApi` has the decoder but no client; see
-   `docs/porting/push-pairing-host-api.md`) exist. That is why `Registrar.deviceRegistrationAvailable`
-   is `false` and the row still explains "this build can't receive push".
-4. The FCM intake (F8) must build the turn relay over `HermesPushNotificationGate.of(session, AndroidBotTurnNotificationSink(...))`;
-   today `BotTurnNotificationRelay` has no construction site in `main` at all.
+### Constructed by #123
+
+1. `AppContainer.pushSession(serverKey)` (`HermexApplication.kt`) — built over the container's
+   one `secretStore` (`PushPairingStore`, created once per container) and
+   `PushDeviceRegistrar.create(secretStore)`, through `HermesPushPairingSession.forServer`.
+   That factory returns `Registrar` when the pairing document can be read and `Unavailable`
+   only when it cannot (a failed `AndroidSecretStore`, or a document read that throws): no
+   second `AndroidSecretStore` exists, so a screen can no longer write a stale map back
+   (ADR-18).
+2. `SettingsRoute.kt` — `remember(activeServerKey) { pushSessionFor(activeServerKey) }`, where
+   `pushSessionFor` is a route parameter that `HermexApp` fills with the container's builder.
+   The row now seeds from the persisted document on its first frame, and a confirmed turn-off
+   runs through the real registrar. Rendering the route without a container (the Compose
+   tests) keeps `Unavailable` through the parameter's default.
+3. `ui/chat/BotTurnNotifications.kt` — the one production construction site of
+   `BotTurnNotificationRelay`, built in `ChatRoute` over
+   `HermesPushNotificationGate.of(session, AndroidBotTurnNotificationSink(context))` and fed
+   by the chat's own `ChatUiState` (`runningBotTurnNotification`). A turn is drawn only while
+   this phone is paired with that server, and the card is removed when the turn ends or the
+   chat surface goes away. `BotTurnActivity` still has no production producer: the live
+   reducer is applied by nothing in `main`, so the snapshot is mapped from the fields the
+   chat already publishes (`isStreaming`, `activeStreamId`, `liveToolActivity`,
+   `liveReasoning`, the pending ask).
+
+### Still open
+
+4. Enable stays unreachable: `Registrar.deviceRegistrationAvailable` is `false` until a
+   device-token provider (FCM, F8) and a host `pairing` read exist (`PushPairingHostApi` has
+   the decoder but no client; see `docs/porting/push-pairing-host-api.md`). The row still
+   explains "this build can't receive push".
+5. The turn card lives as long as the chat screen does. A card that keeps updating after the
+   user leaves the chat needs a turn feed above the screen; that is the same socket/relay
+   intake as FCM (#110, intake seam `RelayPushIntake` in PR #118, not on master), where a turn
+   and its status arrive without a `ChatUiState` to read.
+6. No `FirebaseMessagingService` and no `firebase-messaging` dependency: receive-side FCM is
+   #118/#110, and building the receiver before `RelayPushIntake` lands would mean writing the
+   intake a second time.
 
 ## Device checks (cannot be proven on the JVM)
 
