@@ -29,6 +29,11 @@ private fun httpErrorMessage(statusCode: Int, body: String?): String {
         }
     return when (statusCode) {
         400 -> serverMessage?.let { "The server rejected the request: $it" } ?: "The server rejected the request."
+        // A 401 that reaches here is not this app's session (that is ApiError.Unauthorized): it is
+        // something in front of Hermes refusing the public route, which iOS reports as
+        // `BotFailure.blocked` (#170, `HermesConnection.publicStatus`).
+        401 -> serverMessage?.let { "Something in front of the server refused the request: $it" }
+            ?: "Something in front of the server, such as Cloudflare Access, wants its own sign-in first."
         // A 403 is a per-request refusal (read-only session, missing permission), not a bad
         // password: 401 owns the password copy. Mirrors iOS fix 52326039 (#333).
         403 -> serverMessage?.let { "The server refused the request: $it" }

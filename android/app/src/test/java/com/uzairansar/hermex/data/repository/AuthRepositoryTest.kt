@@ -572,6 +572,98 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun probeServerLeavesAJsonUnauthorizedOrForbiddenOnTheWebuiPath() = runBlocking {
+        // iOS `HermesConnection.publicStatus`: a 401/403 whose body is a JSON object is the webui's
+        // own auth gate, so the address is no dashboard and the tap continues on the webui path.
+        for (code in listOf(401, 403)) {
+            val server = MockWebServer()
+            try {
+                server.start()
+                server.enqueue(
+                    MockResponse.Builder()
+                        .code(code)
+                        .addHeader("Content-Type", "application/json")
+                        .body("""{"detail":"Not authenticated"}""")
+                        .build(),
+                )
+                val secretStore = InMemorySecretStore()
+                val registry = ServerRegistry(secretStore)
+                val repository = authRepository(registry, secretStore)
+
+                assertNull(repository.probeServer(server.url("/").toString()))
+                assertEquals("/api/status", server.takeRequest().url.encodedPath)
+                assertTrue(registry.snapshot.value.servers.isEmpty())
+            } finally {
+                server.close()
+            }
+        }
+    }
+
+    @Test
+    fun aJsonUnauthorizedFallsThroughToTheWebuiAdd() = runBlocking {
+        // The Add Server tap that saw the webui's 401 runs `addServer` next, exactly as
+        // `SettingsViewModel.detectOrAddServer` does (#170).
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(401)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"detail":"Not authenticated"}""")
+                    .build(),
+            )
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(json("""{"auth_enabled":false,"password_auth_enabled":true}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            assertNull(repository.probeServer(server.url("/").toString()))
+            val result = repository.addServer(server.url("/").toString(), password = "")
+
+            assertTrue(result is AddServerResult.Added)
+            val paths = (1..3).map { server.takeRequest().url.encodedPath }
+            assertEquals(listOf("/api/status", "/health", "/api/auth/status"), paths)
+            assertNotNull(registry.activeServer())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun probeServerRethrowsANonJsonUnauthorizedWithTheServersAnswer() = runBlocking {
+        // A body that is not JSON comes from something in front of Hermes (an access proxy), which
+        // iOS classifies as `blocked`; the address never becomes a server.
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(401)
+                    .addHeader("Content-Type", "text/html")
+                    .body("<html><body>Cloudflare Access denied</body></html>")
+                    .build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val error = runCatching { repository.probeServer(server.url("/").toString()) }.exceptionOrNull()
+
+            assertTrue(error is ApiError.Http)
+            val refusal = error as ApiError.Http
+            assertEquals(401, refusal.statusCode)
+            assertTrue(refusal.body.orEmpty().contains("Cloudflare Access denied"))
+            assertTrue(refusal.message.orEmpty().contains("sign-in"))
+            assertFalse(refusal.message.orEmpty().contains("HTTP 401"))
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun addDashboardServerSignsInWithTheBasicProviderAndActivatesAfterItsIdentity() = runBlocking {
         val server = MockWebServer()
         try {
