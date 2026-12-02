@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.MainDispatcherRule
+import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.network.HermesApiClient
@@ -12,6 +13,7 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -103,6 +105,7 @@ class ChatViewModelCacheFirstTest {
             assertFalse(freshState.isLoading)
             assertEquals("50", sessionRequest.get()?.url?.queryParameter("msg_limit"))
             assertNull(sessionRequest.get()?.url?.queryParameter("expand_renderable"))
+            viewModel.viewModelScope.cancel()
         } finally {
             server.close()
         }

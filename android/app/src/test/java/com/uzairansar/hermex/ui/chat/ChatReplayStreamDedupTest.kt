@@ -70,7 +70,11 @@ class ChatReplayStreamDedupTest {
             viewModel.load()
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { viewModel.state.first { state -> state.isStreaming } }
-                withTimeout(5_000) { viewModel.state.first { state -> !state.isStreaming } }
+                // The word drain may still be flushing when `isStreaming` flips false, so wait for
+                // the content itself; a tail that never arrives still fails the timeout.
+                withTimeout(5_000) {
+                    viewModel.state.first { state -> state.messages.map { it.content } == expected }
+                }
             }
             // The reveal queue paces the last part of the replayed token onto the row with
             // `delay`, which lands on this rule's scheduler rather than on runTest's; pump that
