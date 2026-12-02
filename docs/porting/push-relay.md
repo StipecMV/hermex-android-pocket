@@ -99,3 +99,20 @@ would break it:
   nothing else.
 - iOS `docs/agents/push.md` at `24a739e8`: the source of this page's structure and its
   "describe what is true" rule.
+
+## Status 2026-12-02 — what is done, and what the relay actually needs
+
+| piece | state |
+|---|---|
+| Firebase project | **done** — `hermex-pocket`, project number `843441558186`, package `sk.stipecmv.hermex.pocket` |
+| Config in builds | **done** — secret `GOOGLE_SERVICES_JSON` decoded by both workflows (PR #117); the file is gitignored |
+| FCM intake in the app | in review — PR #118 puts `FirebaseMessagingService` behind a seam |
+| Relay | in review — PR #115 serves the Android contract as a small stdlib service |
+
+**No Cloudflare account is required.** The upstream relay runs on a Cloudflare Worker because APNs
+needs a provider; sending through FCM HTTP v1 needs no platform service at all, just a server that
+holds the service-account key and can reach `fcm.googleapis.com`. The relay we ship is that server.
+
+The one credential still missing is that key: Firebase console → Project settings → Service accounts
+→ *Generate new private key*. It authorises the relay to send to devices; it must live beside the
+relay's config, never in git.
