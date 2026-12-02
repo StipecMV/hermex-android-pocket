@@ -178,6 +178,80 @@ The one credential still missing is that key: Firebase console → Project setti
 → *Generate new private key*. It authorises the relay to send to devices; it must live beside the
 relay's config, never in git.
 
+## The real FCM HTTP v1 sender (#113)
+
+The relay now ships the sender the seam was for. `FcmHttpSender` posts a data-only Android
+message to `https://fcm.googleapis.com/v1/projects/{project_id}/messages:send`; it mints its
+own OAuth access token from a Google service account with a pure-stdlib RS256 JWT, so there
+is still no third-party dependency and still no credential in this repository.
+
+### Enable it
+
+Point the relay at the service-account JSON Firebase generated:
+
+```bash
+# flag
+python3 relay/hermes_relay.py --port 8787 \
+    --state /var/lib/hermes-relay/state.json \
+    --fcm-service-account /etc/hermes-relay/fcm-service-account.json
+
+# or environment
+export HERMEX_RELAY_FCM_SA=/etc/hermes-relay/fcm-service-account.json
+python3 relay/hermes_relay.py --port 8787 --state /var/lib/hermes-relay/state.json
+```
+
+With neither set, nothing changes: the relay keeps `FileFcmSender` and appends to
+`--outbox`, so it still runs with no credentials. The startup line says which sender is
+live (`outbox=…` or `fcm_project=…`); it never prints the key, a token or a path with the
+key in it.
+
+The service account needs the **Firebase Cloud Messaging API** enabled and the
+`https://www.googleapis.com/auth/firebase.messaging` scope, which is the only scope the
+relay requests. `project_id` comes from the JSON file itself.
+
+### What the sender does
+
+| Case | Behaviour |
+|---|---|
+| 200 | returns FCM's `projects/…/messages/<id>` name |
+| 401 | drops the cached token, mints one new one and retries **once**; a second 401 is a failure |
+| 404, or `UNREGISTERED` in the error details | retires the device token in `RelayStore`, so later pushes stop sending to it; the rest of the install's devices still get the push |
+| 429 and 5xx | retries with bounded exponential backoff (`0.5s`, `1s`; 3 attempts total), then fails as `push_unavailable` |
+| other 4xx | fails as `push_unavailable` without retrying |
+
+The `data` map carries exactly what `parse_push` validates — `v`, `event_id`, `thread_id`,
+`session_id`, `source`, `kind`, `is_subagent`, `sent_at`, `collapse_id`, `sealed` — plus
+`install_hash`, which the app already reads. Values are strings, as FCM requires
+(`is_subagent` is `"true"`/`"false"`); `collapse_id` also sets `android.collapse_key`, and
+`android.priority` is `high`. No `notification` block is sent, so the app's own intake posts
+the banner. Anything outside that key set is refused before a request is made, again so a
+plaintext field cannot reach FCM through this path. The sender itself logs nothing.
+
+### What a green unit run does and does not prove
+
+`python3 -m unittest relay.test_relay` (46 tests) proves the JWT is structurally right and
+that its signature verifies under `openssl dgst -sha256 -verify` against a throwaway RSA
+key generated inside the test; that the token exchange is the right form POST and is
+cached until 60 seconds before expiry; that the 401 refresh happens exactly once; that the
+request body has the exact shape above; that a 404/`UNREGISTERED` answer removes the
+device; and that 429/5xx retries are bounded. It uses a fake HTTP opener throughout.
+
+**It does not prove the credentials work, and no live send was performed.** A real
+service-account key was not available to this change, and no request reached
+`oauth2.googleapis.com` or `fcm.googleapis.com`. What the live check still has to show:
+
+1. Google accepts the assertion for the real key and client email (a wrong key id, a
+   revoked key, or the FCM API not enabled all fail here, not in unit tests).
+2. FCM accepts the message shape for `sk.stipecmv.hermex.pocket`, including the
+   `collapse_key` and data-only payload, and returns a message name.
+3. A device receives the data map and the app decrypts and posts the banner (the
+   `device-check-required` pass above).
+4. A genuinely stale token comes back `UNREGISTERED` and the relay then stops sending to
+   it — the unit test fabricates that response, it does not produce one.
+
+Until those four have run against the real project, "the relay can send push" is not a
+claim this repository makes.
+
 ## Host dependency: the `hermex-push` plugin
 
 Push is not self-contained in the app. Like the iOS original, it needs a plugin on the Hermes
@@ -204,6 +278,15 @@ connection screen. A profile without its own plugin copy still pushes as long as
 enabled in a process that shares the Hermes home (the plugin wraps `invoke_hook` for that).
 
 The relay must reach Google: give it the service-account key from
-`docs/porting/push-firebase-config.md` via `--fcm-credentials` (or
-`HERMES_RELAY_FCM_CREDENTIALS`). Without it the relay writes to an outbox file instead of
-calling FCM, which is how the contract is tested.
+`docs/porting/push-firebase-config.md` via `--fcm-service-account` (or
+`HERMEX_RELAY_FCM_SA`) — the stdlib sender. `--fcm-credentials` /
+`HERMES_RELAY_FCM_CREDENTIALS` is the older google-auth path to the same file and still
+works. Without either the relay writes to an outbox file instead of calling FCM, which is
+how the contract is tested.
+
+## The /notify path
+
+The `hermex-push` plugin posts to `POST /installs/{install_key}/notify`, not `/push`.
+Both paths are served and share one implementation: the body `/push` accepts is exactly
+the body `/notify` receives, so the two cannot drift. `POST /push` remains for older
+callers and for the contract tests.
