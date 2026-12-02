@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Индексировать"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Переключить"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Убрать из индекса"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Непроверенная версия Hermes %@. Hermex тестировался с %@; некоторые функции могут не работать."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Голосовой ввод. Удерживайте, чтобы записать голосовую заметку."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Работает"</string>
 </resources>

@@ -19,9 +19,6 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.cancel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -49,20 +46,6 @@ class ChatDraftAttachmentRestoreTest {
 
     @get:Rule
     val temporaryFolder = TemporaryFolder()
-
-    /**
-     * Every ViewModel this test builds talks to a MockWebServer that the test closes first.
-     * A ViewModel left alive keeps an upload in flight, its failure surfaces on
-     * `viewModelScope` after the test ended and JUnit reports it against whatever test runs
-     * next (`UncaughtExceptionsBeforeTest`). Cancel them deterministically instead.
-     */
-    private val viewModels = CopyOnWriteArrayList<ChatViewModel>()
-
-    @After
-    fun cancelViewModels() {
-        viewModels.forEach { runCatching { it.viewModelScope.cancel() } }
-        viewModels.clear()
-    }
 
     @Test
     fun reopeningChatReUploadsTheSavedCopyAgainstTheCurrentSession() = runTest {
@@ -245,7 +228,7 @@ class ChatDraftAttachmentRestoreTest {
             repository = repository,
             pendingStateStore = store,
             draftAttachmentStore = ComposerDraftAttachmentStore(directory),
-        ).also { viewModels += it }
+        ).also { mainDispatcherRule.trackViewModel(it) }
     }
 
     /** Every request the chat makes on open, plus a scripted `/api/upload`. */

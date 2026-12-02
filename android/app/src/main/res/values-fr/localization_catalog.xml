@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Indexer"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Changer"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Désindexer"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Version de Hermes non testée %@. Hermex a été testé avec %@ ; certaines fonctions peuvent ne pas fonctionner."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dictée vocale. Appuyez longuement pour enregistrer une note vocale."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"En cours"</string>
 </resources>

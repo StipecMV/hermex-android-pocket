@@ -74,7 +74,7 @@ data class SessionIdentitySettings(
     val initials: String = "MU",
 )
 
-class LocalSettingsRepository(context: Context) {
+class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
     private val dataStore = context.applicationContext.localSettingsDataStore
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { preferences ->
@@ -439,6 +439,22 @@ class LocalSettingsRepository(context: Context) {
         }
     }
 
+    override suspend fun savedKanbanBoard(serverId: String): String? =
+        dataStore.data
+            .map { preferences -> preferences[kanbanBoardKey(serverId)]?.trim()?.takeIf(String::isNotEmpty) }
+            .first()
+
+    override suspend fun saveKanbanBoard(serverId: String, slug: String?) {
+        val normalized = slug?.trim()?.takeIf(String::isNotEmpty)
+        dataStore.edit { preferences ->
+            if (normalized != null) {
+                preferences[kanbanBoardKey(serverId)] = normalized
+            } else {
+                preferences.remove(kanbanBoardKey(serverId))
+            }
+        }
+    }
+
     private suspend fun setBoolean(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, enabled: Boolean) {
         dataStore.edit { preferences -> preferences[key] = enabled }
     }
@@ -485,6 +501,8 @@ class LocalSettingsRepository(context: Context) {
         fun showCliSessionsKey(serverId: String) = booleanPreferencesKey("show_cli_sessions::$serverId")
 
         fun showClaudeCodeSessionsKey(serverId: String) = booleanPreferencesKey("show_claude_code_sessions::$serverId")
+
+        fun kanbanBoardKey(serverId: String) = stringPreferencesKey("kanban.selectedBoard::$serverId")
 
         fun decodeModelKeys(value: String?): List<ModelFavoriteKey> =
             value

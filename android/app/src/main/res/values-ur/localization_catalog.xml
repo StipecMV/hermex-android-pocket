@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"اسٹیج کریں"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبدیل کریں"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"اسٹیج سے ہٹائیں"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"غیر آزمودہ Hermes ورژن %@۔ Hermex کا %@ کے ساتھ تجربہ کیا گیا ہے؛ کچھ خصوصیات کام نہیں کر سکتیں۔"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"صوتی املا۔ صوتی نوٹ ریکارڈ کرنے کے لیے دیر تک دبائیں۔"</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"کام جاری ہے"</string>
 </resources>

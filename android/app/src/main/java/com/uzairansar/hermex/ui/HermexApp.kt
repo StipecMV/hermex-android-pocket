@@ -44,6 +44,7 @@ import androidx.navigation.navArgument
 import com.uzairansar.hermex.AppContainer
 import com.uzairansar.hermex.BuildConfig
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
 import com.uzairansar.hermex.ui.kanban.KanbanLabRoute
@@ -504,6 +505,8 @@ fun HermexApp(
                         KanbanLabRoute(
                             repository = container.kanbanRepository(server),
                             viewModelKey = "kanban:$activeServerKey",
+                            serverId = ServerRegistry.normalizedId(server),
+                            boardSelectionStore = container.localSettingsRepository,
                             onBack = { navController.popBackStack() },
                         )
                     } else {
@@ -570,6 +573,8 @@ fun HermexApp(
                             KanbanLabRoute(
                                 repository = container.kanbanRepository(server),
                                 viewModelKey = "kanban-lab:$activeServerKey",
+                                serverId = ServerRegistry.normalizedId(server),
+                                boardSelectionStore = container.localSettingsRepository,
                                 onBack = { navController.popBackStack() },
                             )
                         } else {

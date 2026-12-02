@@ -6,7 +6,7 @@ Generated from StipecMV/hermex-android-pocket issues. Do not edit by hand.
 
 _empty_
 
-## REVIEW (11)
+## REVIEW (16)
 
 | # | area | title | assignee |
 |---|---|---|---|
@@ -18,18 +18,19 @@ _empty_
 | [#36](https://github.com/StipecMV/hermex-android-pocket/issues/36) | bots | F5: answer approvals, questions and credential prompts from the phone (#504) [a3bfd683] | StipecMV |
 | [#37](https://github.com/StipecMV/hermex-android-pocket/issues/37) | bots | F5: show tools, reasoning and work progress in chat (#503) [6f3abb3a] | StipecMV |
 | [#38](https://github.com/StipecMV/hermex-android-pocket/issues/38) | bots | F5: show Desktop avatars and Profile identity in the Bots inbox (#502) [492afe81] | StipecMV |
+| [#39](https://github.com/StipecMV/hermex-android-pocket/issues/39) | bots | F5: pin the tested hermes-agent version and warn on untested servers (#500) [f965bd96] | StipecMV |
 | [#43](https://github.com/StipecMV/hermex-android-pocket/issues/43) | sessions | F6: hide all chat git controls (#329) [75211ad0] | StipecMV |
+| [#44](https://github.com/StipecMV/hermex-android-pocket/issues/44) | sessions | F6: restore the browsed Board per server after relaunch (#339) [c9b70dc2] | StipecMV |
+| [#45](https://github.com/StipecMV/hermex-android-pocket/issues/45) | sessions | F6: match the Default Profile sheet to the shared model picker (#373) [2739afe3] | StipecMV |
+| [#46](https://github.com/StipecMV/hermex-android-pocket/issues/46) | sessions | F6: share the composer's model picker with Settings > Default Model (#372) [b4f1d4b4] | StipecMV |
 | [#47](https://github.com/StipecMV/hermex-android-pocket/issues/47) | platform | F7: keep bot notifications live while the phone is locked | StipecMV |
 | [#49](https://github.com/StipecMV/hermex-android-pocket/issues/49) | platform | F7: decrypt notification previews on device and route taps to the session | StipecMV |
+| [#87](https://github.com/StipecMV/hermex-android-pocket/issues/87) | tests | CI: leaked coroutine poisons the next runTest (UncaughtExceptionsBeforeTest) and fails random PRs | StipecMV |
 
-## TODO (21)
+## TODO (16)
 
 | # | area | title | assignee |
 |---|---|---|---|
-| [#39](https://github.com/StipecMV/hermex-android-pocket/issues/39) | bots | F5: pin the tested hermes-agent version and warn on untested servers (#500) [f965bd96] | — |
-| [#44](https://github.com/StipecMV/hermex-android-pocket/issues/44) | sessions | F6: restore the browsed Board per server after relaunch (#339) [c9b70dc2] | — |
-| [#45](https://github.com/StipecMV/hermex-android-pocket/issues/45) | sessions | F6: match the Default Profile sheet to the shared model picker (#373) [2739afe3] | — |
-| [#46](https://github.com/StipecMV/hermex-android-pocket/issues/46) | sessions | F6: share the composer's model picker with Settings > Default Model (#372) [b4f1d4b4] | — |
 | [#48](https://github.com/StipecMV/hermex-android-pocket/issues/48) | platform | F7: describe the relay honestly in README and docs (#587) [24a739e8] | — |
 | [#50](https://github.com/StipecMV/hermex-android-pocket/issues/50) | platform | F7: register the device and keep the relay token in the Keystore | — |
 | [#51](https://github.com/StipecMV/hermex-android-pocket/issues/51) | platform | F7: enable notifications from the Hermes connection screen (#581) [f4b4f147] | — |
@@ -46,7 +47,6 @@ _empty_
 | [#62](https://github.com/StipecMV/hermex-android-pocket/issues/62) | platform | F9: release 2.2.0 checklist and store metadata | — |
 | [#63](https://github.com/StipecMV/hermex-android-pocket/issues/63) | tests | F9: crash-free smoke on a real device | — |
 | [#64](https://github.com/StipecMV/hermex-android-pocket/issues/64) | arch | F9: document the deviations from iOS once, in one table | — |
-| [#87](https://github.com/StipecMV/hermex-android-pocket/issues/87) | tests | CI: leaked coroutine poisons the next runTest (UncaughtExceptionsBeforeTest) and fails random PRs | — |
 
 ## DONE (15)
 

@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"הוסף ל-Staging"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"החלף"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"הסר מ-Staging"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"גרסת Hermes לא נבדקת %@. Hermex נבדקה עם %@; ייתכן שחלק מהתכונות לא יעבדו."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"הכתבה קולית. לחץ לחיצה ארוכה כדי להקליט הערה קולית."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"עובד"</string>
 </resources>

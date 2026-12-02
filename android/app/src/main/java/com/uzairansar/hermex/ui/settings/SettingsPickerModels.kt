@@ -10,13 +10,6 @@ import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
 import java.util.Locale
 
-data class SettingsModelPickerGroup(
-    val id: String,
-    val title: String,
-    val providerId: String?,
-    val models: List<ModelSummary>,
-)
-
 object ProfileNameRules {
     fun isValid(name: String): Boolean {
         if (name.isEmpty() || name.length > 64) return false
@@ -47,43 +40,6 @@ fun overlayLiveModels(
 
     val providerKey = provider.lowercase(Locale.US)
     return catalogModels.filter { it.normalizedProvider?.lowercase(Locale.US) != providerKey } + liveModels
-}
-
-fun defaultModelPickerGroups(
-    models: List<ModelSummary>,
-    providers: List<ProviderSummary>,
-    query: String,
-): List<SettingsModelPickerGroup> {
-    val providerNames = providers.associate { provider ->
-        provider.id.orEmpty().lowercase(Locale.US) to (provider.name?.trim()?.takeIf { it.isNotBlank() } ?: provider.id.orEmpty())
-    }
-    val grouped = linkedMapOf<String, MutableList<ModelSummary>>()
-    val providerIds = linkedMapOf<String, String?>()
-
-    models.forEach { model ->
-        if (!model.matchesDefaultModelQuery(query)) return@forEach
-        val providerId = model.normalizedProvider
-        val key = providerId?.lowercase(Locale.US) ?: "default"
-        grouped.getOrPut(key) { mutableListOf() } += model
-        providerIds.putIfAbsent(key, providerId)
-    }
-
-    return grouped.map { (key, groupModels) ->
-        val providerId = providerIds[key]
-        SettingsModelPickerGroup(
-            id = "model-group-$key",
-            title = providerId?.let { providerNames[it.lowercase(Locale.US)] ?: it } ?: "Models",
-            providerId = providerId,
-            models = groupModels,
-        )
-    }
-}
-
-fun ModelSummary.matchesDefaultModelQuery(query: String): Boolean {
-    val normalizedQuery = query.trim()
-    if (normalizedQuery.isBlank()) return true
-    return listOfNotNull(displayModelTitle, modelIdentifier, normalizedProvider)
-        .any { it.contains(normalizedQuery, ignoreCase = true) }
 }
 
 fun ProfileSummary.normalizedProfileName(): String? =
