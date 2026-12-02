@@ -24,20 +24,11 @@ Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
 `docs/porting/`.
 
-> **Blocking reference finding (2026-12-02, tick 8).** The vendored `HermesMobile/`
-> tree is at **iOS 1.4** (last sync commit `ef7e3572 Merge upstream iOS 1.4`), not at
-> `UPSTREAM_PARITY_TAG=v2.2.0`: `Networking/Endpoints.swift` differs from the v2.2.0
-> checkout in 104 lines and `Resources/Localizable.xcstrings` holds 1223 entries
-> against 3267 at the tag. Both parity gates therefore compare the port against a
-> reference nine minor versions behind the target it claims. Options: **(a)** refresh
-> the whole vendored tree to v2.2.0 and re-baseline endpoint parity and the
-> localization catalog (honest; turns both gates red until the newly visible gaps are
-> triaged into the ledger); **(b)** keep 1.4 as the real baseline and stop claiming
-> v2.2.0 parity; **(c)** refresh per layer (endpoints now, catalog with #53, chat tree
-> with F4 follow-up). Recommendation: **(a)**, run as one dedicated phase-gate job —
-> it changes the denominator of the remaining port, so it does not belong inside a
-> sprint tick. Until one is chosen, #53 stays held and no release may call itself
-> 2.2.0 on the strength of the green parity gates.
+> **Reference decision — RESOLVED / APPROVED (2026-12-02).** The user approved option **(a)**
+> (refreshing the vendored `HermesMobile/` tree from iOS 1.4 to `UPSTREAM_PARITY_TAG=v2.2.0`
+> using `.codex-tmp/ios-2.2`, and re-baselining the parity gates). Tracked in **#181**
+> (`status:todo`, `area:arch`). Do **not** report "blocked on the reference decision" anymore;
+> execute #181 and then unblock #53 and #62.
 
 Version numbering skips `1.2.0`: that tag is inherited from the upstream repo, points
 at pre-fork code, and has no release — reusing it would publish the wrong commit. Bump
@@ -203,5 +194,17 @@ caller) and architect PR **#178** (two must-fix defects filed as **#176** 403/50
 misclassified as "not a dashboard" and **#177** journal sequence race reproduced with
 two chats; five should-fix/notes in `docs/porting/architecture-tick-39.md`).
 **Next tick:** merge #175/#178/#179/#180 on green (close #158/#159 if their PRs carry the
-full acceptance), resume the two WIP branches, then #176/#177 before new feature rows;
-#174/#155 still wait on #158 landing. Do not redo merged rows; do not start #152.
+full acceptance), then follow **`docs/team/AGENT-REMEDIATION-PLAN.md`** strictly:
+1. Fix agent-introduced defects first: **#176** (`/api/status` 403/5xx classification),
+   **#177** (`MoveJournalDatabase` sequence race), **#174** (bot roster tap must open the
+   bot's canonical session, unblocked once #180/#158 merges).
+2. Wire stranded/dead-code features into production UI: **#154** (reopened — resume
+   `wt-t37-154` `6acd9751` and wire `BotProfileEditorScreen` into `BotsPreviewScreen`),
+   **#147** (unblocked — wire Move to Hermes Compose screen + Settings entry so the merged
+   #144/#145/#146 code has a production caller, then unblock #55), **#155** (unblock once
+   #180/#158 merges; resume `wt-t38-155` `71f1169e`).
+3. Execute **#181** (approved re-vendor of `HermesMobile/` to `v2.2.0` + gate re-baseline)
+   to unblock **#53** and **#62**.
+4. Resume WIP branches `issue/161-sessions-unread` (`wt-t39-161`) and `issue/162-settings-gaps`
+   (`wt-t39-162`) **one slice (1–2 checkboxes) at a time** — never attempt a 20-item epic in
+   a single subagent run. Do not redo merged rows; do not start #152.
