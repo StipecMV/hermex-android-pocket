@@ -172,3 +172,20 @@ jobs:
             --title "${{ inputs.release_name }}" \
             --notes-file release-notes.md \
             $PRERELEASE_FLAG
+
+      - name: Point the README at this release
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name }}
+          RELEASE_NAME: ${{ inputs.release_name }}
+        run: |
+          set -euo pipefail
+          python3 ci/update_readme_release.py "$RELEASE_TAG" "$RELEASE_NAME"
+          if git diff --quiet -- README.md docs/release.json; then
+            echo "README already points at $RELEASE_TAG"
+            exit 0
+          fi
+          git config user.name "StipecMV"
+          git config user.email "93717393+StipecMV@users.noreply.github.com"
+          git add README.md docs/release.json
+          git commit -m "docs: point README at $RELEASE_TAG [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
