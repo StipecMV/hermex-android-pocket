@@ -23,9 +23,9 @@ Your server. Your phone. No middleman.
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
 <!-- release-block:start -->
-[![Download APK](https://img.shields.io/badge/Download-signed%20APK-2F6B4F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.16/app-release.apk)
+[![Download APK](https://img.shields.io/badge/Download-signed%20APK-2F6B4F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.17/app-release.apk)
 
-[Latest release](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.16) · [Android source](android/) · [Report a bug](https://github.com/StipecMV/hermex-android-pocket/issues) · [Contributing](CONTRIBUTING.md)
+[Latest release](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.17) · [Android source](android/) · [Report a bug](https://github.com/StipecMV/hermex-android-pocket/issues) · [Contributing](CONTRIBUTING.md)
 <!-- release-block:end -->
 
 </div>
@@ -43,12 +43,12 @@ The vendored iOS tree (`HermesMobile/`) is kept **read-only** as the parity refe
 
 Hermex is currently distributed as a signed APK through GitHub Releases and requires Android 8.0 (API 26) or newer.
 
-1. Download the latest signed [`app-release.apk`](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.16/app-release.apk) on your Android device.
+1. Download the latest signed [`app-release.apk`](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.17/app-release.apk) on your Android device.
 2. If prompted, allow your browser or file manager to install apps from that source.
 3. Open the APK and install Hermex. Future signed releases can be installed over the existing app.
 4. Enter your `hermes-webui` server URL and password during onboarding.
 
-The matching AAB and version-specific notes are available on the [latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.16) for store distribution and release verification; Android users should install the APK instead.
+The matching AAB and version-specific notes are available on the [latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.17) for store distribution and release verification; Android users should install the APK instead.
 
 ## Android features
 
@@ -81,17 +81,17 @@ The matching AAB and version-specific notes are available on the [latest release
 
 ### Push notifications
 
-Remote push is not shipped. Nothing in the current APK asks for notifications on behalf of a
-relay, registers a device token, or receives a message from one — this repository ships no
-relay and no messaging service.
+Remote push is not enabled yet. The APK now contains the receive path — a real
+`FirebaseMessagingService` (`push/RelayMessagingService.kt`) registered for
+`com.google.firebase.MESSAGING_EVENT` — and the registration, pairing and tap code beneath it,
+but nothing turns it on: the connection screen still cannot complete an enable run without a
+host `pairing` read, and no release pairs a relay. A build compiled without the CI's
+`google-services.json` never initialises Firebase and never receives a push.
 
-The code under `android/app/src/main/java/com/uzairansar/hermex/push/` is client-side
-groundwork only: the pairing model and its encrypted per-server store, the host pairing
-routes, relay payload decoding, preview decryption, tap routing, and a notification sink.
-No screen calls them yet. [`docs/porting/push-relay.md`](docs/porting/push-relay.md) lists
-what each piece does, what is missing, and the data a relay will and will not see when push
-ships; [`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md) is
-the host contract behind it.
+[`docs/porting/push-relay.md`](docs/porting/push-relay.md) lists what each piece does, what is
+missing, and the data a relay will and will not see;
+[`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md) is the host
+contract behind it.
 
 ## Connect to your server
 
