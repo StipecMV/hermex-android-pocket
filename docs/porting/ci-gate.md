@@ -166,9 +166,9 @@ a separate decision.
   they take the `run_ios=false` branch and pass through `CI Gate` in seconds, which is why this
   document can land while the code PRs cannot.
 
-Until the classifier changes, the only reliable workaround is to keep re-running `PR CI` until a
-macOS runner is free, and to read `Kotlin, Lint, Build And Parity` — not `CI Gate` — as the
-Android verdict.
+The three rows above merged at 09:58Z on 2026-12-02 and shipped in android-v1.1.16/1.1.17. The
+workaround ("re-run `PR CI` until a macOS runner is free") is historical: the classifier changed
+in §8, so an Android/docs/CI PR no longer starts the macOS job at all.
 
 ## 7. Update — one merge taken on this evidence (tick 27)
 
@@ -185,5 +185,23 @@ red check was not a code verdict:
 
 This is not a precedent for merging app-code PRs around the gate: for `android/**` the real gate
 is `android-ci.yml`, and a red `CI Gate` there means reading that run, not this document. The
-classifier edit in §5 remains **unmade** and is still the maintainer's call.
+classifier edit in §5 has since shipped — see §8.
+
+## 8. Update — option (a) shipped (#143, tick 29)
+
+`#143` ("ci: run the macOS suite only for iOS-tree changes") merged as `8c0f58fb` on 2026-12-02
+at 14:50Z, PR head `12611c19`, after the maintainer approved option (a). The `changes` step now
+allowlists the iOS tree (`HermesMobile/**`, `HermesMobileTests/**`, `HermesShareExtension/**`,
+`HermesLiveActivityWidget/**`, `HermesMobile.xcodeproj/**`, `Config/**`, `*.swift`, `*.xcstrings`,
+`*.pbxproj`) and treats `android/**`, `core/**`, `relay/**`, `ci/**`, `docs/**`, `.github/**` and
+`*.md` as non-iOS; any unrecognised path still fails closed into the macOS suite.
+
+What this changes: an Android, relay, CI or docs PR no longer queues a `macos-26` job it can never
+acquire, so `CI Gate` stops going red for runner starvation on those changes. What it does not
+change: `master` still has no branch protection (`CI Gate` is advisory), the Android verdict is
+still `Kotlin, Lint, Build And Parity` from `android-ci.yml`, and the vendored iOS tree is simply
+not verified on non-iOS PRs — the coverage trade §5 names.
+
+`pr-ci.yml` is read from a PR's **own head branch**, so branches cut before `8c0f58fb` keep the
+old classifier and can still cancel themselves red; refresh them from `master` or cut new ones.
 
