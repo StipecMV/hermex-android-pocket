@@ -32,9 +32,11 @@ on:
 permissions:
   contents: read
 
+# The team also dispatches this workflow by hand; keep those runs and the automatic
+# pull_request runs from cancelling each other, and let a newer commit queue up.
 concurrency:
-  group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 # This is the merge gate: unit tests, lint, APK build and the three parity checks.
 # Emulator-backed instrumentation tests live in android-device-tests.yml and are

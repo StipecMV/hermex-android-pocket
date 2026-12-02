@@ -21,9 +21,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# Never cancel an in-flight run: a cancelled "Build and Test" job makes the gate read
+# `abandoned` and paint the PR red even though no code failed. Queue the newer run instead.
 concurrency:
   group: pr-ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   changes:
