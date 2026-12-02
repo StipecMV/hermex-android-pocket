@@ -19,7 +19,32 @@ package com.uzairansar.hermex.ui.chat
 object MarkdownMathEscaper {
     private const val ESCAPED = '\\'
 
+    /**
+     * iOS keeps its segmented layout in a bounded `NSCache` (`MarkdownMathLayoutCache`,
+     * 240 entries, nothing above 100 000 characters) because a settled reply is re-laid
+     * out for every transcript pass (iOS b3395ace / #1628). The same bound is ported here:
+     * a settled reply's escape pass is memoised, streaming text (which changes per token)
+     * only ever hits the old entry for as long as its text is unchanged.
+     */
+    internal const val MAX_CACHED_CHARACTER_COUNT = 100_000
+    internal const val MAX_CACHED_ENTRIES = 240
+
+    private val escapeCache = object : LinkedHashMap<String, String>(MAX_CACHED_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_CACHED_ENTRIES
+    }
+
     fun escapeCurrencyDollars(markdown: String): String {
+        if (!markdown.contains('$')) return markdown
+        if (markdown.length > MAX_CACHED_CHARACTER_COUNT) return escapeCurrencyDollarsUncached(markdown)
+        synchronized(escapeCache) { escapeCache[markdown] }?.let { return it }
+        val escaped = escapeCurrencyDollarsUncached(markdown)
+        synchronized(escapeCache) { escapeCache[markdown] = escaped }
+        return escaped
+    }
+
+    /** The escape pass without the memo — what a body over [MAX_CACHED_CHARACTER_COUNT] always runs. */
+    internal fun escapeCurrencyDollarsUncached(markdown: String): String {
         if (!markdown.contains('$')) return markdown
         val characters = markdown.toCharArray()
         val protected = protectedMask(characters)
