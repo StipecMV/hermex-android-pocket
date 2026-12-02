@@ -226,5 +226,12 @@
     "zh-HK": "?????????",
     "zh-Hans": "??????????",
     "zh-Hant": "?????????"
-  }
+  },
+  "%lld of %lld": { "en": "%1$lld of %2$lld", "ar": "%1$lld من %2$lld", "de": "%1$lld von %2$lld", "es": "%1$lld de %2$lld", "fr": "%1$lld sur %2$lld", "he": "%1$lld מתוך %2$lld", "it": "%1$lld di %2$lld", "ja": "%1$lld/%2$lld", "ko": "%1$lld/%2$lld", "nl": "%1$lld van %2$lld", "pl": "%1$lld z %2$lld", "pt-BR": "%1$lld de %2$lld", "ru": "%1$lld из %2$lld", "tr": "%1$lld/%2$lld", "ur": "%2$lld میں سے %1$lld", "zh-HK": "%1$lld/%2$lld", "zh-Hans": "%1$lld/%2$lld", "zh-Hant": "%1$lld/%2$lld" },
+  "%lld tools": { "en": "%lld tools", "ar": "%lld من الأدوات", "de": "%lld Tools", "es": "%lld herramientas", "fr": "%lld outils", "he": "%lld כלים", "it": "%lld strumenti", "ja": "%lld 個のツール", "ko": "도구 %lld개", "nl": "%lld tools", "pl": "%lld narzędzi", "pt-BR": "%lld ferramentas", "ru": "%lld инструментов", "tr": "%lld araç", "ur": "%lld ٹولز", "zh-HK": "%lld 個工具", "zh-Hans": "%lld 个工具", "zh-Hant": "%lld 個工具" },
+  "In progress": { "en": "In progress", "ar": "قيد التنفيذ", "de": "In Bearbeitung", "es": "En curso", "fr": "En cours", "he": "בתהליך", "it": "In corso", "ja": "進行中", "ko": "진행 중", "nl": "Bezig", "pl": "W toku", "pt-BR": "Em andamento", "ru": "Выполняется", "tr": "Devam ediyor", "ur": "جاری ہے", "zh-HK": "進行中", "zh-Hans": "进行中", "zh-Hant": "進行中" },
+  "Pending": { "en": "Pending", "ar": "معلّق", "de": "Ausstehend", "es": "Pendiente", "fr": "En attente", "he": "ממתין", "it": "In attesa", "ja": "保留中", "ko": "대기 중", "nl": "In afwachting", "pl": "Oczekuje", "pt-BR": "Pendente", "ru": "Ожидает", "tr": "Bekliyor", "ur": "زیرِ التوا", "zh-HK": "待處理", "zh-Hans": "待处理", "zh-Hant": "待處理" },
+  "Plan": { "en": "Plan", "ar": "الخطة", "de": "Plan", "es": "Plan", "fr": "Plan", "he": "תוכנית", "it": "Piano", "ja": "プラン", "ko": "계획", "nl": "Plan", "pl": "Plan", "pt-BR": "Plano", "ru": "План", "tr": "Plan", "ur": "منصوبہ", "zh-HK": "計劃", "zh-Hans": "计划", "zh-Hant": "計畫" },
+  "Plan, %@": { "en": "Plan, %@", "ar": "الخطة، %@", "de": "Plan, %@", "es": "Plan, %@", "fr": "Plan, %@", "he": "תוכנית, %@", "it": "Piano, %@", "ja": "プラン、%@", "ko": "계획, %@", "nl": "Plan, %@", "pl": "Plan, %@", "pt-BR": "Plano, %@", "ru": "План, %@", "tr": "Plan, %@", "ur": "منصوبہ، %@", "zh-HK": "計劃，%@", "zh-Hans": "计划，%@", "zh-Hant": "計畫，%@" },
+  "Working": { "en": "Working", "ar": "يعمل", "de": "Arbeitet", "es": "Trabajando", "fr": "En cours", "he": "עובד", "it": "Al lavoro", "ja": "作業中", "ko": "작업 중", "nl": "Bezig", "pl": "Pracuje", "pt-BR": "Trabalhando", "ru": "Работает", "tr": "Çalışıyor", "ur": "کام جاری ہے", "zh-HK": "工作中", "zh-Hans": "工作中", "zh-Hant": "工作中" }
 }

@@ -1351,6 +1351,8 @@
     <string name="l10n_e972ad1daa70f255" formatted="false">"Your Hermes agent, reachable from Android over Tailscale."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld archived session"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld archived sessions"</string>
+    <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld of %2$lld"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld tools"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Always"</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Back"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Background stream recovery could not start."</string>
@@ -1364,12 +1366,16 @@
     <string name="l10n_663da9347806aa18" formatted="false">"File changes"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device."</string>
+    <string name="l10n_b6bd42e4e7302e5e" formatted="false">"In progress"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatible Kanban response"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Load remote image"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Name: Value"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Open"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Open diff"</string>
+    <string name="l10n_96f608c16cef16ca" formatted="false">"Pending"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Pending prompts: %lld"</string>
+    <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
+    <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Queue"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Recording voice note"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Reset secure data"</string>
@@ -1385,4 +1391,5 @@
     <string name="l10n_3e44c920427e845d" formatted="false">"Switch"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Unstage"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Voice dictation. Long press to record a voice note."</string>
+    <string name="l10n_3b4dfc9713939494" formatted="false">"Working"</string>
 </resources>
