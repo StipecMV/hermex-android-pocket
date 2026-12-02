@@ -57,20 +57,4 @@ class SettingsPickerModelsTest {
         assertEquals(listOf("claude", "gpt-5.5"), merged.map { it.id })
         assertEquals("openai", merged.last().provider)
     }
-
-    @Test
-    fun defaultModelGroupsUseProviderNamesAndSearch() {
-        val groups = defaultModelPickerGroups(
-            models = listOf(
-                ModelSummary(id = "gpt-5", provider = "openai", label = "GPT-5"),
-                ModelSummary(id = "claude-sonnet", provider = "anthropic", label = "Claude Sonnet"),
-            ),
-            providers = listOf(ProviderSummary(id = "anthropic", name = "Anthropic")),
-            query = "claude",
-        )
-
-        assertEquals(1, groups.size)
-        assertEquals("Anthropic", groups.single().title)
-        assertEquals("claude-sonnet", groups.single().models.single().id)
-    }
 }

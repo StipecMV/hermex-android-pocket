@@ -101,6 +101,12 @@ import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.ui.theme.HermexCardShape
+import com.uzairansar.hermex.ui.shared.ModelPickerSelection
+import com.uzairansar.hermex.ui.shared.ProfilePickerSelection
+import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
+import com.uzairansar.hermex.ui.shared.SharedPickerEmptyState
+import com.uzairansar.hermex.ui.shared.SharedPickerRow
+import com.uzairansar.hermex.ui.shared.SharedPickerSearchField
 import com.uzairansar.hermex.ui.theme.HermexGlassShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -1578,58 +1584,44 @@ private fun DefaultModelPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(localizedString("Default Model")) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    modifier = Modifier.fillMaxWidth().testTag("default_model_search"),
-                    singleLine = true,
-                    label = { Text(localizedString("Search models")) },
-                    enabled = !state.isSavingDefaultModel,
-                )
-                state.defaultModelPickerError?.let { StatusText(it, isError = true) }
-                OutlinedTextField(
-                    value = customModel,
-                    onValueChange = { customModel = it },
-                    modifier = Modifier.fillMaxWidth().testTag("default_model_custom"),
-                    singleLine = true,
-                    label = { Text(localizedString("Custom model ID")) },
-                    supportingText = { Text(localizedString("Type the exact model ID the server expects.")) },
-                    enabled = !state.isSavingDefaultModel,
-                )
-                HermexPillButton(
-                    label = if (state.isSavingDefaultModel) "Saving..." else "Save Custom Model",
-                    onClick = { onSaveCustom(customModel) },
-                    enabled = customModel.trim().isNotBlank() && !state.isSavingDefaultModel,
-                    filled = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.isLoadingLiveModels) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Text(localizedString("Refreshing live models..."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            SharedModelPickerSurface(
+                query = searchText,
+                onQueryChange = { searchText = it },
+                groups = groups,
+                hasCatalogModels = state.models.isNotEmpty(),
+                isSelected = { model ->
+                    ModelPickerSelection.isSystemDefault(model, state.defaultModel, state.defaultModelProvider)
+                },
+                onSelect = onSaveModel,
+                enabled = !state.isSavingDefaultModel,
+                errorMessage = state.defaultModelPickerError,
+                loadingLabel = if (state.isLoadingLiveModels) "Refreshing live models..." else null,
+                searchTestTag = "default_model_search",
+                listTestTag = "default_model_picker_list",
+                header = {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = customModel,
+                            onValueChange = { customModel = it },
+                            modifier = Modifier.fillMaxWidth().testTag("default_model_custom"),
+                            singleLine = true,
+                            label = { Text(localizedString("Custom model ID")) },
+                            supportingText = { Text(localizedString("Type the exact model ID the server expects.")) },
+                            enabled = !state.isSavingDefaultModel,
+                        )
+                        HermexPillButton(
+                            label = if (state.isSavingDefaultModel) "Saving..." else "Save Custom Model",
+                            onClick = { onSaveCustom(customModel) },
+                            enabled = customModel.trim().isNotBlank() && !state.isSavingDefaultModel,
+                            filled = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                }
-                when {
-                    state.models.isEmpty() -> Text(localizedString("No models returned by the server."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    groups.isEmpty() -> Text(localizedString("No matching models."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    else -> groups.forEach { group ->
-                        Text(group.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
-                        group.models.forEach { model ->
-                            DefaultModelOptionRow(
-                                model = model,
-                                selected = model.modelIdentifier == state.defaultModel &&
-                                    (state.defaultModelProvider == null || model.normalizedProvider == state.defaultModelProvider),
-                                enabled = !state.isSavingDefaultModel,
-                                onClick = { onSaveModel(model) },
-                            )
-                        }
-                    }
-                }
-            }
+                },
+            )
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !state.isSavingDefaultModel) { Text(localizedString("Done")) } },
     )
@@ -1819,32 +1811,6 @@ private fun UpdateProgressPill(label: String) {
 }
 
 @Composable
-private fun DefaultModelOptionRow(
-    model: com.uzairansar.hermex.core.model.ModelSummary,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(if (selected) "✓" else "", modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text(model.displayModelTitle, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            val subtitle = listOfNotNull(model.modelIdentifier, model.provider).distinct().joinToString(" - ")
-            if (subtitle.isNotBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
 private fun DefaultProfilePickerDialog(
     state: SettingsUiState,
     onDismiss: () -> Unit,
@@ -1879,32 +1845,43 @@ private fun DefaultProfilePickerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                SharedPickerSearchField(
                     value = searchText,
                     onValueChange = { searchText = it },
-                    modifier = Modifier.fillMaxWidth().testTag("default_profile_search"),
-                    singleLine = true,
-                    label = { Text(localizedString("Search profiles")) },
+                    placeholder = "Search profiles",
                     enabled = !state.isSavingDefaultProfile,
+                    testTag = "default_profile_search",
                 )
                 state.defaultProfilePickerError?.let { StatusText(it, isError = true) }
                 if (!state.isSingleProfileMode) {
-                    HermexPillButton(
-                        label = localizedString("New Profile"),
-                        onClick = onCreateProfile,
+                    SharedPickerRow(
+                        title = localizedString("New Profile"),
+                        details = null,
+                        selected = false,
                         enabled = !state.isSavingDefaultProfile,
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onCreateProfile,
                     )
                 }
                 when {
-                    state.profiles.isEmpty() -> Text(localizedString("No profiles returned by the server."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    profiles.isEmpty() -> Text(localizedString("No matching profiles."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    state.profiles.isEmpty() -> SharedPickerEmptyState("No profiles available.")
+                    profiles.isEmpty() -> SharedPickerEmptyState("No profiles match the search.")
                     else -> profiles.forEach { profile ->
-                        DefaultProfileOptionRow(
-                            profile = profile,
-                            selected = profile.normalizedProfileName() == state.activeProfile,
+                        val selected = ProfilePickerSelection.isSelected(profile, state.activeProfile)
+                        SharedPickerRow(
+                            title = profile.settingsDisplayName(),
+                            details = profile.settingsDetails(),
+                            selected = selected,
                             enabled = !state.isSavingDefaultProfile && profile.normalizedProfileName() != null,
                             onClick = { onSelect(profile) },
+                            trailing = {
+                                if (!selected && profile.isDefault == true) {
+                                    Text(
+                                        localizedString("Server Default"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
                         )
                     }
                 }
@@ -1912,36 +1889,6 @@ private fun DefaultProfilePickerDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !state.isSavingDefaultProfile) { Text(localizedString("Done")) } },
     )
-}
-
-@Composable
-private fun DefaultProfileOptionRow(
-    profile: com.uzairansar.hermex.core.model.ProfileSummary,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(if (selected) "✓" else "", modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(profile.settingsDisplayName(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                if (!selected && profile.isDefault == true) {
-                    Text(localizedString("Server Default"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            profile.settingsDetails()?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
 }
 
 @Composable
