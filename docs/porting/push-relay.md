@@ -22,8 +22,9 @@ neither of the others.
 ## What is in the APK
 
 The classes live in `android/app/src/main/java/com/uzairansar/hermex/push/`. They compile,
-they are unit-tested, and nothing calls them at runtime: no screen enables push, no service
-receives a payload.
+they are unit-tested, and nothing calls them at runtime yet: no screen enables push, and no
+service receives a payload. The intake below is the body a future messaging service will
+delegate to, not a live delivery path.
 
 | File | What it does |
 |---|---|
@@ -37,27 +38,71 @@ receives a payload.
 | `RelayPushContent.kt` | Turns a payload plus the matching pairing into banner title/subtitle/body |
 | `RelayPushTap.kt` | Turns `install_hash` + `session_id` into a `hermes-agent://chat` deep link |
 | `AndroidRelayPushNotificationSink.kt` | Posts the resulting notification; takes the relay's raw `data` map |
+| `RelayPushIntake.kt` | **New (#110).** The delivery decision: one relay `data` map in, `Notified(serverKey, destination)` or `Dropped(reason)` out. Drops when no pairing matches the install hash, when the pairing is disabled, or when the payload has no bot session a tap could open; tolerant of any map shape; no logging |
+| `RelayMessagingIntake.kt` | **New (#110).** The Firebase seam: `onMessageReceived(data)` delegates to `RelayPushIntake`, `onNewToken(token)` forwards a transport-minted token to `PushDeviceRegistrar.refresh`. The `FirebaseMessagingService` itself is a `TODO(#110)` — see below |
 
 The ongoing bot-turn notification (`BotTurnNotificationRelay`, `AndroidBotTurnNotificationSink`)
 and the stream-status notification are **local**: the app draws them from its own connection
 while it is open. They are not push and never touch a relay.
 
-## What is missing before a user sees a remote notification
+## #110: the intake path, and what still blocks it
 
-1. **A transport.** `AndroidManifest.xml` declares no messaging service and
-   `android/app/build.gradle.kts` declares no `firebase-messaging`. A payload cannot arrive.
-2. **A relay client.** There is no call to register a device token, refresh it, or revoke it,
-   and no code posts to `{relay}/installs/…`. `PushRelayAddress` only validates an address.
-3. **A way to pair.** `PushPairingStore` and `PushPairingState` have no UI caller; there is no
-   screen that reads the plugin's pairing route or asks for notification permission on its
-   behalf.
+What ships in this slice, all unit-tested on the JVM with no Firebase and no Android:
+
+- **One decision per payload.** `RelayPushIntake.receive` reads the relay's `data` map and
+  returns `Notified(serverKey, destination)` after calling the sink exactly once, or
+  `Dropped(NoInstallHash | UnknownInstall | PairingDisabled | UnusablePayload | SinkFailed)`.
+  A blank, absent or hostile map produces a drop, never an exception; a lookup that throws is
+  treated as an unknown install, so a broken secure store cannot crash a messaging callback.
+- **Pairing gate.** The payload is drawn only for the pairing whose
+  `sha256(install_key)` equals its `install_hash` (two servers that share one install prefer
+  the active server, as a tap does), and only while that pairing is enabled.
+- **Tap routing.** The reported destination is resolved by `RelayPushTap`, and the Android
+  sink builds the same `hermes-agent://chat` URI, so the tap lands on the session the payload
+  named, on the server that sent it.
+- **Token refresh.** `RelayMessagingIntake.onNewToken` never mints a token: it hands the
+  transport's value to `PushDeviceRegistrar.refresh(token)`, which re-registers every stored
+  pairing. Blank tokens are ignored; a throwing registrar is reported as
+  `RelayPushTokenDecision.Failed` rather than propagated.
+- **No Firebase dependency.** `android/app/build.gradle.kts` is unchanged and
+  `AndroidManifest.xml` declares no service. The vendor call site is marked
+  `TODO(#110)` naming `com.google.firebase.messaging.FirebaseMessagingService`.
+
+What a real payload still needs, none of which this repository can supply on its own:
+
+1. **An Android Firebase project** and `android/app/google-services.json` (project id, sender
+   id, API key). Without it the Firebase SDK refuses to initialise at all, so a service class
+   could not be exercised even if it compiled.
+2. **Maintainer approval for the `firebase-messaging` dependency**, which the issue's hard
+   rules exclude from this slice.
+3. **The service declaration** — `RelayMessagingService : FirebaseMessagingService`, its two
+   overrides delegating to `RelayMessagingIntake`, and the
+   `com.google.firebase.MESSAGING_EVENT` intent filter in `AndroidManifest.xml`.
 4. **A relay that accepts Android.** The relay contract in
    [`push-pairing-host-api.md`](push-pairing-host-api.md) is written in APNs terms
-   (`bundle_id`, `environment`). It has to accept an FCM token and
-   `sk.stipecmv.hermex.pocket` first.
+   (`bundle_id`, `environment`); it has to accept an FCM token and
+   `sk.stipecmv.hermex.pocket`.
 
-Until all four exist, "push notifications" is not a feature of this app, and the README does
-not list it as one. `PHASES.md` F7 tracks the remainder.
+### device-check-required
+
+The end-to-end check cannot run in this slice and is **not** claimed. When Firebase and a
+relay exist, this is the exact manual pass:
+
+1. Pair a server, confirm push shows as on, then kill the app from Recents.
+2. From the host, trigger a bot reply the plugin forwards; confirm **one** notification
+   appears with the sealed preview's text when previews are on, and the localized
+   "New activity" body when they are off.
+3. Tap it: the app cold-starts on the session the payload named, with that server active.
+4. Repeat with the app in the background (not killed): the banner appears and the tap goes
+   through `onNewIntent` without a second task.
+5. Turn push off for that server, trigger another reply: **no** notification appears, and the
+   payload that arrives anyway is dropped as `PairingDisabled` (or `UnknownInstall` once the
+   document is gone) in logcat-free form — the intake logs nothing.
+6. Rotate the token (reinstall, or clear app data and pair again): the relay shows the new
+   token under the same install and the old one retired.
+
+Until steps 1–6 have run on a device with a real `google-services.json`, "push works" is not
+a claim this repository makes. `PHASES.md` F7 tracks the remainder.
 
 ## The rules the code already follows
 
