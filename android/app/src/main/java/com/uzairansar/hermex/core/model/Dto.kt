@@ -1706,6 +1706,22 @@ data class ProfilesResponse(
     @SerialName("single_profile_mode") val singleProfileMode: Boolean? = null,
 )
 
+/**
+ * A Profile's canonical Bot Chat as `profiles.list` / `/api/profiles` reports it (iOS
+ * `BotProfile.canonicalID` / `canonicalTipID`, `BotConnection.swift`): [id] is the durable root
+ * the host routes every bot entry point to, [resolvedId] the compression tip that root currently
+ * resolves to, and [lastActive] when something last happened in it. Nil when the bot has no
+ * canonical chat yet.
+ */
+@Serializable
+data class CanonicalSessionSummary(
+    val id: String? = null,
+    @SerialName("resolved_id") val resolvedId: String? = null,
+    val preview: String? = null,
+    @Serializable(with = LossyNullableDoubleSerializer::class)
+    @SerialName("last_active") val lastActive: Double? = null,
+)
+
 @Serializable
 data class ProfileSummary(
     val name: String? = null,
@@ -1739,6 +1755,11 @@ data class ProfileSummary(
     val provider: String? = null,
     @SerialName("has_env") val hasEnv: Boolean? = null,
     @SerialName("skill_count") val skillCount: Int? = null,
+    /**
+     * The Profile's canonical Bot Chat (root + compression tip). The field iOS reads as
+     * `canonical_session`; absent on a Profile that has no bot chat yet.
+     */
+    @SerialName("canonical_session") val canonicalSession: CanonicalSessionSummary? = null,
 )
 
 @Serializable

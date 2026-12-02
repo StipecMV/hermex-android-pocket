@@ -1,7 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
 import com.uzairansar.hermex.core.model.ProfileSummary
-import com.uzairansar.hermex.core.model.SessionSummary
 
 /**
  * One bot as the roster draws it. A Hermes bot *is* a Profile: the host lists them at
@@ -30,6 +29,22 @@ data class BotSummary(
      * host or bot has none, which makes the avatar cache refetch instead of trusting memory.
      */
     val lookRevision: Int? = null,
+    /**
+     * The canonical Bot Chat's root (`canonical_session.id`), the host's durable answer to "which
+     * chat is this bot's own" (`BotDeepLink.swift:6-12`). Opening a bot resumes exactly this id;
+     * null when the host has no bot chat for the Profile yet.
+     */
+    val canonicalChatRoot: String? = null,
+    /**
+     * The compression tip the roster read resolved that root to (`canonical_session.resolved_id`).
+     * The root is what a row opens; the tip only says how far the host has compressed the chain.
+     */
+    val canonicalChatTip: String? = null,
+    /**
+     * When something last happened in the canonical chat (`canonical_session.last_active`, epoch
+     * seconds); the watermark seen/unread compares against. Null when the host reports none.
+     */
+    val lastActiveAt: Double? = null,
 )
 
 /** `profiles.list` / `/api/profiles` rows as the bot list draws them. */
@@ -58,6 +73,7 @@ object BotRoster {
             description = row.description,
             uiMeta = row.uiMeta,
         )
+        val canonical = row.canonicalSession
         return BotSummary(
             id = id,
             name = identity.title,
@@ -67,46 +83,35 @@ object BotRoster {
             isDefault = row.isDefault == true,
             hasAvatar = row.hasAvatar == true,
             lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
+            canonicalChatRoot = canonical?.id?.trim()?.takeIf { it.isNotEmpty() },
+            canonicalChatTip = canonical?.resolvedId?.trim()?.takeIf { it.isNotEmpty() },
+            lastActiveAt = canonical?.lastActive,
         )
     }
 }
 
 /**
- * Where opening a bot lands: its own chat when one already exists, otherwise a chat the
- * host creates for that Profile. iOS resumes the Profile's canonical chat; the REST roster
- * carries no canonical id, so the newest session whose `profile` is the bot's name stands in
- * for it.
+ * Where opening a bot lands. The host owns the answer: a Profile row names its canonical Bot
+ * Chat, and that root is the one destination every bot entry point reaches (iOS
+ * `HermesConversation.canonicalChat`, `BotDeepLink.swift:6-12`).
  */
 sealed interface BotChatTarget {
-    /** The bot's newest chat, opened as it is — the main chat session is never touched. */
+    /** The bot's canonical chat root, opened as it is — the main chat session is never touched. */
     data class Resume(val sessionId: String) : BotChatTarget
 
-    /** No chat for this bot yet; the host creates one in the bot's Profile. */
+    /** The Profile has no canonical chat on the host yet; the host creates one for it. */
     data object Create : BotChatTarget
 }
 
 /**
- * Picks the session opening [botId] should show. Only that Profile's live sessions count:
- * archived rows are left alone, blank ids are dropped, and the newest activity wins
- * (`last_message_at`, then `updated_at`, then `created_at`); ties fall back to the id so the
- * choice never depends on list order.
+ * Resolves what opening [bot] shows. Only the host's `canonical_session.id` is a valid answer:
+ * a session that merely carries the same `profile` may be any chat the user started in that
+ * Profile, so "newest session with this Profile" would open the wrong conversation. With no
+ * canonical root the host is asked to create the bot chat instead.
  */
-fun botChatTarget(botId: String, sessions: List<SessionSummary>): BotChatTarget {
-    val id = botId.trim()
-    if (id.isEmpty()) return BotChatTarget.Create
-    val newest = sessions
-        .asSequence()
-        .filter { it.profile?.trim() == id }
-        .filter { it.archived != true }
-        .filter { !it.sessionId.isNullOrBlank() }
-        .sortedWith(
-            compareByDescending<SessionSummary> { it.lastActivityAt ?: Double.NEGATIVE_INFINITY }
-                .thenBy { it.sessionId },
-        )
-        .firstOrNull()
-    return newest?.sessionId?.let { BotChatTarget.Resume(it) } ?: BotChatTarget.Create
-}
-
-/** The last time something happened in this session, as an epoch second; null when unknown. */
-private val SessionSummary.lastActivityAt: Double?
-    get() = lastMessageAt ?: updatedAt ?: createdAt
+fun botChatTarget(bot: BotSummary): BotChatTarget =
+    bot.canonicalChatRoot
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { BotChatTarget.Resume(it) }
+        ?: BotChatTarget.Create

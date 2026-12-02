@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,26 +10,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 
 /**
- * The Bot Mode preview (iOS `BotsInboxView`, commit `2edc8166`). The gate is default-off, so
- * this screen is reachable only from Settings' Preview card. Android's first bot slice ported
- * the roster mapping (`BotRoster`) but no canonical chat yet, so the preview lists the roster
- * and says so; it never invents a chat the host did not create.
+ * The Bot Mode roster (iOS `BotsInboxView`, commit `2edc8166`). The gate is default-off, so
+ * this screen is reachable only from Settings' Preview card and the Sessions/Bots switch.
+ *
+ * A row opens that bot's chat (`BotsInboxView.swift:397-401,447-459`): the route resolves the
+ * host's canonical root and marks the row seen before navigating, so the roster never shows
+ * activity the user has just read. [returnedFrom] names the bot the user opened last; the
+ * refreshed roster marks its activity seen once and the route clears the latch.
  */
 @Composable
 fun BotsPreviewScreen(
@@ -35,9 +46,17 @@ fun BotsPreviewScreen(
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
+    onOpenBot: (BotSummary) -> Unit,
     modifier: Modifier = Modifier,
     avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
+    seen: Map<String, Double> = emptyMap(),
+    returnedFrom: String? = null,
+    onBotReturn: (BotSummary) -> Unit = {},
 ) {
+    LaunchedEffect(bots, returnedFrom) {
+        if (returnedFrom == null) return@LaunchedEffect
+        bots.firstOrNull { it.id == returnedFrom }?.let(onBotReturn)
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -74,9 +93,7 @@ fun BotsPreviewScreen(
         }
         item(key = "bots_preview_note") {
             Text(
-                localizedString(
-                    "Bot Mode is a preview. Bots are the host's Profiles; opening one in chat comes in a later slice.",
-                ),
+                localizedString("Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat."),
                 modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
@@ -108,7 +125,12 @@ fun BotsPreviewScreen(
             }
         } else {
             items(items = bots, key = { it.id }) { bot ->
-                BotRow(bot, avatars[bot.id])
+                BotRow(
+                    bot = bot,
+                    avatar = avatars[bot.id],
+                    isUnread = BotSeen.isUnread(bot, seen),
+                    onOpen = { onOpenBot(bot) },
+                )
             }
         }
     }
@@ -116,30 +138,52 @@ fun BotsPreviewScreen(
 
 /**
  * One roster row (iOS `BotInboxRow`, `492afe81`): the Desktop avatar when the host has one,
- * otherwise a letter tile; the server name; and the description, else the Profile name. The
- * REST roster carries no canonical preview or last-active time, so those two iOS lines are
- * absent here (see `docs/porting/android-notes.md`).
+ * otherwise a letter tile; the server name; and the description, else the Profile name. An
+ * unread row carries a dot the way the inbox does, keyed on the canonical chat's last activity.
  */
 @Composable
-private fun BotRow(bot: BotSummary, avatar: BotAvatarStore.Avatar?) {
+private fun BotRow(
+    bot: BotSummary,
+    avatar: BotAvatarStore.Avatar?,
+    isUnread: Boolean,
+    onOpen: () -> Unit,
+) {
+    val unreadLabel = localizedString("Unread")
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .clickable(onClick = onOpen)
+            .padding(vertical = 10.dp)
+            .testTag("bot_row_${bot.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BotAvatarTile(bot = bot, avatar = avatar)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 bot.name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 bot.description ?: bot.id,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isUnread) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .semantics { contentDescription = unreadLabel },
             )
         }
     }
