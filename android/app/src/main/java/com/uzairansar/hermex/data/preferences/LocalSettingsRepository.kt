@@ -74,6 +74,17 @@ data class SessionIdentitySettings(
     val initials: String = "MU",
 )
 
+/**
+ * Device-local composer behaviour choices shared by every Sessions server (iOS
+ * `SessionChatPreferences`, #1655): whether a send puts the keyboard away, and whether a
+ * hardware Return key sends instead of inserting a line. Both are off by default, and both use
+ * iOS's own storage keys so a device that already chose keeps its choice.
+ */
+data class ComposerPreferences(
+    val dismissKeyboardAfterSend: Boolean = false,
+    val returnSends: Boolean = false,
+)
+
 class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
     private val dataStore = context.applicationContext.localSettingsDataStore
 
@@ -103,6 +114,13 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
      */
     val botModeEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         BotModeGate.isEnabled(preferences[BOT_MODE_ENABLED])
+    }
+
+    val composerPreferences: Flow<ComposerPreferences> = dataStore.data.map { preferences ->
+        ComposerPreferences(
+            dismissKeyboardAfterSend = preferences[COMPOSER_DISMISS_KEYBOARD_AFTER_SEND] ?: false,
+            returnSends = preferences[COMPOSER_RETURN_SENDS] ?: false,
+        )
     }
 
     val sessionIdentitySettings: Flow<SessionIdentitySettings> = dataStore.data.map { preferences ->
@@ -257,6 +275,11 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
             preferences[DICTATION_PROVIDER_PREFERENCE] = preference.storageValue
         }
     }
+
+    suspend fun setDismissKeyboardAfterSend(enabled: Boolean) =
+        setBoolean(COMPOSER_DISMISS_KEYBOARD_AFTER_SEND, enabled)
+
+    suspend fun setReturnSends(enabled: Boolean) = setBoolean(COMPOSER_RETURN_SENDS, enabled)
 
     fun showClaudeCodeSessions(serverId: String): Flow<Boolean> =
         dataStore.data.map { preferences ->
@@ -482,6 +505,9 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val STREAMING_SEND_BEHAVIOR = stringPreferencesKey("streamingSendBehavior")
         val DICTATION_PROVIDER_PREFERENCE = stringPreferencesKey("composerSTTProviderPreference")
+        // iOS `SessionChatPreferences` keys, so the choice survives a cross-platform habit.
+        val COMPOSER_DISMISS_KEYBOARD_AFTER_SEND = booleanPreferencesKey("sessionChat.dismissKeyboardAfterSend")
+        val COMPOSER_RETURN_SENDS = booleanPreferencesKey("sessionChat.returnSends")
         val TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR = booleanPreferencesKey("appearance.tintsPrimaryActionsWithThemeColor")
         val HAPTICS_ENABLED = booleanPreferencesKey("appHaptics.isEnabled")
         val BOT_MODE_ENABLED = booleanPreferencesKey(BotModeGate.StorageKey)
