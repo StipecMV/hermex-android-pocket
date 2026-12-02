@@ -64,3 +64,20 @@ what blocks #55, so seed it first. The v2.2.0 sources it needs are now preserved
 path in #55 would have been wiped by a reboot, so the issue body and this line now point at
 the durable copy. The vendored-reference decision below still gates #53/#62 and any release
 that calls itself 2.2.0. **No work: needs seeding** (job B). Do not redo merged rows.
+
+**Tick 33 (2026-12-02 17:18, job A):** the stall was structural — job B only seeds after a
+release, the release queue is empty, and job A had no `status:todo` rows, so "needs seeding"
+could repeat forever. Job A therefore seeded the F8 parent chain itself from the tick-32
+correction (ledger row `122adb7a`, sources at `.codex-tmp/ios-2.2`):
+`#144` transport `session.workspace.move` (todo→doing), `#145` scan + reconcile core
+(todo→doing), `#146` runner + journal and `#147` Compose screen + settings entry (both
+`status:blocked` on their predecessor). Two dev children shipped draft PRs: **#149** transport
+(12 new tests; module 106/0) and **#150** scan + reconcile core (52 new tests; app suite
+1245/0, lint 0 errors, four gates exit 0). Both branches triggered Android CI + PR CI on their
+own — no workflow was dispatched; at tick close PR CI was green on #150 and Android CI in
+progress on both, so **nothing merged this tick** (rule 1: merge only CI-success from the
+previous tick). Board hygiene: six closed issues (#141, #137, #123, #111, #110, #97) still
+carried `status:doing`/`status:review` and were relabelled `status:done`. Next tick: merge
+#149/#150 when their CI is green, close #144/#145, then unblock #146. #55 unblocks only when
+#147 lands; #53/#62 still wait on the vendored-reference decision. Do not redo merged rows.
+
