@@ -151,6 +151,7 @@
     <string name="l10n_319eb3c6955636b2" formatted="false">"所有模型…"</string>
     <string name="l10n_4745c5dce5e868dc" formatted="false">"全部時間"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"允許存取「照片」以儲存來自 Hermex 的圖片。"</string>
+    <string name="l10n_a7a54367502a9bbc" formatted="false">"Allow notifications for Hermex in Android settings, then turn this on again."</string>
     <string name="l10n_6be2b6a83af87c2f" formatted="false">"已有伺服器？"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"永遠使用深色圖示"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"永遠使用迪斯科圖示"</string>
@@ -285,6 +286,7 @@
     <string name="l10n_754164850f38c1ec" formatted="false">"設定"</string>
     <string name="l10n_39f7b080f885277a" formatted="false">"衝突"</string>
     <string name="l10n_b65463cb6a42a17d" formatted="false">"連線"</string>
+    <string name="l10n_59b7a1785908a2bc" formatted="false">"請先連線到此 Hermes 主機。"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"透過 Tailscale 連線至你自行託管的 Web UI。"</string>
     <string name="l10n_c2f9b7b4897f03f9" formatted="false">"已連線"</string>
     <string name="l10n_b6193a623214ca6b" formatted="false">"連線請求標頭"</string>
@@ -339,6 +341,7 @@
     <string name="l10n_7d897e1d885a3b20" formatted="false">"無法連線伺服器以開始更新。"</string>
     <string name="l10n_f25d0ef40b4992a0" formatted="false">"無法連線伺服器。請檢查 URL 和網絡連線。"</string>
     <string name="l10n_128e99bb9e121dad" formatted="false">"無法連線伺服器。請檢查 URL、網絡連線和隧道狀態。"</string>
+    <string name="l10n_63e94e095ed384ee" formatted="false">"無法連線至此 Hermes 主機。請檢查連線後再試一次。"</string>
     <string name="l10n_89bbc5c6a588c72a" formatted="false">"無法讀取貼上的檔案。"</string>
     <string name="l10n_60561155a046e46b" formatted="false">"無法讀取貼上的圖片。"</string>
     <string name="l10n_c4badcf9b65f8ce7" formatted="false">"無法讀取所選的照片。"</string>
@@ -392,6 +395,7 @@
     <string name="l10n_7aafaa23867907a5" formatted="false">"差異太大而無法顯示。"</string>
     <string name="l10n_4b892fe0c040fa8a" formatted="false">"目錄"</string>
     <string name="l10n_407758fed6d9cd6f" formatted="false">"停用程式碼自動換行"</string>
+    <string name="l10n_d255cd344bea0073" formatted="false">"停用外掛程式"</string>
     <string name="l10n_995b60411b464fb4" formatted="false">"捨棄並編輯"</string>
     <string name="l10n_5d88c02b40bcad09" formatted="false">"捨棄並重新生成"</string>
     <string name="l10n_1350165d1fd2ed13" formatted="false">"捨棄之後的訊息？"</string>
@@ -510,6 +514,7 @@
     <string name="l10n_c0a4bc55fa6395b6" formatted="false">"我已檢查看板"</string>
     <string name="l10n_716f63b96e0c2632" formatted="false">"圖示"</string>
     <string name="l10n_7e5a975b6add84fd" formatted="false">"身份"</string>
+    <string name="l10n_11bb80874126f087" formatted="false">"If this host is not set up yet, Hermex installs the hermex-push plugin on it and restarts its gateway, interrupting work running there. A host that is already set up is only paired. Nothing happens until you tap this."</string>
     <string name="l10n_50e19fda0d5b4b74" formatted="false">"圖片"</string>
     <string name="l10n_78cf51d3d2bf067d" formatted="false">"圖片附件 %@"</string>
     <string name="l10n_5e213c581dcfe420" formatted="false">"圖片已儲存至「照片」。"</string>
@@ -521,6 +526,7 @@
     <string name="l10n_40c5135256843919" formatted="false">"從 App Store 安裝 Tailscale。"</string>
     <string name="l10n_d8a2f4babc451c93" formatted="false">"在 iPhone 上安裝 Tailscale"</string>
     <string name="l10n_4e73a74600447ea9" formatted="false">"在 iPhone 上安裝 Tailscale，並登入與伺服器相同的 tailnet。在下一個畫面中，代理會回覆要使用的確切 URL。"</string>
+    <string name="l10n_9a539696de966a99" formatted="false">"安裝外掛程式"</string>
     <string name="l10n_94dc8e4a59fafe99" formatted="false">"互動"</string>
     <string name="l10n_f3068db36e4be906" formatted="false">"已中斷目前的回應，並將訊息排入佇列，於下一輪傳送。"</string>
     <string name="l10n_3895546730917a69" formatted="false">"看板"</string>
@@ -615,6 +621,7 @@
     <string name="l10n_709a23220f2c3d64" formatted="false">"名稱"</string>
     <string name="l10n_9c9f03a8394167a1" formatted="false">"名稱（選填）"</string>
     <string name="l10n_3dcfe8c501962b28" formatted="false">"需要注意"</string>
+    <string name="l10n_a126722ec044b4fd" formatted="false">"需要注意"</string>
     <string name="l10n_a4b628dd7e6cac30" formatted="false">"需要釐清"</string>
     <string name="l10n_80c3052d33ccdee1" formatted="false">"永不"</string>
     <string name="l10n_2f5f0a316c665840" formatted="false">"新分行"</string>
@@ -668,6 +675,8 @@
     <string name="l10n_a95bc8221843dab2" formatted="false">"不是 Git 儲存庫"</string>
     <string name="l10n_d1a17af19f5388af" formatted="false">"無法使用"</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"未設定"</string>
+    <string name="l10n_753a22b2eb617204" formatted="false">"通知"</string>
+    <string name="l10n_bf01dafeb8eccd0c" formatted="false">"Notifications are off for Hermex, so this server’s notifications can’t show on this phone."</string>
     <string name="l10n_4c47884f136b4652" formatted="false">"通知無法使用。"</string>
     <string name="l10n_9ce3bd4224c8c178" formatted="false">"好"</string>
     <string name="l10n_e3de5ab0ca4c69db" formatted="false">"關"</string>
@@ -703,6 +712,8 @@
     <string name="l10n_4bed336194a9a5c8" formatted="false">"輸出"</string>
     <string name="l10n_878afed57cc32819" formatted="false">"輸出權杖"</string>
     <string name="l10n_1a915e2090fc298c" formatted="false">"第 %1$lld 頁，共 %2$lld 頁"</string>
+    <string name="l10n_3f61998c74e9857f" formatted="false">"Pair this phone"</string>
+    <string name="l10n_5b2a26174e3f0e3d" formatted="false">"Pairing this phone with its relay."</string>
     <string name="l10n_8be3c943b1609fff" formatted="false">"密碼"</string>
     <string name="l10n_09d9e174bc92c3d9" formatted="false">"受密碼保護"</string>
     <string name="l10n_215056d7c59dbeb6" formatted="false">"貼上已複製的檔案以加為附件。"</string>
@@ -762,6 +773,7 @@
     <string name="l10n_27bc73781b03b998" formatted="false">"已排入佇列，於下一輪傳送（#%lld）。"</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"唯讀"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"正在讀取檔案"</string>
+    <string name="l10n_3dc5e8353c191d23" formatted="false">"Reading this host’s notification keys."</string>
     <string name="l10n_20c7c5522fc28c58" formatted="false">"就緒"</string>
     <string name="l10n_e272c597fd1f34b0" formatted="false">"推理"</string>
     <string name="l10n_576188a61a99aba4" formatted="false">"無法變更推理。"</string>
@@ -810,6 +822,9 @@
         <item quantity="many">"重新生成此回覆將捨棄之後的 %d 則訊息。"</item>
         <item quantity="other">"重新生成此回覆將捨棄之後的 %d 則訊息。"</item>
     </plurals>
+    <string name="l10n_70d61e71e3efc8b4" formatted="false">"註冊接收通知"</string>
+    <string name="l10n_ed29cefaa9482b89" formatted="false">"Registering this phone for notifications."</string>
+    <string name="l10n_9f537f977fa2ecd1" formatted="false">"中繼"</string>
     <string name="l10n_cce7155371fc2668" formatted="false">"重新載入"</string>
     <string name="l10n_8b1c557db10dc346" formatted="false">"重新載入伺服器版本"</string>
     <string name="l10n_76cc25831dafa135" formatted="false">"重新載入伺服器版本？"</string>
@@ -824,9 +839,11 @@
     <string name="l10n_8808b2840f078cfa" formatted="false">"移除附件 %@"</string>
     <string name="l10n_6df2166b68573bb1" formatted="false">"從收藏中移除自訂模型"</string>
     <string name="l10n_3e19869f4c6dd932" formatted="false">"移除標頭"</string>
+    <string name="l10n_97a6bec9c51ede86" formatted="false">"Remove this phone from the relay"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"移除此伺服器？"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"在此裝置上移除此伺服器及其已儲存的設定。使用中的伺服器不受影響。"</string>
     <string name="l10n_ce29465cad73fef0" formatted="false">"移除工作區只會將其路徑從伺服器清單中取消註冊，不會刪除任何檔案。"</string>
+    <string name="l10n_b94395de05f52fc1" formatted="false">"Removing this phone from the relay."</string>
     <string name="l10n_d3f4cb898fbe0c7a" formatted="false">"重新命名"</string>
     <string name="l10n_2631fe63a2fe1b89" formatted="false">"重新命名專案"</string>
     <string name="l10n_d80362f6a02f697f" formatted="false">"重新命名工作階段"</string>
@@ -846,6 +863,7 @@
     <string name="l10n_6b656398c39ddef4" formatted="false">"已取消回應"</string>
     <string name="l10n_96423842ebcbe649" formatted="false">"回應完成"</string>
     <string name="l10n_ae4bc50189c5514f" formatted="false">"回應失敗"</string>
+    <string name="l10n_737f8e4a97d69883" formatted="false">"重新啟動閘道"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"結果"</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"繼續"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"重試"</string>
@@ -934,8 +952,12 @@
     <string name="l10n_c52c0c7cdc76e95e" formatted="false">"設定"</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"設定或查看持久目標"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"設定推理強度等級"</string>
+    <string name="l10n_6549fa5341d997be" formatted="false">"設定中繼位址"</string>
     <string name="l10n_73ab8cc99111277a" formatted="false">"設定工作階段個性"</string>
+    <string name="l10n_1f124e0524504154" formatted="false">"為此 Hermes 主機設定推播？"</string>
     <string name="l10n_a962e146daf71c1d" formatted="false">"設定 Hermes Web UI"</string>
+    <string name="l10n_9ff3159570265257" formatted="false">"設定推播"</string>
+    <string name="l10n_cef9b69dc5e3d2a8" formatted="false">"正在設定…"</string>
     <string name="l10n_c7f73bb54d928922" formatted="false">"設定"</string>
     <string name="l10n_4c619ef31f07cceb" formatted="false">"顯示所有項目"</string>
     <string name="l10n_81744b31e55f479f" formatted="false">"顯示可用的斜線指令"</string>
@@ -1035,7 +1057,13 @@
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"助手已完成回應。"</string>
     <string name="l10n_d3559ea9019b7866" formatted="false">"分支已更改，但無法恢復已儲存的變更。"</string>
     <string name="l10n_99bd906ebc1eccbe" formatted="false">"編輯後的訊息不能為空。"</string>
+    <string name="l10n_28f30846c72d6530" formatted="false">"The hermex-push plugin is installed but this host has not loaded it. Restart Hermes, then try again."</string>
+    <string name="l10n_65b9795208b7d755" formatted="false">"The hermex-push plugin is installed, but this host has not loaded it yet. Restart Hermes, then try again."</string>
+    <string name="l10n_ae1550aacd43a556" formatted="false">"The hermex-push plugin is loaded but has no relay address. Set HERMEX_PUSH_RELAY_URL on the host, then try again."</string>
+    <string name="l10n_6f2b1b1fef4ccf3f" formatted="false">"The hermex-push plugin is not enabled on this Hermes host."</string>
+    <string name="l10n_247cacd0e52e899d" formatted="false">"The hermex-push plugin is not enabled on this Hermes host. Turn it on in Settings → Plugins, then try again."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"密碼遭拒。請檢查伺服器密碼後重試。"</string>
+    <string name="l10n_d0397defb9841d09" formatted="false">"中繼拒絕了此裝置（%lld）。請檢查中繼位址後再試一次。"</string>
     <string name="l10n_94f2c21b3df558b2" formatted="false">"請求已取消。"</string>
     <string name="l10n_8bdfda19530477f9" formatted="false">"所選卡片將移至封存區。"</string>
     <string name="l10n_cd019f1c53e3497b" formatted="false">"所選項目已無法使用。請重新整理看板並再次選取卡片。"</string>
@@ -1098,8 +1126,12 @@
     <string name="l10n_6a650636b81004aa" formatted="false">"This Board no longer exists. Return to Kanban to choose another Board."</string>
     <string name="l10n_ca86aeb9616416a9" formatted="false">"編輯器開啟後，這張卡在伺服器上發生了變化。您的草稿已儲存。"</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
+    <string name="l10n_ea64673c8a2b72a3" formatted="false">"此 Hermes 主機拒絕了該步驟（HTTP %lld）。請檢查主機記錄後再試一次。"</string>
+    <string name="l10n_cef52be985ead42e" formatted="false">"此 Hermes 主機拒絕了已儲存的登入資訊。請在上方重新連線後再試一次。"</string>
+    <string name="l10n_d387bbb9af1e9589" formatted="false">"此 Hermes 主機傳回 Hermex 無法使用的配對密鑰。請更新 hermex-push 外掛程式。"</string>
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"此預覽已過時。請重新執行預覽調度後再據此操作。"</string>
     <string name="l10n_aba61a2ad81b8d7f" formatted="false">"此附件沒有伺服器檔案路徑。"</string>
+    <string name="l10n_168fb9fdc0db5646" formatted="false">"此 Hermex 版本無法接收推送通知。"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"這個聊天的工作區不是 Git 儲存庫。"</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"此指令在流動應用程式中無法使用。"</string>
     <string name="l10n_62ac75d805fafbc0" formatted="false">"此裝置處於離線狀態。請連接互聯網後重試。"</string>
@@ -1108,6 +1140,10 @@
     <string name="l10n_1199f666fedc3267" formatted="false">"這個檔案是二進制檔案，因此沒有可顯示的文字差異。"</string>
     <string name="l10n_83722fb0e0ca5b75" formatted="false">"此檔案不是可儲存到「相片」的圖片。"</string>
     <string name="l10n_4914d0afde90fb6d" formatted="false">"這可能會啟動最多 %lld 個工作程序並消耗 API 預算。"</string>
+    <string name="l10n_5289e046cce18413" formatted="false">"This phone is paired with this server’s Hermes host. Its keys stay on this phone, for this server alone."</string>
+    <string name="l10n_f96ec43858457b2e" formatted="false">"This phone is removed from the relay, the plugin is disabled on your Hermes host, and the keys stored on this phone are deleted."</string>
+    <string name="l10n_3046032449b4d76c" formatted="false">"This phone is still paired. Removing it from the relay did not finish; try again when the phone is online."</string>
+    <string name="l10n_81ce526f35dc2c78" formatted="false">"This phone is still paired. The relay refused the request (%lld)."</string>
     <string name="l10n_bc15958918104240" formatted="false">"這會拉取最新的 Hermes 伺服器版本並將其重新啟動。進行中的聊天可能會短暫中斷；伺服器恢復後應用程式會重新連線。"</string>
     <string name="l10n_f0c6fa08d0785f19" formatted="false">"這會從 Hermes 伺服器移除該排程工作。"</string>
     <string name="l10n_9cc29299b5a024f3" formatted="false">"這會移除此裝置上的該伺服器及其已儲存的設定。你使用中的伺服器不受影響。"</string>
@@ -1141,8 +1177,15 @@
     <string name="l10n_3878a498a56fa2c4" formatted="false">"請嘗試其他檔案名稱或路徑。"</string>
     <string name="l10n_4bb4b153f85d494e" formatted="false">"請嘗試其他模型名稱或 ID。"</string>
     <string name="l10n_0a65744b6ac796d1" formatted="false">"請嘗試其他設定檔名稱。"</string>
+    <string name="l10n_042c862e4467d7d0" formatted="false">"再試一次"</string>
     <string name="l10n_666c5f7c04d1cd8f" formatted="false">"請嘗試其他搜尋或項目篩選條件。"</string>
     <string name="l10n_d9a5d72f26898f41" formatted="false">"請嘗試輸入主目錄下或現有工作區根目錄下的路徑。"</string>
+    <string name="l10n_bfdb8bb228c79c05" formatted="false">"關閉通知"</string>
+    <string name="l10n_6bd4d5fa0f01acee" formatted="false">"關閉此伺服器的通知？"</string>
+    <string name="l10n_e1fbbef8563e0c34" formatted="false">"關閉通知…"</string>
+    <string name="l10n_9ff8c980eae912e1" formatted="false">"Turn on notifications to get this server’s replies and approvals on this phone."</string>
+    <string name="l10n_edbaa1436d396fa6" formatted="false">"開啟通知…"</string>
+    <string name="l10n_1e2726e1cab936e6" formatted="false">"正在關閉…"</string>
     <string name="l10n_e6b4b52cf33ac74a" formatted="false">"請完全按照伺服器要求的格式輸入模型 ID。"</string>
     <string name="l10n_426fed37b50f32c6" formatted="false">"輸入回覆"</string>
     <string name="l10n_0e2d9b0777a485c1" formatted="false">"URL"</string>
@@ -1227,6 +1270,7 @@
     <string name="l10n_1c12a3869dd0290e" formatted="false">"請等待目前的回應完成後再使用 /btw。"</string>
     <string name="l10n_3a8d5b61aef021c4" formatted="false">"請等待目前的回應完成後再%@。"</string>
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"正在等待批准"</string>
+    <string name="l10n_2781cb658a4f26d1" formatted="false">"Waiting for notification permission."</string>
     <string name="l10n_8ac7aa173f261d8b" formatted="false">"你將獲得"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"白色"</string>
     <string name="l10n_da17e9bd3e2e98db" formatted="false">"Worker ID"</string>

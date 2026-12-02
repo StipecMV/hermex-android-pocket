@@ -528,7 +528,7 @@ e4543ed3	2026-09-21	feat	bots	port-topic	feat(bots): dictate into bot chats on-d
 7360188e	2026-09-20	feat	bots	port-topic	feat(bots): show a working bot as a Live Activity (#584)
 23e00ad5	2026-09-20	feat	push	port-topic	feat(push): decrypt previews in a Notification Service Extension and route taps (#583)
 a2d27584	2026-09-20	feat	push	port-topic	feat(push): add the push entitlement, device registration and a shared Keychain group (#582)
-f4b4f147	2026-09-20	feat	push	port-topic	feat(push): enable notifications from the Hermes connection screen (#581)
+f4b4f147	2026-09-20	feat	push	done	feat(push): enable notifications from the Hermes connection screen (#581)
 b822e1fc	2026-09-19	feat	bots	port-topic	feat(bots): inspect and control delegated work (#580)
 73097acc	2026-09-19	test	bots	todo	test(bots): stop OCR-checking room all mention (#579)
 3752abfd	2026-09-19	feat	bots	port-topic	feat(bots): tag files with @ alongside bot mentions (#577)
