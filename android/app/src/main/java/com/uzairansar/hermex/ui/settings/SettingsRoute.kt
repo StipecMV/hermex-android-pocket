@@ -430,7 +430,11 @@ fun SettingsRoute(
                         value = state.chatDisplaySettings.showsChatGitControls,
                         onValueChange = viewModel::setShowsChatGitControls,
                     )
-                    SettingsFootnote("Covers the git button in the chat toolbar and turn-level git actions.")
+                    SettingsFootnote(
+                        localizedString(
+                            "Hides the git button, the commit controls, and the file changes recap in chat.",
+                        ),
+                    )
                 }
             }
             item {

@@ -301,6 +301,14 @@ fun ChatRoute(
     val chatDisplaySettings by remember(localSettingsRepository) {
         localSettingsRepository?.chatDisplaySettings ?: flowOf(ChatDisplaySettings())
     }.collectAsStateWithLifecycle(initialValue = ChatDisplaySettings())
+    // Every transcript git surface follows one visibility rule: the Settings toggle plus the
+    // workspace and turn conditions. See ChatGitControlsVisibilityPolicy.
+    val showsTurnChangesRecap = ChatGitControlsVisibilityPolicy.showsTurnChangesRecap(
+        showsGitControls = chatDisplaySettings.showsChatGitControls,
+        hasRepository = gitState.hasRepository,
+        isStreaming = state.isStreaming,
+        latestMessageRole = state.messages.lastOrNull()?.role,
+    )
     val streamingSendBehavior by remember(localSettingsRepository) {
         localSettingsRepository?.streamingSendBehavior ?: flowOf(StreamingSendBehavior.Steer)
     }.collectAsStateWithLifecycle(initialValue = StreamingSendBehavior.Steer)
@@ -995,7 +1003,7 @@ fun ChatRoute(
                                 ?.let { card ->
                                     CompressionReferenceMarkerCard(card)
                                 }
-                            if (chatDisplaySettings.showsChatGitControls && turnChangesAnchorIndex == index) {
+                            if (showsTurnChangesRecap && turnChangesAnchorIndex == index) {
                                 GitTurnChangesCard(
                                     summary = turnChangesSummary,
                                     onOpenAll = {
