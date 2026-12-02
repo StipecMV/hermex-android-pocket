@@ -17,6 +17,7 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,6 +89,38 @@ class AuthRepositoryTest {
             assertTrue(registry.snapshot.value.servers.isEmpty())
             assertEquals("id", server.takeRequest().headers["CF-Access-Client-Id"])
             assertEquals("id", server.takeRequest().headers["CF-Access-Client-Id"])
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun configureCapturesTheReportedHostReleaseAndSurvivesARecordWithoutOne() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"status":"ok","version":"0.23.0"}"""))
+            server.enqueue(json("""{"auth_enabled":false,"password_auth_enabled":true}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            repository.configure(server.url("/").toString(), password = "")
+
+            assertEquals("0.23.0", registry.activeServer()?.serverVersion)
+
+            // A host that omits `version` still connects; the record keeps no release and no
+            // note is raised.
+            val bare = MockWebServer()
+            try {
+                bare.start()
+                bare.enqueue(json("""{"status":"ok"}"""))
+                bare.enqueue(json("""{"auth_enabled":false,"password_auth_enabled":true}"""))
+                repository.configure(bare.url("/").toString(), password = "")
+                assertNull(registry.activeServer()?.serverVersion)
+            } finally {
+                bare.close()
+            }
         } finally {
             server.close()
         }

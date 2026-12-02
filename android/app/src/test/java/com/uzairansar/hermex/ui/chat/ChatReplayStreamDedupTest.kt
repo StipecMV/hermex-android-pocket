@@ -1,7 +1,6 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.MainDispatcherRule
-import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
@@ -9,7 +8,6 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -66,7 +64,9 @@ class ChatReplayStreamDedupTest {
             }
             server.start()
             val viewModel = ChatViewModel("session-1", repository(server))
+                .also { mainDispatcherRule.trackViewModel(it) }
 
+            val expected = listOf("go", "The report is ready. And so on")
             viewModel.load()
             val expected = listOf("go", "The report is ready. And so on")
             withContext(Dispatchers.Default) {
@@ -77,9 +77,22 @@ class ChatReplayStreamDedupTest {
                     viewModel.state.first { state -> state.messages.map { it.content } == expected }
                 }
             }
+            // The reveal queue paces the last part of the replayed token onto the row with
+            // `delay`, which lands on this rule's scheduler rather than on runTest's; pump that
+            // scheduler so the row settles before it is sampled (#87 — this used to be a race
+            // between the pacing job and `isStreaming` flipping).
+            val scheduler = mainDispatcherRule.dispatcher.scheduler
+            val settleDeadline = System.currentTimeMillis() + 5_000
+            while (
+                viewModel.state.value.messages.map { it.content } != expected &&
+                System.currentTimeMillis() < settleDeadline
+            ) {
+                scheduler.advanceTimeBy(100)
+                scheduler.runCurrent()
+                Thread.sleep(5)
+            }
 
             assertEquals(expected, viewModel.state.value.messages.map { it.content })
-            viewModel.viewModelScope.cancel()
         } finally {
             server.close()
         }

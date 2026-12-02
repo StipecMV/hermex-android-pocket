@@ -7,12 +7,11 @@ import com.uzairansar.hermex.core.model.SessionSummary
  * One bot as the roster draws it. A Hermes bot *is* a Profile: the host lists them at
  * `GET /api/profiles` (`ProfileSummary`). iOS reads the same roster over the gateway's
  * `profiles.list` call and maps each row in `BotProfile.init`
- * (`HermesMobile/Features/Bots/BotConnection.swift`); this is that mapping without the
- * Desktop-only `ui_meta` look fields (pins, sections, custom titles), which the REST row
- * does not carry yet.
+ * (`HermesMobile/Features/Bots/BotConnection.swift`); this is that mapping over the REST row.
  *
- * Identity comes only from server fields: the Profile's `display_name`, then its name
- * (`default` reads as "Hermes", as in Desktop).
+ * Identity comes only from server fields via [BotIdentity]: the Desktop Bot Mode title
+ * (`bot_title` / `ui_meta["hermes-bots"].title`), then `display_name`, then the Profile name
+ * (`default` reads as "Hermes", as in Desktop). The description follows the same order.
  */
 data class BotSummary(
     val id: String,
@@ -21,13 +20,23 @@ data class BotSummary(
     val model: String?,
     val isActive: Boolean,
     val isDefault: Boolean,
+    /**
+     * True when the host says this Profile has an avatar asset. Only `profiles.list` rows carry
+     * this today; the REST roster omits it, so avatars are never fetched for a REST-only row.
+     */
+    val hasAvatar: Boolean = false,
+    /**
+     * Desktop's look revision for this bot (`ui_meta_revisions["hermes-bots"]`); null when the
+     * host or bot has none, which makes the avatar cache refetch instead of trusting memory.
+     */
+    val lookRevision: Int? = null,
 )
 
 /** `profiles.list` / `/api/profiles` rows as the bot list draws them. */
 object BotRoster {
     /** The Profile Hermes itself runs as; Desktop shows it as "Hermes". */
-    const val DEFAULT_PROFILE_NAME = "default"
-    const val DEFAULT_PROFILE_TITLE = "Hermes"
+    const val DEFAULT_PROFILE_NAME = BotIdentity.DefaultProfileName
+    const val DEFAULT_PROFILE_TITLE = BotIdentity.DefaultProfileTitle
 
     /**
      * Maps the roster rows in the order the host sent them, dropping rows without a name
@@ -42,15 +51,22 @@ object BotRoster {
     /** One row; null when the host did not name the Profile, so nothing could identify it. */
     fun fromProfile(row: ProfileSummary): BotSummary? {
         val id = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val title = row.displayName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: if (id == DEFAULT_PROFILE_NAME) DEFAULT_PROFILE_TITLE else id
+        val identity = BotIdentity.resolve(
+            name = id,
+            botTitle = row.botTitle,
+            displayName = row.displayName,
+            description = row.description,
+            uiMeta = row.uiMeta,
+        )
         return BotSummary(
             id = id,
-            name = title,
-            description = row.description?.trim()?.takeIf { it.isNotEmpty() },
+            name = identity.title,
+            description = identity.description,
             model = row.model?.trim()?.takeIf { it.isNotEmpty() },
             isActive = row.isActive == true,
             isDefault = row.isDefault == true,
+            hasAvatar = row.hasAvatar == true,
+            lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
         )
     }
 }

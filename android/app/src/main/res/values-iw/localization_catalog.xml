@@ -1351,6 +1351,8 @@
     <string name="l10n_e972ad1daa70f255" formatted="false">"סוכן Hermes שלך, נגיש מ-Android דרך Tailscale."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld הפעלה בארכיון"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld הפעלות בארכיון"</string>
+    <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld מתוך %2$lld"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld כלים"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"תמיד"</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"חזרה"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ????? ??? ????."</string>
@@ -1364,12 +1366,16 @@
     <string name="l10n_663da9347806aa18" formatted="false">"שינויים בקבצים"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"מסננים"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ????? ????? ?? ????? ?????? ????????. ?????? ???? ??????? ????? ??????, ????? Cookie ?????? ??????? ??????? ?????."</string>
+    <string name="l10n_b6bd42e4e7302e5e" formatted="false">"בתהליך"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"תגובת Kanban לא תואמת"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"טען תמונה מרוחקת"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"שם: ערך"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"פתח"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"פתח הבדלים"</string>
+    <string name="l10n_96f608c16cef16ca" formatted="false">"ממתין"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"בקשות ממתינות: %lld"</string>
+    <string name="l10n_ae2f98a099fe5855" formatted="false">"תוכנית"</string>
+    <string name="l10n_af6517d604b95a50" formatted="false">"תוכנית, %@"</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"הוסף לתור"</string>
     <string name="l10n_409a421432653b85" formatted="false">"מקליט הערה קולית"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ?????? ????????"</string>
@@ -1384,5 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"הוסף ל-Staging"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"החלף"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"הסר מ-Staging"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"גרסת Hermes לא נבדקת %@. Hermex נבדקה עם %@; ייתכן שחלק מהתכונות לא יעבדו."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"הכתבה קולית. לחץ לחיצה ארוכה כדי להקליט הערה קולית."</string>
+    <string name="l10n_3b4dfc9713939494" formatted="false">"עובד"</string>
 </resources>

@@ -15,6 +15,7 @@ import com.uzairansar.hermex.core.model.KanbanEventsEnvelope
 import com.uzairansar.hermex.core.model.KanbanStats
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.KanbanStreamFrame
+import com.uzairansar.hermex.data.preferences.KanbanBoardSelectionStore
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.data.repository.KanbanBrowseFilters
 import java.io.IOException
@@ -128,6 +129,8 @@ internal data class KanbanLabUiState(
 internal class KanbanLabViewModel(
     private val repository: KanbanBrowseDataSource,
     private val liveTiming: KanbanLiveTiming = KanbanLiveTiming(),
+    private val serverId: String? = null,
+    private val boardSelectionStore: KanbanBoardSelectionStore? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(KanbanLabUiState())
     val state: StateFlow<KanbanLabUiState> = mutableState
@@ -224,6 +227,7 @@ internal class KanbanLabViewModel(
     private var boardActivityGeneration = 0
     private var isVisible = false
     private var lifecycleActive = false
+    private var persistedBoardSlug: String? = null
     private var hasBeenLifecycleActive = false
     private var streamJob: Job? = null
     private var reconnectJob: Job? = null
@@ -260,6 +264,11 @@ internal class KanbanLabViewModel(
                 } else {
                     previousSlug
                         ?.takeIf { slug -> report.boards.any { it.slug?.trim() == slug } }
+                        ?: if (previous.availability == KanbanAvailability.Content) {
+                            null
+                        } else {
+                            restoredBoardSlug(report.boards)
+                        }
                         ?: report.currentBoard.slug?.trim().orEmpty()
                 }
                 val snapshot = selectedSlug?.let { slug ->
@@ -309,6 +318,7 @@ internal class KanbanLabViewModel(
                 bulkController.acknowledgeFullReload(protectedSnapshot?.allCards().orEmpty(), boardChanged)
                 boardController.acknowledgeFullReload()
                 dispatcherController.acknowledgeFullReload()
+                rememberBoardSelection(selectedSlug)
                 markBoardActivity()
                 startLiveUpdatesIfReady()
             } catch (error: CancellationException) {
@@ -481,6 +491,7 @@ internal class KanbanLabViewModel(
                     workflowCapabilityUnavailable = if (boardChanged) false else current.workflowCapabilityUnavailable,
                 )
                 markBoardActivity()
+                rememberBoardSelection(slug)
                 if (boardChanged) {
                     bulkController.resetForBoardChange()
                 } else {
@@ -826,6 +837,33 @@ internal class KanbanLabViewModel(
 
     private fun markBoardActivity() { boardActivityGeneration += 1 }
 
+    /**
+     * The saved per-server Board choice, only while the fresh Board list still contains it
+     * (iOS `KanbanFeatureState.restoredBoard(from:)`, upstream `c9b70dc2`). A stale slug is
+     * dropped here so it never reaches the wire and a cold start falls back silently to the
+     * server's current Board.
+     */
+    private suspend fun restoredBoardSlug(boards: List<KanbanBoardSummary>): String? {
+        val store = boardSelectionStore ?: return null
+        val scope = serverId?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val saved = runCatching { store.savedKanbanBoard(scope) }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
+        val restore = KanbanBoardRestorePolicy.resolve(boards, SavedKanbanBoard(scope, saved), scope)
+        if (restore.clearsSavedBoard) rememberBoardSelection(null)
+        return restore.slug
+    }
+
+    /** Persists the locally browsed Board for this server; never changes the shared active Board. */
+    private fun rememberBoardSelection(slug: String?) {
+        val store = boardSelectionStore ?: return
+        val scope = serverId?.trim()?.takeIf(String::isNotEmpty) ?: return
+        val normalized = slug?.trim()?.takeIf(String::isNotEmpty)
+        if (normalized == persistedBoardSlug) return
+        persistedBoardSlug = normalized
+        viewModelScope.launch {
+            runCatching { store.saveKanbanBoard(scope, normalized) }
+        }
+    }
+
     private suspend fun reconcileBoardCollectionForDispatch(): Boolean = try {
         applyBoardsResponse(repository.boards())
         true
@@ -884,6 +922,7 @@ internal class KanbanLabViewModel(
                 isOffline = false,
                 liveUpdatesDelayed = false,
             )
+            rememberBoardSelection(null)
             return
         }
         mutableState.value = current.copy(

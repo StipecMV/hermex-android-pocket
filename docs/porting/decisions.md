@@ -16,6 +16,7 @@ Every non-trivial triage decision, so a later session does not re-litigate it.
 | `1a9f409b` (attachments) | ported | a staged attachment keeps a durable app-owned copy under `filesDir/composer-drafts`, and a reopen re-uploads that copy against the current session instead of trusting the persisted host path — uploads live in a per-session inbox the server drops with the session. A copy that is gone (or whose name is not a plain file name) is dropped with a banner; an unreadable copy, or a re-upload that fails, keeps its record for the next open. Copies are reclaimed on send, on remove, on clear, and by a 7-day age-gated sweep. `ComposerDraftAttachmentStore`, `DraftAttachmentRestorePolicy`, `PersistedDraftAttachment`; 11 unit tests |
 | `1a9f409b` (settings) | **skip-platform** | iOS snapshots model/reasoning/profile/workspace only for a *new-chat* draft context and replays them after the live config loads. Android never holds a new-chat composer: `SessionListViewModel.createSession` asks the host for a session first, then `ChatRoute` opens it, so every composer is an existing session whose configuration comes from the server |
 | `75211ad0` | ported | one policy owns both turn-end git decisions (`ChatGitControlsVisibilityPolicy`): the Settings toggle plus the repository, streaming and latest-message-role gates, so no transcript surface can re-derive them. Android never shipped iOS's inline Commit control and its composer has no branch picker — committing lives on `GitRoute`, reached through the toolbar git button the same toggle hides — so `showsInlineCommitButton` encodes the rule for a future inline control while the recap gate is live. The Settings footnote now names the commit controls and the file changes recap |
+| `c9b70dc2` | ported | the browsed Board survives relaunch per server. `LocalSettingsRepository` implements `KanbanBoardSelectionStore` under `kanban.selectedBoard::<serverId>` — the same per-server DataStore key shape as `show_cli_sessions::<serverId>`, no new store — and `KanbanBoardRestorePolicy` owns the decision, so `KanbanLabViewModel` only restores a saved slug for the server that saved it and only while the fresh `GET /api/kanban/boards` list still contains it; a stale slug is cleared and the cold load falls back to the server's current Board. Browsing still never calls `POST /api/kanban/boards/{slug}/switch`, so the shared active Board is untouched. 5 policy + 5 ViewModel tests (iOS #339) |
 
 ### B2 triage — behaviour already present on Android
 
@@ -265,3 +266,260 @@ grep -rn 'HermesSocketClient\|HermesServerFrame\|HermesSocketHostTransport' \
 The read: a diff that restores an attachment must route it through `hostAttachmentUploader` and
 must not read `record.upload.path` as a file location. A copy referenced by a field other than
 `PersistedDraftAttachment.fileName` is the boundary moving.
+
+### ADR-15 — a push preview is opened in the notification layer; transport never sees a key
+
+Status: accepted after PR #77 (`23e00ad5`, #49). Adds a path that never enters ADR-12's tree: a relay
+push is not a socket frame.
+
+**Decision.** Decrypting a relay preview belongs to the platform/notification layer,
+`android/app/src/main/java/com/uzairansar/hermex/push/`, and to nothing else. `PushPreviewCipher`
+opens the sealed blob in memory, `RelayPushContent` decides title/subtitle/body,
+`AndroidRelayPushNotificationSink` posts it, `RelayPushTap` turns `install_hash` + `session_id`
+into a `hermes-agent://chat` URI. `:core:hermes-transport` and `data/transport/**` gain no line:
+the blob arrives on FCM's `data` map, which is not a `HermesServerFrame` and never becomes a
+`HermesEvent`.
+
+| layer | may know | may not know |
+|---|---|---|
+| `push/**` | install hash, preview key (in memory), sealed blob, AAD, session id, banner copy | write `PushPairingStore`, keep or log plaintext, open a socket |
+| `ui/` (routing, notification policy) | `serverId` + `sessionId` from the tap URI | keys, sealed blob, preview text |
+| `data/**` (`SecretStore`) | it stores an opaque document | which field is a preview key |
+| `:core:hermes-transport`, `data/transport/**` | nothing about push | any of the above |
+
+**Why.**
+
+1. *Not a transport fact.* ADR-12's four questions are delivery questions about one gateway socket;
+   "what does this blob say" is asked by the relay's push, after that socket is gone.
+2. *Not `data/`'s either.* `data/` is where a *frame* meets the app's feed; a push has no frame, only
+   a banner, and the copy limits, `previews` toggle and notification id are the notification layer's.
+3. *The chat layer never needs the plaintext.* iOS opened the preview before navigating because the
+   bot lived inside the ciphertext; the relay sends `session_id` beside `sealed`, so a content-free
+   banner still lands on its conversation.
+
+**What it forbids.**
+
+1. **No key material outside `push/`.** No `preview_key`, `install_key` or `install_hash` in `ui/`,
+   `core/network/`, `data/` or `:core:hermes-transport`; a `PendingIntent` carries the destination
+   URI only — no plaintext, no blob, no key (`AndroidRelayPushNotificationSink:97`).
+2. **One decryptor.** `PushPreviewCipher` is the only code that opens a sealed preview and
+   `AAD_PREFIX` the only copy of the AAD string. `SecretStore`'s AES-GCM stays a document store,
+   not a second preview path.
+3. **No plaintext above the banner.** Nothing stores `RelayPushPreview`/`RelayPushContent`, gives it
+   a codec, or prints it: both redact `toString`, neither has a writer. A screen state, draft record
+   or DataStore entry holding preview text is a regression even when tests pass.
+4. **Push reads the pairing document and never writes it.** No received notification may flip
+   `preferences.previews`, re-register a token or mint a key; that is `PushPairingState`'s path.
+5. **One tap builder.** `RelayPushTap.uri` is the only place a push assembles `hermes-agent://chat`,
+   re-parsed through `parse` before it reaches a `PendingIntent`.
+
+**Finding: `PushPreviewCipher.open(sealed, previewKey, installHash)` is public and skips the trust
+check** (`PushPreviewCipher.kt:50`; the check that the key belongs to the pairing the payload names is
+`:42`). Its doc invites "a future intake" to reuse it, so the rule that stops server A's blob being
+opened with server B's key lives only in the overload a caller would bypass. Recommendation: make
+that overload `internal` (tests are friends of `main`) or fold the check into the one public entry.
+
+**Finding: the layer has no production caller.** `AndroidRelayPushNotificationSink` appears in no
+other file, `android/app/build.gradle.kts` declares no `firebase-messaging`, and `AndroidManifest.xml`
+has no `MESSAGING_EVENT` service. Recommendation: the intake PR passes the relay's raw `data` map to
+`post` (no pre-decode, no shared model in `data/`) and keeps the service in `push/`.
+
+**Finding: two owners of the chat URI.** `AndroidBotTurnNotificationSink.kt:89-96` builds the same
+URI with `Uri.Builder` that `RelayPushTap.kt:24-26` hand-encodes, both of which must match
+`HermexApp.kt:726`'s `Uri.encode`. Pre-existing; recommendation: one `chatUri(serverId, sessionId)`.
+
+**Reviewer check.** One grep must come back empty; and a diff that opens a preview calls
+`PushPreviewCipher.open(payload, pairing)` with a pairing already selected from `PushPairingStore`,
+and leaves `PushPairingStore.save` untouched.
+
+```sh
+grep -rn 'preview_key\|install_key\|install_hash\|hermex-preview-v1\|RelayPushContent\|PushPreviewCipher' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
+```
+
+## Shared model picker (ios 2739afe3 + b4f1d4b4)
+
+Android keeps one picker implementation in `android/app/src/main/java/com/uzairansar/hermex/ui/shared/SharedModelPicker.kt`:
+
+- `ModelPickerSelection` — pure selection/mapping policy: case-insensitive `(modelID, providerID)` matching, bare model ID = "server default" wildcard, provider-grouped catalog with provider display names, query matching on title/ID/provider.
+- `SharedModelPickerSurface` — the single list body (search field, collapsible provider groups, shared row geometry, checkmark pill, empty/error/loading states). The composer injects its custom-model entry and favorite/delete actions; Settings > Default Model injects the custom-model ID field and save action.
+- `ProfilePickerSelection` + `SharedPickerRow` — the Default Profile sheet uses the same row geometry and the same selection rule, with the "Server Default" badge kept distinct from the current default.
+
+Deviations from iOS, per the functional-parity rule:
+
+- The composer opens a `ModalBottomSheet` and Settings keeps an `AlertDialog` (iOS uses one `.sheet` preset pair). Sharing is at the surface/policy level, not the container, so existing dialog chrome and test tags stay stable.
+- The iOS empty/load-failure `ContentUnavailableView`s become in-list empty states with the same localized copy; there is no `.searchable` nav-bar search, the shared search field stays inline.
+- Profile glyphs resolved from `profile.provider` are not drawn on Android; the row keeps the provider in its details line instead.
+- Persistence keys, send-time resolution and both save paths are untouched.
+
+### ADR-16 — a bot's face and name are the host's look block, resolved once in `ui/bots`
+
+Status: accepted after PR #85 (`492afe81`, #38). Adds a read path that never enters ADR-12's tree:
+a roster row is not a frame, and an avatar asset is not a socket call.
+
+**Decision.** A bot's display identity and face come from the host. `ui/bots` owns the seam end to
+end: `BotIdentity.resolve` (`BotIdentity.kt:42-51`) turns a `ProfileSummary` into a title and a
+description, `BotRoster.fromProfile` (`BotSummary.kt:52-71`) is the only builder of `BotSummary`,
+and `BotAvatarStore` (`BotAvatarStore.kt:18`) is the only cache of avatar bytes — keyed by
+`(serverId, profileId)` plus the host's look revision, memory only.
+`:core:hermes-transport` and `data/transport/**` gain nothing: not a method name, not a byte, not
+a bitmap.
+
+| question | owner | evidence |
+|---|---|---|
+| what is this bot called? | `BotIdentity` | Desktop `ui_meta["hermes-bots"].title` → `bot_title` → `display_name` → Profile name, `default` reading "Hermes" (`BotIdentity.kt:43-47`) |
+| what sits under the name? | `BotIdentity` | look `description` → core `description` → Profile id (`BotIdentity.kt:50`, `BotsPreviewScreen.kt:140`) |
+| does the host have a face for it? | the host's `has_avatar` | `BotSummary.kt:68`; the client never infers it |
+| what is that face? | `BotAvatarPolicy` | `parseDataUrl` (`BotAvatarStore.kt:153-171`): base64 `data:image/…` only, 3 MB cap |
+| may a cached face be reused? | the host's look revision | `mayReuse` (`BotAvatarStore.kt:144-145`) |
+| what shows when there is no usable face? | `BotAvatarTile` | hashed-colour initial, 48dp (`BotAvatarTile.kt:48-62`) |
+| what fetches the asset? | the transport, by method name only | `profiles.get_asset`; no Android method exists yet (`HermesMethod.kt:14-15`) |
+
+**Why.**
+
+1. *Not a transport fact.* ADR-12's questions are delivery questions about one gateway socket.
+   "What is this bot called" is a render question, and the REST roster already carries the answer
+   (`Dto.kt:1700-1719`), so it must stay answerable with no socket open. Putting identity behind
+   `/api/ws` would blank every name on a WebUI-only host.
+2. *Not `data/`'s.* `data/` maps frames and owns persisted app state; a display name is neither,
+   and the cache persists nothing — the bytes die with the process, so there is no document to
+   own. A `BotSummary` in `data/` would also drag Compose-adjacent types (`Avatar`) downward.
+3. *Host-shaped, not invented.* iOS `BotProfile.init` reads the same fields in the same order
+   (`BotConnection.swift:237-240`): `look["title"]`, then `display_name`, then the Profile name
+   with `default` as "Hermes", and the description follows the title order. Android folds iOS's
+   separate `title` and `name` into one `Identity.title`, and `bot_title` is the REST row's
+   stand-in for `look["title"]` — no new shape, one fewer field.
+
+**What it forbids.**
+
+1. **One resolver.** `BotIdentity.resolve` / `BotRoster.fromProfile` is the only place a Profile
+   becomes a bot title or description. No composable, view model, notification or shortcut runs
+   its own `displayName ?: name` cascade, and no surface invents a second "default" label.
+2. **No invented identity.** A row the host did not name is dropped (`BotSummary.kt:53`); a row
+   with no text field at all shows the Profile id, and `default` shows "Hermes"
+   (`BotIdentity.kt:47`). Never a generated person, handle or e-mail, never "Unknown bot", never
+   an empty title.
+3. **The host is the only source of a face.** No generated image, no initials bitmap, no URL
+   guess (`…/avatar/<name>.png`), no Gravatar-style lookup: without a host asset the row keeps its
+   letter tile (`BotAvatarTile.kt:48-62`). The tile is decorative (`contentDescription = null`,
+   `BotAvatarTile.kt:41`) because the row's text is the accessible content.
+4. **Bytes stop at `ui/bots`.** No `data:image`, `Bitmap`, `BitmapFactory`, `BotAvatarStore` or
+   `BotIdentity` in `:core:hermes-transport`, `data/transport/**` or `data/repository/**`. The
+   transport may own the method name and hand back the payload as a `String` — the ADR-13 shape of
+   a protocol primitive — and nothing more.
+5. **One cache, memory only.** `BotAvatarStore` is the only cache: no screen-local `remember` of an
+   image keyed by name, no disk cache, no DataStore entry. A face must not survive the process;
+   the host's look revision is the only invalidation anyone may trust (`MaxEntries = 256` bounds
+   the rest, `BotAvatarStore.kt:134`).
+6. **The cache key keeps the server.** `Key(serverId, profileId)` (`BotAvatarStore.kt:22`) exists
+   so two hosts' `default` Profiles never share an image. A screen drawing one server's roster asks
+   for `avatars(serverId)` (`:49`); a map keyed by Profile name alone is forbidden.
+7. **A failure is silent and local.** A failed fetch ends the pass (`BotAvatarStore.kt:99-101`); an
+   unusable payload drops one entry (`:112-114`). No error banner, no retry loop, no roster
+   mutation, no empty state — the roster never depends on an avatar.
+8. **The look block is decoration only.** Only `title` and `description` may be read
+   (`BotIdentity.kt:42-50`). Pins, hides, sections or ordering in `ui_meta` are not ported and may
+   not enter `BotRoster`'s filtering or sorting without their own ADR.
+9. **Identity is display-only.** `BotSummary.id` stays the Profile `name` verbatim
+   (`BotSummary.kt:53`) — the value the host matches sessions, `profile` fields and
+   `profiles.describe` on. A resolved title may never be used as an id, key or request parameter.
+
+**Findings** (reported, not fixed here).
+
+1. **The avatar half has no production caller.** `BotAvatarStore` is constructed only in
+   `BotAvatarStoreTest`: `grep -rn 'BotAvatarStore(' android/app/src/main/java` prints the class
+   declaration at `BotAvatarStore.kt:18` and nothing else. The transport has no
+   `profiles.get_asset` (`HermesMethod.kt:14-15` lists `ProfilesList`/`ProfilesDescribe` only), and
+   `BotsPreviewScreen`'s `avatars` parameter (`BotsPreviewScreen.kt:39`) is never supplied at its
+   only call site (`SessionListRoute.kt:312-317`), so every row paints the letter tile.
+   Recommendation: the wiring PR constructs one store above the screen (app container, never a
+   composable, so the cache survives the inbox closing), adds `profiles.get_asset` beside
+   `ProfilesList`, and passes `store.avatars(serverId)` at `SessionListRoute:312`.
+2. **Four owners of "what is this Profile called", three answers.** `BotIdentity.resolve` says
+   `default` → "Hermes" (`BotIdentity.kt:47`); `SessionListRoute.kt:2087-2091` says "Default";
+   `SettingsPickerModels.kt:92-95` says "Default"; `ChatRoute.kt:6559-6562` says the raw
+   "default"; `ProfileShortcutPublisher.kt:26-27` is a fifth `displayName ?: name`. One bot is
+   therefore "Hermes" in the Bots inbox, "Default" in the session header and "default" in the chat
+   header. Recommendation: the inbox resolver wins for anything that names a *bot*; the other
+   surfaces delegate to it or take an explicit label argument, and no sixth cascade is added. This
+   duplicate-mapping path is what rule 1 forbids from now on; it predates #85 and is left as is.
+3. **The thumbnail is decoded on the main thread.** `BotAvatarTile.kt:35-37` decodes inside
+   `remember(avatar)`, i.e. on the composition thread, and `decodeThumbnail` (`:89-99`) runs
+   `inJustDecodeBounds` plus a full `BitmapFactory.decodeByteArray` on a payload the store accepts
+   up to `MaxPayloadBytes = 3_000_000` (`BotAvatarStore.kt:131`). iOS does it in
+   `Task.detached(priority: .utility)` (`BotAvatarStore.swift:63`). Recommendation:
+   `produceState`/`LaunchedEffect` on `Dispatchers.Default`, keyed by `avatar`; the JVM-tested
+   store half does not change.
+4. **Desktop's default face is painted as a real avatar.** iOS drops a 160×160 PNG as Desktop's
+   face copy and lets the row draw its initial (`BotAvatarStore.swift:111-114`);
+   `BotAvatarPolicy.parseDataUrl` (`BotAvatarStore.kt:153-171`) accepts any base64 `data:image/…`,
+   so the same asset would show a grey square where iOS shows the coloured letter. Recommendation:
+   port the rule into `BotAvatarPolicy` (a PNG header probe is JVM-testable) or have the host stop
+   sending `has_avatar = true` for the face copy.
+5. **A rejected payload is re-fetched forever.** `BotAvatarStore.kt:112-114` removes the entry when
+   `parseDataUrl` returns null, so a bot whose asset is not an image — or whose look has no
+   revision, which `mayReuse` also refuses — is requested again on every roster refresh. iOS keeps
+   a nil-image entry with its revision for exactly this reason (`BotAvatarStore.swift:19-21`,
+   `:59`). Recommendation: keep the negative result with its revision, or gate attempts per key;
+   do not drop the entry.
+6. **The screen's map drops the server dimension the cache keeps.** `BotsPreviewScreen` takes
+   `avatars: Map<String, BotAvatarStore.Avatar>` (`BotsPreviewScreen.kt:39`) and reads
+   `avatars[bot.id]` (`:111`) while the cache is keyed by `Key(serverId, profileId)`
+   (`BotAvatarStore.kt:22`). Today `profileOptions` is one server's roster
+   (`SessionListViewModel.kt:464`), so nothing cross-wires; the moment a multi-account roster feeds
+   this screen, two `default` Profiles share one face — the collision the key exists to prevent.
+   Recommendation: pass `serverId` (or the store) and let the screen call `avatars(serverId)`.
+
+**Reviewer check.** Two greps must come back empty, and one classifies every resolver:
+
+```sh
+grep -rn 'data:image\|Bitmap\|BitmapFactory\|BotAvatarStore\|BotIdentity' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/data
+grep -rn 'BotAvatarStore(' android/app/src/main/java | grep -v 'ui/bots/BotAvatarStore.kt'
+grep -rn 'ProfileSummary.displayTitle\|settingsDisplayName\|BotIdentity.resolve' \
+  android/app/src/main/java/com/uzairansar/hermex/ui
+```
+
+Every hit of the third grep must be one of the sites ruled on in Finding 2. Two reads:
+`BotSummary(` may only be constructed in `BotRoster.fromProfile` (`BotSummary.kt:61`), and a new
+`avatars` argument must be `store.avatars(serverId)` — a map assembled from bare Profile names is
+the boundary moving.
+
+### ADR-17 — the hermes-agent pin lives at the repo root; Android warns in place of holding the connect screen
+
+**Context.** iOS commit `f965bd96` (ledger row `f965bd96`, issue #39) added
+`HERMES_AGENT_TESTED_SHA`: line 1 is the tested hermes-agent commit, line 2 the release its
+`/api/status` reports. `BotClient.connect()` captures `version`, `BotConnection` stores it, and a
+different release shows a one-line note. That screen stays open after a successful connect when
+the note is showing, so the note is seen once; Done closes it.
+
+**Decision.** Android keeps the pin and the note, through the connection it actually has:
+
+1. `HERMES_AGENT_TESTED_SHA` sits at the repo root with the same two lines and is mirrored by
+   `HermesAgentVersion.TESTED_RELEASE` (`data/connection/`); a unit test reads the file from the
+   checkout and fails when the lines drift, matching `BotConnectionVersionTests`.
+2. The Android app has one server connection, not a separate direct-Hermes Bot connection, so the
+   release is read from the host's public `GET /health`, whose `version` iOS 2.2 reads the same way
+   (`HermesUpdateClient.health`). No new endpoint is invented; `/health` is already in
+   `Endpoint.kt` and the parity gate.
+3. `AuthRepository` captures it during the existing connect probe and stores it on
+   `ServerAccount.serverVersion` (optional, so records written before the pin decode unchanged).
+   `AuthStatusResponse` keeps its shape; the probe returns `ServerProbe(status, version)`.
+4. The note renders through `UntestedHermesVersionNote` on the onboarding Connect page and under
+   the server row in Settings. Missing or blank `version` shows nothing.
+
+**Deviation.** Android never holds the screen after a successful connect, as iOS does: the
+onboarding flow continues into the app by design, and trapping the user on a screen the platform
+treats as finished would be worse than the note landing in Settings. The note therefore appears
+on the Connect page as soon as the probe reports an untested release and stays visible under
+Settings → Servers afterwards. Login is never blocked either way.
+
+**Advancing the pin.** Edit both lines of `HERMES_AGENT_TESTED_SHA` and `TESTED_RELEASE`
+together; the pin test keeps them equal. Later iOS pin bumps (`1ba4db7b`, `88576881`,
+`b82cd90f`, `a1d4e5c9`) stay separate ledger rows.
+
+**Reviewer check.**
+
+```sh
+grep -rn 'HERMES_AGENT_TESTED_SHA\|HermesAgentVersion' android/app/src docs/porting
+```

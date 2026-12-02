@@ -18,6 +18,7 @@ import com.uzairansar.hermex.core.model.KanbanConfiguration
 import com.uzairansar.hermex.core.model.KanbanContractViolation
 import com.uzairansar.hermex.core.model.KanbanStats
 import com.uzairansar.hermex.core.network.ApiError
+import com.uzairansar.hermex.data.preferences.KanbanBoardSelectionStore
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.data.repository.KanbanBrowseFilters
 import java.io.IOException
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -165,6 +167,107 @@ class KanbanLabViewModelTest {
         assertEquals("fast", viewModel.state.value.boardSelectionNotice)
         assertTrue(viewModel.bulkState.value.selectedCardIds.isEmpty())
         assertEquals(KanbanCardMutationPhase.Succeeded, viewModel.boardState.value.mutation?.phase)
+    }
+
+    @Test
+    fun browsedBoardIsRestoredAfterRelaunchOnlyForTheServerThatSavedIt() = runTest {
+        val saved = mutableMapOf("https://a.example.test/" to "beta")
+        val repository = FakeKanbanBrowseDataSource(current = "main")
+
+        val launched = assertRestoredViewModel(repository, saved, "https://a.example.test/")
+
+        assertEquals("beta", launched.state.value.selectedBoardSlug)
+        assertEquals(listOf("beta"), repository.boardRequests)
+        assertEquals("beta", saved["https://a.example.test/"])
+        assertEquals("main", launched.state.value.sharedActiveBoardSlug)
+    }
+
+    @Test
+    fun savedBoardFromAnotherServerIsNeverShown() = runTest {
+        val saved = mutableMapOf("https://b.example.test/" to "beta")
+        val repository = FakeKanbanBrowseDataSource(current = "main")
+
+        val launched = assertRestoredViewModel(repository, saved, "https://a.example.test/")
+
+        assertEquals("main", launched.state.value.selectedBoardSlug)
+        assertTrue(repository.boardRequests.isEmpty())
+        assertEquals("beta", saved["https://b.example.test/"])
+    }
+
+    @Test
+    fun staleSavedBoardIsDroppedAndColdStartFallsBackToTheCurrentBoard() = runTest {
+        val saved = mutableMapOf("https://a.example.test/" to "retired")
+        val repository = FakeKanbanBrowseDataSource(current = "main")
+
+        val launched = assertRestoredViewModel(repository, saved, "https://a.example.test/")
+
+        assertEquals("main", launched.state.value.selectedBoardSlug)
+        assertTrue(repository.boardRequests.isEmpty())
+        assertEquals("main", saved["https://a.example.test/"])
+    }
+
+    @Test
+    fun browsingABoardIsRememberedForTheNextLaunch() = runTest {
+        val saved = mutableMapOf<String, String>()
+        val store = FakeKanbanBoardSelectionStore(saved)
+        val serverId = "https://a.example.test/"
+        val browsing = KanbanLabViewModel(
+            repository = FakeKanbanBrowseDataSource(current = "main"),
+            serverId = serverId,
+            boardSelectionStore = store,
+        )
+
+        browsing.selectBoard("beta")
+
+        assertEquals("beta", saved[serverId])
+
+        val relaunchRepository = FakeKanbanBrowseDataSource(current = "main")
+        val relaunched = KanbanLabViewModel(
+            repository = relaunchRepository,
+            serverId = serverId,
+            boardSelectionStore = store,
+        )
+
+        assertEquals("beta", relaunched.state.value.selectedBoardSlug)
+        assertEquals(listOf("beta"), relaunchRepository.boardRequests)
+    }
+
+    @Test
+    fun boardArchivedWhileBrowsingClearsTheSavedChoice() = runTest {
+        val saved = mutableMapOf<String, String>()
+        val store = FakeKanbanBoardSelectionStore(saved)
+        val serverId = "https://a.example.test/"
+        val repository = FakeKanbanBrowseDataSource(current = "main")
+        val viewModel = KanbanLabViewModel(repository, serverId = serverId, boardSelectionStore = store)
+        viewModel.selectBoard("beta")
+        assertEquals("beta", saved[serverId])
+        repository.boardSlugs.remove("beta")
+
+        viewModel.load()
+
+        assertNull(viewModel.state.value.selectedBoardSlug)
+        assertEquals("beta", viewModel.state.value.boardSelectionNotice)
+        assertNull(saved[serverId])
+    }
+
+    private fun assertRestoredViewModel(
+        repository: FakeKanbanBrowseDataSource,
+        saved: MutableMap<String, String>,
+        serverId: String,
+    ): KanbanLabViewModel = KanbanLabViewModel(
+        repository = repository,
+        serverId = serverId,
+        boardSelectionStore = FakeKanbanBoardSelectionStore(saved),
+    )
+
+    private class FakeKanbanBoardSelectionStore(
+        private val saved: MutableMap<String, String>,
+    ) : KanbanBoardSelectionStore {
+        override suspend fun savedKanbanBoard(serverId: String): String? = saved[serverId]
+
+        override suspend fun saveKanbanBoard(serverId: String, slug: String?) {
+            if (slug == null) saved.remove(serverId) else saved[serverId] = slug
+        }
     }
 
     @Test
@@ -312,6 +415,7 @@ class KanbanLabViewModelTest {
         val bulkCalls = mutableListOf<KanbanBulkActionRequestBody>()
         var statusCalls = 0
         var boardLoader: suspend (String, KanbanBrowseFilters) -> KanbanBoardSnapshot = { board, _ -> snapshot(board) }
+        val boardRequests = mutableListOf<String>()
         val boardSlugs = mutableListOf(current, "main", "slow", "fast", "alpha", "beta").distinct().toMutableList()
         var sharedActive: String = current
         var createBoardLoader: suspend (KanbanCreateBoardRequest) -> KanbanBoardMutationEnvelope = {
@@ -352,6 +456,7 @@ class KanbanLabViewModelTest {
         }
 
         override suspend fun boardSnapshot(board: String, filters: KanbanBrowseFilters): KanbanBoardSnapshot {
+            boardRequests += board
             lastFilters = filters
             return boardLoader(board, filters)
         }
