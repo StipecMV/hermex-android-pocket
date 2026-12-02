@@ -16,15 +16,17 @@
 
 Your server. Your phone. No middleman.
 
-[![Latest release](https://img.shields.io/github/v/release/StipecMV/hermex-android-pocket?include_prereleases&label=release&color=2F6B4F)](https://github.com/StipecMV/hermex-android-pocket/releases)
+[![Latest release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FStipecMV%2Fhermex-android-pocket%2Fmaster%2Fdocs%2Frelease.json&query=%24.tag&label=release&color=2F6B4F&cacheSeconds=300)](https://github.com/StipecMV/hermex-android-pocket/releases)
 [![Android 8+](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](android/README.md)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
 
+<!-- release-block:start -->
 [![Download APK](https://img.shields.io/badge/Download-signed%20APK-2F6B4F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/StipecMV/hermex-android-pocket/releases/download/android-v1.1.15/app-release.apk)
 
 [Latest release](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.15) · [Android source](android/) · [Report a bug](https://github.com/StipecMV/hermex-android-pocket/issues) · [Contributing](CONTRIBUTING.md)
+<!-- release-block:end -->
 
 </div>
 
