@@ -153,3 +153,28 @@ Six rows from the top of `docs/porting/b2-triage.tsv`, each read in the iOS tree
 | `af09b867` (#1680) | **port-1to1** — policy half | `ChatScrollPolicy.FollowLatch` + `resolveFollow`: an explicit jump (send, Stop & send, arrow tap) sets `ignoresCoastingGesture` so momentum from a fling that was still coasting cannot switch follow off; a settle away from the bottom keeps the latch. The arrow itself is `showsScrollToBottomButton` = `!isNearBottom && (!isStreaming || !isFollowing)` | `TranscriptAutoScrollPolicy.kt` gained `TranscriptFollowLatch`, `TranscriptFollowEvent`, `resolveTranscriptFollow`, `transcriptFollowAfterSend` and `transcriptShowsScrollToBottom`; `transcriptFollowState(Boolean, …)` is now that reducer, so its four existing assertions still hold. The arrow's condition already existed inline at `ChatRoute.kt:1149` and matches iOS. Tests: `TranscriptFollowLatchTest` (8). **Not wired:** `onSend`/`onStreamingSend`/the arrow still set raw booleans at `ChatRoute.kt:1114-1163`, so the coasting case only becomes real when that call site takes the latch — tracked by the ChatRoute owner |
 | `b3395ace` (#1628) | **port-1to1** — math-scan half | `MarkdownMathLayoutCache`: an `NSCache` (240 entries) of the segmented layout keyed by the body, `maxCachedCharacterCount = 100_000`, and an `uncachedLayout` for the streaming path | `MarkdownMathEscaper.escapeCurrencyDollars` re-ran the whole `$` scan for every render pass of every reply. It now memoises into an access-ordered `LinkedHashMap` with the same bounds (`MAX_CACHED_ENTRIES = 240`, `MAX_CACHED_CHARACTER_COUNT = 100_000`, thread-safe, oversized bodies take `escapeCurrencyDollarsUncached`). Tests: `MarkdownMathEscaperCacheTest` (5), including an eviction case. The commit's other two halves — reasoning chunking and image decoding — have no Android counterpart (`grep` finds no reasoning-group helper and no decoded-bitmap cache); they belong to the transcript-row batch and this row stays open for them |
 | `da70c38d` (#1514) | **todo** | `ChatScrollPolicy.ReflowAnchor` + `reflowAnchor(readingLineY:isAtTop:rowFrames:)` / `reflowReadingLineY`: keep the same *fraction* of the row under the reading line through a rewrap | no reflow code exists (`grep -rn reflow` is empty); `TranscriptAutoScrollPolicy` has only near-bottom, bottom-visible and reading-older rules. Compose anchors a `LazyColumn` by item key, not by a fraction within a row, so the port needs the list-state observer in `ChatRoute` |
+
+### ADR-13 — attachments stay a transport primitive; the chat owns the params
+Status: accepted after PR #40 (`file.attach`, #5). Amends ADR-12 rule 3's import line.
+
+**Decision.** `file.attach` is a protocol call, not a chat feature. `:core:hermes-transport` owns the
+name (`HermesMethod.FileAttach`) and nothing more; `data/transport/HostChatSession.fileAttach(params)`
+is a generic keyed write: caller-built `JsonObject` in, `FileAttachReply` out (`Accepted`,
+`Refused(code, message)` verbatim, `Unavailable`). `ui/chat/AttachmentAttachPolicy` alone builds those
+params (`path` + `mime`), holds `4001` and turns a reply into copy; upload stays plain REST.
+
+**Why.** The host enforces the key set, so the key set is a semantic contract with one owner and one
+test; the socket needs only "write X, settle on the reply to X", which keeps transport JVM-testable
+without a composer. #29 took the same shape for `approval.respond` / `clarify.respond`, so socketless
+constants and builders — `HermesMethod`, `HermesCalls` — are allowed in `ui/chat`; ADR-12's ban names
+that allow-list, not the whole package.
+
+**What it forbids.**
+1. **No attachment semantics in transport.** No `path`, `mime`, `4001`, filename or session-id
+   knowledge in `:core:hermes-transport` or `data/transport/**`; a reply is a code, never copy.
+2. **No second param builder.** Only `AttachmentAttachPolicy.params` builds these params; nothing
+   else assembles the map inline, and no third key is ever added to it.
+3. **No frame above `data/`.** `ui/chat/**` may not import `HermesSocketClient`, `HermesServerFrame`
+   or `okhttp3`; the allowed surface is `HermesMethod`, `HermesCalls` and the event vocabulary.
+4. **No unsettled keyed write.** A reply await settles on socket loss or a deadline:
+   `HermesSocketClient` drops pending callbacks uninvoked, so `fileAttach` hangs on a mid-attach drop.
