@@ -170,8 +170,11 @@ private object BtwTaskRegistry {
 @Serializable
 internal data class PersistedChatPendingState(
     val draft: String = "",
+    /** Pre-`1a9f409b` records, read once so an upgrade never loses a staged attachment. */
     val pendingAttachments: List<UploadResponse> = emptyList(),
     val pendingLocalUploads: List<PendingLocalAttachmentUpload> = emptyList(),
+    /** Staged attachments with the durable copy each one can be restored from (#31). */
+    val draftAttachments: List<PersistedDraftAttachment> = emptyList(),
     val queuedDrafts: List<QueuedDraft> = emptyList(),
     val backgroundTasks: Map<String, BackgroundTaskState> = emptyMap(),
     val btwTask: BtwTaskState? = null,
@@ -186,19 +189,28 @@ internal data class PendingLocalAttachmentUpload(
     val mimeType: String? = null,
 )
 
-internal class ChatPendingStateStore(context: Context, key: String) {
+/** What a composer-state store must do; a fake can stand in for it in a unit test. */
+internal interface ChatPendingStatePersisting {
+    fun load(): PersistedChatPendingState
+
+    fun save(state: PersistedChatPendingState, durable: Boolean = false)
+
+    fun clear()
+}
+
+internal class ChatPendingStateStore(context: Context, key: String) : ChatPendingStatePersisting {
     private val preferences = context.getSharedPreferences("hermex_chat_pending_state", Context.MODE_PRIVATE)
     private val preferenceKey = MessageDigest.getInstance("SHA-256")
         .digest(key.toByteArray(Charsets.UTF_8))
         .joinToString("") { byte -> "%02x".format(byte) }
 
     @Synchronized
-    fun load(): PersistedChatPendingState = preferences.getString(preferenceKey, null)
+    override fun load(): PersistedChatPendingState = preferences.getString(preferenceKey, null)
         ?.let { runCatching { HermesJson.decodeFromString<PersistedChatPendingState>(it) }.getOrNull() }
         ?: PersistedChatPendingState()
 
     @Synchronized
-    fun save(state: PersistedChatPendingState, durable: Boolean = false) {
+    override fun save(state: PersistedChatPendingState, durable: Boolean) {
         val editor = if (state == PersistedChatPendingState()) {
             preferences.edit().remove(preferenceKey)
         } else {
@@ -212,7 +224,7 @@ internal class ChatPendingStateStore(context: Context, key: String) {
     }
 
     @Synchronized
-    fun clear() {
+    override fun clear() {
         preferences.edit().remove(preferenceKey).apply()
     }
 }
@@ -360,9 +372,11 @@ data class ChatUiState(
 class ChatViewModel internal constructor(
     private val sessionId: String,
     private val repository: ChatRepository,
-    private val pendingStateStore: ChatPendingStateStore? = null,
+    private val pendingStateStore: ChatPendingStatePersisting? = null,
     /** The host socket's write, supplied by whoever attaches it (issue #2). */
     private val hostPromptSender: HostPromptSender? = null,
+    /** Durable copies of staged attachments; null keeps the metadata-only behaviour. */
+    private val draftAttachmentStore: ComposerDraftAttachmentStore? = null,
 ) : ViewModel() {
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
     private val _state = MutableStateFlow(ChatUiState())
@@ -413,6 +427,8 @@ class ChatViewModel internal constructor(
     private var draftPersistenceJob: Job? = null
     private val backgroundPromptsByTaskId = mutableMapOf<String, BackgroundTaskState>()
     private val pendingLocalUploads = linkedMapOf<String, PendingLocalAttachmentUpload>()
+    /** Staged attachments keyed by their draft record, each with its durable copy (#31). */
+    private val draftAttachments = linkedMapOf<String, PersistedDraftAttachment>()
     private val queuedSlashMessages = ArrayDeque<QueuedDraft>()
     private var currentBtwTask: BtwTaskState? = null
     private var importedSharedDraftCreatedAtEpochMillis: Long? = null
@@ -425,10 +441,20 @@ class ChatViewModel internal constructor(
         queuedSlashMessages.addAll(persisted?.queuedDrafts ?: QueuedDraftRegistry.load(registryKey))
         backgroundPromptsByTaskId.putAll(persisted?.backgroundTasks ?: BackgroundTaskRegistry.load(registryKey))
         pendingLocalUploads.putAll(persisted?.pendingLocalUploads.orEmpty().associateBy { it.id })
+        val savedAttachments = persisted?.draftAttachments.orEmpty()
+        savedAttachments.forEach { record ->
+            draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(record.upload)] = record
+        }
+        // A record with no durable copy (a pre-`1a9f409b` document, or an adoption that failed)
+        // is staged as it was: there is nothing to re-upload from. Records with a copy stay out
+        // of the composer strip until the restore pass re-uploads them (#31) — a persisted
+        // server path belongs to a per-session inbox the server may already have dropped.
+        val restorableCount = savedAttachments.count { it.fileName != null }
         _state.value = _state.value.copy(
             draft = persisted?.draft.orEmpty(),
-            pendingAttachments = persisted?.pendingAttachments.orEmpty(),
-            attachmentUploadsInFlight = pendingLocalUploads.size,
+            pendingAttachments = persisted?.pendingAttachments.orEmpty() +
+                savedAttachments.filter { it.fileName == null }.map { it.upload },
+            attachmentUploadsInFlight = pendingLocalUploads.size + restorableCount,
             pendingLocalUploadCount = pendingLocalUploads.size,
         )
         currentBtwTask = persisted?.btwTask ?: BtwTaskRegistry.load(registryKey)
@@ -439,6 +465,7 @@ class ChatViewModel internal constructor(
         loadComposerConfig()
         refreshApprovalBypassState()
         resumePendingLocalUploads()
+        restoreSavedDraftAttachments()
     }
 
     /** Dismisses a composer error without touching the draft (iOS ec08613f / #1695). */
@@ -1356,6 +1383,107 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /**
+     * Rebuilds the composer's staged attachments from the copies a saved draft kept (#31).
+     *
+     * Each record is re-uploaded against the *current* session instead of re-using its
+     * persisted server path, because that path lives in a per-session inbox the server deletes
+     * with the session. A copy that is gone (or whose name can never resolve) is dropped with a
+     * banner; a copy that cannot be read right now, or a re-upload that fails, keeps its record
+     * for a later open. Either way the rest of the draft still loads.
+     */
+    private fun restoreSavedDraftAttachments() {
+        val store = draftAttachmentStore ?: return
+        val records = draftAttachments.values.filter { it.fileName != null }
+        if (records.isEmpty()) {
+            store.sweep(keeping = referencedDraftAttachmentCopies())
+            return
+        }
+        viewModelScope.launch {
+            var retried = 0
+            var dropped = 0
+            records.forEach { record ->
+                when (store.read(record.fileName)) {
+                    DraftAttachmentCopyState.Missing -> {
+                        dropDraftAttachment(record, deleteCopy = true)
+                        dropped++
+                    }
+                    DraftAttachmentCopyState.Unreadable -> {
+                        markDraftAttachmentAwaitingRestore(record)
+                        retried++
+                    }
+                    DraftAttachmentCopyState.Readable -> {
+                        val copy = store.file(record.fileName)
+                        val upload = copy?.let { uploadDraftAttachmentCopy(it, record.upload.mime) }
+                        if (upload == null) {
+                            markDraftAttachmentAwaitingRestore(record)
+                            retried++
+                        } else {
+                            promoteDraftAttachment(record, upload)
+                        }
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        attachmentUploadsInFlight = (it.attachmentUploadsInFlight - 1).coerceAtLeast(0),
+                        pendingLocalUploadCount = pendingLocalUploads.size,
+                    )
+                }
+            }
+            persistPendingState(durable = true)
+            store.sweep(keeping = referencedDraftAttachmentCopies())
+            DraftAttachmentRestorePolicy.notice(retried, dropped)?.let { message ->
+                _state.update { it.copy(error = message) }
+            }
+        }
+    }
+
+    /** Uploads one durable copy against this session; null when it did not attach. */
+    private suspend fun uploadDraftAttachmentCopy(file: File, mimeType: String?): UploadResponse? = try {
+        if (repository.canOpenHostSession) {
+            (hostAttachmentUploader(repository, sessionId).uploadAndAttach(file, mimeType) as? HostAttachmentResult.Attached)
+                ?.upload
+        } else {
+            repository.upload(sessionId, file, mimeType).takeIf { it.error.isNullOrBlank() }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        null
+    }
+
+    /** A restored attachment that attached: it becomes a staged, sendable record. */
+    private fun promoteDraftAttachment(record: PersistedDraftAttachment, upload: UploadResponse) {
+        draftAttachments.remove(DraftAttachmentRestorePolicy.attachmentKey(record.upload))
+        draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(upload)] =
+            PersistedDraftAttachment(upload = upload, fileName = record.fileName)
+        _state.update { it.copy(pendingAttachments = it.pendingAttachments + upload) }
+    }
+
+    /** A saved attachment this open could not attach: kept out of the strip, retried next open. */
+    private fun markDraftAttachmentAwaitingRestore(record: PersistedDraftAttachment) {
+        draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(record.upload)] =
+            record.copy(awaitingRestore = true)
+        _state.update { it.copy(pendingAttachments = it.pendingAttachments - record.upload) }
+    }
+
+    private fun dropDraftAttachment(record: PersistedDraftAttachment, deleteCopy: Boolean) {
+        draftAttachments.remove(DraftAttachmentRestorePolicy.attachmentKey(record.upload))
+        if (deleteCopy) draftAttachmentStore?.delete(record.fileName)
+        _state.update { it.copy(pendingAttachments = it.pendingAttachments - record.upload) }
+    }
+
+    /** Deletes the copies of attachments a send carried; the message now owns the uploads. */
+    private fun discardDraftAttachments(uploads: List<UploadResponse>) {
+        uploads.forEach { upload ->
+            val record = draftAttachments.remove(DraftAttachmentRestorePolicy.attachmentKey(upload))
+            draftAttachmentStore?.delete(record?.fileName)
+        }
+    }
+
+    private fun referencedDraftAttachmentCopies(): Set<String> =
+        draftAttachments.values.mapNotNull { it.fileName }.toSet()
+
     private suspend fun uploadPendingLocalAttachment(pending: PendingLocalAttachmentUpload) {
         val file = File(pending.cachedPath)
         if (!file.isFile) {
@@ -1392,6 +1520,14 @@ class ChatViewModel internal constructor(
             }
             val upload = (result as HostAttachmentResult.Attached).upload
             pendingLocalUploads.remove(pending.id)
+            // Keep a durable, app-owned copy of what was staged: the draft must be able to
+            // re-upload it against a later session, since the server's path dies with the
+            // session inbox (#31). A copy that cannot be written leaves a metadata-only record.
+            val fileName = draftAttachmentStore?.adopt(file, upload.filename ?: file.name)
+            if (fileName != null) {
+                draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(upload)] =
+                    PersistedDraftAttachment(upload = upload, fileName = fileName)
+            }
             _state.update {
                 it.copy(
                     pendingAttachments = it.pendingAttachments + upload,
@@ -1400,7 +1536,7 @@ class ChatViewModel internal constructor(
                 )
             }
             persistPendingState(durable = true)
-            file.delete()
+            if (fileName == null) file.delete()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -1515,6 +1651,8 @@ class ChatViewModel internal constructor(
     }
 
     fun removeAttachment(upload: UploadResponse) {
+        // Explicit discard: the record leaves the draft, so its copy is unreferenced (#31).
+        discardDraftAttachments(listOf(upload))
         _state.update { it.copy(pendingAttachments = it.pendingAttachments - upload) }
         persistPendingState()
     }
@@ -2070,6 +2208,10 @@ class ChatViewModel internal constructor(
                         pendingExplicitModelPick = if (snapshot.pendingExplicitModelPick) false else it.pendingExplicitModelPick,
                     )
                 }
+                // The message owns these uploads now; the draft's copies and records are
+                // unreferenced (#31).
+                discardDraftAttachments(snapshot.pendingAttachments)
+                persistPendingState(durable = true)
                 attachStream(streamId)
                 startPendingPromptPolling()
                 true
@@ -2154,6 +2296,8 @@ class ChatViewModel internal constructor(
                     currentBtwTask = null
                     queuedSlashMessages.clear()
                     persistQueuedDrafts()
+                    draftAttachments.values.forEach { record -> draftAttachmentStore?.delete(record.fileName) }
+                    draftAttachments.clear()
                     pendingStateStore?.clear()
                     isDrainingQueuedSlashMessage = false
                     applySessionSnapshot(clearedSnapshot, fromCache = false) {
@@ -3038,8 +3182,13 @@ class ChatViewModel internal constructor(
         pendingStateStore?.save(
             PersistedChatPendingState(
                 draft = ChatDraftPersistencePolicy.persistedDraft(_state.value.draft),
-                pendingAttachments = _state.value.pendingAttachments,
+                // Staged attachments that have no draft record yet (no durable copy was
+                // written) persist as metadata-only, exactly as before #31.
+                pendingAttachments = _state.value.pendingAttachments.filter { upload ->
+                    draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(upload)] == null
+                },
                 pendingLocalUploads = pendingLocalUploads.values.toList(),
+                draftAttachments = draftAttachments.values.toList(),
                 queuedDrafts = queuedSlashMessages.toList(),
                 backgroundTasks = backgroundPromptsByTaskId.toMap(),
                 btwTask = currentBtwTask,

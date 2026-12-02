@@ -254,6 +254,9 @@ fun ChatRoute(
                 sessionId,
                 repository,
                 ChatPendingStateStore(context.applicationContext, "$serverId\u0000$sessionId"),
+                draftAttachmentStore = ComposerDraftAttachmentStore(
+                    File(context.applicationContext.filesDir, ComposerDraftAttachmentStore.DIRECTORY_NAME),
+                ),
             ) as T
         }
     })

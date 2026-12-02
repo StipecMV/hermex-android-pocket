@@ -13,6 +13,8 @@ Every non-trivial triage decision, so a later session does not re-litigate it.
 | `f56f4df8` | blocked-transport | "replace webui server with dashboard" only exists on the Hermes-host path |
 | `11726d7b`, `99c19151` | todo | cache fixes target a different storage engine; inspect the Room DAOs in B3 |
 | `f1ab1186` | ported | sign-in uses a no-redirect client and follows only same-origin redirects; a 307/308 never replays the password elsewhere (iOS #1282) |
+| `1a9f409b` (attachments) | ported | a staged attachment keeps a durable app-owned copy under `filesDir/composer-drafts`, and a reopen re-uploads that copy against the current session instead of trusting the persisted host path — uploads live in a per-session inbox the server drops with the session. A copy that is gone (or whose name is not a plain file name) is dropped with a banner; an unreadable copy, or a re-upload that fails, keeps its record for the next open. Copies are reclaimed on send, on remove, on clear, and by a 7-day age-gated sweep. `ComposerDraftAttachmentStore`, `DraftAttachmentRestorePolicy`, `PersistedDraftAttachment`; 11 unit tests |
+| `1a9f409b` (settings) | **skip-platform** | iOS snapshots model/reasoning/profile/workspace only for a *new-chat* draft context and replays them after the live config loads. Android never holds a new-chat composer: `SessionListViewModel.createSession` asks the host for a session first, then `ChatRoute` opens it, so every composer is an existing session whose configuration comes from the server |
 ### B2 triage — behaviour already present on Android
 
 The port author solved several iOS issues differently; porting them again would be duplicate work.
