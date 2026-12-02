@@ -171,7 +171,10 @@ checkpoint, not the end. The gate drives the roadmap:
 | F9 hardening | `area:arch`, `area:tests` | release **2.2.0** as a full (non-prerelease) release, then `PORT COMPLETE` |
 
 Seeding a phase means creating its first five issues from `docs/porting/upstream-ledger.tsv`
-for that area, each with acceptance criteria, labels `status:todo` + `area:*` + `role:dev`.
+for that area, each with acceptance criteria, labels `status:todo` + `area:*` + `role:dev` +
+`phase:F<n>`, and **assigned to that phase's milestone** (`F5 · bots`, `F6 · sessions…`, …).
+The milestone is how a human sees the plan; an issue without one is invisible in the
+Issues view and looks like an empty backlog.
 
 Guard rails:
 
