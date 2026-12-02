@@ -474,6 +474,22 @@ fun SettingsRoute(
                 }
             }
             item {
+                // iOS "Preview" card (#498): unfinished Bot Mode stays behind a default-off,
+                // app-wide switch. Removal rule: the card and its gate go in the release PR
+                // that ships Bot Mode.
+                SettingsSection(title = "Preview") {
+                    SettingsToggleRow(
+                        label = localizedString("Bot Mode (beta)"),
+                        value = state.botModeEnabled,
+                        onValueChange = viewModel::setBotModeEnabled,
+                        switchTestTag = "settings_bot_mode_toggle",
+                    )
+                    SettingsFootnote(
+                        "Bot Mode is unfinished. It adds a Sessions/Bots switch to the session list.",
+                    )
+                }
+            }
+            item {
                 SettingsSection(title = "Servers") {
                     if (state.serverSnapshot.servers.isEmpty()) {
                         Text(localizedString("No servers configured."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)

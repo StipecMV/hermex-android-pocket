@@ -76,6 +76,7 @@ data class SettingsUiState(
     val chatDisplaySettings: ChatDisplaySettings = ChatDisplaySettings(),
     val sessionRowDisplaySettings: SessionRowDisplaySettings = SessionRowDisplaySettings(),
     val mainPageDisplaySettings: MainPageDisplaySettings = MainPageDisplaySettings(),
+    val botModeEnabled: Boolean = false,
     val responseCompletionNotificationsEnabled: Boolean = false,
     val hasRequestedResponseCompletionNotificationPermission: Boolean = false,
     val responseCompletionNotificationStatusMessage: String? = null,
@@ -289,6 +290,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             localSettingsRepository.mainPageDisplaySettings.collectLatest { displaySettings ->
                 _state.update { it.copy(mainPageDisplaySettings = displaySettings) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.botModeEnabled.collectLatest { enabled ->
+                _state.update { it.copy(botModeEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -780,6 +786,16 @@ class SettingsViewModel(
 
     fun setShowProjectsSection(enabled: Boolean) = updateMainPageDisplay {
         localSettingsRepository.setShowProjectsSection(enabled)
+    }
+
+    fun setBotModeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            runSuspendCatching { localSettingsRepository.setBotModeEnabled(enabled) }
+                .onSuccess { _state.update { it.copy(botModeEnabled = enabled, error = null) } }
+                .onFailure { error ->
+                    _state.update { it.copy(error = error.message ?: "Could not update Bot Mode.") }
+                }
+        }
     }
 
     private fun updateChatDisplay(update: suspend () -> Unit) {

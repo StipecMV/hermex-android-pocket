@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.uzairansar.hermex.core.model.ModelSummary
+import com.uzairansar.hermex.ui.bots.BotModeGate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -96,6 +97,14 @@ class LocalSettingsRepository(context: Context) {
         preferences[HAPTICS_ENABLED] ?: true
     }
 
+    /**
+     * Bot Mode preview flag (iOS `BotModeGate`, commit `2edc8166`): app-wide, default off,
+     * persisted under the same key iOS uses.
+     */
+    val botModeEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        BotModeGate.isEnabled(preferences[BOT_MODE_ENABLED])
+    }
+
     val sessionIdentitySettings: Flow<SessionIdentitySettings> = dataStore.data.map { preferences ->
         SessionIdentitySettings(
             displayName = preferences[SESSION_IDENTITY_DISPLAY_NAME] ?: "Mobile User",
@@ -182,6 +191,12 @@ class LocalSettingsRepository(context: Context) {
     suspend fun setHapticsEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[HAPTICS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setBotModeEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[BOT_MODE_ENABLED] = enabled
         }
     }
 
@@ -435,6 +450,7 @@ class LocalSettingsRepository(context: Context) {
         val DICTATION_PROVIDER_PREFERENCE = stringPreferencesKey("composerSTTProviderPreference")
         val TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR = booleanPreferencesKey("appearance.tintsPrimaryActionsWithThemeColor")
         val HAPTICS_ENABLED = booleanPreferencesKey("appHaptics.isEnabled")
+        val BOT_MODE_ENABLED = booleanPreferencesKey(BotModeGate.StorageKey)
         val SESSION_IDENTITY_DISPLAY_NAME = stringPreferencesKey("sessionIdentity.displayName")
         val SESSION_IDENTITY_INITIALS = stringPreferencesKey("sessionIdentity.initials")
         val HEADER_LOGO_COLOR_HEX = stringPreferencesKey("appearance.headerLogoColorHex")

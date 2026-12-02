@@ -48,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -103,6 +104,9 @@ import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.ui.bots.BotModeGate
+import com.uzairansar.hermex.ui.bots.BotRoster
+import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
@@ -188,6 +192,7 @@ fun SessionListRoute(
     var scheduledSessionsQuery by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
+    var showsBots by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val latestContext by rememberUpdatedState(context)
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
@@ -212,6 +217,13 @@ fun SessionListRoute(
     BackHandler(enabled = viewingAllScheduledSessions) {
         viewingAllScheduledSessions = false
         scheduledSessionsQuery = ""
+    }
+    // iOS #498: turning the gate off closes a Bots screen that is already open.
+    LaunchedEffect(state.botModeEnabled) {
+        if (!state.botModeEnabled) showsBots = false
+    }
+    BackHandler(enabled = BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
+        showsBots = false
     }
 
     // Navigation keeps this ViewModel alive while chat is on top. Refresh each time
@@ -295,7 +307,14 @@ fun SessionListRoute(
         }
     }
 
-    if (viewingAllScheduledSessions) {
+    if (BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
+        BotsPreviewScreen(
+            bots = BotRoster.fromProfiles(state.profileOptions),
+            isLoading = state.isLoadingProfiles,
+            error = state.profileError,
+            onBack = { showsBots = false },
+        )
+    } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
             state = state,
             query = scheduledSessionsQuery,
@@ -344,6 +363,14 @@ fun SessionListRoute(
                         onClear = viewModel::clearSearch,
                         onSettings = onOpenSettings,
                     )
+                }
+                if (state.botModeEnabled && !state.showArchived) {
+                    item(key = "bots_switch") {
+                        SessionsBotsSwitch(
+                            showsBots = showsBots,
+                            onShowsBotsChange = { showsBots = it },
+                        )
+                    }
                 }
                 if (state.showArchived) {
                     item {
@@ -738,6 +765,37 @@ private fun ScheduledSessionsScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * iOS #498's Sessions/Bots switch. Shown only while the Bot Mode preview gate is on; picking
+ * Bots swaps the session list for the Bots preview, and picking Sessions comes back.
+ */
+@Composable
+private fun SessionsBotsSwitch(
+    showsBots: Boolean,
+    onShowsBotsChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .testTag("sessions_bots_switch"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = !showsBots,
+            onClick = { onShowsBotsChange(false) },
+            label = { Text(localizedString("Sessions")) },
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(
+            selected = showsBots,
+            onClick = { onShowsBotsChange(true) },
+            label = { Text(localizedString("Bots")) },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
