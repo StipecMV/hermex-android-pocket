@@ -66,6 +66,16 @@ class PushPairingTest {
     }
 
     @Test
+    fun rotatingTheTokenKeepsTheInstanceTheDeviceBelongsTo() {
+        val instance = "a".repeat(32)
+        val first = pairing().withRegisteredToken("tok-1", instance)
+        val rotated = first.withRegisteredToken("tok-2")
+
+        assertEquals("tok-2", rotated.registeredToken)
+        assertEquals(instance, rotated.registeredInstanceId)
+    }
+
+    @Test
     fun preferencesDefaultToTheAppChoicesAndReadSnakeCase() {
         val defaults = PushPreferences.fromJson(null)
         assertEquals(PushPreferences(), defaults)
@@ -107,6 +117,25 @@ class PushPairingTest {
         val decoded = PushPairing.fromJson(stored.toJson())
         assertEquals(stored, decoded)
         assertNotNull(decoded?.registeredToken)
+    }
+
+    @Test
+    fun theRegisteredAppInstanceRoundTripsAndAnOlderDocumentStillReads() {
+        val instance = "a".repeat(32)
+        val stored = pairing().withRegisteredToken("tok", instance)
+        val decoded = PushPairing.fromJson(stored.toJson())
+        assertEquals(instance, decoded?.registeredInstanceId)
+        assertEquals("tok", decoded?.registeredToken)
+
+        val writtenBeforeTheField = buildJsonObject {
+            put("relay_url", relay)
+            put("install_key", installKey)
+            put("preview_key", previewKey)
+            put("registered_token", "tok")
+        }
+        val older = PushPairing.fromJson(writtenBeforeTheField)
+        assertEquals("tok", older?.registeredToken)
+        assertNull("an absent instance id is null, not a crash", older?.registeredInstanceId)
     }
 
     @Test
