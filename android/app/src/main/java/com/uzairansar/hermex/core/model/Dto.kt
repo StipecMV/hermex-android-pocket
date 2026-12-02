@@ -188,6 +188,12 @@ data class SessionSummary(
     @SerialName("read_only") val readOnly: Boolean? = null,
     @SerialName("is_read_only") val isReadOnly: Boolean? = null,
     @SerialName("match_type") val matchType: String? = null,
+    /**
+     * The server's excerpt of the matched message on a content-search row
+     * (`match_preview`, iOS `SessionSummary.matchPreview`). Absent on title matches, on
+     * every non-search reply, and on hosts older than the commit that added it.
+     */
+    @SerialName("match_preview") val matchPreview: String? = null,
     /** A compressed chain's root id: the scan lists both the tip and the root it names. */
     @SerialName("_lineage_root_id") val lineageRootId: String? = null,
 ) {

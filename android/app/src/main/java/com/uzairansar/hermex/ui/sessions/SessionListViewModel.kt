@@ -64,6 +64,11 @@ internal fun defaultProjectColorHex(existingProjectCount: Int): String =
     ProjectColorPalette[existingProjectCount.coerceAtLeast(0) % ProjectColorPalette.size].hex
 
 data class ScheduledSessionGroups(
+    /**
+     * Rows waiting on the user (approval or input), shown above the rest — iOS
+     * `ScheduledSessionGroups.needsYou`. Empty unless the list asked for it.
+     */
+    val needsYou: List<SessionSummary> = emptyList(),
     val ordinary: List<SessionSummary>,
     val scheduled: List<SessionSummary>,
     val totalScheduledCount: Int,
@@ -93,6 +98,12 @@ internal sealed interface SessionListEvent {
     data class ExportReady(val file: SessionExportFile) : SessionListEvent
 }
 
+data class SessionArchiveUndo(
+    val session: SessionSummary,
+    /** When the undo window closes; the ViewModel clears the banner at that point. */
+    val expiresAtMillis: Long,
+)
+
 data class SessionListUiState(
     val sessions: List<SessionSummary> = emptyList(),
     val projects: List<ProjectSummary> = emptyList(),
@@ -100,6 +111,14 @@ data class SessionListUiState(
     val searchQuery: String = "",
     val remoteSearchQuery: String? = null,
     val remoteContentSearchSessionIds: List<String> = emptyList(),
+    /** Content-search rows' server excerpts (`match_preview`), session id → preview text. */
+    val remoteSearchExcerpts: Map<String, String> = emptyMap(),
+    /** Session id → the newest server timestamp this device has shown (iOS unread marks). */
+    val seenWatermarks: Map<String, Double> = emptyMap(),
+    /** Session id → what its run is doing right now, probed only for streaming rows. */
+    val attentionStates: Map<String, SessionRowAttentionState> = emptyMap(),
+    /** The archive confirmed a moment ago, with its undo window still open. */
+    val archiveUndo: SessionArchiveUndo? = null,
     val isSearchingRemoteSessions: Boolean = false,
     val searchError: String? = null,
     val showArchived: Boolean = false,
@@ -172,8 +191,14 @@ data class SessionListUiState(
     val scheduledSessionGroups: ScheduledSessionGroups
         get() {
             val visible = visibleSessions
+            // iOS lifts the rows waiting for input only when nothing narrows the list: a
+            // search keeps its own order, and a cached list has no live attention to lift.
+            val liftsWaiting = !isViewingCachedData && searchQuery.normalizedSearchQuery().isEmpty()
+            val needsYou = if (liftsWaiting) visible.filter(::isWaitingOnUser) else emptyList()
+            val waitingIds = needsYou.mapNotNullTo(mutableSetOf()) { it.sessionId }
             return ScheduledSessionGroups(
-                ordinary = visible.filterNot { it.isCronSession },
+                needsYou = needsYou,
+                ordinary = visible.filterNot { it.isCronSession || it.sessionId in waitingIds },
                 scheduled = visible.filter { it.isCronSession && it.archived != true },
                 totalScheduledCount = if (sessionRowDisplaySettings.showCronSessions) {
                     sessions.count { it.isCronSession && it.archived != true }
@@ -182,6 +207,39 @@ data class SessionListUiState(
                 },
             )
         }
+
+    /** Whether this row's chat moved past what the device last showed (iOS `isUnread`). */
+    fun isUnread(session: SessionSummary): Boolean = SessionSeen.isUnread(session, seenWatermarks)
+
+    /** Whether this row can carry a read/unread mark at all (iOS `canToggleUnread`). */
+    fun canToggleUnread(session: SessionSummary): Boolean =
+        !isViewingCachedData && SessionSeen.canToggle(session)
+
+    /**
+     * What the row actually shows: the polled state when the server answered, otherwise what
+     * the session alone can say. Cached rows report nothing, so an offline list never claims
+     * the agent is still working.
+     */
+    fun attentionStateFor(session: SessionSummary): SessionRowAttentionState? =
+        session.sessionId?.let(attentionStates::get) ?: session.selfResolvedAttentionState(isViewingCachedData)
+
+    /** Whether the row is one of the two states the "Needs you" section lifts. */
+    fun isWaitingOnUser(session: SessionSummary): Boolean =
+        when (attentionStateFor(session)) {
+            SessionRowAttentionState.Approval, SessionRowAttentionState.Input -> true
+            else -> false
+        }
+
+    /**
+     * Why a content-search row matched: the server's preview, with the query bolded. Only a
+     * remote content match carries one, and only while its query is still the one on screen.
+     */
+    fun searchExcerpt(session: SessionSummary): SessionSearchExcerpt? {
+        val query = remoteSearchQuery?.takeIf { it == searchQuery.normalizedSearchQuery() } ?: return null
+        val sessionId = session.sessionId?.takeIf { it.isNotBlank() } ?: return null
+        if (sessionId !in remoteContentSearchSessionIds) return null
+        return SessionSearchExcerpt.from(remoteSearchExcerpts[sessionId], query)
+    }
 
     fun scheduledSessions(searchQuery: String): List<SessionSummary> {
         if (!sessionRowDisplaySettings.showCronSessions) return emptyList()
@@ -269,6 +327,9 @@ class SessionListViewModel(
     private var refreshJob: Job? = null
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
+    private var attentionJob: Job? = null
+    private var archiveUndoJob: Job? = null
+    private var returnedFromSessionId: String? = null
     private var profilesGeneration = 0L
     private var sessionOpenGeneration = 0L
     private var hasEnteredComposition = false
@@ -315,6 +376,15 @@ class SessionListViewModel(
         viewModelScope.launch {
             localSettingsRepository.botSeen(serverId).collectLatest { watermarks ->
                 _state.update { it.copy(botSeen = watermarks) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.sessionSeen(serverId).collectLatest { watermarks ->
+                // The load that seeded the marks and the flow that echoed them can land in
+                // either order; the newest write wins because both sides persist first.
+                if (watermarks != _state.value.seenWatermarks) {
+                    _state.update { it.copy(seenWatermarks = watermarks) }
+                }
             }
         }
         refresh()

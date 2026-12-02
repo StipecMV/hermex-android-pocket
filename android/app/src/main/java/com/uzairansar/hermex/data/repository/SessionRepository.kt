@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.ApprovalPendingResponse
+import com.uzairansar.hermex.core.model.ClarificationPendingResponse
 import com.uzairansar.hermex.core.model.NewSessionRequest
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
 import com.uzairansar.hermex.core.model.ProjectSummary
@@ -81,6 +83,15 @@ class SessionRepository(
         val response = client.searchSessions(query, content, depth)
         return SessionPage(response.sessions.orEmpty(), response.count)
     }
+
+    /**
+     * The two probes a row's attention state comes from (iOS `APIClient.approvalPending` /
+     * `clarifyPending`). Both are read-only and cheap: the list asks them only for rows the
+     * server still reports as streaming.
+     */
+    suspend fun approvalPending(sessionId: String): ApprovalPendingResponse = client.approvalPending(sessionId)
+
+    suspend fun clarificationPending(sessionId: String): ClarificationPendingResponse = client.clarifyPending(sessionId)
 
     suspend fun loadProjects(): List<ProjectSummary> = client.projects().projects.orEmpty()
     suspend fun createProject(name: String, color: String?): ProjectMutationResponse = client.createProject(name, color)
