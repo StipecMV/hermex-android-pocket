@@ -13,6 +13,8 @@ object HermesMethod {
 
     const val ProfilesList = "profiles.list"
     const val ProfilesDescribe = "profiles.describe"
+    /** iOS `HermesCall.profilesConfigure`: the one persona write (description, soul, look). */
+    const val ProfilesConfigure = "profiles.configure"
 
     const val SessionList = "session.list"
     const val SessionCreate = "session.create"
