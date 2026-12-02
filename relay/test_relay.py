@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import base64
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -436,6 +439,448 @@ class HealthTest(RelayTestCase):
         self.assertEqual(200, status)
         self.assertTrue(body["ok"])
         self.assertEqual(404, self.call("GET", self.devices_path())[0])
+
+
+# -- FCM HTTP v1: signer, token provider, sender -------------------------------
+
+_KEY_MATERIAL: dict = {}
+
+
+def openssl_key() -> dict | None:
+    """A throwaway 2048-bit RSA key, minted by openssl once per test process."""
+    if "pem" in _KEY_MATERIAL:
+        return _KEY_MATERIAL
+    if shutil.which("openssl") is None:
+        return None
+    directory = tempfile.TemporaryDirectory(prefix="hermex-relay-key-")
+    private = os.path.join(directory.name, "key.pem")
+    public = os.path.join(directory.name, "key.pub.pem")
+    subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
+         "-out", private],
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["openssl", "pkey", "-in", private, "-pubout", "-out", public],
+        check=True, capture_output=True,
+    )
+    with open(private, "r", encoding="utf-8") as handle:
+        pem = handle.read()
+    _KEY_MATERIAL.update(pem=pem, private=private, public=public, directory=directory)
+    return _KEY_MATERIAL
+
+
+def service_account(pem: str, **overrides) -> dict:
+    document = {
+        "type": "service_account",
+        "project_id": "hermex-pocket-test",
+        "private_key_id": "kid-1",
+        "private_key": pem,
+        "client_email": "relay@hermex-pocket-test.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    }
+    document.update(overrides)
+    return document
+
+
+def b64url_decode(segment: str) -> bytes:
+    return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+
+
+def token_provider(pem: str, opener=None, clock=None) -> hermes_relay.ServiceAccountTokenProvider:
+    return hermes_relay.ServiceAccountTokenProvider(
+        service_account(pem), opener=opener, clock=clock
+    )
+
+
+def relay_message(**overrides) -> dict:
+    message = {
+        "install_hash": "a" * 64,
+        "token": DEVICE_TOKEN,
+        "platform": "android",
+        "provenance": "fcm",
+        "environment": "sandbox",
+        "data": {
+            "v": 1,
+            "event_id": "evt-1",
+            "thread_id": "thread-1",
+            "session_id": "session-1",
+            "source": "bot",
+            "kind": "reply",
+            "is_subagent": False,
+            "sent_at": 1700000000,
+            "collapse_id": "collapse-1",
+            "sealed": SEALED,
+            "install_hash": "a" * 64,
+        },
+    }
+    message.update(overrides)
+    return message
+
+
+class FakeResponse:
+    def __init__(self, status: int, payload) -> None:
+        self.status = status
+        self._raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+
+    def read(self) -> bytes:
+        return self._raw
+
+    def close(self) -> None:
+        return None
+
+    def getcode(self) -> int:
+        return self.status
+
+
+class RecordingOpener:
+    """An ``urlopen`` stand-in: returns queued responses and records each request."""
+
+    def __init__(self, responses) -> None:
+        self.responses = list(responses)
+        self.requests: list[urllib.request.Request] = []
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        status, payload = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
+        return FakeResponse(status, payload)
+
+
+class FakeTokenProvider:
+    def __init__(self) -> None:
+        self.issued = 0
+        self.invalidations = 0
+
+    def access_token(self) -> str:
+        self.issued += 1
+        return "t-%d" % (self.invalidations + 1)
+
+    def invalidate(self) -> None:
+        self.invalidations += 1
+
+
+class ServiceAccountSigningTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.key = openssl_key()
+        if self.key is None:
+            self.skipTest("openssl is not installed: cannot mint a throwaway RSA key")
+        assert self.key is not None
+        self.now = 1700000000
+        self.provider = token_provider(self.key["pem"], clock=lambda: self.now)
+
+    def test_the_assertion_is_an_rs256_jwt_with_google_claims(self) -> None:
+        header_segment, claims_segment, signature = self.provider.assertion(self.now).split(".")
+        header = json.loads(b64url_decode(header_segment))
+        claims = json.loads(b64url_decode(claims_segment))
+
+        self.assertEqual({"alg": "RS256", "typ": "JWT", "kid": "kid-1"}, header)
+        self.assertEqual("relay@hermex-pocket-test.iam.gserviceaccount.com", claims["iss"])
+        self.assertEqual(hermes_relay.FCM_SCOPE, claims["scope"])
+        self.assertEqual("https://oauth2.googleapis.com/token", claims["aud"])
+        self.assertEqual(self.now, claims["iat"])
+        self.assertEqual(self.now + 3600, claims["exp"])
+        self.assertEqual(256, len(b64url_decode(signature)))
+
+    def test_openssl_verifies_the_signature(self) -> None:
+        assertion = self.provider.assertion(self.now)
+        signing_input, signature = assertion.rsplit(".", 1)
+        signing_path = os.path.join(self.key["directory"].name, "signing-input.bin")
+        signature_path = os.path.join(self.key["directory"].name, "signature.bin")
+        with open(signing_path, "wb") as handle:
+            handle.write(signing_input.encode("ascii"))
+        with open(signature_path, "wb") as handle:
+            handle.write(b64url_decode(signature))
+
+        result = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-verify", self.key["public"],
+             "-signature", signature_path, signing_path],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Verified OK", result.stdout)
+
+    def test_the_token_is_cached_until_just_before_expiry(self) -> None:
+        opener = RecordingOpener([(200, {"access_token": "ya29.one", "expires_in": 3600})])
+        moment = [self.now]
+        provider = token_provider(self.key["pem"], opener=opener, clock=lambda: moment[0])
+
+        self.assertEqual("ya29.one", provider.access_token())
+        self.assertEqual("ya29.one", provider.access_token())
+        self.assertEqual(1, len(opener.requests), "a fresh token must not be re-fetched")
+
+        moment[0] = self.now + 3500  # inside the 60-second skew: still cached
+        self.assertEqual("ya29.one", provider.access_token())
+        self.assertEqual(1, len(opener.requests))
+
+        moment[0] = self.now + 3541  # inside the skew: refresh now
+        opener.responses = [(200, {"access_token": "ya29.two", "expires_in": 3600})]
+        self.assertEqual("ya29.two", provider.access_token())
+        self.assertEqual(2, len(opener.requests))
+
+    def test_the_exchange_is_a_form_post_of_the_jwt_bearer_grant(self) -> None:
+        opener = RecordingOpener([(200, {"access_token": "ya29.one", "expires_in": 3600})])
+        provider = token_provider(self.key["pem"], opener=opener, clock=lambda: self.now)
+        provider.access_token()
+
+        request = opener.requests[0]
+        self.assertEqual("POST", request.get_method())
+        self.assertEqual(provider.token_uri, request.full_url)
+        self.assertEqual(
+            "application/x-www-form-urlencoded", request.get_header("Content-type")
+        )
+        fields = urllib.parse.parse_qs(request.data.decode("ascii"))
+        self.assertEqual(
+            ["urn:ietf:params:oauth:grant-type:jwt-bearer"], fields["grant_type"]
+        )
+        self.assertEqual(self.provider.assertion(self.now), fields["assertion"][0])
+
+    def test_a_token_endpoint_refusal_is_an_authentication_error(self) -> None:
+        opener = RecordingOpener([(403, {"error": "invalid_grant"})])
+        provider = token_provider(self.key["pem"], opener=opener, clock=lambda: self.now)
+        with self.assertRaises(hermes_relay.FcmAuthenticationError):
+            provider.access_token()
+
+
+class FcmHttpSenderTest(unittest.TestCase):
+    """The sender itself: request shape, 401 refresh, dead tokens, bounded retries."""
+
+    def sender(self, opener, token_provider=None, **kwargs) -> hermes_relay.FcmHttpSender:
+        return hermes_relay.FcmHttpSender(
+            "hermex-pocket-test",
+            token_provider or FakeTokenProvider(),
+            opener=opener,
+            **kwargs,
+        )
+
+    def test_the_message_is_a_data_only_high_priority_android_push(self) -> None:
+        opener = RecordingOpener([(200, {"name": "projects/hermex-pocket-test/messages/42"})])
+        sender = self.sender(opener)
+
+        self.assertEqual(
+            "projects/hermex-pocket-test/messages/42", sender.send(relay_message())
+        )
+        request = opener.requests[0]
+        self.assertEqual("POST", request.get_method())
+        self.assertEqual(
+            "https://fcm.googleapis.com/v1/projects/hermex-pocket-test/messages:send",
+            request.full_url,
+        )
+        self.assertEqual("Bearer t-1", request.get_header("Authorization"))
+
+        body = json.loads(request.data)
+        self.assertEqual({"message"}, set(body))
+        message = body["message"]
+        self.assertEqual(DEVICE_TOKEN, message["token"])
+        self.assertEqual(
+            {"priority": "high", "collapse_key": "collapse-1"}, message["android"]
+        )
+        self.assertNotIn("notification", message)
+        self.assertEqual(
+            {
+                "v": "1",
+                "event_id": "evt-1",
+                "thread_id": "thread-1",
+                "session_id": "session-1",
+                "source": "bot",
+                "kind": "reply",
+                "is_subagent": "false",
+                "sent_at": "1700000000",
+                "collapse_id": "collapse-1",
+                "sealed": SEALED,
+                "install_hash": "a" * 64,
+            },
+            message["data"],
+        )
+        self.assertTrue(all(isinstance(value, str) for value in message["data"].values()))
+
+    def test_a_401_mints_one_fresh_token_and_retries(self) -> None:
+        opener = RecordingOpener(
+            [
+                (401, {"error": {"status": "UNAUTHENTICATED"}}),
+                (200, {"name": "projects/p/messages/1"}),
+            ]
+        )
+        tokens = FakeTokenProvider()
+        sender = self.sender(opener, tokens)
+
+        self.assertEqual("projects/p/messages/1", sender.send(relay_message()))
+        self.assertEqual(2, len(opener.requests))
+        self.assertEqual(1, tokens.invalidations)
+        self.assertEqual(
+            ["Bearer t-1", "Bearer t-2"],
+            [request.get_header("Authorization") for request in opener.requests],
+        )
+
+    def test_a_second_401_is_a_failure_not_a_loop(self) -> None:
+        opener = RecordingOpener([(401, {"error": {"status": "UNAUTHENTICATED"}})])
+        tokens = FakeTokenProvider()
+        with self.assertRaises(hermes_relay.PushProviderError):
+            self.sender(opener, tokens).send(relay_message())
+        self.assertEqual(2, len(opener.requests))
+        self.assertEqual(1, tokens.invalidations)
+
+    def test_unregistered_retires_the_token_so_pushes_stop(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = hermes_relay.RelayStore(os.path.join(directory.name, "state.json"))
+        store.upsert_device(
+            "a" * 64,
+            token=DEVICE_TOKEN,
+            bundle_id=ANDROID_BUNDLE,
+            environment="sandbox",
+            platform="android",
+            provenance="fcm",
+            prefs={"replies": True, "mute_subagents": True, "previews": True,
+                   "presence_suppression": True},
+        )
+        opener = RecordingOpener(
+            [
+                (
+                    404,
+                    {
+                        "error": {
+                            "status": "NOT_FOUND",
+                            "details": [{"errorCode": "UNREGISTERED"}],
+                        }
+                    },
+                )
+            ]
+        )
+        sender = self.sender(opener, store=store)
+        with self.assertRaises(hermes_relay.FcmUnregistered):
+            sender.send(relay_message())
+
+        self.assertEqual([], store.devices_for_install("a" * 64))
+        state = store.snapshot()["installs"]["a" * 64]
+        self.assertEqual("UNREGISTERED", state["retired"][-1]["reason"])
+        self.assertNotIn(DEVICE_TOKEN, json.dumps(state), "the tombstone keeps no token")
+
+    def test_429_and_5xx_are_retried_with_bounded_backoff(self) -> None:
+        opener = RecordingOpener(
+            [
+                (429, {"error": {"status": "RESOURCE_EXHAUSTED"}}),
+                (503, {"error": {"status": "UNAVAILABLE"}}),
+                (200, {"name": "projects/p/messages/7"}),
+            ]
+        )
+        sleeps: list[float] = []
+        sender = self.sender(opener, sleep=sleeps.append)
+
+        self.assertEqual("projects/p/messages/7", sender.send(relay_message()))
+        self.assertEqual(3, len(opener.requests))
+        self.assertEqual([0.5, 1.0], sleeps)
+
+    def test_a_persistent_5xx_stops_after_the_attempt_limit(self) -> None:
+        opener = RecordingOpener([(503, {"error": {"status": "UNAVAILABLE"}})])
+        sleeps: list[float] = []
+        sender = self.sender(opener, sleep=sleeps.append)
+
+        with self.assertRaises(hermes_relay.PushProviderError):
+            sender.send(relay_message())
+        self.assertEqual(3, len(opener.requests), "FCM_MAX_ATTEMPTS bounds the retries")
+        self.assertEqual([0.5, 1.0], sleeps)
+
+    def test_a_plaintext_field_is_refused_before_any_request(self) -> None:
+        opener = RecordingOpener([(200, {"name": "projects/p/messages/1"})])
+        message = relay_message()
+        message["data"] = dict(message["data"], title="secret")
+        with self.assertRaises(hermes_relay.PushProviderError):
+            self.sender(opener).send(message)
+        self.assertEqual([], opener.requests)
+
+
+class SenderSelectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.key = openssl_key()
+        if self.key is None:
+            self.skipTest("openssl is not installed: cannot mint a throwaway RSA key")
+        assert self.key is not None
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.state_path = os.path.join(self.directory.name, "state.json")
+        self.outbox_path = os.path.join(self.directory.name, "outbox.jsonl")
+        self.path = os.path.join(self.directory.name, "service-account.json")
+        with open(self.path, "w", encoding="utf-8") as handle:
+            json.dump(service_account(self.key["pem"]), handle)
+
+    def test_no_flag_keeps_the_local_outbox_sender(self) -> None:
+        server = hermes_relay.build_server(
+            "127.0.0.1", 0, state_path=self.state_path, outbox_path=self.outbox_path
+        )
+        self.addCleanup(server.server_close)
+        self.assertIsInstance(server.relay_sender, hermes_relay.FileFcmSender)
+
+    def test_the_service_account_flag_selects_the_http_sender_with_the_store(self) -> None:
+        server = hermes_relay.build_server(
+            "127.0.0.1",
+            0,
+            state_path=self.state_path,
+            outbox_path=self.outbox_path,
+            fcm_service_account=self.path,
+        )
+        self.addCleanup(server.server_close)
+        self.assertIsInstance(server.relay_sender, hermes_relay.FcmHttpSender)
+        self.assertEqual("hermex-pocket-test", server.relay_sender.project_id)
+        self.assertIs(server.relay_store, server.relay_sender._store)
+
+    def test_the_flag_and_the_environment_both_name_the_file(self) -> None:
+        args = hermes_relay.parse_args(["--fcm-service-account", self.path])
+        self.assertEqual(self.path, args.fcm_service_account)
+
+        previous = os.environ.get("HERMEX_RELAY_FCM_SA")
+        os.environ["HERMEX_RELAY_FCM_SA"] = self.path
+        try:
+            args = hermes_relay.parse_args([])
+        finally:
+            if previous is None:
+                del os.environ["HERMEX_RELAY_FCM_SA"]
+            else:
+                os.environ["HERMEX_RELAY_FCM_SA"] = previous
+        self.assertEqual(self.path, args.fcm_service_account)
+
+
+class FcmRelayIntegrationTest(RelayTestCase):
+    """One dead token must not fail the whole install's push."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._close()
+        self.sender = FakeSender()
+        self.start(device_limit=32)
+        # The server owns the store; point the real sender at that same instance.
+        self.fcm = hermes_relay.FcmHttpSender(
+            "hermex-pocket-test",
+            FakeTokenProvider(),
+            opener=RecordingOpener(
+                [
+                    (
+                        404,
+                        {
+                            "error": {
+                                "status": "NOT_FOUND",
+                                "details": [{"errorCode": "UNREGISTERED"}],
+                            }
+                        },
+                    )
+                ]
+            ),
+            store=self.server.relay_store,
+        )
+        self.server.relay_sender = self.fcm
+
+    def test_a_retired_device_is_dropped_from_the_response_and_the_store(self) -> None:
+        self.assertEqual(201, self.register()[0])
+        status, body = self.call(
+            "POST",
+            self.push_path(),
+            {"v": 1, "event_id": "e", "session_id": "s", "source": "bot", "kind": "reply",
+             "sealed": SEALED},
+        )
+        self.assertEqual(202, status, body)
+        self.assertEqual(0, body["accepted"])
+        self.assertEqual(1, body["retired"])
+        self.assertNotIn(DEVICE_TOKEN, json.dumps(self.server.relay_store.snapshot()))
+        self.assertEqual({}, self.stored_devices())
 
 
 if __name__ == "__main__":

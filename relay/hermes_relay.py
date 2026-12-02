@@ -10,11 +10,12 @@ was a service to speak it to. This module serves the three routes issue #111 nee
     POST   /installs/{install_key}/push
 
 It is deliberately small and dependency-free: no framework, no third-party imports, one
-JSON file. It is also deliberately not a production push service. There are no Firebase
-credentials in the repository and none are needed to run this: the push provider is an
-injectable sender, and the default sender writes each outbound message to a local outbox
-file so a round trip can be observed without Google. Wiring a real FCM HTTP v1 sender is
-the only code change real credentials would require.
+JSON file. There are no Firebase credentials in the repository and none are needed to run
+this: the push provider is an injectable sender, and unless a service-account file is
+named the default sender writes each outbound message to a local outbox file so a round
+trip can be observed without Google. Naming ``--fcm-service-account`` (or
+``HERMEX_RELAY_FCM_SA``) switches to :class:`FcmHttpSender`, which signs a JWT with the
+key using only the standard library and posts FCM HTTP v1 messages.
 
 Privacy shape (same as iOS, and the reason this file never imports a cipher):
 
@@ -39,6 +40,7 @@ See ``relay/README.md`` for the observed curl round trip and
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -47,24 +49,33 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 
 __all__ = [
     "ANDROID_BUNDLE_ID",
     "DEVICE_LIMIT",
     "ENVELOPE_KEYS",
-    "FileFcmSender",
+    "FcmAuthenticationError",
+    "FcmHttpSender",
     "FcmSender",
+    "FcmUnregistered",
+    "FileFcmSender",
     "PLAINTEXT_KEYS",
     "PREFS_KEYS",
+    "PushProviderError",
     "RelayError",
     "RelayStore",
+    "RsaSha256Signer",
+    "ServiceAccountTokenProvider",
     "build_server",
     "main",
+    "parse_rsa_private_key",
     "transport_for",
 ]
 
@@ -276,6 +287,26 @@ class RelayStore:
             self._write()
             return True
 
+    def retire_device(self, install: str, token: str, *, reason: str = "unregistered") -> bool:
+        """Drop a token the provider has declared dead, leaving a token-free tombstone.
+
+        The tombstone is a reason and a timestamp only; :meth:`devices_for_install` never
+        returns the token again, so pushes stop.
+        """
+        with self._lock:
+            entry = self._state["installs"].get(install)
+            if entry is None:
+                return False
+            devices = entry.get("devices", {})
+            if token not in devices:
+                return False
+            del devices[token]
+            entry.setdefault("retired", []).append(
+                {"reason": reason, "retired_at": _now()}
+            )
+            self._write()
+            return True
+
     def devices_for_install(self, install: str) -> list[dict[str, Any]]:
         with self._lock:
             entry = self._state["installs"].get(install)
@@ -327,6 +358,493 @@ class FileFcmSender(FcmSender):
                 handle.flush()
                 os.fsync(handle.fileno())
         return "local-" + hashlib.sha256(line.encode("utf-8")).hexdigest()[:24]
+
+
+# -- FCM HTTP v1 ---------------------------------------------------------------
+
+#: The only scope this relay ever asks for.
+FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+
+FCM_TOKEN_URI = "https://oauth2.googleapis.com/token"
+FCM_SEND_URL = "https://fcm.googleapis.com/v1/projects/%s/messages:send"
+
+#: Mint a new access token this long before Google expires it.
+TOKEN_REFRESH_SKEW_SECONDS = 60.0
+TOKEN_LIFETIME_SECONDS = 3600
+
+#: Statuses worth retrying, and how many attempts a single message may take.
+FCM_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+FCM_MAX_ATTEMPTS = 3
+FCM_BACKOFF_SECONDS = 0.5
+
+#: The only keys the sender will put in an FCM ``data`` map: the envelope
+#: ``parse_push`` validates plus the install hash the handler adds.
+FCM_DATA_KEYS = frozenset(ENVELOPE_KEYS | {"install_hash"})
+
+
+class PushProviderError(RuntimeError):
+    """A provider refusal. The message carries a status or code, never a payload."""
+
+
+class FcmUnregistered(PushProviderError):
+    """The device token is dead; the sender has already retired it in the store."""
+
+
+class FcmAuthenticationError(PushProviderError):
+    """The service account could not mint an access token."""
+
+
+# -- DER / RSA ----------------------------------------------------------------
+
+
+def _der_read(buffer: bytes, offset: int) -> tuple[int, bytes, int]:
+    """Read one DER TLV. Only what a private key needs: definite lengths, tags <= 0xFF."""
+    if offset + 2 > len(buffer):
+        raise ValueError("truncated DER")
+    tag = buffer[offset]
+    first = buffer[offset + 1]
+    offset += 2
+    if first & 0x80:
+        count = first & 0x7F
+        if count == 0 or count > 4 or offset + count > len(buffer):
+            raise ValueError("unsupported DER length")
+        length = int.from_bytes(buffer[offset : offset + count], "big")
+        offset += count
+    else:
+        length = first
+    if offset + length > len(buffer):
+        raise ValueError("truncated DER")
+    return tag, buffer[offset : offset + length], offset + length
+
+
+def _der_children(content: bytes) -> list[tuple[int, bytes]]:
+    children: list[tuple[int, bytes]] = []
+    offset = 0
+    while offset < len(content):
+        tag, value, offset = _der_read(content, offset)
+        children.append((tag, value))
+    return children
+
+
+def _der_integer(tag: int, value: bytes) -> int:
+    if tag != 0x02 or not value:
+        raise ValueError("expected a DER INTEGER")
+    return int.from_bytes(value, "big", signed=False)
+
+
+def parse_rsa_private_key(pem: str) -> tuple[int, int, int]:
+    """Return ``(modulus, public_exponent, private_exponent)`` from a PEM key.
+
+    Accepts the PKCS#8 ``BEGIN PRIVATE KEY`` form a Google service-account JSON carries
+    and, for tolerance, the PKCS#1 ``BEGIN RSA PRIVATE KEY`` form. No crypto library is
+    involved; this is the minimum DER walk needed to reach ``n``, ``e`` and ``d``.
+    """
+    if not isinstance(pem, str) or "PRIVATE KEY" not in pem:
+        raise ValueError("not a PEM private key")
+    body = "".join(line.strip() for line in pem.strip().splitlines() if "-----" not in line)
+    try:
+        raw = base64.b64decode(body, validate=True)
+    except (ValueError, TypeError) as error:
+        raise ValueError("the private key is not valid base64") from error
+
+    tag, content, _ = _der_read(raw, 0)
+    if tag != 0x30:
+        raise ValueError("the private key is not a DER sequence")
+    children = _der_children(content)
+    if len(children) >= 3 and children[1][0] == 0x30:
+        # PKCS#8 PrivateKeyInfo: version, AlgorithmIdentifier, OCTET STRING(RSAPrivateKey)
+        inner_tag, inner, _ = _der_read(children[2][1], 0)
+        if children[2][0] != 0x04 or inner_tag != 0x30:
+            raise ValueError("the PKCS#8 payload is not an RSA private key")
+        children = _der_children(inner)
+    if len(children) < 4:
+        raise ValueError("the RSA private key is truncated")
+    _, modulus, exponent, private_exponent = (
+        _der_integer(tag, value) for tag, value in children[:4]
+    )
+    if modulus <= 0 or exponent <= 0 or private_exponent <= 0:
+        raise ValueError("the RSA private key has an empty component")
+    return modulus, exponent, private_exponent
+
+
+class RsaSha256Signer:
+    """RSASSA-PKCS1-v1_5 over SHA-256, in pure Python.
+
+    Kept deliberately small and separate from the sender: replacing it with
+    ``cryptography``'s ``padding.PKCS1v15`` later touches only this class. It is not
+    constant-time and is not meant to sign anything but a short-lived JWT.
+    """
+
+    #: DER ``DigestInfo`` prefix for SHA-256 (RFC 8017, section 9.2, note 1).
+    DIGEST_INFO_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
+
+    def __init__(self, modulus: int, private_exponent: int) -> None:
+        self._modulus = modulus
+        self._private_exponent = private_exponent
+        self._size = (modulus.bit_length() + 7) // 8
+        if self._size < 64:
+            raise ValueError("the RSA key is too small to sign with")
+
+    @classmethod
+    def from_pkcs8_pem(cls, pem: str) -> "RsaSha256Signer":
+        modulus, _, private_exponent = parse_rsa_private_key(pem)
+        return cls(modulus, private_exponent)
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def sign_sha256(self, message: bytes) -> bytes:
+        digest_info = self.DIGEST_INFO_PREFIX + hashlib.sha256(message).digest()
+        padding_length = self._size - len(digest_info) - 3
+        if padding_length < 8:
+            raise ValueError("the RSA key cannot hold a SHA-256 signature")
+        encoded = b"\x00\x01" + b"\xff" * padding_length + b"\x00" + digest_info
+        signature = pow(
+            int.from_bytes(encoded, "big"), self._private_exponent, self._modulus
+        )
+        return signature.to_bytes(self._size, "big")
+
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _json_segment(value: Mapping[str, Any]) -> str:
+    return _b64url(json.dumps(value, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+
+
+# -- HTTP plumbing -------------------------------------------------------------
+
+
+def _decode_json(raw: bytes) -> Any:
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
+def _perform(
+    opener: Any, request: urllib.request.Request, timeout: float
+) -> tuple[int, Any]:
+    """Run one request through an injectable opener; return ``(status, json|None)``.
+
+    The opener has ``urlopen``'s shape (``opener(request, timeout=...)``) so tests can
+    pass a plain function; an HTTP error status is returned, not raised.
+    """
+    try:
+        response = opener(request, timeout=timeout)
+    except urllib.error.HTTPError as error:
+        try:
+            return int(error.code), _decode_json(error.read())
+        finally:
+            error.close()
+    status = getattr(response, "status", None)
+    try:
+        if status is None:
+            status = response.getcode()
+        raw = response.read()
+    finally:
+        close = getattr(response, "close", None)
+        if close is not None:
+            close()
+    return int(status), _decode_json(raw)
+
+
+def _post_json(
+    opener: Any,
+    url: str,
+    payload: Mapping[str, Any],
+    headers: Mapping[str, str],
+    timeout: float,
+) -> tuple[int, Any]:
+    data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json; charset=utf-8", **headers},
+        method="POST",
+    )
+    return _perform(opener, request, timeout)
+
+
+def _post_form(
+    opener: Any, url: str, fields: Mapping[str, str], timeout: float
+) -> tuple[int, Any]:
+    request = urllib.request.Request(
+        url,
+        data=urlencode(fields).encode("ascii"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    return _perform(opener, request, timeout)
+
+
+class ServiceAccountTokenProvider:
+    """Mints and caches FCM access tokens from a Google service-account JSON.
+
+    The assertion is a plain RS256 JWT (``iss``/``scope``/``aud``/``iat``/``exp``) signed
+    by :class:`RsaSha256Signer`; the token endpoint is exchangeable and the clock and
+    opener are injected, so no test needs Google or a clock.
+    """
+
+    def __init__(
+        self,
+        service_account: Mapping[str, Any],
+        *,
+        opener: Any = None,
+        clock: Any = None,
+        timeout: float = 15.0,
+    ) -> None:
+        if not isinstance(service_account, Mapping):
+            raise ValueError("the service account must be a JSON object")
+        email = service_account.get("client_email")
+        private_key = service_account.get("private_key")
+        if not isinstance(email, str) or not email.strip():
+            raise ValueError("the service account has no client_email")
+        if not isinstance(private_key, str) or "PRIVATE KEY" not in private_key:
+            raise ValueError("the service account has no private_key")
+        self.client_email = email
+        self.project_id = service_account.get("project_id") or None
+        self._key_id = service_account.get("private_key_id") or None
+        token_uri = service_account.get("token_uri")
+        self.token_uri = token_uri if isinstance(token_uri, str) and token_uri else FCM_TOKEN_URI
+        self._signer = RsaSha256Signer.from_pkcs8_pem(private_key)
+        self._opener = opener or urllib.request.urlopen
+        self._clock = clock or time.time
+        self._timeout = timeout
+        self._lock = threading.Lock()
+        self._token: str | None = None
+        self._expires_at = 0.0
+
+    @classmethod
+    def from_file(cls, path: str, **kwargs: Any) -> "ServiceAccountTokenProvider":
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                document = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise PushProviderError(
+                "cannot read the FCM service account: %s" % error
+            ) from error
+        return cls(document, **kwargs)
+
+    def assertion(self, now: float | None = None) -> str:
+        """The signed JWT for one token exchange. Public so a test can inspect it."""
+        issued = int(now if now is not None else self._clock())
+        header: dict[str, Any] = {"alg": "RS256", "typ": "JWT"}
+        if self._key_id:
+            header["kid"] = self._key_id
+        claims = {
+            "iss": self.client_email,
+            "scope": FCM_SCOPE,
+            "aud": self.token_uri,
+            "iat": issued,
+            "exp": issued + TOKEN_LIFETIME_SECONDS,
+        }
+        signing_input = ("%s.%s" % (_json_segment(header), _json_segment(claims))).encode(
+            "ascii"
+        )
+        return "%s.%s" % (
+            signing_input.decode("ascii"),
+            _b64url(self._signer.sign_sha256(signing_input)),
+        )
+
+    def invalidate(self) -> None:
+        """Forget the cached token; the next ``access_token`` call mints a new one."""
+        with self._lock:
+            self._token = None
+            self._expires_at = 0.0
+
+    def access_token(self) -> str:
+        with self._lock:
+            now = self._clock()
+            if self._token is not None and now < self._expires_at - TOKEN_REFRESH_SKEW_SECONDS:
+                return self._token
+            status, payload = _post_form(
+                self._opener,
+                self.token_uri,
+                {
+                    "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                    "assertion": self.assertion(now),
+                },
+                timeout=self._timeout,
+            )
+            if status != 200:
+                raise FcmAuthenticationError(
+                    "the token endpoint answered %d" % status
+                )
+            if not isinstance(payload, Mapping) or not isinstance(
+                payload.get("access_token"), str
+            ):
+                raise FcmAuthenticationError("the token endpoint returned no access_token")
+            try:
+                lifetime = float(payload.get("expires_in", TOKEN_LIFETIME_SECONDS))
+            except (TypeError, ValueError):
+                lifetime = float(TOKEN_LIFETIME_SECONDS)
+            token = payload["access_token"]
+            self._token = token
+            self._expires_at = now + max(lifetime, 0.0)
+            return token
+
+
+def _wire_value(value: Any) -> str:
+    """FCM ``data`` values are strings; booleans and numbers get the obvious spelling."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else repr(value)
+    if isinstance(value, str):
+        return value
+    raise PushProviderError("a push data field has an unsupported type")
+
+
+def _fcm_error(payload: Any) -> tuple[str | None, str | None]:
+    """Read ``(error.status, UNREGISTERED|...)`` out of an FCM error body, if any."""
+    if not isinstance(payload, Mapping):
+        return (None, None)
+    error = payload.get("error")
+    if not isinstance(error, Mapping):
+        return (None, None)
+    status = error.get("status")
+    code: str | None = None
+    details = error.get("details")
+    if isinstance(details, list):
+        for detail in details:
+            if isinstance(detail, Mapping) and isinstance(detail.get("errorCode"), str):
+                code = detail["errorCode"]
+                break
+    return (status if isinstance(status, str) else None, code)
+
+
+class FcmHttpSender(FcmSender):
+    """FCM HTTP v1: a data-only Android message per registered device token.
+
+    The HTTP opener, clock, sleep and token provider are all injectable, so the whole
+    sender is exercised offline. It logs nothing: a refusal reaches the handler as a
+    :class:`PushProviderError`, whose message never contains the sealed blob, the device
+    token or the install key.
+    """
+
+    def __init__(
+        self,
+        project_id: str,
+        token_provider: Any,
+        *,
+        opener: Any = None,
+        clock: Any = None,
+        sleep: Any = None,
+        store: RelayStore | None = None,
+        max_attempts: int = FCM_MAX_ATTEMPTS,
+        timeout: float = 15.0,
+    ) -> None:
+        if not isinstance(project_id, str) or not project_id.strip():
+            raise ValueError("an FCM project id is required")
+        self.project_id = project_id.strip()
+        self.url = FCM_SEND_URL % self.project_id
+        self._tokens = token_provider
+        self._opener = opener or urllib.request.urlopen
+        self._clock = clock or time.time
+        self._sleep = sleep or time.sleep
+        self._store = store
+        self._max_attempts = max(1, int(max_attempts))
+        self._timeout = timeout
+
+    @classmethod
+    def from_service_account(
+        cls,
+        path: str,
+        *,
+        store: RelayStore | None = None,
+        project_id: str | None = None,
+        **kwargs: Any,
+    ) -> "FcmHttpSender":
+        provider = ServiceAccountTokenProvider.from_file(
+            path,
+            opener=kwargs.get("opener"),
+            clock=kwargs.get("clock"),
+            timeout=kwargs.get("timeout", 15.0),
+        )
+        resolved = project_id or provider.project_id
+        if not resolved:
+            raise PushProviderError("the service account has no project_id")
+        return cls(resolved, provider, store=store, **kwargs)
+
+    def build_message(self, message: Mapping[str, Any]) -> dict[str, Any]:
+        """The exact FCM body for one relay message; raises before leaking anything."""
+        token = message.get("token")
+        if not isinstance(token, str) or not token:
+            raise PushProviderError("the message has no device token")
+        data_in = message.get("data")
+        if not isinstance(data_in, Mapping):
+            raise PushProviderError("the message has no data map")
+        unknown = sorted(set(data_in) - FCM_DATA_KEYS)
+        if unknown:
+            raise PushProviderError(
+                "the relay would not forward field(s): %s" % ", ".join(unknown)
+            )
+        data = {str(name): _wire_value(value) for name, value in data_in.items()}
+        android: dict[str, Any] = {"priority": "high"}
+        collapse = data.get("collapse_id")
+        if collapse:
+            android["collapse_key"] = collapse
+        return {"message": {"token": token, "data": data, "android": android}}
+
+    def send(self, message: Mapping[str, Any]) -> str:
+        body = self.build_message(message)
+        refreshed = False
+        attempt = 0
+        while True:
+            token = self._tokens.access_token()
+            status, payload = _post_json(
+                self._opener,
+                self.url,
+                body,
+                {"Authorization": "Bearer %s" % token},
+                self._timeout,
+            )
+            if status == 200:
+                return self._message_id(payload)
+
+            error_status, error_code = _fcm_error(payload)
+            if status == 401 and not refreshed:
+                refreshed = True
+                self._tokens.invalidate()
+                continue
+            if status == 404 or error_code == "UNREGISTERED":
+                self._retire(message, error_code or error_status or "NOT_FOUND")
+                raise FcmUnregistered("the device token is not registered")
+            if status in FCM_RETRY_STATUSES and attempt + 1 < self._max_attempts:
+                self._sleep(FCM_BACKOFF_SECONDS * (2**attempt))
+                attempt += 1
+                continue
+            raise PushProviderError(
+                "FCM answered %d%s"
+                % (status, " (%s)" % error_status if error_status else "")
+            )
+
+    def _message_id(self, payload: Any) -> str:
+        if isinstance(payload, Mapping) and isinstance(payload.get("name"), str):
+            if payload["name"]:
+                return payload["name"]
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        return "fcm-" + digest[:24]
+
+    def _retire(self, message: Mapping[str, Any], reason: str) -> None:
+        if self._store is None:
+            return
+        install = message.get("install_hash")
+        token = message.get("token")
+        if isinstance(install, str) and isinstance(token, str):
+            try:
+                self._store.retire_device(install, token, reason=reason)
+            except RelayError:
+                # The token is dead either way; losing the tombstone must not mask the
+                # provider's answer with a storage error.
+                pass
 
 
 # -- request validation --------------------------------------------------------
@@ -613,6 +1131,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             raise RelayError(404, "unknown_install", "no device is registered for this install")
 
         message_ids: list[str] = []
+        retired = 0
         for device in devices:
             message = {
                 "install_hash": install,
@@ -624,17 +1143,26 @@ class RelayHandler(BaseHTTPRequestHandler):
             }
             try:
                 message_ids.append(self.sender.send(message))
+            except FcmUnregistered:
+                # Retire here too, so a sender built without the store cannot leave a
+                # dead token behind. Idempotent: the sender's retirement already won.
+                retired += 1
+                try:
+                    self.store.retire_device(install, device["token"], reason="unregistered")
+                except RelayError:
+                    pass
+                continue
             except Exception as error:
                 sys.stderr.write("relay: push provider failed: %s\n" % type(error).__name__)
                 raise RelayError(503, "push_unavailable", "the push provider is unavailable")
-        self._send_json(
-            202,
-            {
-                "install_hash": install,
-                "accepted": len(devices),
-                "message_ids": message_ids,
-            },
-        )
+        response: dict[str, Any] = {
+            "install_hash": install,
+            "accepted": len(message_ids),
+            "message_ids": message_ids,
+        }
+        if retired:
+            response["retired"] = retired
+        self._send_json(202, response)
 
     def _fail(self, error: RelayError) -> None:
         payload: dict[str, Any] = {"error": error.code}
@@ -651,13 +1179,21 @@ def build_server(
     outbox_path: str | None = None,
     device_limit: int = DEVICE_LIMIT,
     sender: FcmSender | None = None,
+    fcm_service_account: str | None = None,
 ) -> ThreadingHTTPServer:
-    """A ready-to-serve server; the sender is a parameter so tests can observe it."""
+    """A ready-to-serve server; the sender is a parameter so tests can observe it.
+
+    With no explicit ``sender``, a service-account path selects the real FCM sender and
+    no path keeps :class:`FileFcmSender`, so the relay still runs with no credentials.
+    """
     store = RelayStore(state_path, device_limit=device_limit)
     if sender is None:
-        if outbox_path is None:
-            raise ValueError("outbox_path or sender is required")
-        sender = FileFcmSender(outbox_path)
+        if fcm_service_account:
+            sender = FcmHttpSender.from_service_account(fcm_service_account, store=store)
+        else:
+            if outbox_path is None:
+                raise ValueError("outbox_path, fcm_service_account or sender is required")
+            sender = FileFcmSender(outbox_path)
     server = ThreadingHTTPServer((host, port), RelayHandler)
     server.daemon_threads = True
     server.relay_store = store  # type: ignore[attr-defined]
@@ -701,6 +1237,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="where the local sender writes messages (env HERMES_RELAY_OUTBOX)",
     )
     parser.add_argument(
+        "--fcm-service-account",
+        default=os.environ.get("HERMEX_RELAY_FCM_SA") or None,
+        help=(
+            "Google service-account JSON; enables the real FCM HTTP v1 sender "
+            "(env HERMEX_RELAY_FCM_SA; default: use the local outbox sender)"
+        ),
+    )
+    parser.add_argument(
         "--device-limit",
         type=int,
         default=_env_int("HERMES_RELAY_DEVICE_LIMIT", DEVICE_LIMIT),
@@ -720,14 +1264,20 @@ def main(argv: list[str] | None = None) -> int:
             state_path=args.state,
             outbox_path=args.outbox,
             device_limit=args.device_limit,
+            fcm_service_account=args.fcm_service_account,
         )
-    except (OSError, RelayError) as error:
+    except (OSError, RelayError, PushProviderError, ValueError) as error:
         sys.stderr.write("relay: cannot start: %s\n" % error)
         return 1
     host, port = server.server_address[:2]
+    sender = server.relay_sender  # type: ignore[attr-defined]
+    if isinstance(sender, FcmHttpSender):
+        detail = "fcm_project=%s" % sender.project_id
+    else:
+        detail = "outbox=%s" % os.path.abspath(args.outbox)
     sys.stderr.write(
-        "relay: listening on http://%s:%d (state=%s, outbox=%s, device_limit=%d)\n"
-        % (host, port, os.path.abspath(args.state), os.path.abspath(args.outbox), args.device_limit)
+        "relay: listening on http://%s:%d (state=%s, %s, device_limit=%d)\n"
+        % (host, port, os.path.abspath(args.state), detail, args.device_limit)
     )
     sys.stderr.flush()
     try:

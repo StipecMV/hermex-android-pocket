@@ -22,7 +22,9 @@ a TLS reverse proxy for anything but loopback.
 
 There are **no third-party dependencies** — standard library only, one JSON file, no
 framework. The FCM sender is a seam; with no Firebase credentials the default sender writes
-each message to a local JSONL outbox so the round trip is observable.
+each message to a local JSONL outbox so the round trip is observable. Naming a Google
+service-account file switches to the real FCM HTTP v1 sender (see
+[`docs/porting/push-relay.md`](../docs/porting/push-relay.md#the-real-fcm-http-v1-sender-113)).
 
 ## Run
 
@@ -33,7 +35,7 @@ python3 relay/hermes_relay.py --host 127.0.0.1 --port 8787 \
 ```
 
 `--port 0` binds a free port and prints the chosen one on stderr. The startup line names
-the state and outbox paths and never a key.
+the state path and either the outbox path or the FCM project, and never a key.
 
 | Option | Environment variable | Default | Meaning |
 |---|---|---|---|
@@ -41,6 +43,7 @@ the state and outbox paths and never a key.
 | `--port` | `HERMES_RELAY_PORT` | `8787` | bind port (`0` = pick a free one) |
 | `--state` | `HERMES_RELAY_STATE` | `hermes-relay-state.json` | JSON state file, written atomically |
 | `--outbox` | `HERMES_RELAY_OUTBOX` | `hermes-relay-outbox.jsonl` | local sender's message log |
+| `--fcm-service-account` | `HERMEX_RELAY_FCM_SA` | unset | service-account JSON; enables the real FCM sender |
 | `--device-limit` | `HERMES_RELAY_DEVICE_LIMIT` | `32` | devices per install before `409` |
 
 ## Test
