@@ -23,6 +23,8 @@ data class OnboardingUiState(
     val messageIsError: Boolean = false,
     val isPasswordRequired: Boolean = true,
     val isConnected: Boolean = false,
+    /** Release the host reported at the last probe; null until it answers with one. */
+    val reportedVersion: String? = null,
 )
 
 class OnboardingViewModel(
@@ -57,11 +59,13 @@ class OnboardingViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
             runSuspendCatching { authRepository.testConnection(snapshot.serverUrl, headers) }
-                .onSuccess { status ->
+                .onSuccess { probe ->
+                    val status = probe.status
                     val passkeyOnly = status.authEnabled == true && status.passwordAuthEnabled == false
                     _state.update {
                         it.copy(
                             isBusy = false,
+                            reportedVersion = probe.version,
                             message = if (passkeyOnly) {
                                 "This server signs in with passkeys, which Hermex doesn't support yet."
                             } else if (status.authEnabled == true) {
@@ -92,8 +96,14 @@ class OnboardingViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
             runSuspendCatching { authRepository.configure(snapshot.serverUrl, snapshot.password, headers) }
-                .onSuccess {
-                    _state.update { it.copy(isBusy = false, isConnected = true) }
+                .onSuccess { account ->
+                    _state.update {
+                        it.copy(
+                            isBusy = false,
+                            isConnected = true,
+                            reportedVersion = account.serverVersion,
+                        )
+                    }
                 }
                 .onFailure { error ->
                     val message = error.message ?: "Sign in failed."

@@ -1300,6 +1300,7 @@ internal object AndroidLocalizationCatalog {
         "Stage" to R.string.l10n_ca6d0e3aaa7d6cc0,
         "Switch" to R.string.l10n_3e44c920427e845d,
         "Unstage" to R.string.l10n_7298d7ed988425fb,
+        "Untested Hermes version %@. Hermex was tested with %@; some features may not work." to R.string.l10n_85b4a4cbfb5b7aea,
         "Voice dictation. Long press to record a voice note." to R.string.l10n_435367d05b81fd7e,
         "Working" to R.string.l10n_3b4dfc9713939494,
     )

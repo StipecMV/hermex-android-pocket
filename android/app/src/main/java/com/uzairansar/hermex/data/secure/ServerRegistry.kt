@@ -17,6 +17,12 @@ data class ServerAccount(
     val initials: String,
     val headerLogoColorHex: String = "#FFD700",
     val customHeadersRef: String? = id,
+    /**
+     * The host release reported at the last successful connection probe. Null for records
+     * saved before the pin existed or when the host omits `version`, so old records decode
+     * unchanged and only a known, different release raises the untested note.
+     */
+    val serverVersion: String? = null,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
     val updatedAtEpochMillis: Long = createdAtEpochMillis,
 )
@@ -45,11 +51,13 @@ class ServerRegistry(
         headerLogoColorHex: String? = null,
         customHeaders: List<CustomHeader>? = null,
         loggedOut: Boolean? = null,
+        serverVersion: String? = null,
     ): ServerAccount {
         ensureWritable()
         val id = normalizedId(url)
         val current = _snapshot.value
         val existing = current.servers.firstOrNull { it.id == id }
+        val reportedVersion = serverVersion?.trim()?.takeIf { it.isNotEmpty() }
         val result: ServerAccount
         val updatedSnapshot = if (existing != null) {
             val updated = existing.copy(
@@ -57,6 +65,7 @@ class ServerRegistry(
                 initials = initials?.trim()?.takeIf { it.isNotBlank() } ?: existing.initials,
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() }
                     ?: existing.headerLogoColorHex,
+                serverVersion = reportedVersion ?: existing.serverVersion,
                 updatedAtEpochMillis = System.currentTimeMillis(),
             )
             result = updated
@@ -71,6 +80,7 @@ class ServerRegistry(
                 displayName = displayName?.trim()?.takeIf { it.isNotBlank() } ?: url.host,
                 initials = initials?.trim()?.takeIf { it.isNotBlank() } ?: url.host.take(2).uppercase(),
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() } ?: "#FFD700",
+                serverVersion = reportedVersion,
             )
             result = account
             current.copy(servers = current.servers + account, activeServerId = id)

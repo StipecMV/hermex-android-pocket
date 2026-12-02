@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Dodaj do przechowalni"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Przełącz"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Usuń z przechowalni"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Nietestowana wersja Hermes %@. Hermex testowano z %@; niektóre funkcje mogą nie działać."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dyktowanie głosowe. Przytrzymaj, aby nagrać notatkę głosową."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Pracuje"</string>
 </resources>

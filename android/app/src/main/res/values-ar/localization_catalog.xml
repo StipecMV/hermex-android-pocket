@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"إضافة إلى التجهيز"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبديل"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"إزالة من التجهيز"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"إصدار Hermes غير المُختبر %@. تم اختبار Hermex مع %@؛ قد لا تعمل بعض الميزات."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"إملاء صوتي. اضغط مطولًا لتسجيل ملاحظة صوتية."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"يعمل"</string>
 </resources>

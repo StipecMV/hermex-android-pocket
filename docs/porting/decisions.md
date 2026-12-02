@@ -484,3 +484,42 @@ Every hit of the third grep must be one of the sites ruled on in Finding 2. Two 
 `BotSummary(` may only be constructed in `BotRoster.fromProfile` (`BotSummary.kt:61`), and a new
 `avatars` argument must be `store.avatars(serverId)` — a map assembled from bare Profile names is
 the boundary moving.
+
+### ADR-17 — the hermes-agent pin lives at the repo root; Android warns in place of holding the connect screen
+
+**Context.** iOS commit `f965bd96` (ledger row `f965bd96`, issue #39) added
+`HERMES_AGENT_TESTED_SHA`: line 1 is the tested hermes-agent commit, line 2 the release its
+`/api/status` reports. `BotClient.connect()` captures `version`, `BotConnection` stores it, and a
+different release shows a one-line note. That screen stays open after a successful connect when
+the note is showing, so the note is seen once; Done closes it.
+
+**Decision.** Android keeps the pin and the note, through the connection it actually has:
+
+1. `HERMES_AGENT_TESTED_SHA` sits at the repo root with the same two lines and is mirrored by
+   `HermesAgentVersion.TESTED_RELEASE` (`data/connection/`); a unit test reads the file from the
+   checkout and fails when the lines drift, matching `BotConnectionVersionTests`.
+2. The Android app has one server connection, not a separate direct-Hermes Bot connection, so the
+   release is read from the host's public `GET /health`, whose `version` iOS 2.2 reads the same way
+   (`HermesUpdateClient.health`). No new endpoint is invented; `/health` is already in
+   `Endpoint.kt` and the parity gate.
+3. `AuthRepository` captures it during the existing connect probe and stores it on
+   `ServerAccount.serverVersion` (optional, so records written before the pin decode unchanged).
+   `AuthStatusResponse` keeps its shape; the probe returns `ServerProbe(status, version)`.
+4. The note renders through `UntestedHermesVersionNote` on the onboarding Connect page and under
+   the server row in Settings. Missing or blank `version` shows nothing.
+
+**Deviation.** Android never holds the screen after a successful connect, as iOS does: the
+onboarding flow continues into the app by design, and trapping the user on a screen the platform
+treats as finished would be worse than the note landing in Settings. The note therefore appears
+on the Connect page as soon as the probe reports an untested release and stays visible under
+Settings → Servers afterwards. Login is never blocked either way.
+
+**Advancing the pin.** Edit both lines of `HERMES_AGENT_TESTED_SHA` and `TESTED_RELEASE`
+together; the pin test keeps them equal. Later iOS pin bumps (`1ba4db7b`, `88576881`,
+`b82cd90f`, `a1d4e5c9`) stay separate ledger rows.
+
+**Reviewer check.**
+
+```sh
+grep -rn 'HERMES_AGENT_TESTED_SHA\|HermesAgentVersion' android/app/src docs/porting
+```
