@@ -169,3 +169,21 @@ a separate decision.
 Until the classifier changes, the only reliable workaround is to keep re-running `PR CI` until a
 macOS runner is free, and to read `Kotlin, Lint, Build And Parity` — not `CI Gate` — as the
 Android verdict.
+
+## 7. Update — one merge taken on this evidence (tick 27)
+
+`#131` (relay FCM HTTP v1 sender, `relay/**` + docs only) was merged as `ed858389` after the
+starvation repeated a fourth time. The merge did **not** change gate policy; it recorded why the
+red check was not a code verdict:
+
+- `GET /branches/master/protection` → *Branch not protected*; `/rulesets` → `[]`. `CI Gate` is
+  advisory, exactly as §1 states.
+- `Build and Test` on that head: started 13:15:07Z, cancelled 13:30:08Z, **zero steps** — never
+  acquired a runner. `Detect changed paths` passed.
+- The diff does not enter the Gradle build (`relay/**`, `docs/**`), so the APK could not regress.
+- Measured on the merged sha: `python3 -m unittest relay.test_relay` → `Ran 46 tests … OK`.
+
+This is not a precedent for merging app-code PRs around the gate: for `android/**` the real gate
+is `android-ci.yml`, and a red `CI Gate` there means reading that run, not this document. The
+classifier edit in §5 remains **unmade** and is still the maintainer's call.
+
