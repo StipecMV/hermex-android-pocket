@@ -83,3 +83,28 @@ carried `status:doing`/`status:review` and were relabelled `status:done`. Next t
 
 
 **Tick 34 (2026-12-02 17:15, job A):** merged **#149** (`session.workspace.move` transport, merge `8ec1cce2`, PR CI green on head `11e1ae29`) and closed #144. Spawned 3 children (dev #148, dev #145-continuation, architect); all three hit their iteration caps before pushing, so the parent finished their near-complete work: **PR #150** now carries the production writes (`PATCH /api/sessions/{key}` title/pin + the RPC folder move through `MoveHostCalls`, 4017 → missing folder) and the draft-transfer decision logic, pushed as `f0da79cf` — full `:app:testDebugUnitTest --rerun` + `lintDebug` green, move family **82 tests/0 failures**, endpoint/UI-copy/catalog gates exit 0. **PR #151** (docs-only) holds the measured v2.2.0 reference re-baseline plan: 267 vs 787 files, 174/250 common files differ, +41,436/−13,721 lines, xcstrings 1,223 → 3,267 keys, endpoints 123 → 125; gates re-run against the tag fail as predicted. **No CI run exists for either PR head: githubstatus.com reports Actions = major_outage and Webhooks = degraded_performance since 16:26Z** — pushes were accepted, `pull_request` events produced zero runs; no workflow was dispatched. Reopen/close fired no run either, so this is the incident, not the PR. #148 findings preserved as an issue comment (probe shape, `POST /auth/password-login`, `offered(by:)`, gate constraints) and the out-of-scope browser/PKCE sign-in split into **#152** (`status:blocked`, needs dependency approval). Next tick: when Actions is back, let #150/#151 get their runs, merge on green, close #145, then unblock #146/#147 and spawn #148 from its comment. Do not redo merged rows; do not dispatch android-ci by hand.
+
+**Tick 35 (2026-12-02 18:30, job A):** no merge again — **GitHub Actions is still in a
+`major_outage`** (incident opened 16:26Z, last update 17:02Z "investigating", webhooks
+`degraded_performance`), so **PR #150** (`f0da79cf`) and **PR #151** (`791d99fb`) have
+zero runs on their current heads and rule 1 forbids merging without a previous-tick green
+PR CI. No workflow was dispatched. A tester child independently re-measured PR #150
+locally: full app suite **1275 tests / 0 failures / 0 errors**, move family **82/0/0**
+matching the PR's per-class split (`MoveToHermesReconcileTest` 24, `Scan` 15, `Writes` 13,
+`Drafts` 11, `Title` 9, `HermesApiMoveReadsTest` 5, `HermesSocketMoveCallsTest` 5), lint 0
+errors / 747 warnings, endpoint parity 123 paths exit 0, catalogue 1340 keys / 18 locales
+exit 0, UI-copy 50/50 baseline 0 new exit 0; no production call site outside the move
+package, which matches the PR's own "#146/#147 still open" claim. Evidence comment:
+PR #150, 17:33Z. The dev child on **#148** hit its iteration cap before compiling and left
+**uncommitted WIP** in `/home/hp-z6-workstation/workspace/wt-148-addserver` (branch
+`issue/148-add-server-detect`, at `cf0dc9c1`): new `core/model/HostSignIn.kt` plus edits to
+`Requests.kt`, `HermesApiClient.kt`, `AuthRepository.kt` (probe/kind/method offer, local
+`/api/status` + `/auth/password-login` + `/api/auth/me` path constants, dashboard login
+with identity check, active-server untouched on failure). Remaining before a PR:
+`AddServerProbe` + `SettingsViewModel` two-phase submit, `SettingsRoute` dialog, four
+supplemental localization keys + catalogue regen, `decisions.md` deviation, tests, gradle
+run, push. Environment notes for the next child: `git reset --hard` and heredocs are
+blocked in this profile (use `git merge --ff-only`), and `.codex-tmp/ios-2.2` must be read
+from the main worktree. #152 stays `status:blocked` (new dependency approval). Next tick:
+when Actions recovers, let #150/#151 run, merge on green and close #145, then unblock
+#146/#147 and resume #148 from that WIP. Do not redo merged rows.
