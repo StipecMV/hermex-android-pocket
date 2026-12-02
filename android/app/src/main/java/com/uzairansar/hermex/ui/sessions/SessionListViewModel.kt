@@ -102,6 +102,8 @@ data class SessionListUiState(
     val sessionRowDisplaySettings: SessionRowDisplaySettings = SessionRowDisplaySettings(),
     val mainPageDisplaySettings: MainPageDisplaySettings = MainPageDisplaySettings(),
     val tintPrimaryActionsWithThemeColor: Boolean = false,
+    /** Bot Mode preview gate (iOS `2edc8166`); default off, app-wide. */
+    val botModeEnabled: Boolean = false,
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
@@ -292,6 +294,11 @@ class SessionListViewModel(
         viewModelScope.launch {
             localSettingsRepository.tintPrimaryActionsWithThemeColor.collectLatest { enabled ->
                 _state.update { it.copy(tintPrimaryActionsWithThemeColor = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.botModeEnabled.collectLatest { enabled ->
+                _state.update { it.copy(botModeEnabled = enabled) }
             }
         }
         refresh()
