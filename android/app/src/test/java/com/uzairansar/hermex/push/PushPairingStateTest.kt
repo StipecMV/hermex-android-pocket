@@ -90,6 +90,15 @@ class PushPairingStateTest {
     }
 
     @Test
+    fun anAnswerWithNoUsableKeysAtAllIsAlsoAMalformedHost() {
+        // `PushPairingRead.Unusable`: a 200 whose body never became a pairing (#141).
+        assertEquals(
+            PushPairingState.Failed(PushPairingStage.HostKeys, PushPairingFailure.MalformedKeys),
+            next(PushPairingState.ReadingHostKeys, PushPairingEvent.HostKeysMalformed),
+        )
+    }
+
+    @Test
     fun anOffOrUnmountedPluginIsReportedAsSuch() {
         assertEquals(
             PushPairingState.Failed(

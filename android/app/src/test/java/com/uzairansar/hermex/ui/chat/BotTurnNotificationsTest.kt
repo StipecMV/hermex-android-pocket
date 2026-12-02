@@ -60,17 +60,21 @@ class BotTurnNotificationsTest {
 
     /** The sessions `AppContainer.pushSession` builds, over a memory document. */
     private fun session(store: PushPairingStore): HermesPushPairingSession =
-        HermesPushPairingSession.forServer(serverKey, store) {
-            PushDeviceRegistrar(
-                store = store,
-                relay = FakeRelay(),
-                identity = PushDeviceIdentity(
-                    applicationId = "sk.stipecmv.hermex.pocket",
-                    environment = PushRelayEnvironment.Production,
-                    appInstanceId = instance,
-                ),
-            )
-        }
+        HermesPushPairingSession.forServer(
+            serverKey = serverKey,
+            store = store,
+            registrar = {
+                PushDeviceRegistrar(
+                    store = store,
+                    relay = FakeRelay(),
+                    identity = PushDeviceIdentity(
+                        applicationId = "sk.stipecmv.hermex.pocket",
+                        environment = PushRelayEnvironment.Production,
+                        appInstanceId = instance,
+                    ),
+                )
+            },
+        )
 
     private fun notifications(
         session: HermesPushPairingSession,

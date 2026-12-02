@@ -78,10 +78,11 @@ that need a surface that does not exist yet.
 
 ### Still open
 
-4. Enable stays unreachable: `Registrar.deviceRegistrationAvailable` is `false` until a
-   device-token provider (FCM, F8) and a host `pairing` read exist (`PushPairingHostApi` has
-   the decoder but no client; see `docs/porting/push-pairing-host-api.md`). The row still
-   explains "this build can't receive push".
+4. Enable is wired since #141: `Registrar` takes the FCM token provider and the host `pairing`
+   read, runs them in machine order (host keys → token → relay) and maps the plugin's answers
+   to the row (`RelayUrlUnset` → 409, `RouteMissing` → not ready, keys it could not use →
+   malformed). What remains is the real-device check below (#113): a phone, a signed-in host
+   and a relay that accepts the device.
 5. The turn card lives as long as the chat screen does. A card that keeps updating after the
    user leaves the chat needs a turn feed above the screen; that is the same socket/relay
    intake as FCM (#110, intake seam `RelayPushIntake` in PR #118, not on master), where a turn

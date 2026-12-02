@@ -68,7 +68,7 @@ class HermesPushSessionConstructionTest {
             (state as PushPairingState.Paired).pairing.relayUrl,
         )
         assertTrue("a paired phone can always be turned off", session.teardownAvailable)
-        assertFalse("this build still has no token provider (F8)", session.deviceRegistrationAvailable)
+        assertFalse("no providers passed in, so no enable run is offered", session.deviceRegistrationAvailable)
     }
 
     @Test
