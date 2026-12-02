@@ -215,6 +215,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.shared.ModelPickerSelection
+import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
+import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
 import com.uzairansar.hermex.ui.workspace.WorkspaceManagerDialog
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 
@@ -2887,10 +2890,10 @@ private fun ModelPickerDialog(
     var searchText by rememberSaveable { mutableStateOf("") }
     var customModelId by rememberSaveable { mutableStateOf("") }
     var customProviderId by rememberSaveable { mutableStateOf("") }
-    var expandedGroupIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var collapsedSearchGroupIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val query = searchText.trim()
-    val providerChoices = remember(models, selected) { modelProviderChoices(models, selected) }
+    val providerChoices = remember(models) {
+        ModelPickerSelection.providerChoices(models, emptyList()).map { ModelProviderChoice(id = it.id, name = it.name) }
+    }
     val customOption = remember(customModelId, customProviderId) {
         val modelId = customModelId.trim()
         val providerId = customProviderId.trim().lowercase(Locale.US)
@@ -2901,27 +2904,15 @@ private fun ModelPickerDialog(
         }
     }
     val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query) {
-        val catalogGroups = modelCatalogGroups(models)
-            .mapNotNull { group ->
-                val filteredModels = group.models.filter { model -> model.matchesModelQuery(query) }
-                if (filteredModels.isEmpty()) {
-                    null
-                } else {
-                    group.copy(models = filteredModels)
-                }
-            }
         customModelGroups(
             catalogModels = models,
             selected = selected,
             favoriteKeys = favoriteKeys,
             recentKeys = recentKeys,
             query = query,
-        ) + catalogGroups
+        ) + ModelPickerSelection.groups(models, emptyList(), query, idPrefix = "catalog")
     }
 
-    LaunchedEffect(query) {
-        collapsedSearchGroupIds = emptySet()
-    }
     LaunchedEffect(providerChoices, selected) {
         if (customProviderId.isBlank()) {
             customProviderId = selected?.normalizedProvider ?: providerChoices.firstOrNull()?.id.orEmpty()
@@ -2932,102 +2923,57 @@ private fun ModelPickerDialog(
         title = "Choose Model",
         onDismiss = onDismiss,
     ) {
-        Column(Modifier.fillMaxSize()) {
-            OutlinedTextField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                placeholder = { Text(localizedString("Search models")) },
-                singleLine = true,
-                shape = HermexCardShape,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("model_picker_list"),
-            ) {
-                item("custom-model-entry") {
-                    CustomModelEntry(
-                        modelId = customModelId,
-                        providerId = customProviderId,
-                        providerChoices = providerChoices,
-                        customOption = customOption,
-                        isFavorite = customOption?.favoriteKeyOrNull()?.let { it in favoriteKeys } == true,
-                        onModelIdChange = { customModelId = it },
-                        onProviderIdChange = { customProviderId = it },
-                        onUseCustom = { option -> onSelect(option) },
-                        onToggleFavorite = { option -> onToggleFavorite(option) },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                when {
-                    models.isEmpty() && modelGroups.isEmpty() -> {
-                        item("empty-models") {
-                            EmptyPickerMessage("No models available.")
-                        }
-                    }
-                    modelGroups.isEmpty() -> {
-                        item("empty-search") {
-                            EmptyPickerMessage("No models match the search.")
-                        }
-                    }
-                    else -> {
-                        modelGroups.forEach { group ->
-                            val expanded = if (query.isEmpty()) {
-                                group.id in expandedGroupIds
+        SharedModelPickerSurface(
+            query = searchText,
+            onQueryChange = { searchText = it },
+            groups = modelGroups,
+            hasCatalogModels = models.isNotEmpty(),
+            isSelected = { model -> ModelPickerSelection.isSelected(model, selected) },
+            onSelect = onSelect,
+            header = {
+                CustomModelEntry(
+                    modelId = customModelId,
+                    providerId = customProviderId,
+                    providerChoices = providerChoices,
+                    customOption = customOption,
+                    isFavorite = customOption?.favoriteKeyOrNull()?.let { it in favoriteKeys } == true,
+                    onModelIdChange = { customModelId = it },
+                    onProviderIdChange = { customProviderId = it },
+                    onUseCustom = { option -> onSelect(option) },
+                    onToggleFavorite = { option -> onToggleFavorite(option) },
+                )
+            },
+            rowTrailing = { model, allowsDelete ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { onToggleFavorite(model) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            if (model.favoriteKeyOrNull()?.let { it in favoriteKeys } == true) "\u2605" else "\u2606",
+                            color = if (model.favoriteKeyOrNull()?.let { it in favoriteKeys } == true) {
+                                Color(0xFFFFB300)
                             } else {
-                                group.id !in collapsedSearchGroupIds
-                            }
-                            item("header-${group.id}") {
-                                ModelGroupHeader(
-                                    group = group,
-                                    expanded = expanded,
-                                    onToggle = {
-                                        if (query.isEmpty()) {
-                                            expandedGroupIds = if (expanded) {
-                                                expandedGroupIds - group.id
-                                            } else {
-                                                expandedGroupIds + group.id
-                                            }
-                                        } else {
-                                            collapsedSearchGroupIds = if (expanded) {
-                                                collapsedSearchGroupIds + group.id
-                                            } else {
-                                                collapsedSearchGroupIds - group.id
-                                            }
-                                        }
-                                    },
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            if (expanded) {
-                                items(
-                                    group.models,
-                                    key = { model -> "model-${group.id}-${model.favoriteKeyOrNull() ?: model.hashCode()}" },
-                                ) { model ->
-                                    ModelOptionRow(
-                                        model = model,
-                                        selected = model.matchesSelection(selected),
-                                        isFavorite = model.favoriteKeyOrNull()?.let { it in favoriteKeys } == true,
-                                        allowsDelete = group.allowsDelete,
-                                        onSelect = { onSelect(model) },
-                                        onToggleFavorite = { onToggleFavorite(model) },
-                                        onDelete = { onDeleteSavedCustom(model) },
-                                    )
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        modifier = Modifier.padding(start = 52.dp),
-                                    )
-                                }
-                            }
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    if (allowsDelete) {
+                        TextButton(
+                            onClick = { onDeleteSavedCustom(model) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                localizedString("Delete"),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -3117,164 +3063,10 @@ private fun CustomModelEntry(
     }
 }
 
-@Composable
-private fun ModelGroupHeader(
-    group: ModelPickerGroup,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (expanded) "\u2304" else "\u203a",
-            modifier = Modifier.width(18.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-        Text(
-            group.name,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            group.models.size.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-        )
-    }
-}
-
-@Composable
-private fun ModelOptionRow(
-    model: ModelSummary,
-    selected: Boolean,
-    isFavorite: Boolean,
-    allowsDelete: Boolean,
-    onSelect: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(HermexCardShape)
-                .clickable(onClick = onSelect)
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (selected) "\u2713" else "",
-                modifier = Modifier.width(18.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    model.displayModelTitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val modelId = model.modelIdentifier
-                if (!modelId.isNullOrBlank() && modelId != model.displayModelTitle) {
-                    Text(
-                        modelId,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                    )
-                }
-                model.normalizedProvider?.let { provider ->
-                    Text(
-                        provider,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                    )
-                }
-            }
-        }
-        TextButton(
-            onClick = onToggleFavorite,
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-        ) {
-            Text(
-                if (isFavorite) "\u2605" else "\u2606",
-                color = if (isFavorite) Color(0xFFFFB300) else MaterialTheme.colorScheme.secondary,
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        if (allowsDelete) {
-            TextButton(
-                onClick = onDelete,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    localizedString("Delete"),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-    }
-}
-
-private data class ModelPickerGroup(
-    val id: String,
-    val name: String,
-    val providerId: String?,
-    val models: List<ModelSummary>,
-    val allowsDelete: Boolean = false,
-)
-
 private data class ModelProviderChoice(
     val id: String,
     val name: String,
 )
-
-private fun modelCatalogGroups(models: List<ModelSummary>): List<ModelPickerGroup> {
-    val grouped = linkedMapOf<String, MutableList<ModelSummary>>()
-    val names = linkedMapOf<String, String>()
-    val providerIds = linkedMapOf<String, String?>()
-
-    models.forEach { model ->
-        val providerId = model.normalizedProvider
-        val groupId = providerId?.lowercase(Locale.US) ?: "default-models"
-        grouped.getOrPut(groupId) { mutableListOf() } += model
-        names.putIfAbsent(groupId, providerId ?: "Model")
-        providerIds.putIfAbsent(groupId, providerId)
-    }
-
-    return grouped.map { (groupId, groupModels) ->
-        ModelPickerGroup(
-            id = "catalog-$groupId",
-            name = names[groupId].orEmpty().ifBlank { "Model" },
-            providerId = providerIds[groupId],
-            models = groupModels,
-        )
-    }
-}
 
 private fun customModelGroups(
     catalogModels: List<ModelSummary>,
@@ -3282,18 +3074,18 @@ private fun customModelGroups(
     favoriteKeys: List<ModelFavoriteKey>,
     recentKeys: List<ModelFavoriteKey>,
     query: String,
-): List<ModelPickerGroup> {
+): List<SharedModelPickerGroup> {
     val catalogKeys = catalogModels.mapNotNull { it.favoriteKeyOrNull() }.toSet()
     val storedCustomModels = (catalogModels.visibleFavoriteModels(favoriteKeys) +
         catalogModels.visibleRecentModels(recentKeys, favoriteKeys))
         .distinctBy { it.favoriteKeyOrNull() }
         .filter { model ->
             val key = model.favoriteKeyOrNull()
-            key != null && key !in catalogKeys && model.matchesModelQuery(query)
+            key != null && key !in catalogKeys && ModelPickerSelection.matchesQuery(model, query)
         }
     val selectedCustom = selected
-        ?.takeIf { selectedModel -> catalogModels.none { it.matchesSelection(selectedModel) } }
-        ?.takeIf { it.matchesModelQuery(query) }
+        ?.takeIf { selectedModel -> catalogModels.none { ModelPickerSelection.isSelected(it, selectedModel) } }
+        ?.takeIf { ModelPickerSelection.matchesQuery(it, query) }
         ?.takeIf { selectedModel ->
             val selectedKey = selectedModel.favoriteKeyOrNull()
             selectedKey != null && storedCustomModels.none { it.favoriteKeyOrNull() == selectedKey }
@@ -3302,9 +3094,9 @@ private fun customModelGroups(
     return buildList {
         if (selectedCustom != null) {
             add(
-                ModelPickerGroup(
+                SharedModelPickerGroup(
                     id = "current-custom-model",
-                    name = "Current Custom",
+                    title = "Current Custom",
                     providerId = null,
                     models = listOf(selectedCustom),
                 ),
@@ -3312,9 +3104,9 @@ private fun customModelGroups(
         }
         if (storedCustomModels.isNotEmpty()) {
             add(
-                ModelPickerGroup(
+                SharedModelPickerGroup(
                     id = "saved-custom-models",
-                    name = "Saved Custom",
+                    title = "Saved Custom",
                     providerId = null,
                     models = storedCustomModels,
                     allowsDelete = true,
@@ -3322,31 +3114,6 @@ private fun customModelGroups(
             )
         }
     }
-}
-
-private fun modelProviderChoices(models: List<ModelSummary>, selected: ModelSummary?): List<ModelProviderChoice> {
-    val seen = linkedSetOf<String>()
-    val choices = mutableListOf<ModelProviderChoice>()
-
-    selected?.normalizedProvider?.let { providerId ->
-        if (seen.add(providerId.lowercase(Locale.US))) {
-            choices += ModelProviderChoice(id = providerId, name = providerId)
-        }
-    }
-    modelCatalogGroups(models).forEach { group ->
-        val providerId = group.providerId ?: return@forEach
-        if (seen.add(providerId.lowercase(Locale.US))) {
-            choices += ModelProviderChoice(id = providerId, name = group.name)
-        }
-    }
-
-    return choices
-}
-
-private fun ModelSummary.matchesModelQuery(query: String): Boolean {
-    if (query.isBlank()) return true
-    return listOfNotNull(displayModelTitle, modelIdentifier, normalizedProvider)
-        .any { value -> value.contains(query, ignoreCase = true) }
 }
 
 @Composable

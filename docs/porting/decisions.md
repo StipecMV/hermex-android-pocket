@@ -337,6 +337,21 @@ grep -rn 'preview_key\|install_key\|install_hash\|hermex-preview-v1\|RelayPushCo
   android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
 ```
 
+## Shared model picker (ios 2739afe3 + b4f1d4b4)
+
+Android keeps one picker implementation in `android/app/src/main/java/com/uzairansar/hermex/ui/shared/SharedModelPicker.kt`:
+
+- `ModelPickerSelection` — pure selection/mapping policy: case-insensitive `(modelID, providerID)` matching, bare model ID = "server default" wildcard, provider-grouped catalog with provider display names, query matching on title/ID/provider.
+- `SharedModelPickerSurface` — the single list body (search field, collapsible provider groups, shared row geometry, checkmark pill, empty/error/loading states). The composer injects its custom-model entry and favorite/delete actions; Settings > Default Model injects the custom-model ID field and save action.
+- `ProfilePickerSelection` + `SharedPickerRow` — the Default Profile sheet uses the same row geometry and the same selection rule, with the "Server Default" badge kept distinct from the current default.
+
+Deviations from iOS, per the functional-parity rule:
+
+- The composer opens a `ModalBottomSheet` and Settings keeps an `AlertDialog` (iOS uses one `.sheet` preset pair). Sharing is at the surface/policy level, not the container, so existing dialog chrome and test tags stay stable.
+- The iOS empty/load-failure `ContentUnavailableView`s become in-list empty states with the same localized copy; there is no `.searchable` nav-bar search, the shared search field stays inline.
+- Profile glyphs resolved from `profile.provider` are not drawn on Android; the row keeps the provider in its details line instead.
+- Persistence keys, send-time resolution and both save paths are untouched.
+
 ### ADR-16 — a bot's face and name are the host's look block, resolved once in `ui/bots`
 
 Status: accepted after PR #85 (`492afe81`, #38). Adds a read path that never enters ADR-12's tree:
