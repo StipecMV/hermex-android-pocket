@@ -180,3 +180,86 @@ that allow-list, not the whole package.
    or `okhttp3`; the allowed surface is `HermesMethod`, `HermesCalls` and the event vocabulary.
 4. **No unsettled keyed write.** A reply await settles on socket loss or a deadline:
    `HermesSocketClient` drops pending callbacks uninvoked, so `fileAttach` hangs on a mid-attach drop.
+
+### ADR-14 — the durable copy of a staged attachment is a draft artifact, not a transport one
+
+Status: accepted after PR #71 (`1a9f409b`, #31). Extends ADR-13; amends no rule of ADR-12's
+transport half, because the change lands entirely above it.
+
+**Decision.** The seam still holds. PR #71 adds one owner — the *durable copy* of a staged
+attachment belongs to the draft record in `ui/chat` — and hands transport nothing new.
+`:core:hermes-transport` still owns only the protocol words (`HermesMethod.FileAttach`,
+`HermesAttachment(path, mime)`, `HermesCalls`' `attachments` array) and is still byte-blind and
+file-blind: `core/hermes-transport/src/main/kotlin` has no `java.io` or `java.nio` import, and no
+`draft`, `upload`, `attachment`-lifecycle or `filesDir` knowledge. `data/transport/**` was not
+touched by the PR; the six files there are the same six. Everything PR #71 adds —
+`ComposerDraftAttachmentStore`, `DraftAttachmentRestorePolicy`, `PersistedDraftAttachment`, the
+restore pass in `ChatViewModel` — sits above `data/`, plus one wiring line at `ChatRoute:257`.
+
+The three questions asked of it:
+
+1. **Does chat reach into transport internals?** No. `ComposerDraftAttachmentStore.kt` imports
+   `java.io.*`, `kotlinx.serialization.*` and `core/model/UploadResponse` only; PR #71 adds no
+   `transport` symbol to `ui/chat`. The restore pass re-uploads through the *existing*
+   `hostAttachmentUploader(repository, sessionId)` → `ChatRepository.upload` + `attachHostFile` →
+   `HostChatSession.fileAttach`, i.e. the same route a first attach already takes, with the same
+   `if (repository.canOpenHostSession)` dialect split as `ChatViewModel:1502`. No socket call is
+   written from the view model, and no frame type appears.
+2. **Does it duplicate persistence that belongs in transport?** No — transport has no persistence
+   to duplicate, by ADR-12 rule 2. The draft document is already `ChatPendingStateStore`'s,
+   keyed by SHA-256 of server URL + session; PR #71 adds a `draftAttachments` field and lifts the
+   class behind `ChatPendingStatePersisting` so a fake can stand in. The copy is not a socket or
+   session cache: it exists because the *host's* upload inbox dies with the session, which is a
+   fact the chat acts on and transport never needs to model.
+3. **Does chat hold bytes where `file.attach` should map a file?** No. The primitive maps a path
+   (`path` + `mime`, ADR-13 rule 2); the bytes never approach it. A copy is read only to re-run
+   the plain-REST upload, and the persisted `UploadResponse.path` is deliberately never a restore
+   source — that refusal *is* the fix, not a leak.
+
+**Why.** The two lifetimes are different, and mixing them is what would break the seam. A host
+socket is open → attached → detached per composer open; a draft outlives every one of those, and
+outlives the session it was written in. Binding bytes to the socket would make transport stateful
+and cost it the JVM-only, no-Robolectric test story ADR-12 buys (`MockWebServer`, no Android
+types). Binding bytes to the session inbox is what iOS `1a9f409b` fixed: the server drops the
+inbox with the session, so the reference survives while the file does not. Keeping the copy in an
+app-private directory that only the draft record names is the smallest thing that makes a reopen
+sound, and every failure mode the PR chose — banner, retry-on-next-open, an awaiting-restore
+record kept out of the composer strip so a dead path can never be sent — is decidable above the
+seam without transport knowing a copy exists. The settings half of the same iOS commit is
+`skip-platform` (Android holds no new-chat composer), so it moves nothing either.
+
+**What it forbids.**
+
+1. **No copy knowledge in transport.** No `java.io`/`java.nio`, `File`, `filesDir`, plain-name
+   validation, `composer-drafts`, retention window or sweep in `:core:hermes-transport` or
+   `data/transport/**`. `HermesAttachment` keeps `path` + `mime` and gains no third key.
+2. **No draft state in transport, and no socket state in the record.** A socket drop must not
+   delete a copy; a detach must not be what triggers a sweep. `PersistedDraftAttachment` must not
+   gain a session id, subscription id, `FileAttachReply` or socket state — its fields stay the
+   `UploadResponse`, the copy's `fileName`, and `awaitingRestore`.
+3. **No second upload/attach route.** The restore pass goes through
+   `HostAttachmentUploader.uploadAndAttach` like every other attach; a restore that POSTs
+   `/api/upload` or writes `file.attach` on its own is the boundary moving. `UploadResponse.path`
+   is never a restore source, and the composer strip may not show a record whose copy has not
+   been re-attached this open.
+4. **A sweep may only delete a copy it can prove unreferenced by *every* draft.** The store is
+   constructed once for the app (`ChatRoute:257`, `filesDir/composer-drafts`) but both call sites
+   pass `referencedDraftAttachmentCopies()` — the opening view model's records only
+   (`ChatViewModel:1399`, `1434`, `1484`). Opening chat A therefore deletes chat B's copies once
+   they are 7 days old, and B reopens with "no longer available". Until the referenced set is the
+   union over all draft documents, or the directory is scoped by the draft key, the age-gated
+   sweep must not run with a single draft's references. This is a chat-layer defect, not a
+   boundary one; it is recorded here because the copy's ownership is what makes it wrong.
+
+**Reviewer check.** Two greps must stay empty, and one read decides the rest:
+
+```sh
+grep -rn 'java\.io\|java\.nio\|filesDir\|composer-drafts' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/data/transport
+grep -rn 'HermesSocketClient\|HermesServerFrame\|HermesSocketHostTransport' \
+  android/app/src/main/java/com/uzairansar/hermex/ui/chat/ComposerDraftAttachmentStore.kt
+```
+
+The read: a diff that restores an attachment must route it through `hostAttachmentUploader` and
+must not read `record.upload.path` as a file location. A copy referenced by a field other than
+`PersistedDraftAttachment.fileName` is the boundary moving.
