@@ -875,3 +875,79 @@ grep -rni 'push' android/core/hermes-transport/src
 One read: a tap reaches `decide` and leaves as one `Effect`; work starts only through the session, and the
 session — not the screen — calls the registrar. A `ui/` file naming `PushDeviceRegistrar`, reading
 `.pairing`, or answering "still paired" without `PushPairingMachine` is the boundary moving.
+
+### ADR-20 — one relay contract carries both platforms: iOS by bundle_id, Android by applicationId + FCM token
+
+**Numbering.** `ADR-19` is the last section above, so this is `ADR-20`. No existing ADR is renumbered or
+rewritten.
+
+Status: recorded before any Android device can register — `PushRelayDeviceApi` and
+`PushDeviceRegistrar` exist, but no transport dials a relay (`push-relay.md`, "What is missing").
+ADR-18 owns what the registrar persists and who may call it; ADR-15 owns where a preview is opened.
+This ADR moves neither: it fixes the one wire contract both platforms register against, so the relay
+is extended once instead of per client.
+
+**Decision.** The relay is one service with one device document and one registration body for both
+platforms. A device is keyed by `(install_hash, device_token)`: `install_hash` is `sha256(install_key)`
+and indexes the install, `device_token` is the APNs or FCM token. `bundle_id`, `environment`,
+`platform` and token provenance are attributes of that document, never part of its key — the same
+token under two installs is two devices, and revoking one deletes one token.
+
+1. **The body does not grow.** Registration sends exactly what
+   `PushRelayDeviceApi.registrationBody` already builds — `device_token`, `bundle_id`, `environment`,
+   `prefs` (`replies`, `mute_subagents`, `previews`, `presence_suppression`) — and nothing else: no
+   `platform`, no `token_source`, no app instance id. The relay refuses an unknown body key with 400
+   (`PushDeviceIdentity.kt:42-44`), so a client that adds a field the relay did not ask for is a
+   broken enable, not a richer document. "This is Android" is said by `bundle_id`, not by a new key.
+
+2. **`bundle_id` is the platform discriminator.** Android sends `sk.stipecmv.hermex.pocket`, the
+   Gradle `applicationId` (`android/app/build.gradle.kts:23`) — never `com.uzairansar.hermex`, which
+   is only the Kotlin `namespace` (`:19`) and names no installable app. iOS sends its own bundle id
+   unchanged. The relay derives the stored `platform` (`android` | `ios`) from the bundle id against
+   the mapping its operator configures, and records token provenance (`fcm` vs `apns`) from that same
+   entry — never guessed: a token presented for a bundle id with no registered provenance is rejected
+   (400), not defaulted to APNs. The phone sends neither value.
+
+3. **`environment` is the build's own declaration.** Android sends `sandbox` for a debug build and
+   `production` for release (`PushRelayEnvironment.forBuild(BuildConfig.DEBUG)`,
+   `PushDeviceIdentity.kt:22`, `:64`); iOS sends the `aps-environment` entitlement's value. The relay
+   stores what it is told and may reject a mismatch with the token, but never infers the environment
+   from the token, the build type or the platform.
+
+4. **The privacy shape is single and unchanged.** The relay stores `install_hash`, device tokens and
+   the cleartext envelope fields, never `preview_key`, a title, body, `bot_name` or approval text.
+   `sealed` passes through byte-identical in both directions: the relay neither opens nor re-encodes
+   it. `install_hash` stays `sha256(install_key)`; revoke is
+   `DELETE …/devices/{device_token}` and deletes the token with the document. Android draws the
+   notification in-process (`FirebaseMessagingService` → `AndroidRelayPushNotificationSink`), with no
+   notification-service extension, so the app process remains the only decryptor — ADR-15 rule 2,
+   now true for both platforms instead of by APNs accident.
+
+5. **One contract, two transports.** The route set is unchanged — `POST …/devices` register/refresh,
+   `DELETE …/devices/{token}` revoke, `POST …/notify` self-test. Only dispatch behind an accepted
+   device differs, APNs or FCM, chosen by the provenance recorded in rule 2.
+
+**Consequence.** A relay that understands only APNs fields must be extended before an Android device
+can register: accept `sk.stipecmv.hermex.pocket`, key by `(install_hash, device_token)`, dispatch FCM.
+That is the relay's work, not this client's — and the fork still bundles no default relay: the URL
+comes from the host's pairing document and a host without one answers 409, so an Android build that
+finds no relay cannot fall back to a public one. What the registrar persists stays ADR-18's; what a
+tap does with an arriving push stays ADR-19's.
+
+**Reviewer check.**
+
+```sh
+APP=android/app/src/main/java/com/uzairansar/hermex/push
+# 1. the wire names applicationId, not the namespace — one hit each, the body and its source
+grep -rn 'put("bundle_id"' $APP
+grep -rn 'BuildConfig.APPLICATION_ID' $APP
+# 2. no platform or provenance field on the wire — empty
+grep -rn '"platform"\|"token_source"\|"apns"\|"fcm"' $APP
+# 3. the body is still four keys
+grep -n 'put("' $APP/PushRelayDeviceApi.kt
+```
+
+One read: both platforms post the same four fields to the same route; `bundle_id` says which app and
+which provider, and the relay stores that beside `(install_hash, device_token)`. A registration body
+carrying `platform`, a `bundle_id` equal to the namespace, or a relay defaulting an unlabelled token
+to APNs is this contract broken.
