@@ -126,8 +126,15 @@ confirm on `master` afterwards. A red `master` is the next tick's first priority
 
 ### The release gate (job B)
 
-1. Read `PHASES.md`. If the current phase still has open `status:todo`/`doing`/`review` issues in
-   its area, do nothing and report `waiting: <n> open`.
+1. Read `PHASES.md` and release **every phase that is `done` but not yet in a release tag** — one
+   release can cover several phases at once (1.1.16 covers F4, F5 and F6). Do nothing and report
+   `waiting: <reason>` only when there is no unreleased `done` phase, `master` CI is red, the
+   version already has a tag, or an issue labelled `priority:release-fix` is open.
+
+   **Open pull requests from later phases never block a release.** They used to: the gate demanded
+   zero open PRs, which is never true while the next phase keeps opening them, so F4, F5 and F6
+   reached `done` with no candidate cut for 143 commits. Released phases are marked
+   `done — released <tag>` in `PHASES.md`, which is what tells the gate the work is out.
 2. If the block is complete and `master` CI is green: bump `versionCode`/`versionName`, commit,
    push, `gh workflow run android-named-release.yml -f tag_name=android-v<ver> …`, wait for the
    run, then verify with `aapt2 dump badging` (versionCode + versionName must match the tag).
