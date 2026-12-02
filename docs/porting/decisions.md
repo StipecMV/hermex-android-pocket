@@ -799,3 +799,79 @@ One read: the diff's intake call passes the relay's raw `data` map to
 `AndroidRelayPushNotificationSink.post`, and the registration call takes its keys from
 `PushPairingStore` through the registrar. A screen that builds `{relay}/installs/…` itself, or a
 service that calls `store.save`, is the boundary moving.
+
+### ADR-19 — the screen decides what a tap means, the session decides what runs, the pairing stays in `push/`
+
+Status: recorded after PR #100 (`89c4dc9`, #51). Verdict on that code: **CHANGES** — one line of the
+boundary is broken today (Finding 1). ADR-15 and ADR-18 stand unedited. Paths are relative to
+`android/app/src/main/java/com/uzairansar/hermex/`.
+
+**Decision.** Enable and disable are decided in two layers that may not merge, and neither is the
+screen. *What a tap means* is `ui/push/HermesPushNotificationsPolicy`: `snapshot` (`:156-218`) and
+`decide` (`:225-269`), pure, one action in and at most one `Effect` out. *What runs, and what may be
+persisted* stays `PushPairingMachine` (`push/PushPairingState.kt:77-83`), reached only through
+`HermesPushPairingSession.dispatch`/`provision` (`ui/push/HermesPushPairingSession.kt:21-34`). The
+registrar (`push/PushDeviceRegistrar.kt:63`) may be called by that session's implementation and by
+nothing else. The screen may read `PushPairingState` and one relay **host** string — never a
+`PushPairing`, a key, a token or the store.
+
+| layer | owns | may not |
+|---|---|---|
+| `ui/push` policy + controller (`:225`, `HermesPushNotificationsController.kt:59`) | which effect one tap produces, the copy for every state and failure | advance the machine, write the pairing, build a relay URL, hold a key or token |
+| `push/` session (the port's only implementer) | the events it feeds the machine, the registrar queue, persistence | choose copy, post a banner, rule on a tap |
+| `PushPairingMachine` (`PushPairingState.kt:77`) | the order, `persistable`, `isStillPaired` (`:192`) | do I/O |
+| `PushDeviceRegistrar` (`PushDeviceRegistrar.kt:63`) | the token, the relay calls, the only store writes | be built above `push/` — `create` is `push/`'s own factory (`:215`) |
+| `:core:hermes-transport`, `data/transport/**` | nothing about push (ADR-15) | any of the above |
+
+**Why.**
+
+1. *One copy of the order.* `isStillPaired` is the machine's, called through (`:276`); `decide` gates on
+   `snapshot.action.enabled` (`:229`, `:243`, `:250`), so no button offers a transition the machine refuses.
+2. *One effect is the whole UI contract.* A stale tap returns `Effect.None` (`:236`, `:252`, `:257`), and
+   the section holds no `when` over the state (`HermesPushNotificationsSection.kt:116-129`).
+3. *The screen cannot write because it cannot reach a writer.* `run` refuses without a device token
+   (`HermesPushNotificationsController.kt:94`), `dispatch` forwards to the session (`:101-104`), and the
+   app's only binding is `Unavailable` (`SettingsRoute.kt:187`), inert by design
+   (`HermesPushPairingSession.kt:47-50`) — #51 ends in "this build can’t receive push" (`:330-331`).
+
+**What it forbids.**
+
+1. **No `PushPairing` above `push/`.** `ui/` may take a `PushPairingState`, never dereference `.pairing`.
+2. **No second legality table.** A new state gets a branch in `decide` *and* a transition in the machine.
+3. **No key-bearing event from `ui/`.** The port publishes only the six screen events; `HostKeysRead`,
+   `DeviceTokenMinted` and the `Relay*` answers are the session's.
+4. **No store, registrar, token or key in `ui/`** — ADR-18's grep, unchanged.
+5. **One session per server, built in `push/`** — `SettingsRoute.kt:187`'s unkeyed `remember` is a stub.
+
+**Findings** (reported, not fixed here).
+
+1. **The payload crosses — the CHANGES item.** `:198`/`:212` read `state.pairing.relayUrl` and `:298`
+   reads `state.candidate`'s, so the whole `PushPairing` (`installKey`, `previewKey` —
+   `push/PushPairing.kt:26-27`) is the argument of a `ui/` function on every publish
+   (`HermesPushNotificationsController.kt:111-115`), and `relayHost` (`:453-459`) runs in `ui/`. What must
+   move: the host projection into `push/` (e.g. `PushPairing.relayHost`), so `ui/` reads a string — and
+   ADR-18's grep 2 is empty again.
+2. **The port is wider than the screen, and one doc is stale.** `HermesPushPairingSession.kt:28` admits
+   any `PushPairingEvent`, key-bearing ones included; `SettingsRoute.kt:187` remembers `Unavailable()`
+   without `activeServerKey`; `PushDeviceRegistrar.kt:43` still claims the screen calls the registrar.
+3. **The dialog promises work the phone cannot do.** `ENABLE_DIALOG` (`:136-144`) and `ENABLE_STEPS`
+   (`:122-128`) name install/restart steps; ADR-18 §5 and `deviations.md` row 5 allow only `GET pairing`.
+
+**Reviewer check.**
+
+```sh
+UI=android/app/src/main/java/com/uzairansar/hermex/ui
+# 1. the pairing stops at push/ — empty after Finding 1 is fixed
+grep -rn '\.pairing' $UI
+grep -rn 'relayUrl\|installKey\|previewKey\|registeredToken\|PushPairingStore\|PushDeviceRegistrar' $UI
+# 2. no key-bearing event crosses up — empty
+grep -rn 'HostKeysRead\|DeviceTokenMinted\|RelayAccepted\|RelayRefused' $UI
+# 3. one legality table — one line, the delegation
+grep -rn 'fun isStillPaired' android/app/src/main/java/com/uzairansar/hermex
+# 4. no transport contact — empty
+grep -rni 'push' android/core/hermes-transport/src
+```
+
+One read: a tap reaches `decide` and leaves as one `Effect`; work starts only through the session, and the
+session — not the screen — calls the registrar. A `ui/` file naming `PushDeviceRegistrar`, reading
+`.pairing`, or answering "still paired" without `PushPairingMachine` is the boundary moving.
