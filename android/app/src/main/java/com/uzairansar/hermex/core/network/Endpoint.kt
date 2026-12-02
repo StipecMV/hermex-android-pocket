@@ -11,12 +11,40 @@ sealed class Endpoint(
     data object AuthStatus : Endpoint("/api/auth/status")
     data object Login : Endpoint("/api/auth/login")
     data object Logout : Endpoint("/api/auth/logout")
-    data class Sessions(val includeArchived: Boolean = false, val archivedLimit: Int? = null) : Endpoint(
+    data class Sessions(
+        val includeArchived: Boolean = false,
+        val archivedLimit: Int? = null,
+        /** `all_profiles=1`: every Profile's chats, ignored in the server's isolated-Profile mode. */
+        val allProfiles: Boolean = false,
+        /** A Move to Hermes scan's `profile`; nil leaves the session's active Profile. */
+        val profile: String? = null,
+        val order: String? = null,
+        /** `archived=include|exclude|only`; nil leaves the host's own listing rule. */
+        val archivedMode: String? = null,
+        val limit: Int? = null,
+        val offset: Int? = null,
+    ) : Endpoint(
         "/api/sessions",
         listOf(
             "include_archived" to includeArchived.asIosQueryFlagOrNull(),
             "archived_limit" to archivedLimit?.takeIf { includeArchived }?.toString(),
+            "all_profiles" to allProfiles.asIosQueryFlagOrNull(),
+            "profile" to profile,
+            "order" to order,
+            "archived" to archivedMode,
+            "limit" to limit?.toString(),
+            "offset" to offset?.toString(),
         ),
+    )
+    /**
+     * One session's row on the Hermes host, `GET /api/sessions/{key}?profile=`: the path iOS builds
+     * as `Self.url(base, "api/sessions/\(key)", profile:)`. The key is added as a path segment, so
+     * it is never spliced into a string.
+     */
+    data class SessionRow(val key: String, val profile: String) : Endpoint(
+        "/api/sessions",
+        listOf("profile" to profile),
+        listOf("api", "sessions", key),
     )
     data class SessionsSearch(val query: String, val content: Boolean, val depth: Int) : Endpoint(
         "/api/sessions/search",

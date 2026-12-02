@@ -129,6 +129,32 @@ class HermesApiClient(
     suspend fun logout(): LoginResponse = post(Endpoint.Logout, EmptyBody())
     suspend fun sessions(includeArchived: Boolean = false, archivedLimit: Int? = null): SessionsResponse =
         get(Endpoint.Sessions(includeArchived, archivedLimit))
+
+    /**
+     * Move to Hermes's webui listing (#1213): every chat across Profiles, archived included. The
+     * reply's `all_profiles` says whether the server honoured it or listed one Profile.
+     */
+    suspend fun moveScanListing(): SessionsResponse =
+        get(Endpoint.Sessions(includeArchived = true, allProfiles = true))
+
+    /** One destination-Profile page of a Move to Hermes scan: `order=created`, archived included. */
+    suspend fun scanSessionsPage(profile: String, offset: Int, limit: Int = 100): SessionsResponse =
+        get(
+            Endpoint.Sessions(
+                profile = profile,
+                order = "created",
+                archivedMode = "include",
+                limit = limit,
+                offset = offset,
+            ),
+        )
+
+    /** One session's row on the Hermes host; null when the host has no such session (404). */
+    suspend fun sessionRow(profile: String, key: String): SessionRowResponse? = try {
+        get<SessionRowResponse>(Endpoint.SessionRow(key, profile))
+    } catch (error: ApiError.Http) {
+        if (error.statusCode == 404) null else throw error
+    }
     suspend fun searchSessions(query: String, content: Boolean, depth: Int): SessionSearchResponse =
         get(Endpoint.SessionsSearch(query, content, depth))
     suspend fun session(id: String, includeMessages: Boolean = true, limit: Int? = 50, before: Int? = null): SessionResponse =
