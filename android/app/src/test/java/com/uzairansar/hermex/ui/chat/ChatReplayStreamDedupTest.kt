@@ -66,16 +66,24 @@ class ChatReplayStreamDedupTest {
             val viewModel = ChatViewModel("session-1", repository(server))
                 .also { mainDispatcherRule.trackViewModel(it) }
 
+            val expected = listOf("go", "The report is ready. And so on")
             viewModel.load()
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { viewModel.state.first { state -> state.isStreaming } }
                 withTimeout(5_000) { viewModel.state.first { state -> !state.isStreaming } }
+                // The reveal queue hands the last paced token to the transcript row after the
+                // stream itself has ended, so wait for the settled row instead of sampling it
+                // the instant `isStreaming` flips (a race that failed this test spuriously, #87).
+                runCatching {
+                    withTimeout(5_000) {
+                        viewModel.state.first { state ->
+                            state.messages.map { message -> message.content } == expected
+                        }
+                    }
+                }
             }
 
-            assertEquals(
-                listOf("go", "The report is ready. And so on"),
-                viewModel.state.value.messages.map { it.content },
-            )
+            assertEquals(expected, viewModel.state.value.messages.map { it.content })
         } finally {
             server.close()
         }
