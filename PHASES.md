@@ -16,12 +16,27 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 | F5 | Bots | Bot Screen, avatars, takeover. #36 approvals/questions/credential prompts, #37 tools/reasoning/work progress, #38 Desktop avatars + Profile identity (PRs #85/#86) and #39 tested-agent pin + untested-server warning (PR #93) all merged | done (2026-12-02) — released android-v1.1.16 |
 | F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces. #44 browsed Board restored per server (PR #90) and #45/#46 one shared model picker for composer, Default Model and Default Profile (PR #91) merged | done (2026-12-02) — released android-v1.1.16 |
 | F7 | Push | client groundwork: pairing model, state machine, encrypted per-server store, host contract + tests ([`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md)); preview decryption and tap deep links ([`docs/porting/push-relay.md`](docs/porting/push-relay.md)); #48 honest relay docs, #50 device registration + Keystore credential (PR #98) merged, #51 connection-screen enablement (PR #100, merged). All five F7 issues are closed and their code shipped in android-v1.1.16. **next**: FCM intake + a relay that accepts Android — neither has an issue yet; the app still ships no delivery path | in progress |
-| F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later). #52 the UI-copy CI gate merged (PR #99, baseline 44 literals); #53 the 320-string migration is next; #55 blocked — its Move-to-Hermes report surface is not ported yet | in progress |
-| F9 | Hardening & release | signing, docs, parity report, F-Droid/Play | planned |
+| F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later). #52 the UI-copy CI gate merged (PR #99, baseline 44 literals); #54 streams shared attachments from the provider instead of buffering them (PR #105), #56 toolbar + home chrome triaged already-present (PR #103). #53 the 320-string migration is **held** — its branch imports the 326 keys, but the vendored reference is nine minor versions behind (see the reference note below). #55 blocked — its Move-to-Hermes report surface is not ported yet | in progress |
+| F9 | Hardening & release | signing, docs, parity report, F-Droid/Play. #61 parity report snapshot merged (PR #101: `docs/porting/PARITY-REPORT.md` + `scripts/parity_report.py`, counts recomputed from the ledger) | in progress |
 
 Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
 `docs/porting/`.
+
+> **Blocking reference finding (2026-12-02, tick 8).** The vendored `HermesMobile/`
+> tree is at **iOS 1.4** (last sync commit `ef7e3572 Merge upstream iOS 1.4`), not at
+> `UPSTREAM_PARITY_TAG=v2.2.0`: `Networking/Endpoints.swift` differs from the v2.2.0
+> checkout in 104 lines and `Resources/Localizable.xcstrings` holds 1223 entries
+> against 3267 at the tag. Both parity gates therefore compare the port against a
+> reference nine minor versions behind the target it claims. Options: **(a)** refresh
+> the whole vendored tree to v2.2.0 and re-baseline endpoint parity and the
+> localization catalog (honest; turns both gates red until the newly visible gaps are
+> triaged into the ledger); **(b)** keep 1.4 as the real baseline and stop claiming
+> v2.2.0 parity; **(c)** refresh per layer (endpoints now, catalog with #53, chat tree
+> with F4 follow-up). Recommendation: **(a)**, run as one dedicated phase-gate job —
+> it changes the denominator of the remaining port, so it does not belong inside a
+> sprint tick. Until one is chosen, #53 stays held and no release may call itself
+> 2.2.0 on the strength of the green parity gates.
 
 Version numbering skips `1.2.0`: that tag is inherited from the upstream repo, points
 at pre-fork code, and has no release — reusing it would publish the wrong commit. Bump
