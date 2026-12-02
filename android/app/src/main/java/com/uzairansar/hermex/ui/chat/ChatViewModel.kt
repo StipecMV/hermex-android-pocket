@@ -387,6 +387,8 @@ class ChatViewModel internal constructor(
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
     private var pendingStreamingAssistantText: String = ""
+    /** Replay matcher for the attached stream; a normal stream's matcher never touches content. */
+    private var streamingReplayDeduper = StreamingReplayDeduper(isReplayConnection = false)
     private var streamRecoveryJob: Job? = null
     private var streamRecoveryAttempt = 0
     private var streamLivenessJob: Job? = null
@@ -3496,8 +3498,9 @@ class ChatViewModel internal constructor(
         // Per-run fence: content queued before stream_end after a terminal event must not
         // reach the transcript again (iOS ce911562 / #288).
         val contentFence = ChatStreamContentFence()
-        val replayBaseText = assistantText
-        var replayMatchedPrefixLength = if (replayAfterSeq == 0) 0 else replayBaseText.length
+        // Only a reconnect replays content it already sent; a normal stream appends verbatim
+        // (iOS ebb376bf). `after_seq == 0` means the host re-sends from the start of the run.
+        streamingReplayDeduper = StreamingReplayDeduper(isReplayConnection = replayAfterSeq != null)
         startStreamLivenessMonitoring(streamId, isReplayConnection = replayAfterSeq != null)
         streamJob = viewModelScope.launch {
             repository.stream(streamId, replayAfterSeq)
@@ -3526,10 +3529,14 @@ class ChatViewModel internal constructor(
                 }
                 when (event) {
                     is SseEvent.Token -> {
-                        val tokenText = if (replayAfterSeq == 0) {
-                            val delta = replayTokenDelta(event.text, replayBaseText, replayMatchedPrefixLength)
-                            replayMatchedPrefixLength = delta.matchedPrefixLength
-                            delta.text
+                        // A replay re-sends text that is already on screen, so it is matched
+                        // against the flushed row plus the pending pace buffer. A normal stream
+                        // takes the token untouched and never builds that string (iOS ebb376bf).
+                        val tokenText = if (streamingReplayDeduper.isReplayConnection) {
+                            streamingReplayDeduper.assistantToken(
+                                event.text,
+                                assistantText + pendingStreamingAssistantText,
+                            )
                         } else {
                             event.text
                         }
@@ -3550,7 +3557,16 @@ class ChatViewModel internal constructor(
                     }
                     is SseEvent.Reasoning -> {
                         markStreamProgress()
-                        _state.update { it.copy(liveReasoning = it.liveReasoning + event.text) }
+                        // Same rule as assistant tokens: only a reconnect needs the reasoning
+                        // text it already shows to be matched; a normal run appends verbatim.
+                        val reasoningAdded = if (streamingReplayDeduper.isReplayConnection) {
+                            streamingReplayDeduper.reasoningText(event.text, _state.value.liveReasoning)
+                        } else {
+                            event.text
+                        }
+                        if (reasoningAdded.isNotEmpty()) {
+                            _state.update { it.copy(liveReasoning = it.liveReasoning + reasoningAdded) }
+                        }
                     }
                     is SseEvent.ToolStarted -> {
                         markStreamProgress()
@@ -4006,29 +4022,6 @@ class ChatViewModel internal constructor(
             .lastOrNull { it.role == "assistant" }
             ?.displayText
             .orEmpty()
-    }
-
-    private data class ReplayTokenDelta(
-        val matchedPrefixLength: Int,
-        val text: String,
-    )
-
-    private fun replayTokenDelta(token: String, replayBaseText: String, matchedPrefixLength: Int): ReplayTokenDelta {
-        if (token.isEmpty() || replayBaseText.isEmpty()) {
-            return ReplayTokenDelta(matchedPrefixLength, token)
-        }
-
-        var consumed = 0
-        var cursor = matchedPrefixLength.coerceIn(0, replayBaseText.length)
-        while (
-            consumed < token.length &&
-            cursor < replayBaseText.length &&
-            token[consumed] == replayBaseText[cursor]
-        ) {
-            consumed += 1
-            cursor += 1
-        }
-        return ReplayTokenDelta(cursor, token.drop(consumed))
     }
 
     private fun clearStreamRecoveryState() {
