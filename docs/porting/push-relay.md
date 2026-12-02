@@ -1,7 +1,10 @@
 # Push — what the Android path does today
 
-Push notifications are **not shipped** in any Android release. This page says what the
-code does, what it does not do, and what a release would still have to add. It mirrors the
+Push notifications are **not enabled for any user yet**: no published release has been paired
+with a relay, and the app bakes no relay URL in. The receive path is no longer a seam, though —
+since #110 the APK contains a real `FirebaseMessagingService`, so a build with the CI Firebase
+config and a relay that accepts Android receives relay payloads. This page says what the code
+does, what it does not do, and what a release would still have to add. It mirrors the
 intent of iOS commit `24a739e8` ("docs(push): describe the relay honestly in README and
 docs"), whose lesson was: never promise a privacy property that the first push build will
 break.
@@ -15,16 +18,17 @@ neither of the others.
 | iOS component | Android today |
 |---|---|
 | `hermex-push` plugin on the user's host (seals previews, posts events to the relay) | **Host-side only, unchanged.** Nothing in this repository ships or installs it. |
-| Relay service (stores install hashes and device tokens, forwards to APNs) | **Does not exist for Android.** This repository ships no relay, and no relay is bundled or defaulted in the app. |
-| App: provision host, store pairing, register device, route taps | **Partially present, unreferenced.** See the table below. |
+| Relay service (stores install hashes and device tokens, forwards to APNs) | **Present as a repository service, not defaulted.** `relay/hermes_relay.py` is the Android contract in stdlib Python ([`push-relay-service.md`](push-relay-service.md)); the app still bakes no relay URL and requires the user's host to supply one. |
+| App: provision host, store pairing, register device, route taps | **Present.** Registration, revocation, the persisted pairing and tap routing are wired; the receive callback is `RelayMessagingService`. |
 | `HermesNotificationService` extension that decrypts the banner | **Not needed and not present.** Android has no extension process; decryption is a function call in the app process, before the notification is posted. |
 
 ## What is in the APK
 
-The classes live in `android/app/src/main/java/com/uzairansar/hermex/push/`. They compile,
-they are unit-tested, and nothing calls them at runtime yet: no screen enables push, and no
-service receives a payload. The intake below is the body a future messaging service will
-delegate to, not a live delivery path.
+The classes live in `android/app/src/main/java/com/uzairansar/hermex/push/`. They compile and
+are unit-tested; the connection screen drives the pairing session, and `RelayMessagingService`
+is the runtime entry point a relay payload arrives on. What is still missing at runtime is an
+enable run: it needs a device token from FCM *and* a host `pairing` read, and the host client
+for the latter does not exist yet (see `docs/porting/push-pairing-host-api.md`).
 
 | File | What it does |
 |---|---|
@@ -38,14 +42,16 @@ delegate to, not a live delivery path.
 | `RelayPushContent.kt` | Turns a payload plus the matching pairing into banner title/subtitle/body |
 | `RelayPushTap.kt` | Turns `install_hash` + `session_id` into a `hermes-agent://chat` deep link |
 | `AndroidRelayPushNotificationSink.kt` | Posts the resulting notification; takes the relay's raw `data` map |
-| `RelayPushIntake.kt` | **New (#110).** The delivery decision: one relay `data` map in, `Notified(serverKey, destination)` or `Dropped(reason)` out. Drops when no pairing matches the install hash, when the pairing is disabled, or when the payload has no bot session a tap could open; tolerant of any map shape; no logging |
-| `RelayMessagingIntake.kt` | **New (#110).** The Firebase seam: `onMessageReceived(data)` delegates to `RelayPushIntake`, `onNewToken(token)` forwards a transport-minted token to `PushDeviceRegistrar.refresh`. The `FirebaseMessagingService` itself is a `TODO(#110)` — see below |
+| `RelayPushIntake.kt` | **#110.** The delivery decision: one relay `data` map in, `Notified(serverKey, destination)` or `Dropped(reason)` out. Drops when no pairing matches the install hash, when the pairing is disabled, or when the payload has no bot session a tap could open; tolerant of any map shape; no logging |
+| `RelayMessagingIntake.kt` | **#110.** The seam behind the service (`RelayMessagingEndpoint`): `onMessageReceived(data)` delegates to `RelayPushIntake`, `onNewToken(token)` forwards a transport-minted token to `PushDeviceRegistrar.refresh` |
+| `RelayMessagingService.kt` | **#110.** The real `com.google.firebase.messaging.FirebaseMessagingService`: `onMessageReceived(RemoteMessage)` hands `remoteMessage.data` to the seam, `onNewToken(String)` runs the registration to completion before returning. Registered in `AndroidManifest.xml` with `com.google.firebase.MESSAGING_EVENT`, `exported=false` |
+| `RelayMessagingCallbacks.kt` | **#110.** The service's guard and delegation, off the vendor class so it is JVM-tested: a build with no initialised `FirebaseApp` returns `TransportUnavailable` without reading the container, the store or the network; a throw becomes `Failed`, never a process crash |
 
 The ongoing bot-turn notification (`BotTurnNotificationRelay`, `AndroidBotTurnNotificationSink`)
 and the stream-status notification are **local**: the app draws them from its own connection
 while it is open. They are not push and never touch a relay.
 
-## #110: the intake path, and what still blocks it
+## #110: the receive path
 
 What ships in this slice, all unit-tested on the JVM with no Firebase and no Android:
 
@@ -64,29 +70,38 @@ What ships in this slice, all unit-tested on the JVM with no Firebase and no And
   transport's value to `PushDeviceRegistrar.refresh(token)`, which re-registers every stored
   pairing. Blank tokens are ignored; a throwing registrar is reported as
   `RelayPushTokenDecision.Failed` rather than propagated.
-- **No Firebase dependency.** `android/app/build.gradle.kts` is unchanged and
-  `AndroidManifest.xml` declares no service. The vendor call site is marked
-  `TODO(#110)` naming `com.google.firebase.messaging.FirebaseMessagingService`.
+- **The service.** `RelayMessagingService : FirebaseMessagingService` overrides
+  `onMessageReceived(RemoteMessage)` (handing `remoteMessage.data` to the seam) and
+  `onNewToken(String)` (running the registration to completion before it returns). It is
+  declared in `AndroidManifest.xml` with the `com.google.firebase.MESSAGING_EVENT` intent
+  filter and `android:exported="false"`; no other app can bind it.
+- **The dependency is unconditional; the config is not.** `firebase-bom` and
+  `firebase-messaging` are plain `implementation` dependencies, because the vendor service
+  class has to compile in every clone, config or no config. The `google-services` *plugin* is
+  still applied only when `android/app/google-services.json` exists — that file carries the
+  API key and is a CI secret (`GOOGLE_SERVICES_JSON`), not a committed file.
+- **A config-less build is safe.** With no `google-services.json` Firebase never initialises.
+  `RelayMessagingCallbacks` checks `FirebaseApp.getApps(...)` first and answers
+  `TransportUnavailable` without touching the container, the secure store or the network, so
+  such a build simply never receives a push and never crashes a service callback. A throw from
+  either path is reported as `Failed`; nothing propagates to the process.
 
 What a real payload still needs, none of which this repository can supply on its own:
 
-1. **An Android Firebase project** and `android/app/google-services.json` (project id, sender
-   id, API key). Without it the Firebase SDK refuses to initialise at all, so a service class
-   could not be exercised even if it compiled.
-2. **Maintainer approval for the `firebase-messaging` dependency**, which the issue's hard
-   rules exclude from this slice.
-3. **The service declaration** — `RelayMessagingService : FirebaseMessagingService`, its two
-   overrides delegating to `RelayMessagingIntake`, and the
-   `com.google.firebase.MESSAGING_EVENT` intent filter in `AndroidManifest.xml`.
-4. **A relay that accepts Android.** The relay contract in
-   [`push-pairing-host-api.md`](push-pairing-host-api.md) is written in APNs terms
-   (`bundle_id`, `environment`); it has to accept an FCM token and
-   `sk.stipecmv.hermex.pocket`.
+1. **`android/app/google-services.json` in the building machine or CI.** CI decodes it from the
+   `GOOGLE_SERVICES_JSON` secret; a local clone without it compiles and runs but never
+   initialises Firebase, so it cannot receive anything.
+2. **A relay that accepts Android.** `relay/hermes_relay.py` implements the Android device and
+   push routes; it still needs the Firebase service-account key and a deployment the phone can
+   reach (see [`push-relay-service.md`](push-relay-service.md)).
+3. **A host `pairing` read.** Enable cannot complete without the plugin's pairing answer, and
+   `PushPairingHostApi` has the decoder but no client yet.
 
 ### device-check-required
 
-The end-to-end check cannot run in this slice and is **not** claimed. When Firebase and a
-relay exist, this is the exact manual pass:
+The end-to-end check cannot run in this slice and is **not** claimed. With a signed build that
+has a real `google-services.json`, a paired host and a reachable relay, this is the exact
+manual pass:
 
 1. Pair a server, confirm push shows as on, then kill the app from Recents.
 2. From the host, trigger a bot reply the plugin forwards; confirm **one** notification
@@ -151,8 +166,8 @@ would break it:
 |---|---|
 | Firebase project | **done** — `hermex-pocket`, project number `843441558186`, package `sk.stipecmv.hermex.pocket` |
 | Config in builds | **done** — secret `GOOGLE_SERVICES_JSON` decoded by both workflows (PR #117); the file is gitignored |
-| FCM intake in the app | in review — PR #118 puts `FirebaseMessagingService` behind a seam |
-| Relay | in review — PR #115 serves the Android contract as a small stdlib service |
+| FCM intake in the app | **in review** — #110 adds `RelayMessagingService`, the real `FirebaseMessagingService`, over the intake seam from PR #118 |
+| Relay | **merged** — `relay/hermes_relay.py` serves the Android contract as a small stdlib service (PR #115) |
 
 **No Cloudflare account is required.** The upstream relay runs on a Cloudflare Worker because APNs
 needs a provider; sending through FCM HTTP v1 needs no platform service at all, just a server that

@@ -1004,3 +1004,40 @@ grep -rn "foldersMissing\|without a folder\|not on this host" $A
 grep -rn -i "session.workspace.move\|workspaceMove" $A
 ```
 
+### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
+
+**Decision: `firebase-bom` + `firebase-messaging` are plain `implementation` dependencies in
+`android/app/build.gradle.kts`; the `com.google.gms.google-services` plugin is still applied only
+when `android/app/google-services.json` exists. The receive path is a real
+`RelayMessagingService : FirebaseMessagingService`, and a build without the config is a no-op at
+runtime rather than a compile failure.**
+
+**Why the dependency cannot be conditional.** `RelayMessagingService` names
+`com.google.firebase.messaging.FirebaseMessagingService` in its supertype, so the vendor class has
+to be on the compile classpath of *every* clone. Gating the dependency on the json made the
+compile classpath a per-machine fact: every contributor without the CI secret (and every CI job
+before the config step ran) could not compile the app at all, so the issue's own acceptance test
+could not run anywhere but a maintainer's machine. The json is configuration, not code; it
+belongs on the plugin, which only generates resources and fails when it is applied without a
+file.
+
+**Why a config-less build is safe.** No json means no `FirebaseApp` is initialised, so both
+callbacks must return before they touch anything. That guard lives in `RelayMessagingCallbacks`
+(no Firebase import, so it is JVM-tested), not in the service: `ready = { FirebaseApp.getApps(...)
+.isNotEmpty() }` is checked first, and an unready transport answers `TransportUnavailable` without
+reading the container, the secure store or the network. A throw from either path becomes
+`Failed`; nothing reaches the process. Such a build installs and runs normally, simply never
+receiving a push — what it must not do is crash on a callback the user never triggered.
+
+**Consequences worth knowing.** The Firebase SDK (~1–2 MB of transitive `firebase-*` artifacts) is
+now in every APK, including one built without config; it stays inert. The manifest service is
+merged in every build for the same reason, and `com.google.firebase.MESSAGING_EVENT` with
+`exported=false` means only the app's own Firebase SDK can bind it. `onNewToken` runs the
+registration to completion (`runBlocking`) instead of launching an orphan coroutine: FCM calls it
+on a background thread while the service holds a wakelock, and the token is the only registration
+path the app has.
+
+**What this does not prove.** That a payload arrives on a phone. No JVM test and no Robolectric
+test was run; the receive path is exercised only through `RelayMessagingCallbacks` and the intake
+it delegates to. The on-device pass in `docs/porting/push-relay.md` stays an open step of #110.
+
