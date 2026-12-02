@@ -1004,6 +1004,39 @@ grep -rn "foldersMissing\|without a folder\|not on this host" $A
 grep -rn -i "session.workspace.move\|workspaceMove" $A
 ```
 
+### F8 — Move to Hermes scan + reconcile: the core is ported, the transport seam is not
+
+**Decision: the pure scan and reconcile are ported to `android/app/src/main/java/com/uzairansar/hermex/move/`
+(Kotlin, no Android imports, JVM-tested); the write half is an interface with no production
+implementation until #144 lands.** Deviations from `MoveToHermesScan.swift` /
+`MoveToHermesReconcile.swift`, each deliberate:
+
+| iOS | Android | Why |
+|---|---|---|
+| `BotTransport` (`sessionScanPage`, `sessionRow`, host `PATCH /api/sessions/{id}`) | `MoveToHermesReadTransport` / `MoveToHermesWrites` interfaces; `HermesApiMoveReads` implements the reads over `HermesApiClient` | Android has no host socket client in production and the write RPC (`session.workspace.move`) belongs to #144. The interfaces are exactly the seam #144 plugs into, so no caller changes later. |
+| `MoveToHermesRequests.map` = `TaskGroup`, 4 at a time | same bound with `Semaphore(MoveToHermesRequests.PER_SERVER)` + `async`/`await` | Kotlin has no structured `TaskGroup` with a per-server cap; the semaphore keeps the same 4-in-flight bound and answers-in-order contract. `MoveToHermesScanTest` asserts the observed maximum. |
+| five `catch` clauses (`HermesSessionRefusal`, fence, `BotFailure`, `BotSettingFailure`, everything else) | one `MoveWriteFailure` taxonomy: `Refused(code, reason)`, `Superseded`, `Unavailable`, `Unsupported` | OkHttp/`HermesApiClient` surfaces a status + message, not five exception types. The outcome mapping is unchanged: 4017 → `FolderMissing`, 4007/404 → `Missing`, other 4xx → `Rejected`, 408/429/5xx/network → `settle` → `Uncertain`. |
+| `MoveToHermesReconcile.Planned.plan(Plan)` | `Planned.Ready(Plan)` | `plan` is a function name in the same object; `Ready` keeps the case readable. |
+| `String.UnicodeScalarView` for the 100-scalar cap and the sanitizer | `String.codePoints` / `offsetByCodePoints` (one code point == one Unicode scalar for the ranges the host strips) | Kotlin/Java have no separate scalar type. Surrogate pairs are never split (`MoveToHermesTitleTest`). |
+| `targets(entries:outcomes:firstMove:)` takes `WebuiSessionTransfer.Outcome` | takes `Map<String, MoveToHermesReconcile.ImportOutcome>` (`Imported`/`AlreadyPresent`/`Failed`/`Skipped`) | `WebuiSessionTransfer` is not ported; the two cases the function reads are modelled, so the first-move/second-move rule is tested without the import. |
+| `Plan.draftSession` + `moveDrafts` (`ChatDraftStore`) | `draftSession` is still computed and carried; `moveDrafts` is not ported | Android keys no draft by host session yet; carrying the key changes no plan and lets the draft step land without re-reading a row. |
+| `MoveToHermesView`, `Runner`, `Journal`, settings entry | not ported | Out of #145's scope (pure logic only). |
+
+Endpoint shapes are reused, not duplicated: `Endpoint.Sessions` grew the scan's
+`all_profiles`/`profile`/`order`/`archived`/`limit`/`offset` parameters, `Endpoint.SessionRow`
+builds `GET /api/sessions/{key}?profile=` (the path iOS builds as
+`Self.url(base, "api/sessions/\(key)", profile:)`), and `SessionsResponse`/`SessionSummary`/
+`SessionDetail` gained `total`, `all_profiles`, `active_profile`, `_lineage_root_id`, `cwd` and
+`hidden` as optional fields (tolerant decoding, rule 3 of `AGENTS.md`).
+
+**Reviewer check.**
+
+```sh
+cd android && ./gradlew :app:testDebugUnitTest --rerun --tests 'com.uzairansar.hermex.move.*'
+grep -rn "import android" app/src/main/java/com/uzairansar/hermex/move   # empty: no Android imports
+grep -c "" app/build/test-results/testDebugUnitTest/TEST-com.uzairansar.hermex.move.*.xml
+```
+
 ### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
 
 **Decision: `firebase-bom` + `firebase-messaging` are plain `implementation` dependencies in
