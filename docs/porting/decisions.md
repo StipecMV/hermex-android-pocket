@@ -671,8 +671,8 @@ decide any of it: "Any 404 reads as 'supports nothing' … only `GET pairing` di
 
 Android cannot install or restart the plugin from the phone. The two routes in
 `push-pairing-host-api.md` are the whole host contract and neither is `installPlugin`/`restartGateway`,
-which iOS has (`HermexPushProvisioner.swift:346-353`). That is the deviation, and it belongs in
-`deviations.md` beside row 1, written by whichever PR lands the behaviour (#50 owns that file).
+which iOS has (`HermexPushProvisioner.swift:346-353`). That is the deviation; `deviations.md` now
+carries every platform deviation in one numbered table, and this is row 11 of it.
 
 **Why.**
 
@@ -855,7 +855,7 @@ nothing else. The screen may read `PushPairingState` and one relay **host** stri
    any `PushPairingEvent`, key-bearing ones included; `SettingsRoute.kt:187` remembers `Unavailable()`
    without `activeServerKey`; `PushDeviceRegistrar.kt:43` still claims the screen calls the registrar.
 3. **The dialog promises work the phone cannot do.** `ENABLE_DIALOG` (`:136-144`) and `ENABLE_STEPS`
-   (`:122-128`) name install/restart steps; ADR-18 §5 and `deviations.md` row 5 allow only `GET pairing`.
+   (`:122-128`) name install/restart steps; ADR-18 §5 and `deviations.md` row 11 allow only `GET pairing`.
 
 **Reviewer check.**
 

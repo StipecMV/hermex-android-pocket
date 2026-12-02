@@ -1,28 +1,78 @@
 # Deviations from iOS
 
-Behaviour where Android cannot do what iOS does, and what the port does instead. One row per
-deviation. Android-only rationale that is not a deviation lives in `android-notes.md`.
+Every place where the Android port cannot do what the iOS app does, or does it by a different
+platform mechanism, in one table. Functional parity, not pixel parity: a platform idiom replaces an
+iOS one only when this row says so.
 
-| # | iOS behaviour | Android equivalent | Issue |
-|---|---|---|---|
-| 1 | A Notification Service Extension decrypts the sealed preview and rewrites title/subtitle/body before the banner is shown; any failure leaves "New activity" (`23e00ad5`). | Android has no Notification Service Extension. `AndroidRelayPushNotificationSink` decrypts in-process (AES-256-GCM, `nonce\|\|ciphertext\|\|tag`, AAD `hermex-preview-v1:<sha256(install_key) hex>`) before `NotificationCompat.notify`, using the pairing in `SecretStore`; the plaintext is never written to disk or logs and no plaintext travels in the tap intent. Taps deep-link to `hermes-agent://chat?serverId=…&sessionId=…`, read by `MainActivity.onCreate` on a cold start and `onNewIntent` when warm. | #49 |
-| 2 | Push needs an `aps-environment` entitlement, and the per-server install and preview keys live in a shared Keychain access group (`<team>.<bundle>.push`) so the Notification Service Extension can read them (`a2d27584`). | Android has neither an entitlement nor a Keychain. The relay credential — install key, preview key, the accepted device token and the app instance id — lives in the existing `SecretStore` (AES-256-GCM under a per-install Android Keystore key, `hermex_secure_v2`), never in `SharedPreferences` or DataStore, and `PushDeviceRegistrar` is the only writer. The environment a registration names cannot be read from a signature, so it follows the build type (debug → `sandbox`, release → `production`) — the value APNs would have used, so the relay's strict body is satisfied; whether FCM tokens are ever environment-scoped is F8's question, not something guessed here. | #50 |
-| 3 | The relay identifies a device by `bundle_id` + APNs `environment`, and the Keychain group lets the extension find the keys of the install that sent a push. | Android sends the same four body keys (`device_token`, `bundle_id`, `environment`, `prefs`) with `bundle_id = sk.stipecmv.hermex.pocket` and `environment` from the build type. The per-install **app instance id** (32 hex, minted once) stays local in `SecretStore`: the relay has no field for it and an unknown key is a 400. Locally it is what tells a token rotation apart from another install's device — so a rotated token is re-registered and the old one retired, while a token minted under a previous instance is left alone — and a reinstall (app data gone) mints a new one, so the phone registers as a new device instead of taking over the old one. | #50 |
-| 4 | The Notifications section lives on the per-server "Hermes connection" screen (`BotConnectionView` → `HermexPushSectionView`, `f4b4f147`), which the server's Settings row opens. | Android has one connection per server and no separate bot-connection screen (ADR-17), so the same section is a `Notifications` card in Settings for the active server. The copy and the enable/disable routing are identical; only the host surface differs. | #51 |
-| 5 | A confirmed enable runs `HermexPushProvisioner`: set the relay env, install the plugin, restart the gateway, read `GET pairing`, register the APNs token (`f4b4f147`). | The phone cannot install or restart a plugin, and the two routes in `push-pairing-host-api.md` are the whole Android host contract (ADR-18 §5). The screen drives `PushPairingMachine` through a `HermesPushPairingSession` port and explains each `PushPairingFailure` in plain words; provisioning stops at the host read. Device registration and the relay calls land in #50 (`PushDeviceRegistrar.create(secrets, client)`), which supplies the real session. Until it does, `HermesPushPairingSession.Unavailable` reports "This build of Hermex can’t receive push notifications." rather than offering a run that cannot finish. | #51 |
+- **Why a row exists** → the `decisions.md` entry that introduced it, as an anchor to that section
+  (table rows inside a section have no anchor, so the link names the sha and lands on its section).
+- **`— (undocumented)`** → the behaviour is in the code and was never argued in `decisions.md`. Those
+  rows are candidates for an ADR, not for deletion.
+- **Android-only knowledge that is not a deviation** (how the port solves something iOS never had to)
+  lives in [`android-notes.md`](android-notes.md).
 
-## Push notifications on the connection screen (#51)
+| # | Area | iOS behaviour | Android behaviour | Why | Introduced in |
+|---|---|---|---|---|---|
+| 1 | UI toolkit | SwiftUI views; toolbar items and containers are declared and the framework decides what to draw. | Jetpack Compose + Material 3; actions are composed conditionally, so a slot cannot render blank. | Compose has no `ToolbarItem` slot to leave empty, and the framework difference is not a behaviour difference. | [`62aee355`](decisions.md#b2-triage--behaviour-already-present-on-android) (B2 triage, skip-platform) |
+| 2 | Model / profile picker surfaces | One `.sheet` preset pair; `ContentUnavailableView` for empty and failed loads; `.searchable` nav-bar search; profile glyphs drawn per provider. | Composer opens a `ModalBottomSheet`, Settings keeps an `AlertDialog`; empty and failed states are in-list rows with the same copy; search field stays inline; no profile glyphs, the provider shows in the details line. | Share the surface and the policy, not the container: existing dialog chrome and test tags stay stable. | [Shared model picker](decisions.md#shared-model-picker-ios-2739afe3--b4f1d4b4) |
+| 3 | Markdown + maths rendering | `MarkdownUI` (SwiftUI-native) plus the app's own LaTeX formatter and segmenter (`MarkdownMathFormatter`, `MarkdownMathSegmenter`, `DisplayMathView`). | Markwon with `ext-latex` (JLatex), rendered through a View in `AndroidView`; `MarkdownMathEscaper` re-applies iOS's `$` boundary rules and escapes currency before Markwon sees the text. | No SwiftUI markdown renderer exists for Compose; the *rules* are ported 1:1, the renderer is not. | [`c6cb3a95` + `28895f2d`](decisions.md#b2-triage--behaviour-already-present-on-android) (B2 triage) |
+| 4 | Host protocol | `/api/ws` JSON-RPC only (2.0+). | SSE for WebUI hosts and `/api/ws` for Hermes hosts; neither client is deleted for the other. | WebUI servers are SSE-only and stay supported; the adapter picks a source per host. | [ADR-12, rule 6](decisions.md#adr-12--the-socket-ends-at-datatransport-the-chat-state-begins-in-uichat) |
+| 5 | Socket liveness after a network change | `NWPathMonitor` fires `publishesChange`, then one `gateway.ping` with an 8 s deadline; silence ends the socket as `.transport`. | The rule is ported and JVM-tested in `:core/hermes-transport` (`HermesNetworkPath.publishesChangeFrom`, `HermesProbePolicy`, `HermesSocketClient.probe`), but the app registers no `ConnectivityManager` callback and never calls `probe()`, so a dead turn is found by `ChatStreamRecoveryPolicy` (6 attempts) instead. | `registerNetworkCallback` fires for every network that appears (VPN + Wi-Fi, repeatedly per handover), so it needs the debounce rule before it may fire a probe; the callback is still unwired — `PHASES.md`'s "callback is live" does not hold in the tree. | [`e26e4566`](decisions.md#f3-transport) (F3 transport) |
+| 6 | Keeping a running turn alive | `beginBackgroundTask` buys the OS-granted window; when it expires the view model calls `suspendStreamForBackground()` and the turn resumes on return. | Android suspends background network work: a `dataSync` foreground service (`StreamRecoveryService`, `START_STICKY`) polls `chatStreamStatus` per stream, shows an ongoing notification, and drops records after 5 h; Doze and App Standby delay anything not in a foreground service. | There is no bounded "extra time" grant on Android, and a backgrounded socket is killed rather than suspended. | — (undocumented) |
+| 7 | Notifications permission and grouping | `UNUserNotificationCenter.requestAuthorization([.alert, .sound])` once; the system owns grouping. | `POST_NOTIFICATIONS` runtime permission (13+) requested at first use, and every post needs a channel: `Streaming` (low), `Response complete` (default), `relay_push`. | Channels are per-category and user-mutable; a push that arrives before the permission is granted cannot be shown. | — (undocumented) |
+| 8 | Push transport | APNs, gated by the `aps-environment` entitlement; the relay identifies a device by `bundle_id` + `environment`. | FCM. The relay body is unchanged; `bundle_id` is the Gradle `applicationId` and is the platform discriminator, `environment` follows the build type. The 32-hex app instance id stays local in `SecretStore` — the relay has no field for it — to tell a token rotation apart from another install's token. | One relay contract, two transports: the relay derives platform and token provenance from `bundle_id` and never guesses. | [ADR-20](decisions.md#adr-20--one-relay-contract-carries-both-platforms-ios-by-bundle_id-android-by-applicationid--fcm-token) |
+| 9 | Push preview decryption | A Notification Service Extension decrypts the sealed preview and rewrites the banner before it is shown. | No extension: the app process decrypts in `AndroidRelayPushNotificationSink` (AES-256-GCM, `nonce\|ciphertext\|tag`, AAD `hermex-preview-v1:<sha256(install_key)>`); plaintext is never written to disk or logs, and the tap intent carries only `hermes-agent://chat?serverId=…&sessionId=…`, read by `MainActivity.onCreate` (cold) or `onNewIntent` (warm). | Android has no out-of-process hook into notification rendering, so intake is the only place left — and the tap needs a destination, not content. | [ADR-15](decisions.md#adr-15--a-push-preview-is-opened-in-the-notification-layer-transport-never-sees-a-key) |
+| 10 | Push credentials at rest | Keychain, in a shared access group (`<team>.<bundle>.push`) so the extension reads the same keys. | One AES-256-GCM document in `SecretStore` (`hermex_secure_v2`) under a per-install Android Keystore key; `PushDeviceRegistrar` is the only writer. | Neither a Keychain nor a second process exists; in-process decryption must read the same document the registrar wrote. | [ADR-18 §1](decisions.md#1-what-the-app-persists-and-where) |
+| 11 | Push provisioning | `HermexPushProvisioner` sets the relay env, installs the plugin, restarts the gateway, then registers the APNs token. | The phone cannot install or restart a plugin. The enable run stops at the host read (`GET pairing`) and turns every `PushPairingFailure` into copy. | The two routes in `push-pairing-host-api.md` are the whole host contract; a switch that cannot finish is worse than an explained one. | [ADR-18 §5](decisions.md#5-when-the-host-has-no-push-plugin) |
+| 12 | Where the notification switch lives | The Notifications section sits on the per-server "Hermes connection" screen (`BotConnectionView`), opened from the server's Settings row. | A `Notifications` card in Settings for the active server; same copy, same routing. | Android has one connection per server and no separate bot-connection screen. | [ADR-17](decisions.md#adr-17--the-hermes-agent-pin-lives-at-the-repo-root-android-warns-in-place-of-holding-the-connect-screen) |
+| 13 | Untested hermes-agent release note | The connect screen stays open after a successful connect so the note is seen once; Done closes it. | The note renders on the onboarding Connect page and under Settings → Servers; onboarding is never held. | Finishing onboarding is the platform's idea of done; trapping the user there would be worse than the note landing in Settings. | [ADR-17](decisions.md#adr-17--the-hermes-agent-pin-lives-at-the-repo-root-android-warns-in-place-of-holding-the-connect-screen) |
+| 14 | Session cookie and credential persistence | `HTTPCookieStorage.shared` holds the webui cookie; server URL, custom headers and the server registry live in the Keychain. | `PersistentCookieJar` persists cookies through `SecretStore` (Keystore-encrypted) and `ServerRegistry` keeps servers in the same store, so process death does not end the session. | Android's default cookie store is in-memory; losing the session on process death would re-prompt for a password the user never invalidated. | — (undocumented) |
+| 15 | Incoming share | A share extension target (`HermesShareExtension.appex`) receives text and files. | `ShareActivity` on `ACTION_SEND` / `ACTION_SEND_MULTIPLE`; attachments arrive as content URIs and are copied into an app-owned cache before the draft is staged. | A content URI outlives no permission grant, so the bytes must be copied in while the intent is still valid. | — (undocumented) |
+| 16 | Live run surface | An ActivityKit Live Activity (`HermesLiveActivityWidget`) on the lock screen and Dynamic Island while a run is active. | An ongoing, low-importance notification from `StreamStatusNotifier`, backed by the foreground service. | No ActivityKit equivalent; the notification is the only background surface Android offers. | — (undocumented) |
+| 17 | Home-screen widget | None: the WidgetKit target exists only for the Live Activity. | `HermexWidgetProvider` — a `RemoteViews` app widget with Sessions, New session and New voice shortcuts. | An Android-only affordance. RemoteViews keeps it one provider and one layout, with no Glance dependency. | — (undocumented) |
+| 18 | System-level entry points | App Intents (`NewChatIntent`, `NewChatVoiceIntent`, `NewChatInProfileIntent`) with per-Profile entities, for Siri and Shortcuts. | Dynamic launcher shortcuts published per Profile (`ProfileShortcutPublisher`, `ShortcutManagerCompat`). | App Intents have no Compose/Android counterpart; shortcuts are the nearest platform surface. | — (undocumented) |
 
-- **Where it lives.** Settings → `Notifications`, after `Active Server`. iOS renders the section
-  inside the saved connection's own screen; Android's connection IS the active server, so the card
-  belongs beside the rest of that server's settings and needs no new route.
-- **What decides.** `ui/push/HermesPushNotificationsPolicy` is the only decision point: a pure
-  router over `(PushPairingState, user action, settings)` that returns the status, the plain-words
-  sentence, the optional button and the progress steps. The Compose view forwards the button's
-  action and holds no branch on the pairing state.
-- **What is not here.** No Notification Service Extension analogue (row 1), no plugin install or
-  gateway restart from the phone (row 5), and no store write from the screen: ADR-18 gives the only
-  `PushPairingStore` writer to the registrar in `push/`.
-- **Permission first.** A tap asks for `POST_NOTIFICATIONS` before the host is touched, and a denied
-  permission ends in `Failed(Permission)` with the fix named in the copy; the same state offers the
-  permission again on `Try again`.
+## How to verify
+
+Each row names the file or symbol that implements the Android side; the anchors above land on the
+`decisions.md` section that argued it. To re-check the whole table against the tree:
+
+```sh
+cd /path/to/hermex-android-pocket
+
+# 1. rows 1-3: UI toolkit and rendering
+grep -rn 'AndroidView(' android/app/src/main/java/com/uzairansar/hermex/ui/chat/MarkdownText.kt
+grep -n 'markwon' android/app/build.gradle.kts
+
+# 2. rows 4-5: protocol and network path
+grep -rn 'SseStreamClient\|HermesSocketClient' android/app/src/main/java/com/uzairansar/hermex/data/transport
+grep -rn 'publishesChangeFrom\|HermesProbePolicy' android/core/hermes-transport/src
+grep -rn 'registerNetworkCallback' android/app/src/main/java || echo 'none — row 5 gap, expected'
+
+# 3. rows 6-7, 16: background work and notifications
+grep -n 'foregroundServiceType\|POST_NOTIFICATIONS' android/app/src/main/AndroidManifest.xml
+grep -rn 'createNotificationChannel' android/app/src/main/java
+
+# 4. rows 8-11: push paths
+grep -rn 'bundle_id\|BuildConfig.APPLICATION_ID' android/app/src/main/java/com/uzairansar/hermex/push
+grep -rn 'PushPreviewCipher\|ReadPairing' android/app/src/main/java/com/uzairansar/hermex/push
+
+# 5. rows 14-18: persistence, share, widget, shortcuts
+grep -rn 'class PersistentCookieJar' android/app/src/main/java/com/uzairansar/hermex/core/network
+grep -n 'intent.action.SEND\|HermexWidgetProvider' android/app/src/main/AndroidManifest.xml
+grep -rn 'ShortcutManagerCompat' android/app/src/main/java
+
+# 6. no WorkManager anywhere: the background work is the service in row 6
+grep -rni 'androidx.work\|WorkManager' android/ || echo 'none — expected'
+```
+
+The iOS column is checkable in the read-only vendored tree: `grep -rn 'import SwiftUI' HermesMobile`
+(84 files), `HermesMobile/Features/Chat/MarkdownRenderer.swift` (`import MarkdownUI`),
+`ChatView.swift:1989` (`beginBackgroundTask`), `Auth/KeychainStore.swift`,
+`HermesMobile.xcodeproj/project.pbxproj` (`HermesShareExtension.appex`),
+`HermesLiveActivityWidget/Resources/Info.plist` (`com.apple.widgetkit-extension`),
+`HermesMobile/AppIntents/`.
+
+A row is only correct if the Android cell matches the code and the link lands on the entry that
+introduced it. When a new platform deviation lands without an ADR, add its row with
+`— (undocumented)` rather than leaving it out.
