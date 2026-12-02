@@ -145,11 +145,14 @@ jobs:
         with:
           ref: master
 
+      # The download MUST land outside dist/: dist/ci-artifacts/ is tracked in the
+      # repository, so a `find dist` release glob published repo logs and screenshots
+      # and died on duplicate asset names (issue #129).
       - name: Download Android artifacts
         uses: actions/download-artifact@v5
         with:
           name: hermex-android-artifacts
-          path: dist
+          path: release-dist
 
       - name: Create release notes
         env:
@@ -181,9 +184,48 @@ jobs:
           PRERELEASE_FLAG: ${{ inputs.prerelease && '--prerelease' || '' }}
         run: |
           set -euo pipefail
-          mapfile -t release_assets < <(find dist -type f | sort)
-          if [ "${#release_assets[@]}" -eq 0 ]; then
-            echo "No release assets found in dist"
+          # upload-artifact preserves the common ancestor of its paths, so the two
+          # files arrive as release-dist/{apk,bundle}/release/... . Validate before
+          # flattening: `mv` would silently overwrite a colliding basename.
+          mapfile -t downloaded < <(find release-dist -type f | sort)
+          if [ "${#downloaded[@]}" -ne 2 ]; then
+            echo "Expected exactly 2 downloaded files, found ${#downloaded[@]}:"
+            printf '%s\n' "${downloaded[@]}"
+            exit 1
+          fi
+          duplicates="$(printf '%s\n' "${downloaded[@]}" | xargs -n1 basename | sort | uniq -d)"
+          if [ -n "$duplicates" ]; then
+            echo "Duplicate downloaded asset names: $duplicates"
+            exit 1
+          fi
+          mapfile -t downloaded_names < <(printf '%s\n' "${downloaded[@]}" | xargs -n1 basename | sort)
+          for required in app-release.apk app-release.aab; do
+            found=0
+            for name in "${downloaded_names[@]}"; do
+              if [ "$name" = "$required" ]; then
+                found=1
+              fi
+            done
+            if [ "$found" -ne 1 ]; then
+              echo "Missing required release asset $required; downloaded files were:"
+              printf '%s\n' "${downloaded[@]}"
+              exit 1
+            fi
+          done
+          # release-dist is untracked, unlike dist/, which also holds repo files.
+          while IFS= read -r artifact_file; do
+            mv "$artifact_file" release-dist/
+          done < <(find release-dist -mindepth 2 -type f)
+          find release-dist -mindepth 1 -type d -empty -delete
+          mapfile -t release_assets < <(find release-dist -maxdepth 1 -type f | sort)
+          if [ ! -f release-dist/app-release.apk ] || [ ! -f release-dist/app-release.aab ]; then
+            echo "Missing release-dist/app-release.apk or release-dist/app-release.aab"
+            find release-dist -type f || true
+            exit 1
+          fi
+          duplicates="$(printf '%s\n' "${release_assets[@]}" | xargs -n1 basename | sort | uniq -d)"
+          if [ -n "$duplicates" ]; then
+            echo "Duplicate release asset names: $duplicates"
             exit 1
           fi
           gh release create "${{ inputs.tag_name }}" "${release_assets[@]}" \
