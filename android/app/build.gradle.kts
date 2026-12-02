@@ -5,6 +5,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Firebase config carries the project's API key, so it is a per-machine file, never committed:
+// CI materialises it from the GOOGLE_SERVICES_JSON secret. Applying the plugin unconditionally
+// would fail every build that has no such file, so it is applied only when the file is there.
+val hasFirebaseConfig = file("google-services.json").exists()
+if (hasFirebaseConfig) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val releaseSigningEnvNames = listOf(
     "HERMEX_ANDROID_KEYSTORE_FILE",
     "HERMEX_ANDROID_KEYSTORE_PASSWORD",
@@ -98,6 +106,11 @@ kapt {
 
 dependencies {
     implementation(project(":core:hermes-transport"))
+
+    if (hasFirebaseConfig) {
+        implementation(platform(libs.firebase.bom))
+        implementation(libs.firebase.messaging)
+    }
 
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))

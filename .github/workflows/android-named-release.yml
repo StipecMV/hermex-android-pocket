@@ -71,6 +71,19 @@ jobs:
           echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
 
+      # The Firebase config is a secret, not a committed file: without this step the
+      # google-services plugin has nothing to read and push would silently stay disabled.
+      - name: Materialise Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "GOOGLE_SERVICES_JSON is not configured; the build runs without Firebase."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+          echo "Wrote android/app/google-services.json from the repository secret."
+
       - name: Verify endpoint parity
         run: python3 ci/endpoint_parity.py
 

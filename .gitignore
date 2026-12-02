@@ -83,3 +83,6 @@ __pycache__/
 
 # Local session-handoff state (read at session start, overwritten at wrap-up; not tracked)
 /CURRENT.md
+
+# Firebase config is per-machine (API key); CI writes it from GOOGLE_SERVICES_JSON
+android/app/google-services.json
