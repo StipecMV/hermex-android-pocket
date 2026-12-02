@@ -462,7 +462,7 @@ ea7678ad	2026-09-24	perf	kanban	port-1to1	perf(kanban): keep the event stream ac
 f2c73c3c	2026-09-24	perf	kanban	port-1to1	perf(kanban): keep the loaded Board when returning from Card detail (#695)
 9673aac6	2026-09-24	perf	sessions	port-1to1	perf(sessions): pause the active-row poll while a chat covers the list (#694)
 d0b33bed	2026-09-24	perf	chat	port-1to1	perf(chat): start chat-open requests immediately and run them in parallel (#696)
-952c7477	2026-09-23	ci	i18n	todo	ci(i18n): fail PRs that add UI strings missing from the String Catalog (#668)
+952c7477	2026-09-23	ci	i18n	done	ci(i18n): fail PRs that add UI strings missing from the String Catalog (#668)
 1db155fa	2026-09-23	docs	changelog	todo	docs(changelog): note the 1.7 translation fix (#667)
 04496109	2026-09-23	fix	privacy	port-1to1	fix(privacy): declare the push device token in the privacy manifest (#665)
 ea0ec385	2026-09-23	docs	signing	todo	docs(signing): keep contributor builds off our bundle IDs (#666)
@@ -633,9 +633,9 @@ a80e707f	2026-08-30	fix	voice	port-1to1	fix(voice): let Server First dictation r
 89e76b71	2026-08-30	fix	sessions	done	fix(sessions): continue CLI and messaging sessions (#320)
 3225a890	2026-08-30	fix	chat	done	fix(chat): scope reasoning effort changes to sessions (#319)
 ed636f2e	2026-08-30	other	-	todo	chore: ignore local research notes (#318)
-4fa0b31b	2026-08-30	fix	chat	port-1to1	fix(chat): keep uncached optimistic messages across active-stream reloads
-cf0e59ce	2026-08-30	perf	chat	port-1to1	perf(chat): skip redundant stream observation writes (#296)
-a6aaf599	2026-08-30	fix	chat	port-1to1	fix(chat): serialize foreground stream recovery (#314)
+4fa0b31b	2026-08-30	fix	chat	done	fix(chat): keep uncached optimistic messages across active-stream reloads
+cf0e59ce	2026-08-30	perf	chat	done	perf(chat): skip redundant stream observation writes (#296)
+a6aaf599	2026-08-30	fix	chat	done	fix(chat): serialize foreground stream recovery (#314)
 d92d574c	2026-08-30	chore	release	todo	chore(release): open the 1.6 release train (#313)
 46bb052b	2026-08-29	fix	picker	port-1to1	fix(picker): expose the full model catalog
 ebb376bf	2026-08-29	perf	chat	port-1to1	perf(chat): skip replay buffering on normal streams

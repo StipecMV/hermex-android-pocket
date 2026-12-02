@@ -1,13 +1,24 @@
 #!/usr/bin/env python3
-"""Wrap direct Compose Text literals that exist in the iOS localization catalog."""
+"""Wrap direct Compose Text literals that exist in the iOS localization catalog.
+
+The literal scanning itself lives in ``ci/android_compose_strings.py`` so this
+migrator and ``ci/check_android_ui_copy.py`` share one definition of a literal.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from android_compose_strings import (  # noqa: E402
+    decode_kotlin_string,
+    first_argument_strings,
+    string_end,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_ROOT = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "uzairansar" / "hermex" / "ui"
@@ -51,139 +62,25 @@ ALLOWED_UNLOCALIZED_LITERALS = {
     "IMG", "REMOTE\nHTTP blocked", "REMOTE\nTap to load", "X", "doc", "●", "✎", "✓", "✦",
 }
 
-
-def decode_kotlin_string(raw: str) -> str | None:
-    if "$" in raw:
-        return None
-    result: list[str] = []
-    index = 0
-    escapes = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
-    while index < len(raw):
-        character = raw[index]
-        if character != "\\":
-            result.append(character)
-            index += 1
-            continue
-        index += 1
-        if index >= len(raw):
-            return None
-        escaped = raw[index]
-        if escaped == "u" and index + 4 < len(raw):
-            try:
-                result.append(chr(int(raw[index + 1 : index + 5], 16)))
-            except ValueError:
-                return None
-            index += 5
-            continue
-        replacement = escapes.get(escaped)
-        if replacement is None:
-            return None
-        result.append(replacement)
-        index += 1
-    return "".join(result)
-
-
-def string_end(source: str, start: int) -> int | None:
-    if source.startswith('"""', start):
-        return None
-    index = start + 1
-    while index < len(source):
-        if source[index] == "\\":
-            index += 2
-            continue
-        if source[index] == '"':
-            return index + 1
-        index += 1
-    return None
-
-
-def skip_space(source: str, index: int) -> int:
-    while index < len(source) and source[index].isspace():
-        index += 1
-    return index
-
-
-def literal_start_after_text_call(source: str, open_paren: int) -> int | None:
-    index = skip_space(source, open_paren + 1)
-    for argument_name in NAMED_TEXT_ARGUMENTS:
-        if not source.startswith(argument_name, index):
-            continue
-        end = index + len(argument_name)
-        if end == len(source) or not (source[end].isalnum() or source[end] == "_"):
-            end = skip_space(source, end)
-            if end < len(source) and source[end] == "=":
-                index = skip_space(source, end + 1)
-        break
-    return index if index < len(source) and source[index] == '"' else None
+# Re-exported for callers and tests that used the pre-split module layout.
+__all__ = [
+    "ALLOWED_UNLOCALIZED_LITERALS",
+    "LOCALIZABLE_CALLS",
+    "NAMED_TEXT_ARGUMENTS",
+    "decode_kotlin_string",
+    "string_end",
+    "text_literal_edits",
+    "unknown_ui_copy_literals",
+]
 
 
 def text_literal_edits(source: str, catalog_keys: set[str]) -> list[tuple[int, int, str]]:
+    """Return ``(start, end, replacement)`` edits for catalog-backed Compose literals."""
     edits: list[tuple[int, int, str]] = []
-    index = 0
-    state = "code"
-    while index < len(source):
-        if state == "line_comment":
-            if source[index] == "\n":
-                state = "code"
-            index += 1
+    for literal in first_argument_strings(source, LOCALIZABLE_CALLS, NAMED_TEXT_ARGUMENTS):
+        if literal.value not in catalog_keys:
             continue
-        if state == "block_comment":
-            if source.startswith("*/", index):
-                state = "code"
-                index += 2
-            else:
-                index += 1
-            continue
-        if state == "string":
-            if source[index] == "\\":
-                index += 2
-            elif source[index] == '"':
-                state = "code"
-                index += 1
-            else:
-                index += 1
-            continue
-        if state == "triple_string":
-            if source.startswith('"""', index):
-                state = "code"
-                index += 3
-            else:
-                index += 1
-            continue
-        if source.startswith("//", index):
-            state = "line_comment"
-            index += 2
-            continue
-        if source.startswith("/*", index):
-            state = "block_comment"
-            index += 2
-            continue
-        if source.startswith('"""', index):
-            state = "triple_string"
-            index += 3
-            continue
-        if source[index] == '"':
-            state = "string"
-            index += 1
-            continue
-        call_name = next((name for name in LOCALIZABLE_CALLS if source.startswith(name, index)), None)
-        if call_name is not None:
-            before_ok = index == 0 or not (source[index - 1].isalnum() or source[index - 1] == "_")
-            after = index + len(call_name)
-            after_ok = after == len(source) or not (source[after].isalnum() or source[after] == "_")
-            open_paren = skip_space(source, after)
-            if before_ok and after_ok and open_paren < len(source) and source[open_paren] == "(":
-                literal_start = literal_start_after_text_call(source, open_paren)
-                if literal_start is not None:
-                    literal_end = string_end(source, literal_start)
-                    if literal_end is not None:
-                        english = decode_kotlin_string(source[literal_start + 1 : literal_end - 1])
-                        if english in catalog_keys:
-                            literal = source[literal_start:literal_end]
-                            edits.append((literal_start, literal_end, f"localizedString({literal})"))
-                            index = literal_end
-                            continue
-        index += 1
+        edits.append((literal.start, literal.end, f'localizedString("{literal.value}")'))
     return edits
 
 
@@ -198,17 +95,12 @@ def add_import(source: str) -> str:
 
 
 def unknown_ui_copy_literals(source: str, catalog_keys: set[str]) -> set[str]:
-    argument_pattern = "(?:" + "|".join(NAMED_TEXT_ARGUMENTS) + ")"
+    """Return first-argument UI copy literals of localizable calls that have no key."""
     missing: set[str] = set()
-    for call_name in LOCALIZABLE_CALLS:
-        pattern = re.compile(
-            rf"\b{re.escape(call_name)}\s*\(\s*(?:{argument_pattern}\s*=\s*)?\"((?:\\.|[^\"\\])*)\"",
-            re.DOTALL,
-        )
-        for match in pattern.finditer(source):
-            value = decode_kotlin_string(match.group(1))
-            if value is not None and value not in catalog_keys and value not in ALLOWED_UNLOCALIZED_LITERALS:
-                missing.add(value)
+    for literal in first_argument_strings(source, LOCALIZABLE_CALLS, NAMED_TEXT_ARGUMENTS):
+        if literal.value in catalog_keys or literal.value in ALLOWED_UNLOCALIZED_LITERALS:
+            continue
+        missing.add(literal.value)
     return missing
 
 

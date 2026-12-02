@@ -18,13 +18,15 @@ import kotlinx.serialization.json.put
  *
  * `registeredToken` is null until the relay accepted this device. The pairing is only
  * persisted once that happens (see [PushPairingState]), so a half-finished enable leaves
- * nothing behind.
+ * nothing behind. [registeredInstanceId] records which app instance that token belongs to,
+ * so a token rotation is told apart from another install's device.
  */
 data class PushPairing(
     val relayUrl: String,
     val installKey: String,
     val previewKey: String,
     val registeredToken: String? = null,
+    val registeredInstanceId: String? = null,
     val preferences: PushPreferences = PushPreferences(),
     val preferencesNeedSync: Boolean = false,
 ) {
@@ -40,7 +42,21 @@ data class PushPairing(
         get() = hasWellFormedInstallKey && hasWellFormedPreviewKey &&
             PushRelayAddress.normalize(relayUrl) != null
 
-    fun withRegisteredToken(token: String): PushPairing = copy(registeredToken = token)
+    fun withRegisteredToken(
+        token: String,
+        appInstanceId: String? = registeredInstanceId,
+    ): PushPairing = copy(registeredToken = token, registeredInstanceId = appInstanceId)
+
+    /**
+     * Never prints either key: the install key is a bearer capability and the preview key
+     * opens every banner this install receives. Both are `null` on an unpaired stop; the
+     * token and instance id are identifiers, not capabilities.
+     */
+    override fun toString(): String =
+        "PushPairing(relayUrl=$relayUrl, installKey=<redacted:$hasWellFormedInstallKey>, " +
+            "previewKey=<redacted:$hasWellFormedPreviewKey>, registeredToken=$registeredToken, " +
+            "registeredInstanceId=$registeredInstanceId, preferences=$preferences, " +
+            "preferencesNeedSync=$preferencesNeedSync)"
 
     /**
      * Two configured servers (a LAN and a tunnel address, say) reach the same install when
@@ -55,6 +71,7 @@ data class PushPairing(
         put("install_key", installKey)
         put("preview_key", previewKey)
         registeredToken?.let { put("registered_token", it) }
+        registeredInstanceId?.let { put("registered_instance_id", it) }
         put("prefs", preferences.toJson())
         if (preferencesNeedSync) put("preferences_need_sync", true)
     }
@@ -74,6 +91,7 @@ data class PushPairing(
                 installKey = install,
                 previewKey = preview,
                 registeredToken = obj.text("registered_token")?.takeIf { it.isNotBlank() },
+                registeredInstanceId = obj.text("registered_instance_id")?.takeIf { it.isNotBlank() },
                 preferences = PushPreferences.fromJson(obj["prefs"] as? JsonObject),
                 preferencesNeedSync = obj["preferences_need_sync"].flagOrDefault(false),
             )
