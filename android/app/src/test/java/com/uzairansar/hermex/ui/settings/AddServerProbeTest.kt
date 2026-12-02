@@ -107,6 +107,17 @@ class AddServerProbeTest {
     }
 
     @Test
+    fun aWebuiThatAnsweredAJsonUnauthorizedIsSubmittedOnTheWebuiPath() {
+        // The address answered /api/status with the webui's own 401, so it is no dashboard and the
+        // next tap goes straight to the webui sign-in without probing again (#170).
+        val asked = AddServerProbe.webuiAnswered("webui.example.com")
+
+        assertFalse(asked.isDashboard)
+        assertTrue(AddServerProbe.canSubmit(asked, "webui.example.com", username = "", password = ""))
+        assertEquals(asked, AddServerProbe.afterEdit(asked, "webui.example.com"))
+    }
+
+    @Test
     fun aWebuiThatAskedForItsPasswordIsRememberedAgainstItsAddress() {
         val asked = AddServerProbe.webuiAnswered("webui.example.com")
 

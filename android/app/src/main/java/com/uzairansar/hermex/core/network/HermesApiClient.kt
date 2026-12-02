@@ -31,6 +31,15 @@ import java.io.IOException
 import java.net.InetAddress
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * One answer from the public `GET /api/status`, its status code kept beside the body so the Add
+ * Server probe can tell a 401/403 by the body's shape (iOS `HermesConnection.publicStatus`: a JSON
+ * object is the webui's auth gate, anything else is something in front of Hermes). Every other
+ * read hands its body to the typed decoder and hides a same-origin 401 behind
+ * [ApiError.Unauthorized] (#170).
+ */
+data class HostStatusReply(val statusCode: Int, val body: String)
+
 class HermesApiClient(
     val baseUrl: HttpUrl,
     client: OkHttpClient,
@@ -69,8 +78,46 @@ class HermesApiClient(
      * The public `GET /api/status` a Hermes dashboard answers without credentials (iOS
      * `HermesREST.status`). The path is a constant here, not an [Endpoint], because the vendored
      * `Endpoints.swift` keeps it in `HermesREST.swift` and endpoint parity compares path sets.
+     *
+     * The status code travels with the body: a 401/403 from this public route is classified by
+     * its body shape (iOS `HermesConnection.publicStatus`), and the client-wide rule that turns a
+     * same-origin 401 into [ApiError.Unauthorized] before its body is read would hide it (#170).
+     * Every other failed status is still an [ApiError.Http] carrying the server's answer.
      */
-    suspend fun hostStatus(): HostStatusResponse = requestPath(HOST_STATUS_PATH, "GET", null)
+    suspend fun hostStatus(): HostStatusReply {
+        val request = Request.Builder()
+            .url(pathUrl(HOST_STATUS_PATH))
+            .get()
+            .header("Accept", "application/json")
+            .build()
+        return executeHostStatus(client.newCall(request))
+    }
+
+    private suspend fun executeHostStatus(call: Call): HostStatusReply {
+        val response = call.awaitResponse()
+        try {
+            return withContext(Dispatchers.IO) {
+                val body = if (response.isSuccessful) {
+                    response.body.readLimited(MAX_JSON_RESPONSE_BYTES, failOnOverflow = true)
+                } else {
+                    response.body.readLimited(MAX_ERROR_RESPONSE_BYTES, failOnOverflow = false)
+                }
+                val bytes = body.bytes
+                val refused = (response.code == 401 || response.code == 403) &&
+                    response.request.url.isSameOriginAs(baseUrl)
+                if (refused) {
+                    HostStatusReply(response.code, bytes.decodeToString())
+                } else if (!response.isSuccessful) {
+                    val suffix = if (body.truncated) "\n[response truncated]" else ""
+                    throw ApiError.Http(response.code, bytes.decodeToString() + suffix)
+                } else {
+                    HostStatusReply(response.code, bytes.decodeToString())
+                }
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { response.close() }
+        }
+    }
 
     /** `POST /auth/password-login`: the dashboard account sign-in (iOS `HermesREST.login`). */
     suspend fun dashboardLogin(username: String, password: String): LoginResponse =

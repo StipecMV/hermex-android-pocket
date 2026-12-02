@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.HostStatusResponse
 import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.model.SignInCopy
 import com.uzairansar.hermex.core.model.SignInMethod
@@ -7,6 +8,7 @@ import com.uzairansar.hermex.core.model.SignInMethods
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesApiClient
+import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.core.network.isPrivateNetworkHost
 import com.uzairansar.hermex.core.network.requireAllowedServerTransport
@@ -91,10 +93,8 @@ class AuthRepository(
     }
 
     /**
-     * Reads the credential-free `GET /api/status` the way iOS's Add Server does: a dashboard
-     * answers with `auth_required`, anything else (a webui's 404, an HTML page) is no dashboard
-     * and returns null so the caller stays on the webui path. A 401/403 is a refusal in front of
-     * the public route and is rethrown: no password belongs to such an address.
+     * What the Add Server sheet's first tap asks the address: the dashboard it found, or null when
+     * the address is not one and the tap must continue on the webui path (iOS `probeHost`).
      */
     suspend fun probeServer(
         serverUrlString: String,
@@ -104,22 +104,34 @@ class AuthRepository(
         return probeHost(probeClientFactory(url, customHeaders))
     }
 
+    /**
+     * Reads the credential-free `GET /api/status` the way iOS's Add Server does: a dashboard
+     * answers with `auth_required`, anything else (a webui's 404, an HTML page) is no dashboard
+     * and returns null so the caller stays on the webui path. A 401/403 is classified by its body
+     * shape, as iOS `HermesConnection.publicStatus` does (#170): a body that decodes as a JSON
+     * object is the webui's own auth gate and also means no dashboard, while a body that is not
+     * JSON comes from something in front of Hermes (an access proxy) and is rethrown as
+     * [ApiError.Http] carrying the server's reason.
+     */
     private suspend fun probeHost(client: HermesApiClient): DetectedHost? {
-        val status = try {
+        val reply = try {
             client.hostStatus()
-        } catch (error: ApiError.Http) {
-            if (error.statusCode == 401 || error.statusCode == 403) throw error
-            return null
-        } catch (error: ApiError.Unauthorized) {
-            throw error
-        } catch (error: ApiError.Decoding) {
-            return null
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
-            // Unreachable, timed out or answering something else: the webui path reports it.
+            // Unreachable, timed out, a 404 or another failure: the webui path reports it.
             return null
         }
+        val status = decodeHostStatus(reply.body)
+        when (reply.statusCode) {
+            401, 403 -> {
+                status ?: throw ApiError.Http(reply.statusCode, reply.body)
+                return null
+            }
+            200 -> Unit
+            else -> return null
+        }
+        status ?: return null
         val methods = SignInMethods.offeredBy(status) ?: return null
         return DetectedHost(
             kind = ServerKind.Dashboard,
@@ -128,6 +140,10 @@ class AuthRepository(
             installId = status.installId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
+
+    /** A stand-in for iOS's `BotJSON` object check: only a JSON object decodes into this type. */
+    private fun decodeHostStatus(body: String): HostStatusResponse? =
+        runCatching { HermesJson.decodeFromString<HostStatusResponse>(body) }.getOrNull()
 
     /**
      * Adds a Hermes dashboard: `POST /auth/password-login` with the `basic` provider, then
