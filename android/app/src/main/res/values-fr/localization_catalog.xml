@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Fenêtre de contexte"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Impossible d?analyser les en-t?tes personnalis?s."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Impossible de r?initialiser le stockage s?curis?."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Mot de passe du tableau de bord"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Nom d’utilisateur du tableau de bord"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Refuser"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Détails"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Ignorer"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?chec de la connexion."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Indexer"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Changer"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"Cet hôte Hermes ne propose que la connexion via un navigateur, que Hermex ne prend pas encore en charge. Pour vous connecter maintenant, ajoutez un nom d’utilisateur et un mot de passe du tableau de bord sur l’hôte."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"Ce tableau de bord n’a pas de mot de passe. Quiconque peut atteindre cette adresse peut utiliser votre agent. Pour en exiger un, définissez dashboard.public_url sur l’hôte et activez son mot de passe."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Désindexer"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Version de Hermes non testée %@. Hermex a été testé avec %@ ; certaines fonctions peuvent ne pas fonctionner."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Nom d’utilisateur"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dictée vocale. Appuyez longuement pour enregistrer une note vocale."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"En cours"</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.ServerKind
+import com.uzairansar.hermex.core.model.SignInCopy
+import com.uzairansar.hermex.core.model.SignInMethod
+import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
@@ -512,6 +516,170 @@ class AuthRepositoryTest {
             assertTrue(deletionFinished)
             assertTrue(registry.snapshot.value.servers.isEmpty())
             assertTrue(repository.state.value is AuthState.Unconfigured)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun probeServerReportsADashboardWithItsSignInMethodsAndRelease() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                json(
+                    """{"auth_required":true,"auth_providers":["basic","conduit-local-live"],""" +
+                        """"auth_flows":["cookie","native_pkce"],"version":"0.23.5","install_id":"abc"}""",
+                ),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val host = requireNotNull(repository.probeServer(server.url("/").toString()))
+
+            assertEquals(ServerKind.Dashboard, host.kind)
+            assertEquals(listOf(SignInMethod.Password, SignInMethod.Browser), host.signInMethods)
+            assertEquals("0.23.5", host.version)
+            assertEquals("abc", host.installId)
+            assertEquals("/api/status", server.takeRequest().url.encodedPath)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun probeServerLeavesANonDashboardOnTheWebuiPath() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(404)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"error":"not found"}""")
+                    .build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            assertNull(repository.probeServer(server.url("/").toString()))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun addDashboardServerSignsInWithTheBasicProviderAndActivatesAfterItsIdentity() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5"}"""))
+            server.enqueue(
+                json("""{"ok":true,"next":"/"}""").newBuilder()
+                    .addHeader("Set-Cookie", "session=dashboard; Path=/")
+                    .build(),
+            )
+            server.enqueue(json("""{"provider":"basic","user_id":"ada"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val cookieJar = PersistentCookieJar(secretStore)
+            val repository = authRepository(registry, secretStore, cookieJar)
+
+            val result = repository.addDashboardServer(server.url("/").toString(), "ada", "secret")
+
+            assertTrue(result is AddServerResult.Added)
+            assertEquals("/api/status", server.takeRequest().url.encodedPath)
+            val login = server.takeRequest()
+            assertEquals("/auth/password-login", login.url.encodedPath)
+            assertEquals("POST", login.method)
+            assertEquals(
+                """{"provider":"basic","username":"ada","password":"secret"}""",
+                login.body?.utf8(),
+            )
+            assertEquals("/api/auth/me", server.takeRequest().url.encodedPath)
+            assertEquals("0.23.5", registry.activeServer()?.serverVersion)
+            assertEquals(
+                "dashboard",
+                cookieJar.loadForRequest(server.url("/")).single { it.name == "session" }.value,
+            )
+            assertTrue(repository.state.value is AuthState.LoggedIn)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun addDashboardServerThatSignsInAnotherAccountRegistersNothing() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"]}"""))
+            server.enqueue(
+                json("""{"ok":true}""").newBuilder()
+                    .addHeader("Set-Cookie", "session=dashboard; Path=/")
+                    .build(),
+            )
+            server.enqueue(json("""{"provider":"conduit-local-live"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val cookieJar = PersistentCookieJar(secretStore)
+            val repository = authRepository(registry, secretStore, cookieJar)
+
+            val error = runCatching {
+                repository.addDashboardServer(server.url("/").toString(), "ada", "secret")
+            }.exceptionOrNull()
+
+            assertTrue(error is ApiError.InvalidResponse)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+            assertTrue(cookieJar.loadForRequest(server.url("/")).isEmpty())
+            assertTrue(repository.state.value is AuthState.Unconfigured)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun addDashboardServerRefusesABrowserOnlyHostWithoutSigningIn() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_flows":["native_pkce"]}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val error = runCatching {
+                repository.addDashboardServer(server.url("/").toString(), "ada", "secret")
+            }.exceptionOrNull()
+
+            assertEquals(SignInCopy.BrowserOnly, error?.message)
+            assertEquals(1, server.requestCount)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun addDashboardServerAsksForItsCredentialsBeforeSigningIn() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val result = repository.addDashboardServer(server.url("/").toString(), "", "")
+
+            val needsSignIn = result as AddServerResult.NeedsDashboardSignIn
+            assertEquals(listOf(SignInMethod.Password), needsSignIn.host.signInMethods)
+            assertEquals("0.23.5", needsSignIn.host.version)
+            assertEquals(1, server.requestCount)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
         } finally {
             server.close()
         }

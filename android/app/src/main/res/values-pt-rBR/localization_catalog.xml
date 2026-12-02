@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Janela de contexto"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"N?o foi poss?vel interpretar os cabe?alhos personalizados."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"N?o foi poss?vel redefinir o armazenamento seguro."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Senha do painel"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Nome de usuário do painel"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Negar"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Detalhes"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Descartar"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Falha ao entrar."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Preparar"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Alternar"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"Este host Hermes só oferece login com um navegador, que o Hermex ainda não suporta. Para conectar agora, adicione um nome de usuário e uma senha do painel no host."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"Este painel não tem senha. Qualquer pessoa que alcance este endereço pode usar o seu agente. Para exigir uma, defina dashboard.public_url no host e ative a senha dele."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Remover da preparação"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Versão do Hermes não testada %@. O Hermex foi testado com %@; alguns recursos podem não funcionar."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Nome de usuário"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Ditado por voz. Mantenha pressionado para gravar uma nota de voz."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Trabalhando"</string>
 </resources>

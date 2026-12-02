@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Context Window"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Could not parse custom headers."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Could not reset secure storage."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Dashboard password"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Dashboard username"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Deny"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Details"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Discard"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Sign in failed."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Stage"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Switch"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. To connect now, add a dashboard username and password on the host."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"This dashboard has no password. Anyone who can reach this address can use your agent. To require one, set dashboard.public_url on the host and turn on its password."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Unstage"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Untested Hermes version %@. Hermex was tested with %@; some features may not work."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Username"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Voice dictation. Long press to record a voice note."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Working"</string>
 </resources>

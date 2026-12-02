@@ -34,6 +34,18 @@ data class LoginRequest(
     val password: String,
 )
 
+/**
+ * `POST /auth/password-login`, the dashboard's own sign-in (iOS `HermesREST.login`): the body
+ * names its provider, so the `basic` username/password pair is what a dashboard account uses.
+ * `/api/auth/login` is hermes-webui's and takes a password alone.
+ */
+@Serializable
+data class DashboardLoginRequest(
+    val provider: String,
+    val username: String,
+    val password: String,
+)
+
 @Serializable
 data class NewSessionRequest(
     val workspace: String? = null,

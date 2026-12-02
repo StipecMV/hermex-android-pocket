@@ -1579,6 +1579,7 @@ private fun SettingsDialogs(
         AddServerDialog(
             state = state,
             onUrlChange = viewModel::updateAddServerUrl,
+            onUsernameChange = viewModel::updateAddServerUsername,
             onPasswordChange = viewModel::updateAddServerPassword,
             onHeadersChange = viewModel::updateAddServerHeadersText,
             onDisplayNameChange = viewModel::updateAddServerDisplayName,
@@ -2136,6 +2137,7 @@ private fun HeaderEditorDialog(
 private fun AddServerDialog(
     state: SettingsUiState,
     onUrlChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onHeadersChange: (String) -> Unit,
     onDisplayNameChange: (String) -> Unit,
@@ -2167,22 +2169,62 @@ private fun AddServerDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     enabled = !state.isAddingServer,
                 )
-                if (state.addServerNeedsPassword) {
+                // What answered at the address (iOS `statusLine`): a dashboard's release, or why
+                // this build cannot sign in to it at all (#152).
+                state.addServerDetection.versionLine?.let { line ->
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                state.addServerDetection.unsupportedCopy?.let { copy ->
+                    Text(
+                        localizedString(copy),
+                        modifier = Modifier.testTag("add_server_unsupported"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                if (state.addServerDetection.showsUsername) {
+                    OutlinedTextField(
+                        value = state.addServerUsername,
+                        onValueChange = onUsernameChange,
+                        modifier = Modifier.fillMaxWidth().testTag("add_server_username"),
+                        singleLine = true,
+                        label = { Text(localizedString("Username")) },
+                        placeholder = { Text(localizedString("Dashboard username")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        enabled = !state.isAddingServer,
+                    )
+                }
+                if (state.addServerDetection.showsDashboardPassword || state.addServerNeedsPassword) {
                     OutlinedTextField(
                         value = state.addServerPassword,
                         onValueChange = onPasswordChange,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(localizedString("Password")) },
+                        placeholder = {
+                            Text(
+                                if (state.addServerDetection.showsDashboardPassword) {
+                                    localizedString("Dashboard password")
+                                } else {
+                                    localizedString("Server password")
+                                },
+                            )
+                        },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !state.isAddingServer,
                     )
-                    Text(
-                        localizedString("This server requires a password."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
+                    if (!state.addServerDetection.showsDashboardPassword) {
+                        Text(
+                            localizedString("This server requires a password."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = state.addServerHeadersText,
@@ -2217,7 +2259,12 @@ private fun AddServerDialog(
         confirmButton = {
             TextButton(
                 onClick = onSubmit,
-                enabled = !state.isAddingServer && state.addServerUrl.isNotBlank(),
+                enabled = !state.isAddingServer && AddServerProbe.canSubmit(
+                    detection = state.addServerDetection,
+                    address = state.addServerUrl,
+                    username = state.addServerUsername,
+                    password = state.addServerPassword,
+                ),
             ) {
                 Text(localizedString("Add"))
             }

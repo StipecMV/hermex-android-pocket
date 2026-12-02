@@ -1105,6 +1105,41 @@ ran; the wire shape is the pinned-2.2.0 client's, and the tests pin the Kotlin t
 (`HermesWorkspaceMoveTest`, 12 tests). The ledger row for `122adb7a` stays `port-topic` until the
 F8 surface exists.
 
+### F8 — Add Server has no Connection Options, browser sign-in or open-dashboard sign-in: #152 owns all three
+
+**Decision: not ported.** `AddServerView`'s Connection Options disclosure, its `Password | Browser`
+picker (iOS #708) and the open dashboard's page-token sign-in (iOS #1314) stay iOS-only. What
+`#1539`'s Android port lands is the credential-free probe, the kind and method offer, the
+dashboard password sign-in, and the sheet's reading of them. A host whose only sign-in is the
+browser's, or one with none, shows iOS's own warning sentence and the Add row stays disabled
+instead of offering a tap that cannot work.
+
+| iOS piece | what it needs | `android/` today |
+|---|---|---|
+| browser sign-in (`HermesBrowserSignIn`, `ASWebAuthenticationSession`) | a PKCE verifier, a redirect the app receives back (loopback listener), bearer storage after it | no PKCE, no loopback listener, no `androidx.browser` — a new dependency, approval required |
+| open dashboard (`#1314`) | read the session token the dashboard's page carries, then store it | no page fetch, no page-token store |
+| Connection Options (`#1540`) | Cloudflare Access rows, per-connection header reuse, "Use <server>'s Headers" | the sheet keeps one custom-headers text field; it sends the same transport headers, without the disclosure, the reuse or the CF Access pair |
+
+**Why the sheet still says something.** `HermesSignInMethod.openWarning` and
+`BotFailure.browserSignIn` are iOS's copy, reused word for word (`core/model/HostSignIn.kt`,
+`SignInCopy`). Saying "not supported yet, here is what to do on the host" is the honest version of
+a sign-in this build cannot complete; inventing a mechanism would be worse than the missing
+feature.
+
+**Why the strings are supplemental.** The pinned `Localizable.xcstrings` has no `Username`,
+`Dashboard username`, `Dashboard password`, `Browser`, `Sign In with Browser` or `Connection
+Options`, and the vendored tree is read-only. `ci/android_supplemental_localizations.json`
+therefore carries the three labels the sheet renders plus the two warning sentences above, and the
+catalogue is regenerated from it (1345 keys across 18 locales). `Browser` and `Sign In with
+Browser` are deliberately absent: they belong to #152's picker and submit title, and a catalog key
+with no caller is the same defect this file criticises one entry above.
+
+**What this does not prove.** No emulator and no live dashboard ran. The probe and the sign-in are
+tested against MockWebServer shapes copied from the 2026-12-02 curl of the dashboard
+(`auth_required`, `auth_providers`, `auth_flows`, `{ok:true,next}` plus a session cookie), and the
+`/api/auth/me` provider check is pinned by a test that also asserts nothing is registered and the
+attempt's cookie is dropped.
+
 ### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
 
 **Decision: `firebase-bom` + `firebase-messaging` are plain `implementation` dependencies in

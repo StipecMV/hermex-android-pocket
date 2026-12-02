@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Finestra di contesto"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Impossibile analizzare le intestazioni personalizzate."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Impossibile reimpostare l?archiviazione sicura."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Password della dashboard"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Nome utente della dashboard"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Nega"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Dettagli"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Scarta"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Accesso non riuscito."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Prepara"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Cambia"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"Questo host Hermes offre solo l’accesso tramite browser, che Hermex non supporta ancora. Per connetterti ora, aggiungi un nome utente e una password della dashboard sull’host."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"Questa dashboard non ha una password. Chiunque raggiunga questo indirizzo può usare il tuo agente. Per richiederne una, imposta dashboard.public_url sull’host e attiva la sua password."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Rimuovi dalla preparazione"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Versione di Hermes non testata %@. Hermex è stato testato con %@; alcune funzioni potrebbero non funzionare."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Nome utente"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dettatura vocale. Tieni premuto per registrare una nota vocale."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Al lavoro"</string>
 </resources>
