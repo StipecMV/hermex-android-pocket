@@ -336,7 +336,7 @@ grep -rn 'preview_key\|install_key\|install_hash\|hermex-preview-v1\|RelayPushCo
   android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
 ```
 
-### ADR-16 — the hermes-agent pin lives at the repo root; Android warns in place of holding the connect screen
+### ADR-17 — the hermes-agent pin lives at the repo root; Android warns in place of holding the connect screen
 
 **Context.** iOS commit `f965bd96` (ledger row `f965bd96`, issue #39) added
 `HERMES_AGENT_TESTED_SHA`: line 1 is the tested hermes-agent commit, line 2 the release its
