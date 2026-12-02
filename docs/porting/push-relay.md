@@ -26,9 +26,9 @@ neither of the others.
 
 The classes live in `android/app/src/main/java/com/uzairansar/hermex/push/`. They compile and
 are unit-tested; the connection screen drives the pairing session, and `RelayMessagingService`
-is the runtime entry point a relay payload arrives on. What is still missing at runtime is an
-enable run: it needs a device token from FCM *and* a host `pairing` read, and the host client
-for the latter does not exist yet (see `docs/porting/push-pairing-host-api.md`).
+is the runtime entry point a relay payload arrives on. Since #141 the enable run is wired end
+to end: `AppContainer.pushSession` hands the session an FCM token provider and a client for
+the plugin's `GET pairing`, so the row can be turned on for a signed-in server.
 
 | File | What it does |
 |---|---|
@@ -94,8 +94,9 @@ What a real payload still needs, none of which this repository can supply on its
 2. **A relay that accepts Android.** `relay/hermes_relay.py` implements the Android device and
    push routes; it still needs the Firebase service-account key and a deployment the phone can
    reach (see [`push-relay-service.md`](push-relay-service.md)).
-3. **A host `pairing` read.** Enable cannot complete without the plugin's pairing answer, and
-   `PushPairingHostApi` has the decoder but no client yet.
+3. **A host `pairing` read.** Supplied since #141: `AppContainer.readHostPairing` calls the
+   plugin's route through the app's OkHttp client (saved session cookie plus the server's
+   custom headers) and classifies the answer with `PushPairingHostApi.readPairing`.
 
 ### device-check-required
 

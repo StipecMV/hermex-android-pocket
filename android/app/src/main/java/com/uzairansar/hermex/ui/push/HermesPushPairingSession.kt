@@ -4,8 +4,10 @@ import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingEvent
 import com.uzairansar.hermex.push.PushPairingMachine
+import com.uzairansar.hermex.push.PushPairingRead
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
+import com.uzairansar.hermex.push.PushRegistrationOutcome
 import com.uzairansar.hermex.push.PushRevocationOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,12 @@ enum class HermesPushRun { Enable, Disable }
  * answer. The screen reads it as "could not reach the relay", never as a refusal code.
  */
 internal const val RELAY_UNREACHED_STATUS = 0
+
+/** The host's own refusals this session maps itself: no relay address is a 409 on the plugin. */
+private const val HTTP_CONFLICT = 409
+
+/** What a registration body the relay could never accept would have been answered with. */
+private const val HTTP_BAD_REQUEST = 400
 
 /**
  * The whole view the connection screen has of push, as ADR-18 defines the boundary: the
@@ -75,7 +83,8 @@ interface HermesPushPairingSession {
 
     /**
      * The session over the registrar that ships today (#50): the pairing document that is
-     * already on disk in, a confirmed teardown out.
+     * already on disk in, a confirmed teardown out, and — since #141 — a real enable run
+     * when the app hands in a device token and a way to read the host's keys.
      *
      * The first draw is the document, not a cached copy: a phone that was paired in an
      * earlier launch (or whose pairing survived a reinstall) shows "On" with its relay host
@@ -83,25 +92,32 @@ interface HermesPushPairingSession {
      * still its only writer, and it drops the relay device before it removes the keys
      * (ADR-18).
      *
-     * Enable is not run from here yet: it needs a host `pairing` read and a device token handed
-     * in, and this build has neither (the FCM receive path ships in #110, but no token provider
-     * is wired to this session). [deviceRegistrationAvailable] therefore answers
-     * false, while [teardownAvailable] is true because a revocation only needs the token the
-     * stored document already carries.
+     * Both [tokenProvider] and [hostPairing] are needed before an enable run is offered: a
+     * run without either would stop halfway. Their absence is not an error — a build with no
+     * Firebase config has no token provider, and that must still let a paired phone out
+     * ([teardownAvailable] stays true, because a revocation only needs the token the stored
+     * document already carries).
      *
      * @param stored the persisted pairing for [serverKey], read on construction only.
+     * @param tokenProvider the transport's device token, or null when there is none. Called
+     *   once per enable run, after the host keys are read.
+     * @param hostPairing `GET pairing` against this server, classified. Called first, so a
+     *   phone with no permission or no host is never asked for a token.
      */
     class Registrar(
         private val serverKey: String,
         private val stored: () -> PushPairing?,
         private val registrar: PushDeviceRegistrar,
+        private val tokenProvider: (suspend () -> String?)? = null,
+        private val hostPairing: (suspend () -> PushPairingRead)? = null,
     ) : HermesPushPairingSession {
         private val _state = MutableStateFlow(restored())
 
         override val state: StateFlow<PushPairingState> = _state.asStateFlow()
 
-        /** No token provider wired into this session: an enable run could not finish. */
-        override val deviceRegistrationAvailable: Boolean = false
+        /** Both halves have to be wired; an enable run that lacks either could not finish. */
+        override val deviceRegistrationAvailable: Boolean =
+            tokenProvider != null && hostPairing != null
 
         /** A stored pairing can always be revoked with the token it was registered under. */
         override val teardownAvailable: Boolean = true
@@ -118,10 +134,7 @@ interface HermesPushPairingSession {
 
         override suspend fun provision(run: HermesPushRun, emit: (PushPairingEvent) -> Unit) {
             when (run) {
-                // Unreachable through the controller while `deviceRegistrationAvailable` is
-                // false; answering with the token failure keeps the machine honest if a
-                // token provider lands without a host read.
-                HermesPushRun.Enable -> emit(PushPairingEvent.DeviceTokenUnavailable)
+                HermesPushRun.Enable -> enable(emit)
 
                 HermesPushRun.Disable -> when (val outcome = registrar.revoke(serverKey)) {
                     // The registrar dropped the relay device and then the keys: the row may
@@ -140,6 +153,73 @@ interface HermesPushPairingSession {
                 }
             }
         }
+
+        /**
+         * The enable run in the only order the machine allows: host keys, then the device
+         * token, then the relay. Each answer is emitted where it lands, so the screen's steps
+         * follow the run instead of a spinner.
+         *
+         * The host read comes first on purpose: a host with no relay address, an off plugin
+         * or a rejected sign-in fails the run before a token is minted, and nothing is ever
+         * stored (that stays [PushDeviceRegistrar.register]'s rule).
+         */
+        private suspend fun enable(emit: (PushPairingEvent) -> Unit) {
+            val readHost = hostPairing
+            val mintToken = tokenProvider
+            if (readHost == null || mintToken == null) {
+                emit(PushPairingEvent.DeviceTokenUnavailable)
+                return
+            }
+
+            // A host that never answers is a refusal with no HTTP status; the screen renders
+            // `RELAY_UNREACHED_STATUS` as "could not be reached", not as an HTTP code.
+            val pairing = when (val read = runCatching { readHost() }.getOrElse {
+                PushPairingRead.Refused(RELAY_UNREACHED_STATUS)
+            }) {
+                is PushPairingRead.Paired -> read.pairing
+                PushPairingRead.RelayUrlUnset -> {
+                    emit(PushPairingEvent.HostRefused(HTTP_CONFLICT))
+                    return
+                }
+                is PushPairingRead.RouteMissing -> {
+                    emit(PushPairingEvent.HostNotReady(read.reason))
+                    return
+                }
+                is PushPairingRead.Refused -> {
+                    emit(PushPairingEvent.HostRefused(read.status))
+                    return
+                }
+                // The host answered 200 with keys nothing could use; there is no pairing to
+                // carry, so the run fails at the same stage as unusable keys.
+                PushPairingRead.Unusable -> {
+                    emit(PushPairingEvent.HostKeysMalformed)
+                    return
+                }
+            }
+            emit(PushPairingEvent.HostKeysRead(pairing))
+
+            val token = runCatching { mintToken() }.getOrNull()?.takeIf { it.isNotBlank() }
+            if (token == null) {
+                emit(PushPairingEvent.DeviceTokenUnavailable)
+                return
+            }
+            emit(PushPairingEvent.DeviceTokenMinted(token))
+
+            // The registrar writes the document only after the relay accepted the token; a
+            // throw here (a save that failed after acceptance) still has to end the run,
+            // because leaving the screen on `Registering` would offer no way forward.
+            val outcome = runCatching { registrar.register(serverKey, pairing, token) }.getOrNull()
+            when (outcome) {
+                is PushRegistrationOutcome.Registered -> emit(PushPairingEvent.RelayAccepted)
+                is PushRegistrationOutcome.Refused -> emit(PushPairingEvent.RelayRefused(outcome.status))
+                PushRegistrationOutcome.Unreachable ->
+                    emit(PushPairingEvent.RelayRefused(RELAY_UNREACHED_STATUS))
+                // Nothing the relay could address; a 400 is what it would have answered.
+                PushRegistrationOutcome.Unusable ->
+                    emit(PushPairingEvent.RelayRefused(HTTP_BAD_REQUEST))
+                null -> emit(PushPairingEvent.RelayRefused(RELAY_UNREACHED_STATUS))
+            }
+        }
     }
 
     companion object {
@@ -156,11 +236,17 @@ interface HermesPushPairingSession {
          * @param store the app's one pairing document, or null when secure storage failed to
          *   open. A store that throws on the first read also lands here rather than taking the
          *   settings screen down with it.
+         * @param tokenProvider the transport's device token; null in a build with no FCM
+         *   config, which then offers no enable run.
+         * @param hostPairing `GET pairing` for this server; null when the server key is not a
+         *   URL this app could address, so no run is offered either.
          */
         fun forServer(
             serverKey: String,
             store: PushPairingStore?,
             registrar: () -> PushDeviceRegistrar,
+            tokenProvider: (suspend () -> String?)? = null,
+            hostPairing: (suspend () -> PushPairingRead)? = null,
         ): HermesPushPairingSession {
             if (store == null) return Unavailable()
             return runCatching {
@@ -168,6 +254,8 @@ interface HermesPushPairingSession {
                     serverKey = serverKey,
                     stored = { store.pairing(serverKey) },
                     registrar = registrar(),
+                    tokenProvider = tokenProvider,
+                    hostPairing = hostPairing,
                 )
             }.getOrElse { Unavailable() }
         }

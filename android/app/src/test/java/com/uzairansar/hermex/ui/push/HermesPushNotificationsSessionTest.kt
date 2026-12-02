@@ -10,12 +10,15 @@ import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingStage
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
+import com.uzairansar.hermex.push.PushPairingRead
 import com.uzairansar.hermex.push.PushRelayCall
 import com.uzairansar.hermex.push.PushRelayEnvironment
+import com.uzairansar.hermex.push.PushRouteMissing
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,10 +64,15 @@ class HermesPushNotificationsSessionTest {
             ),
         )
 
-        fun session() = HermesPushPairingSession.Registrar(
+        fun session(
+            token: (suspend () -> String?)? = null,
+            host: (suspend () -> PushPairingRead)? = null,
+        ) = HermesPushPairingSession.Registrar(
             serverKey = serverKey,
             stored = { store.pairing(serverKey) },
             registrar = registrar,
+            tokenProvider = token,
+            hostPairing = host,
         )
     }
 
@@ -200,5 +208,165 @@ class HermesPushNotificationsSessionTest {
 
         assertEquals("only the registrar writes this document", writesBefore, rig.secrets.writtenKeys.size)
         assertEquals(before, rig.store.pairing(serverKey))
+    }
+
+    // --- #141: the enable run the row could not offer before ------------------------------
+
+    @Test
+    fun anEnableRunPairsThePhoneInHostTokenRelayOrder() = runTest {
+        val rig = Rig()
+        val order = mutableListOf<String>()
+        val subject = controller(
+            rig.session(
+                token = {
+                    order += "token"
+                    "fcm-token-1"
+                },
+                host = {
+                    order += "host"
+                    PushPairingRead.Paired(pairing())
+                },
+            ),
+            scope = this,
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals("the host keys are read before a token is asked for", listOf("host", "token"), order)
+        val state = subject.state.value
+        assertTrue(state is PushPairingState.Paired)
+        assertEquals("fcm-token-1", (state as PushPairingState.Paired).pairing.registeredToken)
+        assertEquals("On", subject.snapshot.value.statusKey)
+        assertEquals("relay.example.test", subject.snapshot.value.relayHost)
+        assertEquals(
+            "the document carries the token the relay accepted, for this app instance",
+            pairing().withRegisteredToken("fcm-token-1", instance),
+            rig.store.pairing(serverKey),
+        )
+        assertEquals("the relay was registered exactly once", 1, rig.relay.registrations.size)
+        assertEquals("fcm-token-1", rig.relay.registrations.single().token)
+    }
+
+    @Test
+    fun aRunWithoutATokenNeverReachesTheRelay() = runTest {
+        val rig = Rig()
+        val subject = controller(
+            rig.session(token = { null }, host = { PushPairingRead.Paired(pairing()) }),
+            scope = this,
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals(
+            PushPairingState.Failed(
+                stage = PushPairingStage.DeviceToken,
+                failure = PushPairingFailure.TokenUnavailable,
+                candidate = pairing(),
+            ),
+            subject.state.value,
+        )
+        assertTrue("no device is registered without a token", rig.relay.calls.isEmpty())
+        assertNull("a half-finished enable writes nothing", rig.store.pairing(serverKey))
+    }
+
+    @Test
+    fun aHostWithoutARelayAddressFailsBeforeATokenIsMinted() = runTest {
+        val rig = Rig()
+        var tokensAsked = 0
+        val subject = controller(
+            rig.session(
+                token = {
+                    tokensAsked += 1
+                    "fcm-token-1"
+                },
+                host = { PushPairingRead.RelayUrlUnset },
+            ),
+            scope = this,
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals("the host's own 409 stops the run before the token", 0, tokensAsked)
+        assertEquals(
+            PushPairingState.Failed(PushPairingStage.HostKeys, PushPairingFailure.HostRefused(409)),
+            subject.state.value,
+        )
+        assertTrue(
+            "the row names the host's setting, not an HTTP code",
+            subject.snapshot.value.detail.key.contains("HERMEX_PUSH_RELAY_URL"),
+        )
+        assertNull(rig.store.pairing(serverKey))
+    }
+
+    @Test
+    fun aPluginThatIsOffIsNotReportedAsARefusal() = runTest {
+        val rig = Rig()
+        val subject = controller(
+            rig.session(
+                token = { "fcm-token-1" },
+                host = { PushPairingRead.RouteMissing(PushRouteMissing.PluginOff) },
+            ),
+            scope = this,
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals(
+            PushPairingState.Failed(
+                stage = PushPairingStage.HostKeys,
+                failure = PushPairingFailure.HostNotReady(PushRouteMissing.PluginOff),
+            ),
+            subject.state.value,
+        )
+        assertTrue(
+            "the plugin, not the sign-in, is named",
+            subject.snapshot.value.detail.key.contains("not enabled"),
+        )
+    }
+
+    @Test
+    fun unusableKeysFromA200AreAMalformedHost() = runTest {
+        val rig = Rig()
+        val subject = controller(
+            rig.session(token = { "fcm-token-1" }, host = { PushPairingRead.Unusable }),
+            scope = this,
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals(
+            PushPairingState.Failed(PushPairingStage.HostKeys, PushPairingFailure.MalformedKeys),
+            subject.state.value,
+        )
+        assertTrue(rig.relay.calls.isEmpty())
+    }
+
+    @Test
+    fun theRowOffersARunOnlyWhenBothProvidersAreWired() = runTest {
+        val rig = Rig()
+        val token: suspend () -> String? = { "fcm-token-1" }
+        val host: suspend () -> PushPairingRead = { PushPairingRead.Paired(pairing()) }
+
+        assertFalse("no providers, no run", rig.session().deviceRegistrationAvailable)
+        assertFalse("a token alone could not read the host's keys", rig.session(token = token).deviceRegistrationAvailable)
+        assertFalse("host keys alone could not mint a token", rig.session(host = host).deviceRegistrationAvailable)
+        assertTrue(rig.session(token = token, host = host).deviceRegistrationAvailable)
+
+        val snapshot = controller(rig.session(token = token, host = host), scope = this).snapshot.value
+        assertEquals("the row can be turned on now", true, snapshot.action?.enabled)
+        assertFalse(
+            "the \"can’t receive push\" copy is gone",
+            snapshot.detail.key.contains("can’t receive push notifications"),
+        )
     }
 }

@@ -384,6 +384,10 @@ object HermesPushNotificationsPolicy {
         }
 
         is PushPairingFailure.HostRefused -> when (failure.status) {
+            // No status exists when the host never answered; say that instead of "HTTP 0".
+            RELAY_UNREACHED_STATUS ->
+                Copy("Could not reach this Hermes host. Check the connection, then try again.")
+
             401, 403 ->
                 Copy("This Hermes host rejected the saved sign-in. Reconnect above, then try again.")
 

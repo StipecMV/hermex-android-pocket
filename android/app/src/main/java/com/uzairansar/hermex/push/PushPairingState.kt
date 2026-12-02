@@ -61,6 +61,13 @@ sealed interface PushPairingEvent {
     data object PermissionGranted : PushPairingEvent
     data object PermissionDenied : PushPairingEvent
     data class HostKeysRead(val pairing: PushPairing) : PushPairingEvent
+
+    /**
+     * The host answered 200 but with keys nothing could use (`PushPairingRead.Unusable`).
+     * A separate event because there is no pairing to carry: the host's answer was not
+     * decodable, so the run fails at the same stage as [HostKeysRead] with bad keys.
+     */
+    data object HostKeysMalformed : PushPairingEvent
     data class HostNotReady(val reason: PushRouteMissing) : PushPairingEvent
     data class HostRefused(val status: Int) : PushPairingEvent
     data class DeviceTokenMinted(val token: String) : PushPairingEvent
@@ -104,6 +111,10 @@ object PushPairingMachine {
                         failure = PushPairingFailure.MalformedKeys,
                     )
                 }
+                PushPairingEvent.HostKeysMalformed -> PushPairingState.Failed(
+                    stage = PushPairingStage.HostKeys,
+                    failure = PushPairingFailure.MalformedKeys,
+                )
                 is PushPairingEvent.HostNotReady -> PushPairingState.Failed(
                     stage = PushPairingStage.HostKeys,
                     failure = PushPairingFailure.HostNotReady(event.reason),
