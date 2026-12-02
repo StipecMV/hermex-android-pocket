@@ -55,7 +55,7 @@ class RelayMessagingIntake(
 
     companion object {
         /**
-         * Production wiring for the future messaging service: the stored pairings, the real
+         * Production wiring for [RelayMessagingService]: the stored pairings, the real
          * Android notification sink, and the shared [PushDeviceRegistrar].
          *
          * The registrar is the same instance the connection screen uses, so a token refresh

@@ -83,8 +83,9 @@ interface HermesPushPairingSession {
      * still its only writer, and it drops the relay device before it removes the keys
      * (ADR-18).
      *
-     * Enable is not run from here yet: it needs a host `pairing` read and a device token, and
-     * this build has neither (FCM is F8). [deviceRegistrationAvailable] therefore answers
+     * Enable is not run from here yet: it needs a host `pairing` read and a device token handed
+     * in, and this build has neither (the FCM receive path ships in #110, but no token provider
+     * is wired to this session). [deviceRegistrationAvailable] therefore answers
      * false, while [teardownAvailable] is true because a revocation only needs the token the
      * stored document already carries.
      *
@@ -99,7 +100,7 @@ interface HermesPushPairingSession {
 
         override val state: StateFlow<PushPairingState> = _state.asStateFlow()
 
-        /** No token provider in this build: an enable run could not finish (F8). */
+        /** No token provider wired into this session: an enable run could not finish. */
         override val deviceRegistrationAvailable: Boolean = false
 
         /** A stored pairing can always be revoked with the token it was registered under. */
