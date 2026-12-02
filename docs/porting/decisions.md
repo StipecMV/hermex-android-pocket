@@ -265,3 +265,73 @@ grep -rn 'HermesSocketClient\|HermesServerFrame\|HermesSocketHostTransport' \
 The read: a diff that restores an attachment must route it through `hostAttachmentUploader` and
 must not read `record.upload.path` as a file location. A copy referenced by a field other than
 `PersistedDraftAttachment.fileName` is the boundary moving.
+
+### ADR-15 — a push preview is opened in the notification layer; transport never sees a key
+
+Status: accepted after PR #77 (`23e00ad5`, #49). Adds a path that never enters ADR-12's tree: a relay
+push is not a socket frame.
+
+**Decision.** Decrypting a relay preview belongs to the platform/notification layer,
+`android/app/src/main/java/com/uzairansar/hermex/push/`, and to nothing else. `PushPreviewCipher`
+opens the sealed blob in memory, `RelayPushContent` decides title/subtitle/body,
+`AndroidRelayPushNotificationSink` posts it, `RelayPushTap` turns `install_hash` + `session_id`
+into a `hermes-agent://chat` URI. `:core:hermes-transport` and `data/transport/**` gain no line:
+the blob arrives on FCM's `data` map, which is not a `HermesServerFrame` and never becomes a
+`HermesEvent`.
+
+| layer | may know | may not know |
+|---|---|---|
+| `push/**` | install hash, preview key (in memory), sealed blob, AAD, session id, banner copy | write `PushPairingStore`, keep or log plaintext, open a socket |
+| `ui/` (routing, notification policy) | `serverId` + `sessionId` from the tap URI | keys, sealed blob, preview text |
+| `data/**` (`SecretStore`) | it stores an opaque document | which field is a preview key |
+| `:core:hermes-transport`, `data/transport/**` | nothing about push | any of the above |
+
+**Why.**
+
+1. *Not a transport fact.* ADR-12's four questions are delivery questions about one gateway socket;
+   "what does this blob say" is asked by the relay's push, after that socket is gone.
+2. *Not `data/`'s either.* `data/` is where a *frame* meets the app's feed; a push has no frame, only
+   a banner, and the copy limits, `previews` toggle and notification id are the notification layer's.
+3. *The chat layer never needs the plaintext.* iOS opened the preview before navigating because the
+   bot lived inside the ciphertext; the relay sends `session_id` beside `sealed`, so a content-free
+   banner still lands on its conversation.
+
+**What it forbids.**
+
+1. **No key material outside `push/`.** No `preview_key`, `install_key` or `install_hash` in `ui/`,
+   `core/network/`, `data/` or `:core:hermes-transport`; a `PendingIntent` carries the destination
+   URI only — no plaintext, no blob, no key (`AndroidRelayPushNotificationSink:97`).
+2. **One decryptor.** `PushPreviewCipher` is the only code that opens a sealed preview and
+   `AAD_PREFIX` the only copy of the AAD string. `SecretStore`'s AES-GCM stays a document store,
+   not a second preview path.
+3. **No plaintext above the banner.** Nothing stores `RelayPushPreview`/`RelayPushContent`, gives it
+   a codec, or prints it: both redact `toString`, neither has a writer. A screen state, draft record
+   or DataStore entry holding preview text is a regression even when tests pass.
+4. **Push reads the pairing document and never writes it.** No received notification may flip
+   `preferences.previews`, re-register a token or mint a key; that is `PushPairingState`'s path.
+5. **One tap builder.** `RelayPushTap.uri` is the only place a push assembles `hermes-agent://chat`,
+   re-parsed through `parse` before it reaches a `PendingIntent`.
+
+**Finding: `PushPreviewCipher.open(sealed, previewKey, installHash)` is public and skips the trust
+check** (`PushPreviewCipher.kt:50`; the check that the key belongs to the pairing the payload names is
+`:42`). Its doc invites "a future intake" to reuse it, so the rule that stops server A's blob being
+opened with server B's key lives only in the overload a caller would bypass. Recommendation: make
+that overload `internal` (tests are friends of `main`) or fold the check into the one public entry.
+
+**Finding: the layer has no production caller.** `AndroidRelayPushNotificationSink` appears in no
+other file, `android/app/build.gradle.kts` declares no `firebase-messaging`, and `AndroidManifest.xml`
+has no `MESSAGING_EVENT` service. Recommendation: the intake PR passes the relay's raw `data` map to
+`post` (no pre-decode, no shared model in `data/`) and keeps the service in `push/`.
+
+**Finding: two owners of the chat URI.** `AndroidBotTurnNotificationSink.kt:89-96` builds the same
+URI with `Uri.Builder` that `RelayPushTap.kt:24-26` hand-encodes, both of which must match
+`HermexApp.kt:726`'s `Uri.encode`. Pre-existing; recommendation: one `chatUri(serverId, sessionId)`.
+
+**Reviewer check.** One grep must come back empty; and a diff that opens a preview calls
+`PushPreviewCipher.open(payload, pairing)` with a pairing already selected from `PushPairingStore`,
+and leaves `PushPairingStore.save` untouched.
+
+```sh
+grep -rn 'preview_key\|install_key\|install_hash\|hermex-preview-v1\|RelayPushContent\|PushPreviewCipher' \
+  android/core/hermes-transport/src android/app/src/main/java/com/uzairansar/hermex/{data,ui}
+```
