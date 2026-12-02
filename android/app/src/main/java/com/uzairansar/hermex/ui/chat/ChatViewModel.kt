@@ -411,7 +411,6 @@ class ChatViewModel internal constructor(
     private var sendStartJob: Job? = null
     private var sendStartGeneration = 0L
     private var cancelledSendStartGeneration: Long? = null
-    private var reconcileFinalTranscriptForStreamId: String? = null
     private var loadJob: Job? = null
     private var loadGeneration = 0L
     private var olderMessagesJob: Job? = null
@@ -3635,7 +3634,7 @@ class ChatViewModel internal constructor(
                             finishCompletedStreamTransport(streamId)
                         } else {
                             finishStream(
-                                needsTranscriptRefresh = assistantText.isBlank() || reconcileFinalTranscriptForStreamId == streamId,
+                                needsTranscriptRefresh = assistantText.isBlank(),
                             )
                         }
                     }
@@ -3810,7 +3809,6 @@ class ChatViewModel internal constructor(
 
     private fun reconnectTransportQuietStream(streamId: String, replayAfterSeq: Int?) {
         if (!ownsStreamTransport(streamId) || _state.value.activeStreamRecoveryState != ActiveStreamRecoveryState.Checking) return
-        if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
         _state.update {
             it.copy(
                 isStreaming = true,
@@ -3903,7 +3901,6 @@ class ChatViewModel internal constructor(
                         if (!recoveryCoordinator.isCurrent(claim)) return@onSuccess
                         if (status.isActiveFor(streamId)) {
                             val replayAfterSeq = replayAfterSeq(status, streamId)
-                            if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
                             _state.update {
                                 it.copy(
                                     isStreaming = true,
@@ -3939,7 +3936,6 @@ class ChatViewModel internal constructor(
                             return@onFailure
                         }
                         val replayAfterSeq = repository.replayAfterSeq(streamId)
-                        if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
                         _state.update {
                             it.copy(
                                 isStreaming = true,
@@ -4149,7 +4145,6 @@ class ChatViewModel internal constructor(
         // The turn is over: a recovery that is still in flight may not restart it.
         recoveryCoordinator.newGeneration()
         flushPendingStreamingAssistant()
-        if (reconcileFinalTranscriptForStreamId == streamId) reconcileFinalTranscriptForStreamId = null
         if (completedResponseStreamId == streamId) completedResponseStreamId = null
         repository.clearStreamCursor(streamId)
         streamRecoveryJob?.cancel()
@@ -4243,7 +4238,6 @@ class ChatViewModel internal constructor(
         // (iOS `completeCurrentResponse` invalidating `reconnectTask`).
         recoveryCoordinator.newGeneration()
         completedResponseStreamId = streamId
-        reconcileFinalTranscriptForStreamId = null
         repository.clearStreamCursor(streamId)
         streamRecoveryJob?.cancel()
         streamRecoveryJob = null
@@ -4320,7 +4314,6 @@ class ChatViewModel internal constructor(
     private fun finishStream(needsTranscriptRefresh: Boolean = false) {
         recoveryCoordinator.newGeneration()
         flushPendingStreamingAssistant()
-        reconcileFinalTranscriptForStreamId = null
         completedResponseStreamId = null
         _state.value.activeStreamId?.let(repository::clearStreamCursor)
         streamJob?.cancel()

@@ -18,6 +18,11 @@ class MainDispatcherRule(
     }
 
     override fun finished(description: Description) {
+        // Run whatever the test left queued while `Main` is still the test dispatcher: a job that
+        // resumes after `resetMain()` would dispatch on the real Android main looper, which unit
+        // tests do not have, and `kotlinx.coroutines.test` reports it as an uncaught exception
+        // before the next test (the `UncaughtExceptionsBeforeTest` flake).
+        runCatching { dispatcher.scheduler.advanceUntilIdle() }
         Dispatchers.resetMain()
     }
 }

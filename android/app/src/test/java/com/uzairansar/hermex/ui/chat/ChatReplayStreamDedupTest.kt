@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.MainDispatcherRule
+import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
@@ -8,6 +9,7 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -66,15 +68,18 @@ class ChatReplayStreamDedupTest {
             val viewModel = ChatViewModel("session-1", repository(server))
 
             viewModel.load()
+            val expected = listOf("go", "The report is ready. And so on")
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { viewModel.state.first { state -> state.isStreaming } }
-                withTimeout(5_000) { viewModel.state.first { state -> !state.isStreaming } }
+                // The word drain may still be flushing when `isStreaming` flips false, so wait for
+                // the content itself; a tail that never arrives still fails the timeout.
+                withTimeout(5_000) {
+                    viewModel.state.first { state -> state.messages.map { it.content } == expected }
+                }
             }
 
-            assertEquals(
-                listOf("go", "The report is ready. And so on"),
-                viewModel.state.value.messages.map { it.content },
-            )
+            assertEquals(expected, viewModel.state.value.messages.map { it.content })
+            viewModel.viewModelScope.cancel()
         } finally {
             server.close()
         }
