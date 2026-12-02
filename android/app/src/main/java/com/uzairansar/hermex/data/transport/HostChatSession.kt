@@ -4,6 +4,7 @@ import com.uzairansar.hermex.transport.HermesCalls
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesEventParser
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesNetworkPath
 import com.uzairansar.hermex.transport.HermesReconnectPolicy
 import com.uzairansar.hermex.transport.HermesReplayWindow
 import com.uzairansar.hermex.transport.HermesServerFrame
@@ -11,15 +12,18 @@ import com.uzairansar.hermex.transport.HermesSubscriptionRegistry
 import com.uzairansar.hermex.transport.HermesTransportState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,11 +65,20 @@ class HostChatSession(
     private val scope: CoroutineScope,
     private val retryDelay: suspend (Long) -> Unit = { delay(it) },
     private val maximumAttempts: Int = HermesReconnectPolicy.MAX_ATTEMPTS,
+    /**
+     * The device's network path, when the platform can report it (iOS `NetworkPathSnapshot`).
+     * A path change probes the open socket instead of waiting for the heartbeat (#1372, #158).
+     */
+    private val networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
 ) : ChatHostTransport.Listener {
 
     private data class Target(val profile: String, val sessionId: String, val omitMessages: Boolean)
 
     private val lock = Any()
+
+    /** Heartbeat + silence probe + network-change probe for the socket this session holds. */
+    private val liveness = ChatHostLiveness(transport, scope)
+    private var networkJob: Job? = null
 
     private var target: Target? = null
     private var attached = false
@@ -121,6 +134,9 @@ class HostChatSession(
         }
         _state.value = HostSessionState.Opening(profile, sessionId)
 
+        // The socket now keeps itself alive: heartbeat, silence probe and network-change probe.
+        startLiveness()
+
         when (val current = transport.state) {
             // A socket another chat opened: nothing to dial, only a resume to write.
             is HermesTransportState.Ready, is HermesTransportState.Attached -> resume()
@@ -144,8 +160,40 @@ class HostChatSession(
             opening = null
             if (!silent) _state.value = HostSessionState.Idle
         }
+        stopLiveness()
         detaches.forEach { params -> transport.send(HermesMethod.SessionDetach, params) }
         transport.close("client closing")
+    }
+
+    /**
+     * Starts the heartbeat once per session and follows the network path while it runs. A
+     * reconnect (a dropped socket) keeps the same driver: the replacement socket reports its own
+     * `lastFrameAtMillis`, so the silence limit is measured from the new dial.
+     */
+    private fun startLiveness() {
+        liveness.start()
+        val alreadyFollowing = synchronized(lock) { networkJob?.isActive == true }
+        if (alreadyFollowing) return
+        val job = scope.launch {
+            networkPaths.collect { path -> liveness.onNetworkPath(path) }
+        }
+        synchronized(lock) { networkJob = job }
+    }
+
+    private fun stopLiveness() {
+        liveness.stop()
+        val following = synchronized(lock) { networkJob.also { networkJob = null } }
+        following?.cancel()
+    }
+
+    /**
+     * Writes one call on the held session's socket (an approval or clarify answer, iOS
+     * `HermesGateway.send`); false when the socket cannot carry it, so the screen keeps its card
+     * instead of pretending the answer went out.
+     */
+    fun send(method: String, params: JsonObject): Boolean = synchronized(lock) {
+        if (closing || target == null) return false
+        transport.send(method, params) != null
     }
 
     override fun onState(state: HermesTransportState) {

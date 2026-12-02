@@ -1,6 +1,8 @@
 package com.uzairansar.hermex.data.transport
 
 import com.uzairansar.hermex.transport.HermesCapabilities
+import com.uzairansar.hermex.transport.HermesProbeOutcome
+import com.uzairansar.hermex.transport.HermesProbePolicy
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import kotlinx.serialization.json.JsonObject
@@ -43,4 +45,23 @@ interface ChatHostTransport {
 
     /** Closes the socket; the listener hears `Disconnected` once. */
     fun close(reason: String = "client closing")
+
+    /**
+     * Writes one `gateway.ping` for the heartbeat (iOS `HermesGateway.heartbeat`). Null when the
+     * socket cannot carry it right now, which the liveness driver treats as "nothing sent".
+     */
+    fun ping(onResponse: ((HermesServerFrame) -> Unit)? = null): Long?
+
+    /**
+     * Checks the open socket now, for a network path that just changed (iOS
+     * `HermesGateway.probe()`): one `gateway.ping` and `deadlineMillis` of silence before the
+     * socket is closed as lost. Blocks the calling thread; call it off the main thread.
+     */
+    fun probe(deadlineMillis: Long = HermesProbePolicy.DEADLINE_MILLIS): HermesProbeOutcome
+
+    /**
+     * When the host last sent a frame on this socket, in epoch millis; 0 before the first one.
+     * [HermesHeartbeatPolicy.isSilent] turns it into "the socket is gone".
+     */
+    val lastFrameAtMillis: Long
 }

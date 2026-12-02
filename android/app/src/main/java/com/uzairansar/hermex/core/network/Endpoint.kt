@@ -11,6 +11,7 @@ sealed class Endpoint(
     data object AuthStatus : Endpoint("/api/auth/status")
     data object Login : Endpoint("/api/auth/login")
     data object Logout : Endpoint("/api/auth/logout")
+
     data class Sessions(
         val includeArchived: Boolean = false,
         val archivedLimit: Int? = null,

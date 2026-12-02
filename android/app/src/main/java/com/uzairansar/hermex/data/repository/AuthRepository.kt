@@ -185,6 +185,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = host.version,
+                        // The probe said dashboard, so chat may open the `/api/ws` gateway (#158).
+                        kind = ServerKind.Dashboard,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
@@ -230,6 +232,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = probe.version,
+                        // `/api/health` + `/api/auth/status`: the hermes-webui, which is SSE-only.
+                        kind = ServerKind.Webui,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account!!)
@@ -283,6 +287,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = probe.version,
+                        // `/api/health` + `/api/auth/status`: the hermes-webui, which is SSE-only.
+                        kind = ServerKind.Webui,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)

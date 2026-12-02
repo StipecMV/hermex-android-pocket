@@ -270,6 +270,11 @@ fun ChatRoute(
                 draftAttachmentStore = ComposerDraftAttachmentStore(
                     File(context.applicationContext.filesDir, ComposerDraftAttachmentStore.DIRECTORY_NAME),
                 ),
+                // Approval and clarify answers go back on the same socket the events came on
+                // (#158); the repository refuses them when no session is attached.
+                hostPromptSender = HostPromptSender { method, params ->
+                    repository.sendOnHostSocket(method, params)
+                },
             ) as T
         }
     })

@@ -3,6 +3,7 @@ package com.uzairansar.hermex.data.transport
 import com.uzairansar.hermex.transport.HermesCapabilities
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesProbeOutcome
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import com.uzairansar.hermex.transport.HermesReconnectPolicy
@@ -103,6 +104,12 @@ class HostChatSessionReconnectTest {
         override fun close(reason: String) {
             state = HermesTransportState.Disconnected
         }
+
+        override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? = null
+
+        override fun probe(deadlineMillis: Long): HermesProbeOutcome = HermesProbeOutcome.NOT_OPEN
+
+        override val lastFrameAtMillis: Long get() = 0L
 
         /** `gateway.ready` arrives, but the socket is already unwritable. */
         fun ready() {
