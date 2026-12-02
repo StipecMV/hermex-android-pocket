@@ -45,15 +45,21 @@ jobs:
             --paginate --jq '.[].filename')
           echo "Changed files:"
           echo "${files}"
-          # Fail closed: anything NOT on the docs-only allowlist triggers the
-          # full suite (including workflow, project, and config changes).
-          non_docs=$(echo "${files}" | grep -vE '^(docs/.*|LICENSE|\.gitignore|\.github/ISSUE_TEMPLATE/.*|\.github/CODEOWNERS|\.github/dependabot\.yml|\.github/FUNDING\.yml|.*\.md)$' || true)
-          if [[ -n "${non_docs}" ]]; then
-            echo "Non-docs changes detected — running the full suite:"
-            echo "${non_docs}"
+          # The macOS suite exists to build the vendored iOS tree; nothing else can run in it.
+          # This is an allowlist of what to build (not of what to skip), so an Android-only
+          # change no longer starts a macos-26 job that starves for 15 minutes and then turns
+          # the PR red. Unrecognised paths still fail closed into the macOS suite.
+          ios='^(HermesMobile/.*|HermesMobileTests/.*|HermesShareExtension/.*|HermesLiveActivityWidget/.*|HermesMobile\.xcodeproj(/.*)?|Config/.*|.*\.swift|.*\.xcstrings|.*\.pbxproj)$'
+          non_ios='^(android/.*|core/.*|relay/.*|ci/.*|docs/.*|\.github/.*|LICENSE|\.gitignore|.*\.md)$'
+          hits_ios=$(echo "${files}" | grep -E "${ios}" || true)
+          unknown=$(echo "${files}" | grep -vE "${ios}" | grep -vE "${non_ios}" || true)
+          if [[ -n "${hits_ios}" || -n "${unknown}" ]]; then
+            echo "iOS-tree or unrecognised paths — running the macOS suite:"
+            echo "${hits_ios}"
+            echo "${unknown}"
             echo "run_ios=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Docs-only change — skipping the macOS runner."
+            echo "Android/docs/CI-only change — skipping the macOS runner."
             echo "run_ios=false" >> "$GITHUB_OUTPUT"
           fi
 
