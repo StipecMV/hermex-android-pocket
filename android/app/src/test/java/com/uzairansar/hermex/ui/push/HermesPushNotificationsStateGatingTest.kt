@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.ui.push
 
+import com.uzairansar.hermex.push.PushDisableStep
+import com.uzairansar.hermex.push.PushHostPlan
+import com.uzairansar.hermex.push.PushHostState
+import com.uzairansar.hermex.push.PushHostStep
 import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingEvent
 import com.uzairansar.hermex.push.PushPairingFailure
@@ -82,8 +86,24 @@ class HermesPushNotificationsStateGatingTest {
             PushPairingEvent.Begin,
             PushPairingEvent.PermissionGranted,
             PushPairingEvent.PermissionDenied,
+            // Every host answer a run can start from (`PushHostState.classify`).
+            PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
+            PushPairingEvent.HostStateRead(PushHostState.RelayUnset),
+            PushPairingEvent.HostStateRead(PushHostState.NotInstalled),
+            PushPairingEvent.HostStateRead(PushHostState.NeedsDashboardRestart),
+            PushPairingEvent.HostStateRead(PushHostState.Unusable),
+            PushPairingEvent.HostStateRead(PushHostState.Refused(500)),
+            // The enable run's host writes, in the order the machine allows them.
+            PushPairingEvent.RelayAddressSet,
+            PushPairingEvent.PluginInstalled,
+            PushPairingEvent.PluginEnabled,
+            PushPairingEvent.GatewayRestarted,
+            PushPairingEvent.HostStepFailed(PushHostStep.RelayAddress, 500),
+            PushPairingEvent.HostStepFailed(PushHostStep.Install, PushHostState.UNREACHED),
+            PushPairingEvent.HostStepFailed(step = null, status = 500),
             PushPairingEvent.HostKeysRead(pairing),
             PushPairingEvent.HostKeysRead(malformedPairing),
+            PushPairingEvent.HostKeysMalformed,
             PushPairingEvent.HostNotReady(PushRouteMissing.PluginOff),
             PushPairingEvent.HostNotReady(PushRouteMissing.NotMounted),
             PushPairingEvent.HostRefused(401),
@@ -94,6 +114,8 @@ class HermesPushNotificationsStateGatingTest {
             PushPairingEvent.RelayRefused(400),
             PushPairingEvent.Retry,
             PushPairingEvent.BeginDisable,
+            PushPairingEvent.PluginDisabled,
+            PushPairingEvent.PluginDisableSkipped,
             PushPairingEvent.RelayRevoked,
             PushPairingEvent.RelayRevokeRefused(503),
             PushPairingEvent.Forget,
@@ -119,13 +141,16 @@ class HermesPushNotificationsStateGatingTest {
             PushPairingState.AwaitingDeviceToken(pairing) to ("Setting up…" to Tone.Neutral),
             PushPairingState.Registering(pairing, "token-1") to ("Setting up…" to Tone.Neutral),
             PushPairingState.Paired(pairedPairing) to ("On" to Tone.On),
-            PushPairingState.Disabling(pairedPairing) to ("Turning off…" to Tone.Warning),
+            PushPairingState.Disabling(pairedPairing, PushDisableStep.Relay) to ("Turning off…" to Tone.Warning),
+            PushPairingState.ReadingHostState to ("Setting up…" to Tone.Neutral),
+            PushPairingState.PreparingHost(PushHostStep.Install, PushHostPlan.Full) to
+                ("Setting up…" to Tone.Neutral),
             PushPairingState.Failed(PushPairingStage.Permission, PushPairingFailure.PermissionDenied) to
                 ("Needs attention" to Tone.Error),
             PushPairingState.Failed(PushPairingStage.HostKeys, PushPairingFailure.MalformedKeys) to
                 ("Needs attention" to Tone.Error),
             PushPairingState.Failed(
-                PushPairingStage.Disable,
+                PushPairingStage.DisableRelay,
                 PushPairingFailure.RelayRefused(503),
                 candidate = pairedPairing,
             ) to ("On" to Tone.Warning),
@@ -149,6 +174,8 @@ class HermesPushNotificationsStateGatingTest {
     fun aWorkingStateOffersNothingToTap() {
         val working = reachableStates().filter {
             it is PushPairingState.CheckingPermission ||
+                it is PushPairingState.ReadingHostState ||
+                it is PushPairingState.PreparingHost ||
                 it is PushPairingState.ReadingHostKeys ||
                 it is PushPairingState.AwaitingDeviceToken ||
                 it is PushPairingState.Registering ||

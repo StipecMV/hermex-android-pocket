@@ -1,5 +1,8 @@
 package com.uzairansar.hermex.ui.push
 
+import com.uzairansar.hermex.push.PushDisableStep
+import com.uzairansar.hermex.push.PushHostPlan
+import com.uzairansar.hermex.push.PushHostStep
 import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingStage
@@ -40,7 +43,9 @@ class HermesPushNotificationsPolicyTest {
         PushPairingState.AwaitingDeviceToken(pairing),
         PushPairingState.Registering(pairing, "token-1"),
         PushPairingState.Paired(pairedPairing),
-        PushPairingState.Disabling(pairedPairing),
+        PushPairingState.Disabling(pairedPairing, PushDisableStep.Relay),
+        PushPairingState.ReadingHostState,
+        PushPairingState.PreparingHost(PushHostStep.Install, PushHostPlan.Full),
         PushPairingState.Failed(PushPairingStage.Permission, PushPairingFailure.PermissionDenied),
         PushPairingState.Failed(PushPairingStage.HostKeys, PushPairingFailure.MalformedKeys),
         PushPairingState.Failed(
@@ -65,7 +70,7 @@ class HermesPushNotificationsPolicyTest {
             candidate = pairing,
         ),
         PushPairingState.Failed(
-            PushPairingStage.Disable,
+            PushPairingStage.DisableRelay,
             PushPairingFailure.RelayRefused(503),
             candidate = pairedPairing,
         ),
@@ -318,7 +323,7 @@ class HermesPushNotificationsPolicyTest {
     @Test
     fun aFailedTeardownKeepsShowingTheHostAsOn() {
         val failed = PushPairingState.Failed(
-            PushPairingStage.Disable,
+            PushPairingStage.DisableRelay,
             PushPairingFailure.RelayRefused(503),
             candidate = pairedPairing,
         )
@@ -342,7 +347,7 @@ class HermesPushNotificationsPolicyTest {
         )
         assertEquals(Effect.Dismiss, decide(failed, Action.Dismiss).effect)
         val failedDisable = PushPairingState.Failed(
-            PushPairingStage.Disable,
+            PushPairingStage.DisableRelay,
             PushPairingFailure.RelayRefused(503),
             candidate = pairedPairing,
         )
