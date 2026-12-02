@@ -149,7 +149,9 @@ jobs:
         uses: actions/download-artifact@v5
         with:
           name: hermex-android-artifacts
-          path: dist
+          # Never download into the tracked `dist/` tree: the checkout already carries 29
+          # historical CI artefacts under dist/ci-artifacts (logs, screenshots, old APKs).
+          path: release-dist
 
       - name: Create release notes
         env:
@@ -182,20 +184,29 @@ jobs:
         run: |
           set -euo pipefail
           # Upload one file at a time with --clobber. `gh release create` takes every asset at
-          # once and aborts on a duplicate basename inside dist, and a rerun of an already
-          # published tag has to be able to repair a partial upload instead of failing.
-          # Only the signed artefacts belong on a release. The build job also writes emulator
-          # screenshots and logs into its output directory, and a plain `find dist` once published
-          # 27 of them next to the APK.
+          # once and aborts on a duplicate basename, and a rerun of an already published tag has
+          # to be able to repair a partial upload instead of failing.
+          # Publish only the signed artefacts, read from the fresh download directory. The tracked
+          # dist/ci-artifacts tree is history (logs, screenshots, old APKs); a plain `find dist`
+          # once put 27 of those files on a release, and two matching `*.apk.sha256` names failed
+          # a run with HTTP 422 "ReleaseAsset.name already exists".
           mapfile -t release_assets < <(
-            find dist -type f \
-              \( -name 'app-release.apk' -o -name 'app-release.aab' -o -name '*.apk.sha256' -o -name '*.aab.sha256' \) \
+            find release-dist -type f \
+              \( -name 'app-release.apk' -o -name 'app-release.aab' \) \
               | sort
           )
-          if [ "${#release_assets[@]}" -eq 0 ]; then
-            echo "No release assets found in dist"
+          for required in app-release.apk app-release.aab; do
+            if ! printf '%s\n' "${release_assets[@]}" | grep -q "/$required$"; then
+              echo "Missing required release asset: $required"
+              exit 1
+            fi
+          done
+          duplicate="$(printf '%s\n' "${release_assets[@]}" | xargs -r -n1 basename | sort | uniq -d)"
+          if [ -n "$duplicate" ]; then
+            echo "Duplicate release asset basename(s): $duplicate"
             exit 1
           fi
+          printf 'Publishing %s asset(s):\n%s\n' "${#release_assets[@]}" "${release_assets[*]}"
           tag="${{ inputs.tag_name }}"
           if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             echo "Release $tag already exists; uploading assets with --clobber."
