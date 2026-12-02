@@ -91,6 +91,117 @@ object PushPairingHostApi {
         baseUrl.trimEnd('/') + "/" + path.trimStart('/')
 }
 
+/**
+ * The dashboard routes that prepare a host for push, and the bodies each one takes (iOS
+ * `Networking/Hermes/HermesREST.swift` at `installPlugin` / `setPlugin` / `restartGateway` /
+ * `pluginsHub` / `setEnvironment`, 2.2.0).
+ *
+ * These are the user's server's own plugin and gateway endpoints, not the plugin's: a phone
+ * that only reads `GET pairing` can pair with a host that is already set up, and nothing
+ * more. Enabling on a host that is not set up means pointing it at a relay, installing
+ * `hermex-push`, enabling it and restarting the gateway, in that order — every call below
+ * changes the user's server, so only a confirmed Enable or Disable makes one.
+ *
+ * The identifier and the relay address are copied from iOS `HermexPushPlugin`, never guessed:
+ * `hermes-agent` resolves the identifier to the repository's `plugin/` subfolder, and the
+ * relay is the one Hermex runs.
+ */
+object PushHostApi {
+    /** `GET api/dashboard/plugins/hub`: every plugin on disk, with its `plugin.yaml` version. */
+    const val HUB_PATH = "api/dashboard/plugins/hub"
+
+    /** `PUT api/env`: one managed `.env` value, at the host root when no profile is named. */
+    const val ENVIRONMENT_PATH = "api/env"
+
+    /** `POST api/dashboard/agent-plugins/install`: install over any existing copy. */
+    const val INSTALL_PATH = "api/dashboard/agent-plugins/install"
+
+    /** `POST api/dashboard/agent-plugins/{name}/{enable|disable}`. */
+    const val PLUGINS_PATH = "api/dashboard/agent-plugins"
+
+    /** `POST api/gateway/restart`: drops the gateway and starts it again. */
+    const val GATEWAY_RESTART_PATH = "api/gateway/restart"
+
+    /**
+     * iOS `HermexPushPlugin.installIdentifier`. The trailing `/plugin` is hermes-agent's own
+     * convention for "the plugin folder inside this repository", so the whole repo is not
+     * installed as one.
+     */
+    const val INSTALL_IDENTIFIER = "https://github.com/uzairansaruzi/hermex-push.git/plugin"
+
+    /**
+     * iOS `HermexPushPlugin.defaultRelayURL`: the relay Hermex runs. Written only to a host
+     * that has no relay address yet — a host that already names its own keeps it.
+     */
+    const val DEFAULT_RELAY_URL = "https://hermex-relay.hermex-relay.workers.dev"
+
+    fun hubUrl(baseUrl: String): String = PushPairingHostApi.url(baseUrl, HUB_PATH)
+
+    fun environmentUrl(baseUrl: String): String = PushPairingHostApi.url(baseUrl, ENVIRONMENT_PATH)
+
+    fun installUrl(baseUrl: String): String = PushPairingHostApi.url(baseUrl, INSTALL_PATH)
+
+    fun pluginUrl(baseUrl: String, enabled: Boolean): String = PushPairingHostApi.url(
+        baseUrl,
+        PLUGINS_PATH + "/" + PushPairingHostApi.PLUGIN_NAME + if (enabled) "/enable" else "/disable",
+    )
+
+    fun gatewayRestartUrl(baseUrl: String): String =
+        PushPairingHostApi.url(baseUrl, GATEWAY_RESTART_PATH)
+
+    /**
+     * `PUT api/env`'s body. No `profile`: a profile without its own value inherits the root
+     * one, which is exactly what the plugin reads.
+     */
+    fun relayEnvironmentBody(value: String = DEFAULT_RELAY_URL): String = json(
+        "key" to PushPairingHostApi.RELAY_URL_ENV,
+        "value" to value,
+    )
+
+    /**
+     * `POST install`'s body. `force` is true because an install that refused to overwrite
+     * would make a retry — after a disable, or repairing a plugin too old for this build —
+     * fail with nothing the user could do from the phone. `enable` turns the freshly cloned
+     * plugin on without a second call; the enable call still follows, because an install over
+     * an existing copy of a disabled plugin leaves it disabled.
+     */
+    fun installBody(identifier: String = INSTALL_IDENTIFIER): String =
+        """{"identifier":${quote(identifier)},"enable":true,"force":true}"""
+
+    /** An empty JSON body: the plugin enable/disable and gateway restart routes take none. */
+    const val EMPTY_BODY = "{}"
+
+    /**
+     * Whether the hub lists `hermex-push`, i.e. it is on the host's disk (iOS
+     * `HermexPushPlugin.isOnDisk`). Null when the reply has no `plugins` list to read, which
+     * says nothing either way — an older host, or a refusal dressed as a 200.
+     */
+    fun pluginOnDisk(hub: String): Boolean? {
+        val obj = runCatching { HermesJson.parseToJsonElement(hub) }.getOrNull() as? JsonObject
+            ?: return null
+        val plugins = obj["plugins"] as? JsonArray ?: return null
+        return plugins.any { (it as? JsonObject)?.text("name") == PushPairingHostApi.PLUGIN_NAME }
+    }
+
+    private fun json(vararg pairs: Pair<String, String>): String =
+        "{" + pairs.joinToString(",") { (name, value) -> "${quote(name)}:${quote(value)}" } + "}"
+
+    private fun quote(value: String): String = buildString {
+        append('"')
+        value.forEach { char ->
+            when (char) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (char < ' ') append("\\u%04x".format(char.code)) else append(char)
+            }
+        }
+        append('"')
+    }
+}
+
 /** What `GET pairing` produced, before anything is stored. */
 sealed interface PushPairingRead {
     data class Paired(val pairing: PushPairing) : PushPairingRead

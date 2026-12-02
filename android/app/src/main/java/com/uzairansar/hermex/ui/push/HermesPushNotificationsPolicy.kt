@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.push
 
+import com.uzairansar.hermex.push.PushDisableStep
+import com.uzairansar.hermex.push.PushHostStep
 import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingMachine
 import com.uzairansar.hermex.push.PushPairingStage
@@ -50,6 +52,11 @@ object HermesPushNotificationsPolicy {
          * two facts only coincide while no registrar is wired at all.
          */
         val teardownAvailable: Boolean = deviceRegistrationAvailable,
+        /**
+         * Whether another configured server reaches the same host's pairing, so turning this
+         * one off must leave the plugin on for it (iOS #1178). The confirmation says so.
+         */
+        val sharesHostPairing: Boolean = false,
         val host: HostStatus = HostStatus.Unchecked,
     )
 
@@ -133,10 +140,13 @@ object HermesPushNotificationsPolicy {
         "Register for notifications",
     )
 
-    /** Disable steps, named where they can fail. */
+    /**
+     * Disable steps, named where they can fail. The host's plugin goes first (iOS `disable`):
+     * a failure there changes nothing the user has to unpick, and the phone is still paired.
+     */
     private val DISABLE_STEPS = listOf(
-        "Remove this phone from the relay",
         "Disable the plugin",
+        "Remove this phone from the relay",
     )
 
     val ENABLE_DIALOG = Dialog(
@@ -156,6 +166,17 @@ object HermesPushNotificationsPolicy {
         confirmKey = "Turn off notifications",
         destructive = true,
         confirmAction = Action.ConfirmTurnOff,
+    )
+
+    /**
+     * The same confirmation when another connection to this server shares the pairing: the
+     * plugin has to stay on for it, so the copy above would promise something the run does
+     * not do (iOS #1178).
+     */
+    val DISABLE_SHARED_DIALOG = DISABLE_DIALOG.copy(
+        messageKey = "This phone is removed from the relay and its keys are deleted. The " +
+            "hermex-push plugin stays on, because another connection to this server uses the " +
+            "same pairing.",
     )
 
     /** The one answer the view renders; it never branches on the pairing state itself. */
@@ -179,9 +200,31 @@ object HermesPushNotificationsPolicy {
             steps = emptyList(),
         )
 
+        // iOS starts its progress list at "Set the relay address" before the host answers,
+        // because that is the step this read decides the run needs.
+        PushPairingState.ReadingHostState -> working(
+            detail = Copy("Checking what this Hermes host still needs."),
+            steps = enableSteps(runningIndex = 0),
+        )
+
+        is PushPairingState.PreparingHost -> working(
+            detail = Copy(
+                when (state.step) {
+                    PushHostStep.RelayAddress -> "Setting this host’s relay address."
+                    PushHostStep.Install -> "Installing the hermex-push plugin on this host."
+                    PushHostStep.Enable -> "Enabling the hermex-push plugin on this host."
+                    PushHostStep.Restart -> "Restarting this host’s gateway."
+                },
+            ),
+            steps = enableSteps(
+                runningIndex = state.step.enableStepIndex,
+                doneCount = state.step.enableStepIndex,
+            ),
+        )
+
         PushPairingState.ReadingHostKeys -> working(
             detail = Copy("Reading this host’s notification keys."),
-            steps = enableSteps(runningIndex = 3, doneCount = 0),
+            steps = enableSteps(runningIndex = 3, doneCount = 3),
         )
 
         is PushPairingState.AwaitingDeviceToken -> working(
@@ -214,10 +257,18 @@ object HermesPushNotificationsPolicy {
         is PushPairingState.Disabling -> Snapshot(
             statusKey = STATUS_TURNING_OFF,
             tone = Tone.Warning,
-            detail = Copy("Removing this phone from the relay."),
+            detail = Copy(
+                when (state.step) {
+                    PushDisableStep.Plugin -> "Turning the hermex-push plugin off on this host."
+                    PushDisableStep.Relay -> "Removing this phone from the relay."
+                },
+            ),
             relayHost = relayHost(state.pairing.relayUrl),
             action = null,
-            steps = disableSteps(runningIndex = 0),
+            steps = disableSteps(
+                runningIndex = state.step.disableStepIndex,
+                doneCount = state.step.disableStepIndex,
+            ),
         )
 
         is PushPairingState.Failed -> failedSnapshot(state, settings)
@@ -261,7 +312,7 @@ object HermesPushNotificationsPolicy {
 
             Action.TryAgain -> when {
                 state !is PushPairingState.Failed -> Effect.None
-                state.stage == PushPairingStage.Disable -> Effect.None
+                isStillPaired(state) -> Effect.None
                 state.stage == PushPairingStage.Permission &&
                     !settings.notificationsPermissionGranted -> Effect.RequestNotificationPermission
                 snapshot.action?.enabled == true -> Effect.Retry
@@ -285,6 +336,14 @@ object HermesPushNotificationsPolicy {
     fun canEnable(settings: Settings): Boolean =
         settings.signedIn && settings.deviceRegistrationAvailable
 
+    /**
+     * The confirmation the "Turn off" tap shows. Which one is decided by whether another
+     * connection shares this pairing, so the copy never promises a plugin write the run will
+     * deliberately skip (iOS #1178).
+     */
+    fun disableDialog(settings: Settings): Dialog =
+        if (settings.sharesHostPairing) DISABLE_SHARED_DIALOG else DISABLE_DIALOG
+
     private fun working(detail: Copy, steps: List<Step>): Snapshot = Snapshot(
         statusKey = STATUS_SETTING_UP,
         tone = Tone.Neutral,
@@ -295,12 +354,14 @@ object HermesPushNotificationsPolicy {
     )
 
     private fun failedSnapshot(state: PushPairingState.Failed, settings: Settings): Snapshot {
-        if (state.stage == PushPairingStage.Disable) {
-            // The relay call came first, so a refusal left the pairing live (iOS `disable`).
+        if (PushPairingMachine.isStillPaired(state)) {
+            // The host write or the relay call came first, so a failure left the pairing live
+            // (iOS `disable`); the row keeps offering the way out.
+            val failedAt = if (state.stage == PushPairingStage.DisablePlugin) 0 else 1
             return Snapshot(
                 statusKey = STATUS_ON,
                 tone = Tone.Warning,
-                detail = disableFailure(state.failure),
+                detail = disableFailure(state),
                 relayHost = state.candidate?.let { relayHost(it.relayUrl) },
                 action = Button(
                     labelKey = ACTION_TURN_OFF,
@@ -308,13 +369,13 @@ object HermesPushNotificationsPolicy {
                     destructive = true,
                     action = Action.TurnOff,
                 ),
-                steps = disableSteps(failedIndex = 0),
+                steps = disableSteps(failedIndex = failedAt, doneCount = failedAt),
             )
         }
         return Snapshot(
             statusKey = STATUS_ATTENTION,
             tone = Tone.Error,
-            detail = failureCopy(state.failure),
+            detail = failureCopy(state.failure, state.stage),
             relayHost = null,
             action = Button(
                 labelKey = ACTION_TRY_AGAIN,
@@ -322,7 +383,7 @@ object HermesPushNotificationsPolicy {
                 destructive = false,
                 action = Action.TryAgain,
             ),
-            steps = failureSteps(state.stage),
+            steps = failureSteps(state),
         )
     }
 
@@ -365,7 +426,7 @@ object HermesPushNotificationsPolicy {
         }
     }
 
-    private fun failureCopy(failure: PushPairingFailure): Copy = when (failure) {
+    private fun failureCopy(failure: PushPairingFailure, stage: PushPairingStage): Copy = when (failure) {
         PushPairingFailure.PermissionDenied ->
             Copy("Allow notifications for Hermex in Android settings, then turn this on again.")
 
@@ -391,10 +452,19 @@ object HermesPushNotificationsPolicy {
             401, 403 ->
                 Copy("This Hermes host rejected the saved sign-in. Reconnect above, then try again.")
 
-            409 -> Copy(
-                "The hermex-push plugin is loaded but has no relay address. Set " +
-                    "HERMEX_PUSH_RELAY_URL on the host, then try again.",
-            )
+            409 -> if (stage == PushPairingStage.HostKeys) {
+                Copy(
+                    "The hermex-push plugin is loaded but has no relay address. Set " +
+                        "HERMEX_PUSH_RELAY_URL on the host, then try again.",
+                )
+            } else {
+                // The host refused the write itself (the relay address or a plugin call);
+                // nothing on the phone can fix that, and the logs are where it is explained.
+                Copy(
+                    "This Hermes host refused the step (HTTP %lld). Check the host’s logs, then try again.",
+                    listOf(failure.status),
+                )
+            }
 
             else -> Copy(
                 "This Hermes host refused the step (HTTP %lld). Check the host’s logs, then try again.",
@@ -411,31 +481,68 @@ object HermesPushNotificationsPolicy {
         )
     }
 
-    private fun disableFailure(failure: PushPairingFailure): Copy = when (failure) {
-        is PushPairingFailure.RelayRefused ->
-            if (failure.status == RELAY_UNREACHED_STATUS) {
-                Copy(
-                    "This phone is still paired. The relay could not be reached; " +
-                        "try again when you are online.",
-                )
-            } else {
-                Copy(
-                    "This phone is still paired. The relay refused the request (%lld).",
-                    listOf(failure.status),
-                )
-            }
+    /**
+     * The sentence under the failed teardown. The stage says which write stopped: a plugin
+     * that would not turn off left the host sending, and a relay that refused left the phone
+     * registered — either way the pairing is still live.
+     */
+    private fun disableFailure(state: PushPairingState.Failed): Copy = when (state.stage) {
+        PushPairingStage.DisablePlugin -> when (val failure = state.failure) {
+            is PushPairingFailure.HostRefused ->
+                if (failure.status == RELAY_UNREACHED_STATUS) {
+                    Copy(
+                        "This phone is still paired. The hermex-push plugin could not be turned " +
+                            "off on your Hermes host; check the connection, then try again.",
+                    )
+                } else {
+                    Copy(
+                        "This phone is still paired. Your Hermes host refused to turn the plugin " +
+                            "off (HTTP %lld).",
+                        listOf(failure.status),
+                    )
+                }
 
-        else -> Copy(
-            "This phone is still paired. Removing it from the relay did not finish; " +
-                "try again when the phone is online.",
-        )
+            else -> Copy(
+                "This phone is still paired. Turning the plugin off did not finish; try again.",
+            )
+        }
+
+        else -> when (val failure = state.failure) {
+            is PushPairingFailure.RelayRefused ->
+                if (failure.status == RELAY_UNREACHED_STATUS) {
+                    Copy(
+                        "This phone is still paired. The relay could not be reached; " +
+                            "try again when you are online.",
+                    )
+                } else {
+                    Copy(
+                        "This phone is still paired. The relay refused the request (%lld).",
+                        listOf(failure.status),
+                    )
+                }
+
+            else -> Copy(
+                "This phone is still paired. Removing it from the relay did not finish; " +
+                    "try again when the phone is online.",
+            )
+        }
     }
 
-    private fun failureSteps(stage: PushPairingStage): List<Step> = when (stage) {
+    /**
+     * The progress list for a failed enable run: the host write that stopped, or the pairing
+     * read after it. A host failure names the step it happened on, since no two host writes
+     * share one (iOS `completed`/`step`).
+     */
+    private fun failureSteps(state: PushPairingState.Failed): List<Step> = when (state.stage) {
         PushPairingStage.Permission -> emptyList()
-        PushPairingStage.HostKeys -> enableSteps(failedIndex = 3)
+        PushPairingStage.Host -> {
+            val index = state.hostStep?.enableStepIndex ?: 0
+            enableSteps(failedIndex = index, doneCount = index)
+        }
+        PushPairingStage.HostKeys -> enableSteps(failedIndex = 3, doneCount = 3)
         PushPairingStage.DeviceToken, PushPairingStage.Relay -> enableSteps(failedIndex = 4, doneCount = 4)
-        PushPairingStage.Disable -> disableSteps(failedIndex = 0)
+        // A teardown's failure is drawn by `failedSnapshot` on the paired row instead.
+        PushPairingStage.DisablePlugin, PushPairingStage.DisableRelay -> emptyList()
     }
 
     private fun enableSteps(
@@ -454,17 +561,38 @@ object HermesPushNotificationsPolicy {
         )
     }
 
-    private fun disableSteps(runningIndex: Int = -1, failedIndex: Int = -1): List<Step> =
-        DISABLE_STEPS.mapIndexed { index, title ->
-            Step(
-                titleKey = title,
-                state = when {
-                    index == failedIndex -> StepState.Failed
-                    index == runningIndex -> StepState.Running
-                    index < failedIndex || (failedIndex < 0 && index < runningIndex) -> StepState.Done
-                    else -> StepState.Waiting
-                },
-            )
+    private fun disableSteps(
+        runningIndex: Int = -1,
+        failedIndex: Int = -1,
+        doneCount: Int = 0,
+    ): List<Step> = DISABLE_STEPS.mapIndexed { index, title ->
+        Step(
+            titleKey = title,
+            state = when {
+                index == failedIndex -> StepState.Failed
+                index == runningIndex -> StepState.Running
+                index < doneCount -> StepState.Done
+                else -> StepState.Waiting
+            },
+        )
+    }
+
+    /**
+     * The enable list's row for a host write. "Install" and "Enable" share one row: an
+     * installed plugin that is off is the same step to the user, and iOS's own list has no
+     * separate enable row either.
+     */
+    private val PushHostStep.enableStepIndex: Int
+        get() = when (this) {
+            PushHostStep.RelayAddress -> 0
+            PushHostStep.Install, PushHostStep.Enable -> 1
+            PushHostStep.Restart -> 2
+        }
+
+    private val PushDisableStep.disableStepIndex: Int
+        get() = when (this) {
+            PushDisableStep.Plugin -> 0
+            PushDisableStep.Relay -> 1
         }
 
     /** The relay's host, for display beside "On" — never the keys or a full install URL. */

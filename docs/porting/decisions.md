@@ -669,10 +669,23 @@ no "done" that is really a 404, no touching another server's pairing, and no `ca
 decide any of it: "Any 404 reads as 'supports nothing' … only `GET pairing` distinguishes them"
 (push doc).
 
-Android cannot install or restart the plugin from the phone. The two routes in
-`push-pairing-host-api.md` are the whole host contract and neither is `installPlugin`/`restartGateway`,
-which iOS has (`HermexPushProvisioner.swift:346-353`). That is the deviation; `deviations.md` now
-carries every platform deviation in one numbered table, and this is row 11 of it.
+Android could not install or restart the plugin from the phone (#159). The two routes in
+`push-pairing-host-api.md` are the plugin's own contract, and neither is
+`installPlugin`/`restartGateway`, which iOS has (`HermexPushProvisioner.swift:346-353`). That was
+the deviation; `deviations.md` carries every platform deviation in one numbered table, and this is
+row 11 of it.
+
+**Amended (#159).** The dashboard's own routes are reachable with the same signed-in client, so
+the sequence above is ported rather than deferred: `PUT api/env` with `HERMEX_PUSH_RELAY_URL`,
+`POST api/dashboard/agent-plugins/install` (`force`, over any existing copy),
+`POST …/hermex-push/enable`, `POST api/gateway/restart`, and only then the pairing read. The
+`GET pairing` answer still decides the plan — a 200 pairs as it stands, a 409 writes the relay
+address alone, and a 404 is prepared in full. Disable calls `POST …/hermex-push/disable` first
+and skips that write while another configured server shares the pairing (iOS #1178), because
+the plugin's folder holds the host's key pair and must not be deleted. The one state still out
+of reach is a plugin installed after the dashboard started: it is on disk but unmounted, and
+only restarting the dashboard process on the host loads it (iOS #1178), which a gateway restart
+does not do — the run reports that state instead of writing anything.
 
 **Why.**
 

@@ -60,7 +60,9 @@ class HermesPushNotificationsController(
             HermesPushNotificationsPolicy.Effect.None -> Unit
             HermesPushNotificationsPolicy.Effect.RequestNotificationPermission -> requestNotificationPermission()
             HermesPushNotificationsPolicy.Effect.ShowEnableDialog -> presentDialog(HermesPushNotificationsPolicy.ENABLE_DIALOG)
-            HermesPushNotificationsPolicy.Effect.ShowDisableDialog -> presentDialog(HermesPushNotificationsPolicy.DISABLE_DIALOG)
+            HermesPushNotificationsPolicy.Effect.ShowDisableDialog -> presentDialog(
+                HermesPushNotificationsPolicy.disableDialog(settings()),
+            )
             HermesPushNotificationsPolicy.Effect.BeginEnable -> {
                 // The OS dialog already granted permission; the machine's first two events are
                 // this screen's, so the run resumes from the host read.
@@ -74,7 +76,14 @@ class HermesPushNotificationsController(
                 run(HermesPushRun.Disable)
             }
 
-            HermesPushNotificationsPolicy.Effect.Retry -> dispatch(PushPairingEvent.Retry)
+            // A retry resumes the machine at the step that failed, so the work has to run
+            // again: a failed enable reads the host first, a failed teardown redoes the plugin
+            // or the relay call.
+            HermesPushNotificationsPolicy.Effect.Retry -> {
+                dispatch(PushPairingEvent.Retry)
+                val resumed = session.state.value
+                run(if (resumed is PushPairingState.Disabling) HermesPushRun.Disable else HermesPushRun.Enable)
+            }
             HermesPushNotificationsPolicy.Effect.Dismiss -> dispatch(PushPairingEvent.Forget)
         }
     }
@@ -121,6 +130,7 @@ class HermesPushNotificationsController(
         notificationsPermissionGranted = notificationsPermissionGranted(),
         deviceRegistrationAvailable = session.deviceRegistrationAvailable,
         teardownAvailable = session.teardownAvailable,
+        sharesHostPairing = session.sharesHostPairing,
         host = hostStatus,
     )
 }
