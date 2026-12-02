@@ -21,6 +21,7 @@ data class HostStatusResponse(
  * What answered at the typed address: a Hermes dashboard (iOS `ServerKind.hermes`) or the
  * hermes-webui the app has always talked to.
  */
+@Serializable
 enum class ServerKind { Dashboard, Webui }
 
 /**

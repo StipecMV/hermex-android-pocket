@@ -8,8 +8,15 @@ import com.uzairansar.hermex.data.transport.FakeChatHostTransport
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesNetworkPath
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -46,6 +53,7 @@ class ChatRepositoryHostSessionTest {
         transport: FakeChatHostTransport?,
         enabled: Boolean,
         scope: CoroutineScope,
+        networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
     ): ChatRepository = ChatRepository(
         client = HermesApiClient(server.url("/"), OkHttpClient()),
         cacheDao = RecordingCacheDao(),
@@ -54,6 +62,7 @@ class ChatRepositoryHostSessionTest {
         hostTransport = transport,
         hostSocketsEnabled = enabled,
         hostSessionScope = scope,
+        networkPaths = networkPaths,
     )
 
     @Test
@@ -135,5 +144,48 @@ class ChatRepositoryHostSessionTest {
             0,
             server.requestCount,
         )
+    }
+
+    /**
+     * The connectivity seam (#158): a network path the app reports must reach the open socket.
+     * That is the production caller `PHASES.md` recorded as missing — the policy existed and
+     * nothing collected `ConnectivityManager`'s callback.
+     *
+     * The probe blocks for up to 8 s, so [com.uzairansar.hermex.data.transport.ChatHostLiveness]
+     * runs it on `Dispatchers.IO`; the assertion therefore waits on the fake's counter instead of
+     * assuming the hop finished with the test scheduler.
+     */
+    @Test
+    fun aNetworkPathChangeProbesTheOpenSocket() = runTest {
+        // Two paths are queued before the session subscribes (replay), so the collector always
+        // sees "wifi" as the state it started in and "cellular" as the handover — no race with
+        // when the session's collector happens to subscribe.
+        val paths = MutableSharedFlow<HermesNetworkPath>(replay = 2)
+        paths.tryEmit(HermesNetworkPath(satisfied = true, interfaces = listOf("wifi")))
+        paths.tryEmit(HermesNetworkPath(satisfied = true, interfaces = listOf("cellular")))
+        val transport = FakeChatHostTransport()
+        // A real dispatcher: the driver's own 15 s heartbeat must not be virtualised into a loop
+        // while `advanceUntilIdle` settles the attach.
+        val hostScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val repository = repository(transport, enabled = true, scope = hostScope, networkPaths = paths)
+        try {
+            val opening = async { repository.openHostSession("session-1", "personal") }
+            advanceUntilIdle()
+            transport.ready(canonical = true)
+            advanceUntilIdle()
+            opening.await()
+
+            // The probe hops to IO for its 8 s deadline; the counter moves on that thread.
+            awaitProbes(transport, expected = 1)
+
+            assertEquals("a Wi-Fi → cellular handover must probe the socket", 1, transport.probes)
+        } finally {
+            hostScope.cancel()
+        }
+    }
+
+    private fun awaitProbes(transport: FakeChatHostTransport, expected: Int) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (transport.probes < expected && System.currentTimeMillis() < deadline) Thread.sleep(5)
     }
 }

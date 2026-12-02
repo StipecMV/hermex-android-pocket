@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.data.transport
 
 import com.uzairansar.hermex.transport.HermesCapabilities
+import com.uzairansar.hermex.transport.HermesProbeOutcome
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesSocketClient
 import com.uzairansar.hermex.transport.HermesTransportState
@@ -54,6 +55,15 @@ class HermesSocketHostTransport private constructor(
         params: JsonObject,
         onResponse: ((HermesServerFrame) -> Unit)?,
     ): Long? = socket?.send(method, params, onResponse)
+
+    override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? =
+        socket?.ping(onResponse)
+
+    override fun probe(deadlineMillis: Long): HermesProbeOutcome =
+        socket?.probe(deadlineMillis) ?: HermesProbeOutcome.NOT_OPEN
+
+    override val lastFrameAtMillis: Long
+        get() = socket?.lastFrameAtMillis ?: 0L
 
     override fun close(reason: String) {
         socket?.close(reason)

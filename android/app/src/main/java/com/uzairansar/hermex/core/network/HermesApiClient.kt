@@ -136,6 +136,17 @@ class HermesApiClient(
     /** `GET /api/auth/me`: the account a dashboard session cookie belongs to. */
     suspend fun authIdentity(): AuthIdentityResponse = requestPath(AUTH_IDENTITY_PATH, "GET", null)
 
+    /**
+     * `POST /api/auth/ws-ticket`: mints one single-use ticket for the `/api/ws` upgrade, the
+     * same call iOS `HermesConnection.gatewayUpgrade` makes before every socket (#158). The
+     * response's `ticket` is presented as the `hermes-gateway-ticket.<ticket>` subprotocol.
+     *
+     * A hermes-webui host has no such route and answers 404, which surfaces as
+     * [ApiError.Http]; callers treat any failure as "no socket on this host".
+     */
+    suspend fun wsTicket(): WsTicketResponse =
+        requestPath(WS_TICKET_PATH, "POST", EMPTY_JSON.toRequestBody(jsonMediaType))
+
     /** Client that never follows a redirect on its own, so credentials stay on one origin. */
     private val noRedirectClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)
@@ -839,12 +850,19 @@ class HermesApiClient(
     companion object {
         /**
          * Paths the vendored `Endpoints.swift` does not enumerate: `/api/status` lives in
-         * `HermesREST.swift` there, and `/auth/password-login` + `/api/auth/me` beside it. They
-         * stay constants so `ci/endpoint_parity.py`'s path-set equality still holds.
+         * `HermesREST.swift` there, and `/auth/password-login` + `/api/auth/me` + the ws-ticket
+         * beside it. They stay constants so `ci/endpoint_parity.py`'s path-set equality still
+         * holds — an `Endpoint` entry for any of them fails the gate.
          */
         private const val HOST_STATUS_PATH = "/api/status"
         private const val DASHBOARD_LOGIN_PATH = "/auth/password-login"
         private const val AUTH_IDENTITY_PATH = "/api/auth/me"
+
+        /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
+        private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
+
+        /** What iOS sends for a body-less POST (`Self.send("POST", url, [:])`): a JSON object. */
+        private const val EMPTY_JSON = "{}"
 
         private const val MAX_JSON_RESPONSE_BYTES = 16L * 1024L * 1024L
         private const val MAX_PREVIEW_RESPONSE_BYTES = 16L * 1024L * 1024L

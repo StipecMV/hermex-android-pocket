@@ -55,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -384,6 +385,18 @@ class ChatViewModel internal constructor(
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()
     private val hostPrompts = HostPromptSlot()
+
+    /** The collector of the host socket's events; null while the chat is on the SSE path. */
+    private var hostEventsJob: Job? = null
+
+    /** True once a socket open was started, so the profile resolved later does not open twice. */
+    private var hostSessionAttempted = false
+
+    /**
+     * True when the host socket was the chosen transport but would not open. The chat then
+     * keeps the SSE stream, which is the fallback every non-dashboard host already uses.
+     */
+    private var hostSessionFailed = false
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
     private val streamingRevealBuffer = StreamingRevealBuffer()
@@ -596,6 +609,8 @@ class ChatViewModel internal constructor(
                     if (message.id == STREAMING_ASSISTANT_ID) message.copy(id = null) else message
                 },
                 isStreaming = false,
+                activeStreamId = null,
+                activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                 responseCompletionTrigger = current.responseCompletionTrigger + 1,
                 // The host's canonical transcript is the record; read it back after the turn.
                 responseCompletionNeedsTranscriptRefresh = true,
@@ -624,6 +639,11 @@ class ChatViewModel internal constructor(
         isClearing = true
         draftPersistenceJob?.cancel()
         runCatching { persistPendingState(durable = true) }
+        // The socket is this screen's, so it ends with the screen (iOS closes its gateway on
+        // background/leave and reconnects with a fresh ticket on the next open).
+        hostEventsJob?.cancel()
+        hostEventsJob = null
+        runCatching { repository.closeHostSession() }
         streamJob?.cancel()
         streamPacingJob?.cancel()
         streamRecoveryJob?.cancel()
@@ -846,6 +866,43 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /**
+     * Opens this chat's `/api/ws` gateway (#158), the transport a Hermes dashboard gets instead
+     * of `/api/chat/stream`.
+     *
+     * The repository answers [ChatRepository.canOpenHostSession] with false for a webui or a host
+     * nobody classified, and this is then a no-op. The collector is started first and
+     * undispatched, so a `message.delta` the host sends in the same tick as `session.resume`'s
+     * reply cannot land before there is a subscriber. A socket that will not open leaves
+     * [hostSessionFailed] set and the chat on the SSE fallback.
+     */
+    private fun openHostSessionIfSupported() {
+        if (!repository.canOpenHostSession || hostSessionAttempted) return
+        val profile = _state.value.selectedProfile?.name
+            ?: _state.value.selectedProfile?.displayName
+            ?: _state.value.sessionProfile
+            ?: _state.value.activeProfileName
+            ?: return
+        hostSessionAttempted = true
+        hostEventsJob?.cancel()
+        hostEventsJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.hostSessionEvents().collect { event -> applyHostEvent(event) }
+        }
+        viewModelScope.launch {
+            val result = repository.openHostSession(
+                sessionId = sessionId,
+                profile = profile,
+                omitMessages = _state.value.messages.isNotEmpty(),
+            )
+            if (result is ResultState.Error) {
+                // The dashboard would not give a socket: the chat keeps the SSE stream it uses on
+                // a webui, and a run already waiting on the socket attaches it now.
+                hostSessionFailed = true
+                _state.value.activeStreamId?.let { streamId -> attachStream(streamId) }
+            }
+        }
+    }
+
     fun loadComposerConfig() {
         val generation = ++composerConfigGeneration
         composerConfigJob?.cancel()
@@ -929,6 +986,8 @@ class ChatViewModel internal constructor(
                     )
                 }
                 refreshReasoningForModel(_state.value.selectedModel, reportError = false)
+                // The profile is known now, so the socket can resume this session on it (#158).
+                openHostSessionIfSupported()
             }.onFailure { error ->
                 if (error is CancellationException || generation != composerConfigGeneration) return@onFailure
                 _state.update { current -> current.copy(isLoadingComposerConfig = false) }
@@ -3517,6 +3576,12 @@ class ChatViewModel internal constructor(
         replayAfterSeq: Int? = null,
         cancelRecovery: Boolean = true,
     ) {
+        // A dashboard's transcript comes from its `/api/ws` gateway (#158): attaching the SSE
+        // stream as well would append every delta the socket already delivered. Only a chat whose
+        // socket was actually started suppresses it — a host that never got that far keeps the
+        // stream it has always used. A socket that would not open leaves [hostSessionFailed] set
+        // and re-attaches here.
+        if (hostSessionAttempted && !hostSessionFailed) return
         // A new run owns recovery from here on: any status check still in flight belongs to the
         // stream this one replaces (iOS `start(streamID:)` invalidating `reconnectTask`).
         recoveryCoordinator.newGeneration()

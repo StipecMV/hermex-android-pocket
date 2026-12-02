@@ -21,6 +21,12 @@ import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.data.transport.AndroidNetworkPaths
+import com.uzairansar.hermex.data.transport.ChatHostDecision
+import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
+import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
 import com.uzairansar.hermex.push.PushDeviceRegistrar
@@ -86,6 +92,12 @@ class HermexApplication : Application() {
 
 class AppContainer(private val application: Application) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The device's network path for the host socket (#158, iOS `NWPathMonitor`). Cold: a
+     * callback exists only while a chat's host session is collecting it.
+     */
+    private val networkPaths by lazy { AndroidNetworkPaths(application) }
     private val secretStoreResult = runCatching { AndroidSecretStore(application) }
     private val secretStore = secretStoreResult.getOrElse(::UnavailableSecretStore)
     val registry = ServerRegistry(secretStore)
@@ -160,6 +172,10 @@ class AppContainer(private val application: Application) {
     fun chatRepository(baseUrl: HttpUrl): ChatRepository {
         val client = apiClient(baseUrl)
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)
+        // Which transport this host's chat gets: the `/api/ws` gateway on a dashboard, the SSE
+        // stream on a webui or a host nobody classified (#158).
+        val decision = ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl)))
+        val hostSocket = decision is ChatHostDecision.HostSocket
         return ChatRepository(
             client = client,
             cacheDao = database.cacheDao(),
@@ -174,8 +190,22 @@ class AppContainer(private val application: Application) {
                     registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
                 },
             ),
+            hostTransport = if (hostSocket) hostSocketTransport(client, baseUrl) else null,
+            hostSocketsEnabled = hostSocket,
+            networkPaths = networkPaths.paths(),
         )
     }
+
+    /**
+     * The dashboard's host socket: a fresh ws-ticket per attempt, presented as the upgrade's
+     * subprotocol (iOS `HermesConnection.gatewayUpgrade` → `HermesREST.gatewayUpgrade`).
+     */
+    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl): ChatHostTransport =
+        TicketMintingChatHostTransport(
+            scope = applicationScope,
+            mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
+            build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
+        )
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
     fun workspaceRepository(baseUrl: HttpUrl): WorkspaceRepository = WorkspaceRepository(apiClient(baseUrl))
