@@ -114,16 +114,7 @@ bodies. Do not touch code, do not change the pinned parity target (v2.2.0).
 | **A — sprint tick** | 15 min | the wave from section 1; merges on the **local** test gate, pushes to `master`, where CI is the real gate |
 | **B — phase gate** | 15 min (offset) | cheap check; when the phase block is complete it builds the RC, and on failure it repairs and re-triggers |
 
-**CI is dispatched, not automatic.** Verified 2026-12-01: this fork's automatic `push`/`pull_request`
-triggers never fire — `Android CI` had **0 runs ever** while `workflow_dispatch` releases worked. So the
-PM dispatches the check per branch:
-
-```
-gh workflow run android-ci.yml --repo StipecMV/hermex-android-pocket --ref <branch>
-gh run list --repo … --branch <branch> -L 1        # then watch it
-```
-
-A branch is mergeable only when that dispatched run is green. Never merge on "it looked fine locally".
+**CI runs automatically on `pull_request`/`push` again** (verified 2026-12-02: every PR opened this tick produced its own `Android CI` + `PR CI` run with `event=pull_request`, and `master` push runs are green). Do **not** dispatch `android-ci.yml` manually for a PR — a manual `workflow_dispatch` run is not the PR's gate. After pushing, verify the run exists with `gh run list --branch <branch> --json event,status,conclusion`; a PR with no run is not green.
 
 Device tests are not part of that gate: the three managed-device `*DebugAndroidTest` runs live in
 `android-device-tests.yml` (workflow_dispatch only, non-blocking), so a red device run never blocks a

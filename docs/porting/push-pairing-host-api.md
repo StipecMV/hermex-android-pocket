@@ -111,8 +111,9 @@ These are open questions, deliberately not decided in this slice:
 3. **Plugin version floor.** The vocabulary above matches `hermex-push` 0.7.0 (iOS 2.2.0).
    An older plugin still pairs if it answers `GET pairing`, but `plugin_version` and
    `capabilities` may be missing.
-4. **Notification transport.** FCM/`FirebaseMessagingService` and the preview decryptor are
-   F8+; nothing in this slice assumes a transport.
+4. **Notification transport.** FCM/`FirebaseMessagingService` is still F8+; nothing in this
+   slice assumes a transport. The preview decryptor landed in PR #77 — where it lives and what
+   each layer may know is `decisions.md` ADR-15.
 
 ## Invariants the client already enforces
 

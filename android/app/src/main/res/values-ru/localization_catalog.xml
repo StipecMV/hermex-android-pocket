@@ -1351,6 +1351,8 @@
     <string name="l10n_e972ad1daa70f255" formatted="false">"Ваш агент Hermes, доступный с Android через Tailscale."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld архивный сеанс"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld архивных сеансов"</string>
+    <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld из %2$lld"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld инструментов"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Всегда"</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Назад"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ??????? ????????? ??????? ?????????????? ??????."</string>
@@ -1364,12 +1366,16 @@
     <string name="l10n_663da9347806aa18" formatted="false">"Изменения файлов"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Фильтры"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ??????? ??????? ????????????? ?????? ??????? ??????. ????? ?????? ? ????? ?????????? ??????????? ???????, ????? cookie ????? ? ???????????????? ?????????."</string>
+    <string name="l10n_b6bd42e4e7302e5e" formatted="false">"Выполняется"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Несовместимый ответ Kanban"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Загрузить удалённое изображение"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Имя: значение"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Открыть"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Открыть различия"</string>
+    <string name="l10n_96f608c16cef16ca" formatted="false">"Ожидает"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Ожидающие запросы: %lld"</string>
+    <string name="l10n_ae2f98a099fe5855" formatted="false">"План"</string>
+    <string name="l10n_af6517d604b95a50" formatted="false">"План, %@"</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"В очередь"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Запись голосовой заметки"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"???????? ?????????? ??????"</string>
@@ -1385,4 +1391,5 @@
     <string name="l10n_3e44c920427e845d" formatted="false">"Переключить"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Убрать из индекса"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Голосовой ввод. Удерживайте, чтобы записать голосовую заметку."</string>
+    <string name="l10n_3b4dfc9713939494" formatted="false">"Работает"</string>
 </resources>
