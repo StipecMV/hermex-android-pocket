@@ -47,6 +47,14 @@ def apk_link(tag: str) -> str:
     )
 
 
+def notes_link(tag: str) -> str:
+    return (
+        "The matching AAB and version-specific notes are available on the "
+        f"[latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/{tag}) "
+        "for store distribution and release verification; Android users should install the APK instead."
+    )
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         sys.exit("usage: update_readme_release.py <tag> [release name]")
@@ -70,6 +78,12 @@ def main() -> None:
     if count == 0:
         sys.exit("README has no release-block markers")
     updated = re.sub(r"^(1\. Download the latest signed .*)$", apk_link(tag), updated, flags=re.MULTILINE)
+    updated = re.sub(
+        r"^The matching AAB and version-specific notes are available on the .*$",
+        notes_link(tag),
+        updated,
+        flags=re.MULTILINE,
+    )
 
     readme.write_text(updated, encoding="utf-8")
     print(f"README and docs/release.json now point at {tag} ({count} block(s) replaced)")

@@ -48,7 +48,7 @@ Hermex is currently distributed as a signed APK through GitHub Releases and requ
 3. Open the APK and install Hermex. Future signed releases can be installed over the existing app.
 4. Enter your `hermes-webui` server URL and password during onboarding.
 
-The matching AAB and version-specific notes are available on the [latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.15) for store distribution and release verification; Android users should install the APK instead.
+The matching AAB and version-specific notes are available on the [latest release page](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.16) for store distribution and release verification; Android users should install the APK instead.
 
 ## Android features
 

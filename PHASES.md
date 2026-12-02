@@ -4,8 +4,8 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 
 | Phase | Name | Scope | Status |
 |---|---|---|---|
-| **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed — signed prerelease [`android-v1.1.3.1`](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) (535 unit + 71 device tests, 0 failures) | **done** (2026-11-30) |
-| **F1** | Triage | 649 ledger rows → 5 buckets (`docs/porting/buckets.md`), acceptance criteria, per-row decisions log | **done** (2026-11-30) |
+| **F0** | Bootstrap | fork, toolchain, green build, release plumbing, ledger seed — signed prerelease [`android-v1.1.3.1`](https://github.com/StipecMV/hermex-android-pocket/releases/tag/android-v1.1.3.1) (535 unit + 71 device tests, 0 failures) | **done** (2026-11-30) — released android-v1.1.3.1 |
+| **F1** | Triage | 649 ledger rows → 5 buckets (`docs/porting/buckets.md`), acceptance criteria, per-row decisions log | **done** (2026-11-30) — released android-v1.1.4 |
 | F2 | WebUI layer: fixes + polish | `fix`/`perf` rows for the existing SSE/webui client. **B1 closed** (10 rows: 4 ported, 2 skip-platform, 2 blocked-transport, 2 deferred). **B2 started** (chat, 97 rows): 16 triaged — 11 ported (MEDIA wrapping/inline-code, stale-runtime 409, attachment-only send, dismissable composer error, reasoning session scope, currency-vs-math, refused-steer queue, file-only mid-run routing, offline composer), 5 already-present (draft persistence included) | done — released 1.1.4–1.1.9 (B2 rows folded into F4) |
 | — | **B2 triage hint** | `docs/porting/b2-triage.tsv` groups the remaining chat rows by iOS file shape (logic-or-ui 48, ui-only 21, host 12) as a hint only — path heuristics over-flag, so statuses change only on evidence |
 
@@ -22,3 +22,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
 `docs/porting/`.
+
+Version numbering skips `1.2.0`: that tag is inherited from the upstream repo, points
+at pre-fork code, and has no release — reusing it would publish the wrong commit. Bump
+`1.1.x` and land the final release on `2.2.0`.
