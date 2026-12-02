@@ -48,9 +48,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -98,6 +100,9 @@ import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsController
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsSection
+import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.ui.theme.HermexCardShape
@@ -168,6 +173,35 @@ fun SettingsRoute(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleResponseCompletionNotificationPermissionResult(granted)
     }
+    // One controller per signed-in server. The screen owns no decision — the tap it forwards
+    // is answered by `HermesPushNotificationsPolicy` — and it never writes the pairing: the
+    // registrar in `push/` is the only writer (ADR-18). Until #50 lands that registrar,
+    // `Unavailable` reports "no device registration" so the row explains itself instead of
+    // offering a run that could not finish.
+    val latestAuthState = rememberUpdatedState(authState)
+    val pushControllerHolder = remember { mutableStateOf<HermesPushNotificationsController?>(null) }
+    val pushPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pushControllerHolder.value?.onPermissionResult(granted)
+    }
+    val pushScope = rememberCoroutineScope()
+    val pushSession = remember { HermesPushPairingSession.Unavailable() }
+    val pushController = remember(pushSession, activeServerKey) {
+        HermesPushNotificationsController(
+            session = pushSession,
+            isSignedIn = { latestAuthState.value is AuthState.LoggedIn },
+            notificationsPermissionGranted = { canPostAndroidNotifications(context) },
+            scope = pushScope,
+            requestNotificationPermission = {
+                pushPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+        )
+    }
+    SideEffect { pushControllerHolder.value = pushController }
+    val pushSnapshot = pushController.snapshot.collectAsStateWithLifecycle().value
+    val pushState by pushController.state.collectAsStateWithLifecycle()
+    // The session owns the state (a registration or teardown can land while the screen is
+    // open); the row follows it instead of assuming only this screen changes it.
+    LaunchedEffect(pushState) { pushController.refresh() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(viewModel) {
@@ -176,11 +210,12 @@ fun SettingsRoute(
         }
     }
 
-    DisposableEffect(lifecycleOwner, context, viewModel, appIconManager) {
+    DisposableEffect(lifecycleOwner, context, viewModel, appIconManager, pushController) {
         fun refreshNotificationPermission() {
             viewModel.refreshResponseCompletionNotificationPermission(
                 canPostNotifications = canPostAndroidNotifications(context),
             )
+            pushController.refresh()
         }
 
         fun refreshAppIcon() {
@@ -588,6 +623,20 @@ fun SettingsRoute(
                                 enabled = !state.isLoadingServerSettings,
                             )
                         }
+                    }
+                }
+            }
+            if (loggedIn != null) {
+                item {
+                    // iOS puts this on the saved connection's own screen (f4b4f147). Android
+                    // has one connection per server and no separate bot-connection screen
+                    // (ADR-17), so the server it belongs to is the active one, here.
+                    SettingsSection(title = "Notifications") {
+                        HermesPushNotificationsSection(
+                            snapshot = pushSnapshot,
+                            onAction = { action -> pushController.onAction(action) },
+                            onDismissDialog = { pushController.dismissDialog() },
+                        )
                     }
                 }
             }

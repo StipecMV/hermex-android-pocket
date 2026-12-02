@@ -1,0 +1,123 @@
+package com.uzairansar.hermex.ui.push
+
+import com.uzairansar.hermex.push.PushPairingEvent
+import com.uzairansar.hermex.push.PushPairingState
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Dialog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Runs one server's push row: the session's state in, a
+ * [HermesPushNotificationsPolicy.Snapshot] out, and the policy's effect as the only action
+ * handler. It owns no decision of its own — every label, sentence, button and step comes from
+ * the policy — and it never writes storage: [HermesPushPairingSession] owns the registrar's
+ * rules (ADR-18). A pairing's keys never reach Compose: the snapshot carries the relay host
+ * and nothing from the pairing document (ADR-15).
+ */
+class HermesPushNotificationsController(
+    private val session: HermesPushPairingSession,
+    private val isSignedIn: () -> Boolean,
+    private val notificationsPermissionGranted: () -> Boolean,
+    private val scope: CoroutineScope,
+    private val requestNotificationPermission: () -> Unit = {},
+) {
+    private var hostStatus = HermesPushNotificationsPolicy.HostStatus.Unchecked
+    private val _dialog = MutableStateFlow<Dialog?>(null)
+    private val _snapshot = MutableStateFlow(
+        HermesPushNotificationsPolicy.snapshot(session.state.value, settings()),
+    )
+
+    /** What the section renders. Recomputed on every state, permission or dialog change. */
+    val snapshot: StateFlow<HermesPushNotificationsPolicy.Snapshot> = _snapshot.asStateFlow()
+
+    /** The machine state the session owns, for tests and for the next slice. */
+    val state: StateFlow<PushPairingState> = session.state
+
+    /**
+     * A registered token, a rotation or a teardown may land while the screen is open. The
+     * session is the writer; the screen follows it by calling [refresh] when its state
+     * changes, so this holder owns no coroutine that would outlive the screen.
+     */
+    fun refresh() = publish()
+
+    /** Feeds the OS permission answer back into the run that asked for it. */
+    fun onPermissionResult(granted: Boolean) {
+        if (session.state.value !is PushPairingState.Unpaired) return
+        dispatch(PushPairingEvent.Begin)
+        if (!granted) {
+            dispatch(PushPairingEvent.PermissionDenied)
+            return
+        }
+        dispatch(PushPairingEvent.PermissionGranted)
+        run(HermesPushRun.Enable)
+    }
+
+    fun onAction(action: HermesPushNotificationsPolicy.Action) {
+        when (val effect = HermesPushNotificationsPolicy.decide(session.state.value, action, settings()).effect) {
+            HermesPushNotificationsPolicy.Effect.None -> Unit
+            HermesPushNotificationsPolicy.Effect.RequestNotificationPermission -> requestNotificationPermission()
+            HermesPushNotificationsPolicy.Effect.ShowEnableDialog -> presentDialog(HermesPushNotificationsPolicy.ENABLE_DIALOG)
+            HermesPushNotificationsPolicy.Effect.ShowDisableDialog -> presentDialog(HermesPushNotificationsPolicy.DISABLE_DIALOG)
+            HermesPushNotificationsPolicy.Effect.BeginEnable -> {
+                // The OS dialog already granted permission; the machine's first two events are
+                // this screen's, so the run resumes from the host read.
+                dispatch(PushPairingEvent.Begin)
+                dispatch(PushPairingEvent.PermissionGranted)
+                run(HermesPushRun.Enable)
+            }
+
+            HermesPushNotificationsPolicy.Effect.BeginDisable -> {
+                dispatch(PushPairingEvent.BeginDisable)
+                run(HermesPushRun.Disable)
+            }
+
+            HermesPushNotificationsPolicy.Effect.Retry -> dispatch(PushPairingEvent.Retry)
+            HermesPushNotificationsPolicy.Effect.Dismiss -> dispatch(PushPairingEvent.Forget)
+        }
+    }
+
+    fun dismissDialog() {
+        _dialog.value = null
+        publish()
+    }
+
+    /** Lets a provisioning run report the host problem it met, so "Off" can name it. */
+    fun onHostStatus(status: HermesPushNotificationsPolicy.HostStatus) {
+        hostStatus = status
+        publish()
+    }
+
+    private fun run(kind: HermesPushRun) {
+        if (!session.deviceRegistrationAvailable) return
+        scope.launch {
+            session.provision(kind) { event -> dispatch(event) }
+        }
+    }
+
+    /** Forwards one machine event to the session, which is the only writer of the pairing. */
+    private fun dispatch(event: PushPairingEvent) {
+        session.dispatch(event)
+        publish()
+    }
+
+    private fun presentDialog(dialog: Dialog) {
+        _dialog.value = dialog
+        publish()
+    }
+
+    private fun publish() {
+        _snapshot.value = HermesPushNotificationsPolicy
+            .snapshot(session.state.value, settings())
+            .copy(dialog = _dialog.value)
+    }
+
+    private fun settings() = HermesPushNotificationsPolicy.Settings(
+        signedIn = isSignedIn(),
+        notificationsPermissionGranted = notificationsPermissionGranted(),
+        deviceRegistrationAvailable = session.deviceRegistrationAvailable,
+        host = hostStatus,
+    )
+}

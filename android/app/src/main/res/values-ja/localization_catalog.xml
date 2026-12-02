@@ -151,6 +151,7 @@
     <string name="l10n_319eb3c6955636b2" formatted="false">"すべてのモデル…"</string>
     <string name="l10n_4745c5dce5e868dc" formatted="false">"全期間"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"Hermexから画像を保存するには「写真」へのアクセスを許可してください。"</string>
+    <string name="l10n_a7a54367502a9bbc" formatted="false">"Allow notifications for Hermex in Android settings, then turn this on again."</string>
     <string name="l10n_6be2b6a83af87c2f" formatted="false">"すでにサーバをお持ちですか？"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"常にダークアイコンを使用"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"常にディスコアイコンを使用"</string>
@@ -285,6 +286,7 @@
     <string name="l10n_754164850f38c1ec" formatted="false">"構成"</string>
     <string name="l10n_39f7b080f885277a" formatted="false">"競合"</string>
     <string name="l10n_b65463cb6a42a17d" formatted="false">"接続"</string>
+    <string name="l10n_59b7a1785908a2bc" formatted="false">"先にこの Hermes ホストに接続してください。"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale経由でセルフホストのWeb UIに接続します。"</string>
     <string name="l10n_c2f9b7b4897f03f9" formatted="false">"接続済み"</string>
     <string name="l10n_b6193a623214ca6b" formatted="false">"接続ヘッダー"</string>
@@ -339,6 +341,7 @@
     <string name="l10n_7d897e1d885a3b20" formatted="false">"アップデートを開始するためのサーバに接続できませんでした。"</string>
     <string name="l10n_f25d0ef40b4992a0" formatted="false">"サーバに接続できませんでした。URLとネットワーク接続を確認してください。"</string>
     <string name="l10n_128e99bb9e121dad" formatted="false">"サーバに接続できませんでした。URL、ネットワーク接続、トンネルの状態を確認してください。"</string>
+    <string name="l10n_63e94e095ed384ee" formatted="false">"この Hermes ホストに接続できませんでした。接続を確認して、もう一度お試しください。"</string>
     <string name="l10n_89bbc5c6a588c72a" formatted="false">"貼り付けたファイルを読み込めませんでした。"</string>
     <string name="l10n_60561155a046e46b" formatted="false">"貼り付けた画像を読み込めませんでした。"</string>
     <string name="l10n_c4badcf9b65f8ce7" formatted="false">"選択した写真を読み込めませんでした。"</string>
@@ -392,6 +395,7 @@
     <string name="l10n_7aafaa23867907a5" formatted="false">"差分が大きすぎて表示できません。"</string>
     <string name="l10n_4b892fe0c040fa8a" formatted="false">"ディレクトリ"</string>
     <string name="l10n_407758fed6d9cd6f" formatted="false">"コードの行折り返しを無効にする"</string>
+    <string name="l10n_d255cd344bea0073" formatted="false">"プラグインを無効にする"</string>
     <string name="l10n_995b60411b464fb4" formatted="false">"破棄して編集"</string>
     <string name="l10n_5d88c02b40bcad09" formatted="false">"破棄して再生成"</string>
     <string name="l10n_1350165d1fd2ed13" formatted="false">"以降のメッセージを破棄しますか？"</string>
@@ -510,6 +514,7 @@
     <string name="l10n_c0a4bc55fa6395b6" formatted="false">"ボードを確認しました"</string>
     <string name="l10n_716f63b96e0c2632" formatted="false">"アイコン"</string>
     <string name="l10n_7e5a975b6add84fd" formatted="false">"アイデンティティ"</string>
+    <string name="l10n_11bb80874126f087" formatted="false">"If this host is not set up yet, Hermex installs the hermex-push plugin on it and restarts its gateway, interrupting work running there. A host that is already set up is only paired. Nothing happens until you tap this."</string>
     <string name="l10n_50e19fda0d5b4b74" formatted="false">"画像"</string>
     <string name="l10n_78cf51d3d2bf067d" formatted="false">"画像添付 %@"</string>
     <string name="l10n_5e213c581dcfe420" formatted="false">"画像を「写真」に保存しました。"</string>
@@ -521,6 +526,7 @@
     <string name="l10n_40c5135256843919" formatted="false">"App Store から Tailscale をインストール。"</string>
     <string name="l10n_d8a2f4babc451c93" formatted="false">"iPhone に Tailscale をインストール"</string>
     <string name="l10n_4e73a74600447ea9" formatted="false">"iPhone に Tailscale をインストールし、サーバと同じ tailnet にサインインしてください。次の画面で、エージェントが使用する正確な URL を返信します。"</string>
+    <string name="l10n_9a539696de966a99" formatted="false">"プラグインをインストール"</string>
     <string name="l10n_94dc8e4a59fafe99" formatted="false">"操作"</string>
     <string name="l10n_f3068db36e4be906" formatted="false">"現在の応答を中断し、メッセージを次に送信するためキューに追加しました。"</string>
     <string name="l10n_3895546730917a69" formatted="false">"カンバン"</string>
@@ -615,6 +621,7 @@
     <string name="l10n_709a23220f2c3d64" formatted="false">"名前"</string>
     <string name="l10n_9c9f03a8394167a1" formatted="false">"名前（任意）"</string>
     <string name="l10n_3dcfe8c501962b28" formatted="false">"要対応"</string>
+    <string name="l10n_a126722ec044b4fd" formatted="false">"要対応"</string>
     <string name="l10n_a4b628dd7e6cac30" formatted="false">"要確認"</string>
     <string name="l10n_80c3052d33ccdee1" formatted="false">"なし"</string>
     <string name="l10n_2f5f0a316c665840" formatted="false">"新しい支店"</string>
@@ -668,6 +675,8 @@
     <string name="l10n_a95bc8221843dab2" formatted="false">"Gitリポジトリではありません"</string>
     <string name="l10n_d1a17af19f5388af" formatted="false">"利用不可"</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"未設定"</string>
+    <string name="l10n_753a22b2eb617204" formatted="false">"通知"</string>
+    <string name="l10n_bf01dafeb8eccd0c" formatted="false">"Notifications are off for Hermex, so this server’s notifications can’t show on this phone."</string>
     <string name="l10n_4c47884f136b4652" formatted="false">"通知を利用できません。"</string>
     <string name="l10n_9ce3bd4224c8c178" formatted="false">"OK"</string>
     <string name="l10n_e3de5ab0ca4c69db" formatted="false">"オフ"</string>
@@ -703,6 +712,8 @@
     <string name="l10n_4bed336194a9a5c8" formatted="false">"出力"</string>
     <string name="l10n_878afed57cc32819" formatted="false">"出力トークン"</string>
     <string name="l10n_1a915e2090fc298c" formatted="false">"%2$lld ページ中 %1$lld ページ"</string>
+    <string name="l10n_3f61998c74e9857f" formatted="false">"Pair this phone"</string>
+    <string name="l10n_5b2a26174e3f0e3d" formatted="false">"Pairing this phone with its relay."</string>
     <string name="l10n_8be3c943b1609fff" formatted="false">"パスワード"</string>
     <string name="l10n_09d9e174bc92c3d9" formatted="false">"パスワード保護"</string>
     <string name="l10n_215056d7c59dbeb6" formatted="false">"コピーしたファイルを貼り付けて添付します。"</string>
@@ -762,6 +773,7 @@
     <string name="l10n_27bc73781b03b998" formatted="false">"次のターン用にキューしました (#%lld)。"</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"読み取り専用"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"ファイルを読み取り中"</string>
+    <string name="l10n_3dc5e8353c191d23" formatted="false">"Reading this host’s notification keys."</string>
     <string name="l10n_20c7c5522fc28c58" formatted="false">"準備完了"</string>
     <string name="l10n_e272c597fd1f34b0" formatted="false">"推論"</string>
     <string name="l10n_576188a61a99aba4" formatted="false">"推論の変更は利用できません。"</string>
@@ -810,6 +822,9 @@
         <item quantity="many">"この応答を再生成すると、後続の%d件のメッセージが破棄されます。"</item>
         <item quantity="other">"この応答を再生成すると、後続の%d件のメッセージが破棄されます。"</item>
     </plurals>
+    <string name="l10n_70d61e71e3efc8b4" formatted="false">"通知の登録"</string>
+    <string name="l10n_ed29cefaa9482b89" formatted="false">"Registering this phone for notifications."</string>
+    <string name="l10n_9f537f977fa2ecd1" formatted="false">"リレー"</string>
     <string name="l10n_cce7155371fc2668" formatted="false">"リロード"</string>
     <string name="l10n_8b1c557db10dc346" formatted="false">"サーバーのバージョンをリロードする"</string>
     <string name="l10n_76cc25831dafa135" formatted="false">"サーバーのバージョンをリロードしますか?"</string>
@@ -824,9 +839,11 @@
     <string name="l10n_8808b2840f078cfa" formatted="false">"添付ファイル %@ を削除"</string>
     <string name="l10n_6df2166b68573bb1" formatted="false">"カスタムモデルをお気に入りから削除"</string>
     <string name="l10n_3e19869f4c6dd932" formatted="false">"ヘッダーを削除"</string>
+    <string name="l10n_97a6bec9c51ede86" formatted="false">"Remove this phone from the relay"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"このサーバを削除しますか？"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"このデバイス上のこのサーバと保存済み設定を削除します。アクティブなサーバには影響しません。"</string>
     <string name="l10n_ce29465cad73fef0" formatted="false">"ワークスペースを削除しても、サーバーのリストからパスが登録解除されるだけです。ファイルは削除されません。"</string>
+    <string name="l10n_b94395de05f52fc1" formatted="false">"Removing this phone from the relay."</string>
     <string name="l10n_d3f4cb898fbe0c7a" formatted="false">"名前を変更"</string>
     <string name="l10n_2631fe63a2fe1b89" formatted="false">"プロジェクト名を変更"</string>
     <string name="l10n_d80362f6a02f697f" formatted="false">"セッション名を変更"</string>
@@ -846,6 +863,7 @@
     <string name="l10n_6b656398c39ddef4" formatted="false">"応答をキャンセルしました"</string>
     <string name="l10n_96423842ebcbe649" formatted="false">"応答完了"</string>
     <string name="l10n_ae4bc50189c5514f" formatted="false">"応答に失敗しました"</string>
+    <string name="l10n_737f8e4a97d69883" formatted="false">"ゲートウェイを再起動"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"結果"</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"再開"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"再試行"</string>
@@ -934,8 +952,12 @@
     <string name="l10n_c52c0c7cdc76e95e" formatted="false">"セットアップ"</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"永続的なゴールを設定または確認"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"推論の労力レベルを設定"</string>
+    <string name="l10n_6549fa5341d997be" formatted="false">"リレーのアドレスを設定"</string>
     <string name="l10n_73ab8cc99111277a" formatted="false">"セッションのパーソナリティを設定"</string>
+    <string name="l10n_1f124e0524504154" formatted="false">"この Hermes ホストをプッシュ用に設定しますか？"</string>
     <string name="l10n_a962e146daf71c1d" formatted="false">"Hermes Web UIをセットアップ"</string>
+    <string name="l10n_9ff3159570265257" formatted="false">"プッシュを設定"</string>
+    <string name="l10n_cef9b69dc5e3d2a8" formatted="false">"設定中…"</string>
     <string name="l10n_c7f73bb54d928922" formatted="false">"設定"</string>
     <string name="l10n_4c619ef31f07cceb" formatted="false">"すべてのプロジェクトを表示"</string>
     <string name="l10n_81744b31e55f479f" formatted="false">"利用可能なスラッシュコマンドを表示"</string>
@@ -1035,7 +1057,13 @@
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"アシスタントの応答が完了しました。"</string>
     <string name="l10n_d3559ea9019b7866" formatted="false">"ブランチが変更されましたが、保存された変更を復元できませんでした。"</string>
     <string name="l10n_99bd906ebc1eccbe" formatted="false">"編集後のメッセージを空にすることはできません。"</string>
+    <string name="l10n_28f30846c72d6530" formatted="false">"The hermex-push plugin is installed but this host has not loaded it. Restart Hermes, then try again."</string>
+    <string name="l10n_65b9795208b7d755" formatted="false">"The hermex-push plugin is installed, but this host has not loaded it yet. Restart Hermes, then try again."</string>
+    <string name="l10n_ae1550aacd43a556" formatted="false">"The hermex-push plugin is loaded but has no relay address. Set HERMEX_PUSH_RELAY_URL on the host, then try again."</string>
+    <string name="l10n_6f2b1b1fef4ccf3f" formatted="false">"The hermex-push plugin is not enabled on this Hermes host."</string>
+    <string name="l10n_247cacd0e52e899d" formatted="false">"The hermex-push plugin is not enabled on this Hermes host. Turn it on in Settings → Plugins, then try again."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"パスワードが拒否されました。サーバのパスワードを確認して、もう一度お試しください。"</string>
+    <string name="l10n_d0397defb9841d09" formatted="false">"リレーがこの iPhone を拒否しました（%lld）。リレーのアドレスを確認して、もう一度お試しください。"</string>
     <string name="l10n_94f2c21b3df558b2" formatted="false">"リクエストはキャンセルされました。"</string>
     <string name="l10n_8bdfda19530477f9" formatted="false">"選択したカードはアーカイブに移動されます。"</string>
     <string name="l10n_cd019f1c53e3497b" formatted="false">"選択項目は利用できなくなりました。ボードを更新して、カードをもう一度選択してください。"</string>
@@ -1098,8 +1126,12 @@
     <string name="l10n_6a650636b81004aa" formatted="false">"This Board no longer exists. Return to Kanban to choose another Board."</string>
     <string name="l10n_ca86aeb9616416a9" formatted="false">"このカードは、エディタを開いた後、サーバー上で変更されました。下書きは保存されました。"</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
+    <string name="l10n_ea64673c8a2b72a3" formatted="false">"この Hermes ホストは手順を拒否しました（HTTP %lld）。ホストのログを確認して、もう一度お試しください。"</string>
+    <string name="l10n_cef52be985ead42e" formatted="false">"この Hermes ホストは保存されたサインインを拒否しました。上で再接続してから、もう一度お試しください。"</string>
+    <string name="l10n_d387bbb9af1e9589" formatted="false">"この Hermes ホストは Hermex が使用できないペアリングキーを返しました。hermex-push プラグインを更新してください。"</string>
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"このプレビューは古くなっています。参考にする前にディスパッチのプレビューを再実行してください。"</string>
     <string name="l10n_aba61a2ad81b8d7f" formatted="false">"この添付ファイルにはサーバのファイルパスがありません。"</string>
+    <string name="l10n_168fb9fdc0db5646" formatted="false">"この Hermex ビルドはプッシュ通知を受信できません。"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"このチャットのワークスペースはGitリポジトリではありません。"</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"このコマンドはモバイルアプリでは利用できません。"</string>
     <string name="l10n_62ac75d805fafbc0" formatted="false">"このデバイスはオフラインです。インターネットに接続してから、もう一度お試しください。"</string>
@@ -1108,6 +1140,10 @@
     <string name="l10n_1199f666fedc3267" formatted="false">"このファイルはバイナリのため、表示できるテキスト差分はありません。"</string>
     <string name="l10n_83722fb0e0ca5b75" formatted="false">"このファイルは写真に保存できる画像ではありません。"</string>
     <string name="l10n_4914d0afde90fb6d" formatted="false">"最大 %lld 個のワーカーが起動し、API 予算を消費する可能性があります。"</string>
+    <string name="l10n_5289e046cce18413" formatted="false">"This phone is paired with this server’s Hermes host. Its keys stay on this phone, for this server alone."</string>
+    <string name="l10n_f96ec43858457b2e" formatted="false">"This phone is removed from the relay, the plugin is disabled on your Hermes host, and the keys stored on this phone are deleted."</string>
+    <string name="l10n_3046032449b4d76c" formatted="false">"This phone is still paired. Removing it from the relay did not finish; try again when the phone is online."</string>
+    <string name="l10n_81ce526f35dc2c78" formatted="false">"This phone is still paired. The relay refused the request (%lld)."</string>
     <string name="l10n_bc15958918104240" formatted="false">"最新のHermesサーバのバージョンを取得して再起動します。実行中のチャットは一時的に中断される場合があります。サーバが復帰するとアプリが再接続します。"</string>
     <string name="l10n_f0c6fa08d0785f19" formatted="false">"Hermesサーバからスケジュールされたタスクを削除します。"</string>
     <string name="l10n_9cc29299b5a024f3" formatted="false">"このデバイスからサーバとその保存済み設定を削除します。アクティブなサーバには影響しません。"</string>
@@ -1141,8 +1177,15 @@
     <string name="l10n_3878a498a56fa2c4" formatted="false">"別のファイル名またはパスをお試しください。"</string>
     <string name="l10n_4bb4b153f85d494e" formatted="false">"別のモデル名またはIDをお試しください。"</string>
     <string name="l10n_0a65744b6ac796d1" formatted="false">"別のプロファイル名をお試しください。"</string>
+    <string name="l10n_042c862e4467d7d0" formatted="false">"もう一度試す"</string>
     <string name="l10n_666c5f7c04d1cd8f" formatted="false">"別の検索またはプロジェクトフィルタをお試しください。"</string>
     <string name="l10n_d9a5d72f26898f41" formatted="false">"ホームフォルダまたは既存のワークスペースルート配下のパスを入力してみてください。"</string>
+    <string name="l10n_bfdb8bb228c79c05" formatted="false">"通知をオフにする"</string>
+    <string name="l10n_6bd4d5fa0f01acee" formatted="false">"このサーバの通知をオフにしますか？"</string>
+    <string name="l10n_e1fbbef8563e0c34" formatted="false">"通知をオフにする…"</string>
+    <string name="l10n_9ff8c980eae912e1" formatted="false">"Turn on notifications to get this server’s replies and approvals on this phone."</string>
+    <string name="l10n_edbaa1436d396fa6" formatted="false">"通知をオンにする…"</string>
+    <string name="l10n_1e2726e1cab936e6" formatted="false">"オフにしています…"</string>
     <string name="l10n_e6b4b52cf33ac74a" formatted="false">"サーバが要求するとおりに正確にモデルIDを入力してください。"</string>
     <string name="l10n_426fed37b50f32c6" formatted="false">"応答を入力"</string>
     <string name="l10n_0e2d9b0777a485c1" formatted="false">"URL"</string>
@@ -1227,6 +1270,7 @@
     <string name="l10n_1c12a3869dd0290e" formatted="false">"/btw を使用する前に、現在の応答が完了するのを待ってください。"</string>
     <string name="l10n_3a8d5b61aef021c4" formatted="false">"%@前に、現在の応答が完了するのを待ってください。"</string>
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"承認待ち"</string>
+    <string name="l10n_2781cb658a4f26d1" formatted="false">"Waiting for notification permission."</string>
     <string name="l10n_8ac7aa173f261d8b" formatted="false">"利用できる機能"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"ホワイト"</string>
     <string name="l10n_da17e9bd3e2e98db" formatted="false">"Worker ID"</string>
