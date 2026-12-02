@@ -951,3 +951,56 @@ One read: both platforms post the same four fields to the same route; `bundle_id
 which provider, and the relay stores that beside `(install_hash, device_token)`. A registration body
 carrying `platform`, a `bundle_id` equal to the namespace, or a relay defaulting an unlabelled token
 to APNs is this contract broken.
+
+### F8 — `6518fdcf` has no Android surface: the Move to Hermes report is not ported
+
+**Decision: not ported — nothing to port into.** The commit is a two-line copy fix inside
+`MoveToHermesReportView` plus the two catalog keys it renames:
+
+| before | after |
+|---|---|
+| "`%lld` folders not on this host" | "`%lld` chat opens without a folder" / "`%lld` chats open without a folder" |
+| "Those chats open without a folder." (always plural) | "This host doesn't have a matching folder." (any count) |
+
+The number is chats because `MoveToHermesReconcile.plan` emits at most one `.folder` op per chat
+(`HermesMobile/Features/MoveToHermes/MoveToHermesReconcile.swift:147`), and `MoveToHermesRunner`
+appends one `attempted` operation per `folderMissing` outcome
+(`MoveToHermesRunner.swift:254`) — so `foldersMissing.count` was never a folder count to begin with.
+
+**Android has no such view.** Grepping the Kotlin tree finds the whole feature absent, not just
+the line:
+
+- `MoveToHermes` / `moveToHermes` / `Move to Hermes` — 0 hits under `android/` (all sources, tests,
+  and the localization catalog).
+- `foldersMissing`, `without a folder`, `not on this host`, `matching folder` — 0 hits. The
+  generated catalog has no `%lld chats open without a folder` or `%lld folders not on this host`
+  entry, because the extractor only emits keys a Kotlin literal actually uses.
+- `grep -i "migrat\|reconcil"` over `app/src/main` + `core` returns only Room/DataStore migrations
+  and the kanban/terminal reconcile paths. There is no move/reconcile module.
+- `SettingsRoute.kt` sections are Identity, Archived Sessions, Appearance, Interaction, Chat, Main
+  Page, Preview, Servers, Active Server, Notifications, Android & Shortcuts, Sessions, Offline Data,
+  App, Account — no import or move entry point.
+- The RPC the report acts through is missing too: `session.workspace.move` /
+  `WorkspaceMove` — 0 hits anywhere in the repo. iOS reaches it at
+  `MoveToHermesReconcile.swift:354`; Android's `HermesMethod` has no equivalent.
+
+**Why the string alone is not the port.** Adding `%lld chats open without a folder` to
+`localization_catalog.xml` would ship a key with no caller, and any number it showed would be
+invented: Android keeps no folder mapping, so it cannot know how many chats would land without one.
+The gate `check_android_ui_copy.py` exists precisely to catch literals nothing renders.
+
+**What unblocks it.** The F8 parent (`122adb7a`, "guide users through Move to Hermes") — roughly
+4,200 lines of Swift across `MoveToHermesModel`/`Scan`/`Reconcile`/`Runner`/`Journal`/`View` +
+`WebuiSessionTransfer`, plus the `session.workspace.move` call. `6518fdcf` lands as a copy fix on top
+of that port, not before it; the ledger row stays `port-1to1` until the surface exists, and the row's
+final text is the "after" column above.
+
+**Reviewer check.** One read, all empty:
+
+```sh
+A=android
+grep -rn "MoveToHermes\|Move to Hermes" $A
+grep -rn "foldersMissing\|without a folder\|not on this host" $A
+grep -rn -i "session.workspace.move\|workspaceMove" $A
+```
+
