@@ -466,7 +466,7 @@ d0b33bed	2026-09-24	perf	chat	port-1to1	perf(chat): start chat-open requests imm
 1db155fa	2026-09-23	docs	changelog	todo	docs(changelog): note the 1.7 translation fix (#667)
 04496109	2026-09-23	fix	privacy	port-1to1	fix(privacy): declare the push device token in the privacy manifest (#665)
 ea0ec385	2026-09-23	docs	signing	todo	docs(signing): keep contributor builds off our bundle IDs (#666)
-5c80fd75	2026-09-23	fix	i18n	port-1to1	fix(i18n): translate the 320 UI strings missing from the String Catalog (#664)
+5c80fd75	2026-09-23	fix	i18n	done	fix(i18n): translate the 320 UI strings missing from the String Catalog (#664)
 1ba4db7b	2026-09-23	chore	bots	todo	chore(bots): pin hermes-agent 0.21.4 for 1.7 (#663)
 e5d03f18	2026-09-23	chore	upstream	todo	chore(upstream): pin hermes-webui v0.52.113 for 1.7 (#662)
 5177d031	2026-09-23	docs	changelog	todo	docs(changelog): add the 1.7 release notes (#661)

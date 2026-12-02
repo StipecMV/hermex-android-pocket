@@ -51,6 +51,7 @@ import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHairline
+import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 
 @Composable
@@ -266,7 +267,7 @@ private fun GitSummaryCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (changedCount == 1) "1 change" else "$changedCount changes",
+                    localizedPluralString("%lld changes", changedCount),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -408,11 +409,11 @@ private fun CommitSection(
     onPushAfterCommitChange: (Boolean) -> Unit,
     enabled: Boolean,
 ) {
-    SectionSurface("Commit") {
+    SectionSurface(localizedString("Commit")) {
         GitTextField(
             value = message,
             onValueChange = onMessageChange,
-            placeholder = "Commit message",
+            placeholder = localizedString("Commit message"),
             minLines = 3,
             enabled = enabled,
         )
@@ -445,7 +446,7 @@ private fun CommitSection(
                 HermexPillButton(localizedString("Commit selected"), onCommitSelected, enabled = enabled && message.isNotBlank(), filled = false)
             }
             HermexPillButton(
-                if (pushAfterCommit) "Commit & Push" else "Commit",
+                localizedString(if (pushAfterCommit) "Commit & Push" else "Commit"),
                 onCommit,
                 enabled = enabled && message.isNotBlank() && hasStagedChanges,
                 filled = true,
