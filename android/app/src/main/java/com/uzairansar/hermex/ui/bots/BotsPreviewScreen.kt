@@ -36,6 +36,7 @@ fun BotsPreviewScreen(
     error: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
 ) {
     LazyColumn(
         modifier = modifier
@@ -107,37 +108,38 @@ fun BotsPreviewScreen(
             }
         } else {
             items(items = bots, key = { it.id }) { bot ->
-                BotRow(bot)
+                BotRow(bot, avatars[bot.id])
             }
         }
     }
 }
 
+/**
+ * One roster row (iOS `BotInboxRow`, `492afe81`): the Desktop avatar when the host has one,
+ * otherwise a letter tile; the server name; and the description, else the Profile name. The
+ * REST roster carries no canonical preview or last-active time, so those two iOS lines are
+ * absent here (see `docs/porting/android-notes.md`).
+ */
 @Composable
-private fun BotRow(bot: BotSummary) {
-    Column(
+private fun BotRow(bot: BotSummary, avatar: BotAvatarStore.Avatar?) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            bot.name,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        bot.description?.let { description ->
+        BotAvatarTile(bot = bot, avatar = avatar)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                description,
+                bot.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                bot.description ?: bot.id,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        bot.model?.let { model ->
-            Text(
-                model,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
             )
         }
     }
