@@ -524,7 +524,7 @@ e4543ed3	2026-09-21	feat	bots	port-topic	feat(bots): dictate into bot chats on-d
 983829c0	2026-09-20	feat	push	port-topic	feat(push): keep bot Live Activities updated while locked (#589)
 91862ce6	2026-09-20	feat	bots	port-topic	feat(bots): select text and Ask Hermex on bot messages (#588)
 0264674a	2026-09-20	fix	chat	already-present	fix(chat): retry the reconnect probe after a transport drop (#585)
-24a739e8	2026-09-20	docs	push	todo	docs(push): describe the relay honestly in README and docs (#587)
+24a739e8	2026-09-20	docs	push	done	docs(push): describe the relay honestly in README and docs (#587)
 7360188e	2026-09-20	feat	bots	port-topic	feat(bots): show a working bot as a Live Activity (#584)
 23e00ad5	2026-09-20	feat	push	port-topic	feat(push): decrypt previews in a Notification Service Extension and route taps (#583)
 a2d27584	2026-09-20	feat	push	port-topic	feat(push): add the push entitlement, device registration and a shared Keychain group (#582)

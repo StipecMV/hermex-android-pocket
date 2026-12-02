@@ -1,9 +1,14 @@
 # Push pairing — host contract
 
-Client groundwork for **F7** (issue #8). This slice is deliberately model-only: no FCM, no
-`FirebaseMessagingService`, no notification service, no HTTP client. It fixes the vocabulary
-the rest of F7 will use and records what a Hermes host must expose before an Android phone
-can pair at all.
+Client groundwork for **F7** (issue #8). This slice started model-only — no FCM, no
+`FirebaseMessagingService`, no HTTP client — and that is still true of the transport: no
+payload can reach the app. Since then the receive side has been added as pure classes
+(`RelayPushPayload`, `PushPreviewCipher`, `RelayPushContent`, `RelayPushTap`,
+`AndroidRelayPushNotificationSink`); none of them has a production caller. What exists,
+what does not, and why is [`push-relay.md`](push-relay.md).
+
+This page fixes the vocabulary the rest of F7 will use and records what a Hermes host must
+expose before an Android phone can pair at all.
 
 Parity reference: iOS 2.2.0 (`UPSTREAM_PARITY_TAG`, `9b55fa34`) —
 `HermesMobile/Push/PushPairing.swift`, `Push/PushRegistrar.swift`,
@@ -16,11 +21,12 @@ Everything below is read from that code, not invented.
 |---|---|
 | `app/.../push/PushPairing.kt` | Pairing value object, preferences, tolerant JSON codec, key validation |
 | `app/.../push/PushRelayAddress.kt` | Relay URL normalisation (https anywhere, http loopback only) |
-| `app/.../push/PushPairingHostApi.kt` | Plugin routes, `GET pairing` / `GET capabilities` classification, plugin version |
+| `app/.../push/PushPairingHostApi.kt` | Plugin route URLs, `GET pairing` / `GET capabilities` classification, plugin version |
 | `app/.../push/PushPairingState.kt` | Pure enable/disable state machine and persistence rule |
 | `app/.../push/PushPairingStore.kt` | One encrypted document in `SecretStore`, per configured server |
+| `app/.../push/RelayPushPayload.kt` … `AndroidRelayPushNotificationSink.kt` | receive side: decode, decrypt, deep-link, post — all unreferenced, no transport |
 
-Tests: `app/src/test/.../push/` (48 unit tests).
+Tests: `app/src/test/.../push/` (16 classes).
 
 ## Host contract
 
@@ -66,11 +72,12 @@ the same there; only `GET pairing` distinguishes them.
 - `HERMEX_PUSH_RELAY_URL` — the relay address the plugin reports as `relay_url`. A host that
   has never been set up answers 409 on `pairing` until it is written.
 
-## Relay contract (next slice, not implemented here)
+## Relay contract (target, no Android client yet)
 
 The relay is a **separate service**, not the host. The client will call it directly; the host
 never proxies these. Shapes below are from iOS `Push/PushRelayClient.swift` and the relay's
-own contract, so they are the target, not a suggestion.
+own contract, so they are the target, not a suggestion. This repository currently implements
+none of them: `PushRelayAddress` validates a relay URL and nothing dials one.
 
 | Call | Purpose |
 |---|---|
@@ -111,11 +118,15 @@ These are open questions, deliberately not decided in this slice:
 3. **Plugin version floor.** The vocabulary above matches `hermex-push` 0.7.0 (iOS 2.2.0).
    An older plugin still pairs if it answers `GET pairing`, but `plugin_version` and
    `capabilities` may be missing.
-4. **Notification transport.** FCM/`FirebaseMessagingService` is still F8+; nothing in this
-   slice assumes a transport. The preview decryptor landed in PR #77 — where it lives and what
-   each layer may know is `decisions.md` ADR-15.
+4. **Notification transport.** FCM/`FirebaseMessagingService` is still ahead; no Android
+   client calls the relay yet, so nothing in this page is exercised outside tests. Preview
+   decryption and tap routing landed in #49 (`23e00ad5`, ADR-15); the missing piece is the
+   intake that receives the relay's `data` map and calls `AndroidRelayPushNotificationSink`.
 
-## Invariants the client already enforces
+## Invariants the client code already enforces
+
+These are model and store rules that the unit tests pin. The relay calls they describe belong
+to the state machine's transitions; with no relay client, none has run against a live relay.
 
 - Notification permission is requested before the host is touched; a denied permission never
   reads the plugin.

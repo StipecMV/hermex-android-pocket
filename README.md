@@ -33,7 +33,7 @@ Your server. Your phone. No middleman.
 Hermex is a native Kotlin and Jetpack Compose port of the original SwiftUI app. It turns an Android phone into a mobile cockpit for a [hermes-webui](https://github.com/nesquena/hermes-webui) server running on hardware you control. The phone handles interaction; your server continues to run the agent, tools, models, and workspaces.
 
 - **Free and open source.** No subscriptions or in-app purchases.
-- **Private by design.** No analytics, tracking, hosted account, or third-party relay.
+- **Private by design.** No analytics, tracking, or hosted account. Current releases ship no notification relay and send nothing to one; remote push is not in the app yet ([status](docs/porting/push-relay.md)).
 - **Actually native.** Compose UI, Android notifications, share targets, shortcuts, widgets, encrypted local storage, and no WebView wrapper.
 - **Offline aware.** Recent sessions and messages remain available from the Room cache when the server cannot be reached.
 
@@ -70,7 +70,7 @@ The matching AAB and version-specific notes are available on the [latest release
 
 ### Android integration
 
-- Receive active-stream status notifications, including Android 13+ notification permission handling.
+- Receive active-stream and ongoing-turn notifications drawn locally by the app while it is connected, including Android 13+ notification permission handling. These are not remote push.
 - Share text and files into a new Hermex session from other Android apps.
 - Record voice notes, transcribe them through the server, and send the result with its audio attachment.
 - Launch sessions, new chats, and voice sessions from static or dynamic app shortcuts.
@@ -78,6 +78,20 @@ The matching AAB and version-specific notes are available on the [latest release
 - Play assistant responses using server TTS with Android TextToSpeech as a fallback.
 - Store server profiles, cookies, headers, and credentials using Android encrypted storage and Keystore-backed protection.
 - Use system, light, or dark appearance and any of the app's 18 bundled locales.
+
+### Push notifications
+
+Remote push is not shipped. Nothing in the current APK asks for notifications on behalf of a
+relay, registers a device token, or receives a message from one — this repository ships no
+relay and no messaging service.
+
+The code under `android/app/src/main/java/com/uzairansar/hermex/push/` is client-side
+groundwork only: the pairing model and its encrypted per-server store, the host pairing
+routes, relay payload decoding, preview decryption, tap routing, and a notification sink.
+No screen calls them yet. [`docs/porting/push-relay.md`](docs/porting/push-relay.md) lists
+what each piece does, what is missing, and the data a relay will and will not see when push
+ships; [`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md) is
+the host contract behind it.
 
 ## Connect to your server
 
@@ -172,6 +186,7 @@ The Android client uses tolerant JSON decoding and verifies endpoint shapes agai
 - [`PROJECT_SPEC.md`](PROJECT_SPEC.md): original product and API source of truth.
 - [`DEVELOPMENT.md`](DEVELOPMENT.md): local development and maintainer workflows.
 - [`CONTRACT_TESTS.md`](CONTRACT_TESTS.md): upstream contract-test readiness and pin policy.
+- [`docs/porting/push-relay.md`](docs/porting/push-relay.md): what the Android push path does today and what is still missing.
 - [`SECURITY.md`](SECURITY.md): vulnerability reporting.
 
 ## Contributing
