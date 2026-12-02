@@ -121,12 +121,22 @@ interface MoveToHermesWrites {
 }
 
 /**
- * A write the host refused. [Refused] is a 4xx the host answered with a reason; [Superseded] is
- * the write fence (409), and [Unavailable] a timeout, rate limit or lost reply, which is settled
- * by a re-read rather than reported.
+ * A write the host refused. [Refused] is a 4xx the host answered with a reason, or an RPC error
+ * that named one; [Superseded] is the write fence (409), and [Unavailable] a timeout, rate limit or
+ * lost reply, which is settled by a re-read rather than reported.
  */
 sealed class MoveWriteFailure(message: String) : Exception(message) {
-    class Refused(val code: Int, val reason: String) : MoveWriteFailure(reason)
+    class Refused(val code: Int, val reason: String) : MoveWriteFailure(reason) {
+        companion object {
+            /**
+             * A refusal the host worded without a number (a JSON-RPC `error` with no `code`, or a
+             * call this client refused to build). Nothing was written, so the words are reported
+             * rather than settled like an unknown result.
+             */
+            const val NO_CODE = 0
+        }
+    }
+
     class Superseded : MoveWriteFailure("The session moved on before the write.")
     class Unavailable(message: String) : MoveWriteFailure(message)
     class Unsupported(field: String) : MoveWriteFailure("This client cannot write $field yet.")

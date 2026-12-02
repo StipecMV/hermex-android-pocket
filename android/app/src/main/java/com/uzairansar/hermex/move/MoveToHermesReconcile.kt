@@ -260,6 +260,9 @@ object MoveToHermesReconcile {
     }
 
     private fun refusalOutcome(refusal: MoveWriteFailure.Refused): Outcome = when (refusal.code) {
+        // A refusal the host worded without a code: nothing was written, so its words are the
+        // outcome rather than an uncertain one.
+        MoveWriteFailure.Refused.NO_CODE -> Outcome.Rejected(refusal.reason)
         4017 -> Outcome.FolderMissing
         4007, 404 -> Outcome.Missing
         in 400..499 -> if (refusal.code == 408 || refusal.code == 429) {

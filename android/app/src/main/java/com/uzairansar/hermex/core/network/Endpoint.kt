@@ -46,6 +46,15 @@ sealed class Endpoint(
         listOf("profile" to profile),
         listOf("api", "sessions", key),
     )
+    /**
+     * One field write on a session, `PATCH /api/sessions/{key}`: the same path as [SessionRow] with
+     * no query at all, since iOS carries `profile` in the body of `HermesREST.updateSession` and a
+     * `?profile=` here would be a second, silently different address.
+     */
+    data class SessionPatch(val key: String) : Endpoint(
+        "/api/sessions",
+        pathSegments = listOf("api", "sessions", key),
+    )
     data class SessionsSearch(val query: String, val content: Boolean, val depth: Int) : Endpoint(
         "/api/sessions/search",
         listOf("q" to query, "content" to content.asIosQueryFlag(), "depth" to depth.toString()),

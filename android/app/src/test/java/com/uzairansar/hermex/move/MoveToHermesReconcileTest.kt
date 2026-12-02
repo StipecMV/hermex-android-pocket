@@ -226,6 +226,23 @@ class MoveToHermesReconcileTest {
     }
 
     @Test
+    fun `a refusal the host worded without a code is reported in its words`() = runTest {
+        val operation = Operation(CHAT, "default", Change.Folder(from = null, to = "/nope"))
+        val transport = FakeReads().apply { snapshots["default" to CHAT] = MoveSessionSnapshot() }
+        val writes = FakeWrites().apply {
+            refusals += "folder:/nope" to MoveWriteFailure.Refused(
+                MoveWriteFailure.Refused.NO_CODE,
+                "The chat is not on a Hermes Profile.",
+            )
+        }
+
+        assertEquals(
+            Outcome.Rejected("The chat is not on a Hermes Profile."),
+            MoveToHermesReconcile.apply(listOf(operation), transport, writes)[operation],
+        )
+    }
+
+    @Test
     fun `a session the host lost reads as missing`() = runTest {
         val operation = Operation(CHAT, "default", Change.Title(from = null, to = "Chat"))
         val writes = FakeWrites()
