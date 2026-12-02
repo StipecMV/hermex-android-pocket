@@ -47,3 +47,67 @@ internal object StreamingWordDrainPolicy {
         return quota.coerceIn(1, backlogUnitCount)
     }
 }
+
+/**
+ * The pace buffer between what a stream has delivered and what the transcript row draws.
+ *
+ * #97: a terminal apply and the reveal tick that the pacing job had already scheduled both empty
+ * this buffer. The old code copied the pending text into a local, then wrote the remainder back,
+ * so a flush landing inside that window made the tick draw the tail the flush had just drawn a
+ * second time — the transcript ended "… is ready. And so on And ".
+ *
+ * Here a slice is taken and handed to [draw] inside one critical section, so the characters can be
+ * drawn by exactly one caller and always in the order they were taken. That also covers the host
+ * socket path (`applyHostEvent`), which hands text in from whatever thread the socket runs on
+ * while the pacing job ticks on the main dispatcher.
+ *
+ * [draw] runs under the lock: it must record the slice, never suspend or call back into here.
+ */
+internal class StreamingRevealBuffer {
+    private val lock = Any()
+    private var pending = ""
+
+    fun append(text: String) {
+        if (text.isEmpty()) return
+        synchronized(lock) { pending += text }
+    }
+
+    fun isEmpty(): Boolean = synchronized(lock) { pending.isEmpty() }
+
+    /** What has been received but not drawn yet — the replay matcher's pending-pace baseline. */
+    fun pendingText(): String = synchronized(lock) { pending }
+
+    /** Draws the slice a paced tick reveals for the current backlog. False when nothing was left. */
+    fun revealPaced(
+        cadenceMillis: Long,
+        maximumLagMillis: Long,
+        draw: (String) -> Unit,
+    ): Boolean = synchronized(lock) {
+        revealLocked(
+            quota = StreamingWordDrainPolicy.drainQuota(
+                backlogUnitCount = StreamingWordDrainPolicy.unitCount(pending),
+                cadenceMillis = cadenceMillis,
+                maximumLagMillis = maximumLagMillis,
+            ),
+            draw = draw,
+        )
+    }
+
+    /** Draws everything left, for a terminal apply. False when nothing was left. */
+    fun revealAll(draw: (String) -> Unit): Boolean = synchronized(lock) {
+        revealLocked(quota = Int.MAX_VALUE, draw = draw)
+    }
+
+    fun clear() {
+        synchronized(lock) { pending = "" }
+    }
+
+    private fun revealLocked(quota: Int, draw: (String) -> Unit): Boolean {
+        if (pending.isEmpty()) return false
+        val (head, tail) = StreamingWordDrainPolicy.splitAtUnitBoundary(pending, quota)
+        if (head.isEmpty()) return false
+        pending = tail
+        draw(head)
+        return true
+    }
+}
