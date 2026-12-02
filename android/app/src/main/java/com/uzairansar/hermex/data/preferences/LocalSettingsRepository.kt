@@ -455,6 +455,24 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         }
     }
 
+    /**
+     * Bot roster seen watermarks, Profile name to the canonical chat's last activity the user
+     * has read (iOS `BotInbox.seen`, `BotInbox.swift:336-355`). Keyed by server like the other
+     * per-host preferences, so two hosts' `default` bot never share a watermark.
+     */
+    fun botSeen(serverId: String): Flow<Map<String, Double>> =
+        dataStore.data.map { preferences -> decodeBotSeen(preferences[botSeenKey(serverId)]) }
+
+    suspend fun saveBotSeen(serverId: String, watermarks: Map<String, Double>) {
+        dataStore.edit { preferences ->
+            if (watermarks.isEmpty()) {
+                preferences.remove(botSeenKey(serverId))
+            } else {
+                preferences[botSeenKey(serverId)] = MODEL_KEY_JSON.encodeToString(watermarks)
+            }
+        }
+    }
+
     private suspend fun setBoolean(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, enabled: Boolean) {
         dataStore.edit { preferences -> preferences[key] = enabled }
     }
@@ -503,6 +521,15 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         fun showClaudeCodeSessionsKey(serverId: String) = booleanPreferencesKey("show_claude_code_sessions::$serverId")
 
         fun kanbanBoardKey(serverId: String) = stringPreferencesKey("kanban.selectedBoard::$serverId")
+
+        fun botSeenKey(serverId: String) = stringPreferencesKey("bots.seen::$serverId")
+
+        fun decodeBotSeen(value: String?): Map<String, Double> =
+            value
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { MODEL_KEY_JSON.decodeFromString<Map<String, Double>>(raw) }.getOrNull() }
+                ?.filterValues { it.isFinite() }
+                .orEmpty()
 
         fun decodeModelKeys(value: String?): List<ModelFavoriteKey> =
             value

@@ -39,4 +39,34 @@ class BotSummaryTest {
 
         assertNull(BotRoster.fromProfiles(roster.profiles).single().description)
     }
+
+    @Test
+    fun theRosterCarriesTheProfilesCanonicalChat() {
+        val roster = HermesJson.decodeFromString<ProfilesResponse>(
+            """
+            {"profiles":[{"name":"review","canonical_session":{
+              "id":"bot-chat-root","resolved_id":"compressed-tip","last_active":1730000000.5
+            }}]}
+            """.trimIndent(),
+        )
+
+        val bot = BotRoster.fromProfiles(roster.profiles).single()
+
+        assertEquals("bot-chat-root", bot.canonicalChatRoot)
+        assertEquals("compressed-tip", bot.canonicalChatTip)
+        assertEquals(1730000000.5, requireNotNull(bot.lastActiveAt), 0.001)
+    }
+
+    @Test
+    fun aProfileWithoutACanonicalChatLeavesTheChatFieldsUnset() {
+        val roster = HermesJson.decodeFromString<ProfilesResponse>(
+            """{"profiles":[{"name":"review","canonical_session":{"id":"  ","resolved_id":""}}]}""",
+        )
+
+        val bot = BotRoster.fromProfiles(roster.profiles).single()
+
+        assertNull(bot.canonicalChatRoot)
+        assertNull(bot.canonicalChatTip)
+        assertNull(bot.lastActiveAt)
+    }
 }

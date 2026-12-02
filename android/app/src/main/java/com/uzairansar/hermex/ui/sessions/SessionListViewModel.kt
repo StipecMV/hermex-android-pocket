@@ -25,6 +25,10 @@ import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
 import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.userMessage
+import com.uzairansar.hermex.ui.bots.BotChatTarget
+import com.uzairansar.hermex.ui.bots.BotSeen
+import com.uzairansar.hermex.ui.bots.BotSummary
+import com.uzairansar.hermex.ui.bots.botChatTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -106,6 +110,10 @@ data class SessionListUiState(
     val tintPrimaryActionsWithThemeColor: Boolean = false,
     /** Bot Mode preview gate (iOS `2edc8166`); default off, app-wide. */
     val botModeEnabled: Boolean = false,
+    /** Bot roster seen watermarks, Profile name → the canonical chat's last read activity. */
+    val botSeen: Map<String, Double> = emptyMap(),
+    /** The bot whose chat the user opened last; the roster marks its activity seen once on return. */
+    val returnedFromBotId: String? = null,
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
@@ -302,6 +310,11 @@ class SessionListViewModel(
         viewModelScope.launch {
             localSettingsRepository.botModeEnabled.collectLatest { enabled ->
                 _state.update { it.copy(botModeEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.botSeen(serverId).collectLatest { watermarks ->
+                _state.update { it.copy(botSeen = watermarks) }
             }
         }
         refresh()
@@ -535,6 +548,38 @@ class SessionListViewModel(
 
     fun selectProject(projectId: String?) {
         _state.update { it.copy(selectedProjectId = if (it.selectedProjectId == projectId) null else projectId) }
+    }
+
+    /**
+     * Opens a bot's own chat (iOS `BotsInboxView.chat`, `447-459`): the host's canonical root
+     * when the roster named one, otherwise a chat the host creates in that Profile. The row is
+     * marked seen first, so the roster the user comes back to never shows activity they just read.
+     */
+    fun openBotChat(bot: BotSummary) {
+        val seen = BotSeen.opened(bot, _state.value.botSeen)
+        _state.update { it.copy(botSeen = seen, returnedFromBotId = bot.id) }
+        persistBotSeen(seen)
+        when (val target = botChatTarget(bot)) {
+            is BotChatTarget.Resume -> eventChannel.trySend(
+                SessionListEvent.OpenSession(target.sessionId, SessionOpenDestination.Chat),
+            )
+            BotChatTarget.Create -> createSession(profile = bot.id)
+        }
+    }
+
+    /**
+     * The roster came back from [bot]'s chat: whatever its refreshed canonical activity now says
+     * was on screen while the user was there, so it is marked seen once. Later activity turns the
+     * row unread again.
+     */
+    fun noteBotReturn(bot: BotSummary) {
+        val seen = BotSeen.noteReturn(bot, _state.value.botSeen)
+        _state.update { it.copy(botSeen = seen, returnedFromBotId = null) }
+        persistBotSeen(seen)
+    }
+
+    private fun persistBotSeen(watermarks: Map<String, Double>) {
+        viewModelScope.launch { localSettingsRepository.saveBotSeen(serverId, watermarks) }
     }
 
     fun createSession(

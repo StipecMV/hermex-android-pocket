@@ -314,6 +314,10 @@ fun SessionListRoute(
             isLoading = state.isLoadingProfiles,
             error = state.profileError,
             onBack = { showsBots = false },
+            onOpenBot = viewModel::openBotChat,
+            seen = state.botSeen,
+            returnedFrom = state.returnedFromBotId,
+            onBotReturn = viewModel::noteBotReturn,
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
