@@ -1696,8 +1696,27 @@ data class ProfilesResponse(
 data class ProfileSummary(
     val name: String? = null,
     @SerialName("display_name") val displayName: String? = null,
+    /**
+     * Desktop's Bot Mode title (`profile.yaml` `ui_meta["hermes-bots"].title`). The REST
+     * roster already carries it next to [uiMeta]; hosts that omit it fall back to the block.
+     */
+    @SerialName("bot_title") val botTitle: String? = null,
     /** Free-text blurb the roster may carry; absent on hosts that never set one. */
     val description: String? = null,
+    /**
+     * Desktop's Bot Mode look block, only ever `{"hermes-bots": {...}}`. Parsed as a raw
+     * [JsonElement] so a host that sends an unexpected shape degrades to the core fields
+     * instead of failing the whole roster decode (iOS reads the same block as `BotJSON`).
+     */
+    @SerialName("ui_meta") val uiMeta: JsonElement? = null,
+    /**
+     * Desktop's compare-and-swap revisions per look block (`ui_meta_revisions`). Absent on
+     * the REST roster today; a gateway-sourced row carries it and lets the avatar cache
+     * reuse an image whose look has not changed.
+     */
+    @SerialName("ui_meta_revisions") val uiMetaRevisions: JsonElement? = null,
+    /** True when the host holds an avatar asset for this Profile (gateway rows only). */
+    @SerialName("has_avatar") val hasAvatar: Boolean? = null,
     val path: String? = null,
     @SerialName("is_default") val isDefault: Boolean? = null,
     @SerialName("is_active") val isActive: Boolean? = null,
