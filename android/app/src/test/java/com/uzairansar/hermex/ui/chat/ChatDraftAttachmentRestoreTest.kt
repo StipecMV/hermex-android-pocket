@@ -9,6 +9,7 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -79,13 +80,12 @@ class ChatDraftAttachmentRestoreTest {
             )
 
             val viewModel = viewModel(server, store, directory)
-            val restored = withContext(Dispatchers.Default) {
-                withTimeout(5_000) {
-                    viewModel.state.first { state ->
-                        state.pendingAttachments.any { it.path == FRESH_PATH } && state.attachmentUploadsInFlight == 0
-                    }
-                }
-            }
+            // The restore pass publishes the promoted attachment on the UI state and saves the
+            // record only afterwards (#137). Watching the state alone can resume inside that gap
+            // and read a store that still holds the stale path, so the test waits for the saved
+            // record — the pass's last step — and then reads the state it already published.
+            val persisted = awaitRestoredRecord(store, copyName, FRESH_PATH)
+            val restored = viewModel.state.value
 
             assertEquals("half a message", restored.draft)
             assertEquals(listOf("note.txt"), restored.pendingAttachments.map { it.filename })
@@ -99,7 +99,6 @@ class ChatDraftAttachmentRestoreTest {
             assertTrue("the current session id travels with the upload", body.contains("session-1"))
 
             // The record survives the pass with the new upload and its copy intact.
-            val persisted = store.state.draftAttachments.single()
             assertEquals(FRESH_PATH, persisted.upload.path)
             assertEquals(copyName, persisted.fileName)
             assertTrue(File(directory, copyName).exists())
@@ -231,6 +230,30 @@ class ChatDraftAttachmentRestoreTest {
         ).also { mainDispatcherRule.trackViewModel(it) }
     }
 
+    /**
+     * Waits for the record the restore pass saves for [copyName] to carry [path], then returns it.
+     *
+     * The pass publishes the promoted attachment on the UI state first and calls
+     * `persistPendingState(durable = true)` after, all on the view-model coroutine; a test that
+     * waits only on that state can resume between the two and read a store still holding the
+     * stale record (issue #137). The saved record is the pass's final step, so it is the durable
+     * condition to await.
+     */
+    private suspend fun awaitRestoredRecord(
+        store: InMemoryPendingStateStore,
+        copyName: String,
+        path: String,
+    ): PersistedDraftAttachment = withContext(Dispatchers.Default) {
+        withTimeout(5_000) {
+            var record = store.state.draftAttachments.firstOrNull { it.fileName == copyName }
+            while (record?.upload?.path != path) {
+                delay(POLL_INTERVAL_MILLIS)
+                record = store.state.draftAttachments.firstOrNull { it.fileName == copyName }
+            }
+            checkNotNull(record)
+        }
+    }
+
     /** Every request the chat makes on open, plus a scripted `/api/upload`. */
     private fun chatDispatcher(onUpload: (RecordedRequest) -> MockResponse): Dispatcher =
         object : Dispatcher() {
@@ -259,7 +282,8 @@ class ChatDraftAttachmentRestoreTest {
             .build()
 
     private class InMemoryPendingStateStore(
-        var state: PersistedChatPendingState = PersistedChatPendingState(),
+        /** Written on the view-model coroutine, read from the test thread: publish each save. */
+        @Volatile var state: PersistedChatPendingState = PersistedChatPendingState(),
     ) : ChatPendingStatePersisting {
         override fun load(): PersistedChatPendingState = state
 
@@ -275,5 +299,6 @@ class ChatDraftAttachmentRestoreTest {
     private companion object {
         const val STALE_PATH = "/host/session-inbox/dead/note.txt"
         const val FRESH_PATH = "/fresh/session-inbox/note.txt"
+        const val POLL_INTERVAL_MILLIS = 10L
     }
 }
