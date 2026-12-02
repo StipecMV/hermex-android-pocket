@@ -129,3 +129,26 @@ gates all exit 0. PR #165 had no PR CI run ~40 s after opening (the webhook back
 the outage); the next tick must confirm a run exists before merging. Board: #148
 `status:todo` → `status:doing`. Do not redo merged rows (#144, #149, #151); do not start
 #152 (dependency approval).
+
+**Tick 37 (2026-12-02 19:30, job A):** merged both green PRs of the previous tick —
+**#150** (`0ef09d37`, Move to Hermes scan + reconcile) and **#165** (`0d608ab0`, Add
+Server detects dashboard vs webui + signs in like iOS); closed **#145** and **#148**.
+Unblocked **#146** (`status:blocked` → `status:todo`; its dependency #145 merged).
+Spawned 5 dev children + tester + architect, one worktree each off `0d608ab0`
+(`wt-t37-146/153/154/158/159`, `wt-t37-test`, `wt-t37-arch`). Opened this tick:
+**#169** (#153 roster → canonical bot chat, branch pushed `f0f71645`, suite not re-run
+by the child), **#166** (#154 `profiles.describe/configure` call shapes, core commit
+`b9eb8781`, editor UI still uncommitted), **#167** (tester: master `0d608ab0` measured
+184 classes / 1296 tests / 0 failures, lint 0 errors, endpoint/catalog/literal/UI-copy
+gates exit 0; #150's core has **no production caller**, consistent with its core-only
+scope), **#168** (architect: iron rules hold; must-fix deviation — a JSON 401 from
+`/api/status` blocks Add Server instead of falling through to the webui path,
+`AuthRepository.kt:110-114` vs `BotProtocol.swift:38-49`; PHASES F3/F4/F8/F9 wording
+corrected, socket not yet wired per #158). Three children (#146 runner + journal,
+#158 ws gateway, #159 push enrollment) hit their iteration caps with **uncommitted**
+work in their worktrees — no PR, nothing pushed, to be resumed by the next tick; #146
+has new move/journal/runner files + 22 tests written, #158 has the ws-ticket endpoint,
+`ServerKind` policy and client liveness already changed, #159 has `PushHostPreparing` +
+`HttpPushHostPreparing` and the extended step machine. Next: confirm the CI runs on
+#166–#169 exist, merge the green ones (closing #153/#154 and the docs PRs), resume the
+three worktrees, then #155/#157/#160–#163. Do not redo merged rows; do not start #152.
