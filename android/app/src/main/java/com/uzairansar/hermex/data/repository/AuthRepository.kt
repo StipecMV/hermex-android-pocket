@@ -94,7 +94,8 @@ class AuthRepository(
 
     /**
      * What the Add Server sheet's first tap asks the address: the dashboard it found, or null when
-     * the address is not one and the tap must continue on the webui path (iOS `probeHost`).
+     * the address is not one and the tap must continue on the webui path (iOS
+     * `HermesConnection.publicStatus`).
      */
     suspend fun probeServer(
         serverUrlString: String,
