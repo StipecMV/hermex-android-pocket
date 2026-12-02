@@ -68,7 +68,6 @@ class ChatReplayStreamDedupTest {
 
             val expected = listOf("go", "The report is ready. And so on")
             viewModel.load()
-            val expected = listOf("go", "The report is ready. And so on")
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { viewModel.state.first { state -> state.isStreaming } }
                 // The word drain may still be flushing when `isStreaming` flips false, so wait for
