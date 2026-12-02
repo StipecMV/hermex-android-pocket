@@ -561,7 +561,7 @@ a4bd4e23	2026-09-13	feat	bots	port-topic	feat(bots): keep the Bots inbox live an
 a3bfd683	2026-09-11	feat	bots	port-topic	feat(bots): answer approvals, questions and credential prompts from the phone (#504)
 6f3abb3a	2026-09-11	feat	bots	done	feat(bots): show tools, reasoning and work progress in chat (#503)
 492afe81	2026-09-11	feat	bots	done	feat(bots): show Desktop avatars and Profile identity in the Bots inbox (#502)
-f965bd96	2026-09-11	chore	bots	todo	chore(bots): pin the tested hermes-agent version and warn on untested servers (#500)
+f965bd96	2026-09-11	chore	bots	done	chore(bots): pin the tested hermes-agent version and warn on untested servers (#500)
 2edc8166	2026-09-11	feat	bots	port-topic	feat(bots): add Bot Mode preview behind a default-off toggle (#498)
 befc89d8	2026-09-10	fix	chat	port-1to1	fix(chat): keep profile chip inside composer clip (#459)
 580cd5d3	2026-09-10	fix	chat	port-1to1	fix(chat): reduce scrolling lag in long conversations (#463)

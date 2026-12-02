@@ -29,6 +29,16 @@ sealed interface AuthState {
     data class LoggedIn(val server: okhttp3.HttpUrl, val account: ServerAccount) : AuthState
 }
 
+/**
+ * What one connection probe learned from the host: the sign-in status the screens act on and
+ * the release `/health` reported (iOS `BotClient.serverVersion`). The release is null when the
+ * host omits it, so an older host still connects and shows no untested-version note.
+ */
+data class ServerProbe(
+    val status: com.uzairansar.hermex.core.model.AuthStatusResponse,
+    val version: String?,
+)
+
 class AuthRepository(
     private val registry: ServerRegistry,
     private val clientFactory: (okhttp3.HttpUrl) -> HermesApiClient,
@@ -49,7 +59,7 @@ class AuthRepository(
     suspend fun testConnection(
         serverUrlString: String,
         customHeaders: List<CustomHeader> = emptyList(),
-    ): com.uzairansar.hermex.core.model.AuthStatusResponse {
+    ): ServerProbe {
         val url = normalizeServerUrl(serverUrlString)
         val client = probeClientFactory(url, customHeaders)
         return testConnection(client)
@@ -57,20 +67,27 @@ class AuthRepository(
 
     private suspend fun testConnection(
         client: HermesApiClient,
-    ): com.uzairansar.hermex.core.model.AuthStatusResponse {
+    ): ServerProbe {
         val health = client.health()
         if (health.status != "ok") throw ApiError.Http(200, "Unexpected health status.")
-        return client.authStatus()
+        val version = health.version?.trim()?.takeIf { it.isNotEmpty() }
+        return ServerProbe(status = client.authStatus(), version = version)
     }
 
-    suspend fun configure(serverUrlString: String, password: String, customHeaders: List<CustomHeader> = emptyList()) {
+    suspend fun configure(
+        serverUrlString: String,
+        password: String,
+        customHeaders: List<CustomHeader> = emptyList(),
+    ): ServerAccount {
         val url = normalizeServerUrl(serverUrlString)
         val generation = advanceAuthGeneration(url)
+        var account: ServerAccount? = null
         withAuthMutation(url) {
             ensureCurrentAuthGeneration(url, generation)
             val client = probeClientFactory(url, customHeaders)
             try {
-                val status = testConnection(client)
+                val probe = testConnection(client)
+                val status = probe.status
                 if (status.authEnabled == true) {
                     if (status.passwordAuthEnabled == false) {
                         throw IllegalStateException("This server signs in with passkeys, which Hermex doesn't support yet.")
@@ -83,15 +100,22 @@ class AuthRepository(
                 clearCacheAfterAuthentication(url, client)
                 ensureCurrentAuthGeneration(url, generation)
                 accountSelectionGeneration.incrementAndGet()
-                val account = withSecureStorage {
-                    registry.activate(url, customHeaders = customHeaders, loggedOut = false)
+                account = withSecureStorage {
+                    registry.activate(
+                        url,
+                        customHeaders = customHeaders,
+                        loggedOut = false,
+                        serverVersion = probe.version,
+                    )
                 }
-                _state.value = AuthState.LoggedIn(url, account)
+                _state.value = AuthState.LoggedIn(url, account!!)
             } catch (error: Throwable) {
                 discardSupersededCookies(url, generation)
                 throw error
             }
         }
+        return account ?: registry.activeServer()
+            ?: throw IllegalStateException("The server could not be saved.")
     }
 
     suspend fun addServer(
@@ -112,7 +136,8 @@ class AuthRepository(
             }
             val client = probeClientFactory(url, customHeaders)
             try {
-                val status = testConnection(client)
+                val probe = testConnection(client)
+                val status = probe.status
                 if (status.authEnabled == true) {
                     if (status.passwordAuthEnabled == false) {
                         throw IllegalStateException("This server signs in with passkeys, which Hermex doesn't support yet.")
@@ -133,6 +158,7 @@ class AuthRepository(
                         headerLogoColorHex = headerLogoColorHex,
                         customHeaders = customHeaders,
                         loggedOut = false,
+                        serverVersion = probe.version,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)

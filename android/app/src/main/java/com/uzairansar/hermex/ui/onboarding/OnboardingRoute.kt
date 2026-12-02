@@ -91,6 +91,7 @@ import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.ui.theme.HermexDarkContent
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
+import com.uzairansar.hermex.ui.hermes.UntestedHermesVersionNote
 import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHazeSource
@@ -893,6 +894,11 @@ private fun OnboardingConnectPage(
                     },
                 )
             }
+            UntestedHermesVersionNote(
+                reportedRelease = state.reportedVersion,
+                modifier = Modifier.padding(top = 8.dp),
+                color = OnboardingCoral,
+            )
         }
     }
 }

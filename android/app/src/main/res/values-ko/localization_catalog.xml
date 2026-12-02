@@ -1390,6 +1390,7 @@
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"스테이징"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"전환"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"스테이징 해제"</string>
+    <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"검증되지 않은 Hermes 버전 %@입니다. Hermex는 %@에서 테스트되었으며 일부 기능이 작동하지 않을 수 있습니다."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"음성 받아쓰기. 길게 눌러 음성 메모를 녹음하세요."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"작업 중"</string>
 </resources>

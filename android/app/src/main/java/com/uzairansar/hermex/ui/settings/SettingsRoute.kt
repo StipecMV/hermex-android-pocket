@@ -112,6 +112,7 @@ import com.uzairansar.hermex.ui.notifications.AndroidNotificationPermissionPolic
 import com.uzairansar.hermex.ui.chat.StreamStatusNotifier
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.SecureContentEffect
+import com.uzairansar.hermex.ui.hermes.UntestedHermesVersionNote
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 
 @Composable
@@ -506,6 +507,7 @@ fun SettingsRoute(
                                 headerColorHex = account.headerLogoColorHex,
                                 isActive = account.id == state.serverSnapshot.activeServerId,
                                 headerCount = state.customHeadersByServer[account.id]?.size ?: 0,
+                                reportedVersion = account.serverVersion,
                                 onActivate = { viewModel.activateServer(account.id) },
                                 onEditIdentity = { viewModel.openIdentityEditor(account) },
                                 onEditHeaders = { viewModel.openHeaderEditor(account) },
@@ -765,6 +767,7 @@ private fun ServerAccountRow(
     headerColorHex: String,
     isActive: Boolean,
     headerCount: Int,
+    reportedVersion: String?,
     onActivate: () -> Unit,
     onEditIdentity: () -> Unit,
     onEditHeaders: () -> Unit,
@@ -793,6 +796,11 @@ private fun ServerAccountRow(
                 filled = isActive,
             )
         }
+        UntestedHermesVersionNote(
+            reportedRelease = reportedVersion,
+            modifier = Modifier.padding(top = 4.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

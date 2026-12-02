@@ -29,6 +29,8 @@ import java.time.Instant
 @Serializable
 data class HealthResponse(
     val status: String? = null,
+    /** The host release `/health` reports; optional because older hosts omit it. */
+    val version: String? = null,
 )
 
 @Serializable
