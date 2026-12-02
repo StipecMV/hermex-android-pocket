@@ -619,7 +619,7 @@ dd3f9a7c	2026-09-02	feat	chat	port-topic	feat(chat): pin the clarification card 
 0cf68cad	2026-09-02	feat	chat	port-topic	feat(chat): show a working-for counter at the transcript tail (#343)
 56a03a73	2026-09-02	feat	chat	port-topic	feat(chat): answer disclosures, copies, and Git edges with haptics (#342)
 88a817d1	2026-09-02	fix	chat	port-1to1	fix(chat): make transcript auto-follow an explicit latch (#341)
-c9b70dc2	2026-09-01	fix	kanban	port-1to1	fix(kanban): restore the browsed Board per server after relaunch (#339)
+c9b70dc2	2026-09-01	fix	kanban	done	fix(kanban): restore the browsed Board per server after relaunch (#339)
 52326039	2026-09-01	fix	networking	done	fix(networking): show the server's reason on HTTP 403 (#338)
 6becdc72	2026-09-01	perf	chat	port-1to1	perf(chat): keep streaming thinking responsive (#336)
 62dd92ff	2026-09-01	fix	chat	port-1to1	fix(chat): render inline assignment math (#334)

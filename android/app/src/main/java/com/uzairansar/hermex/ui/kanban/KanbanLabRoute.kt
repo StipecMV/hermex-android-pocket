@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.uzairansar.hermex.core.model.KanbanBoardSummary
 import com.uzairansar.hermex.core.model.KanbanCardSummary
 import com.uzairansar.hermex.core.model.KanbanCompatibilityWarning
+import com.uzairansar.hermex.data.preferences.KanbanBoardSelectionStore
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedPluralString
@@ -84,12 +85,14 @@ internal fun KanbanLabRoute(
     onBack: () -> Unit,
     viewModelKey: String = "kanban-lab",
     liveTiming: KanbanLiveTiming = KanbanLiveTiming(),
+    serverId: String? = null,
+    boardSelectionStore: KanbanBoardSelectionStore? = null,
 ) {
-    val factory = remember(repository, liveTiming) {
+    val factory = remember(repository, liveTiming, serverId, boardSelectionStore) {
         object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
-                return KanbanLabViewModel(repository, liveTiming) as T
+                return KanbanLabViewModel(repository, liveTiming, serverId, boardSelectionStore) as T
             }
         }
     }
