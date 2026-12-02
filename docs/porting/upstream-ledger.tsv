@@ -440,7 +440,7 @@ ca5ca944	2026-09-25	docs	bots	todo	docs(bots): correct the host claims in bots.m
 5ac329b9	2026-09-24	perf	kanban	port-1to1	perf(kanban): stop inserting the Refreshing Board row on background refreshes (#728)
 982b2682	2026-09-24	perf	ipad	skip-platform	perf(ipad): keep the sidebar's identity when the selection changes (#732)
 2acdc5a2	2026-09-24	perf	model-picker	port-1to1	perf(model-picker): make each model its own List row and store allModels (#725)
-112ca1c6	2026-09-24	perf	share	port-1to1	perf(share): map shared files instead of holding every attachment in memory (#734)
+112ca1c6	2026-09-24	perf	share	done	perf(share): map shared files instead of holding every attachment in memory (#734)
 c4751f8b	2026-09-24	perf	bots	port-1to1	perf(bots): stop rewriting the Bot history file on cursor-only room polls (#722)
 b1d2edfa	2026-09-24	perf	networking	skip-platform	perf(networking): share URLSessions across APIClient instances (#731)
 11726d7b	2026-09-24	perf	cache	port-1to1	perf(cache): stop full-table scans and per-row fetches on cache writes (#724)
