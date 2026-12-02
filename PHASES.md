@@ -52,3 +52,15 @@ parent, #63/#113 real hardware plus the live relay service-account key. Closed i
 #64/#112 still carried a stale `status:todo` label and were relabelled `status:done`.
 **No work: needs seeding** (job B); the reference decision below is still the only choice
 that unblocks F8/F9. Do not redo merged rows.
+
+**Tick 32 (2026-12-02 17:00, job A):** board audit — 0 open PRs (nothing to merge),
+0 `status:todo` issues (nothing to spawn), `origin/master` `fe51f45d`, Android CI green on
+the last code commit `6253b008` (run `46891804549`), newest release `android-v1.1.19`.
+All five open issues stay `status:blocked`. One correction for the next seeding run: the
+only work item that needs **no** reference decision is ledger row `122adb7a`
+(`port-topic`, "guide users through Move to Hermes", ~4.2k Swift lines) — its absence is
+what blocks #55, so seed it first. The v2.2.0 sources it needs are now preserved at
+`.codex-tmp/ios-2.2` (gitignored checkout, `git describe` = `v2.2.0`); the old `/tmp/ios-2.2`
+path in #55 would have been wiped by a reboot, so the issue body and this line now point at
+the durable copy. The vendored-reference decision below still gates #53/#62 and any release
+that calls itself 2.2.0. **No work: needs seeding** (job B). Do not redo merged rows.
