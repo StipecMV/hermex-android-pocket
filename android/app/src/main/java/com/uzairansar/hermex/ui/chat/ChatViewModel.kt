@@ -49,6 +49,7 @@ import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.transport.HermesEvent
+import com.uzairansar.hermex.transport.HermesMethod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,6 +66,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -305,6 +307,8 @@ data class ChatUiState(
     val pendingAttachments: List<UploadResponse> = emptyList(),
     val pendingApproval: PendingApproval? = null,
     val pendingApprovalCount: Int = 0,
+    /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
+    val hostPrompt: HostPrompt? = null,
     val isSessionApprovalBypassEnabled: Boolean = false,
     val pendingClarification: PendingClarification? = null,
     val pendingClarificationCount: Int = 0,
@@ -357,12 +361,15 @@ class ChatViewModel internal constructor(
     private val sessionId: String,
     private val repository: ChatRepository,
     private val pendingStateStore: ChatPendingStateStore? = null,
+    /** The host socket's write, supplied by whoever attaches it (issue #2). */
+    private val hostPromptSender: HostPromptSender? = null,
 ) : ViewModel() {
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()
+    private val hostPrompts = HostPromptSlot()
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
     private var pendingStreamingAssistantText: String = ""
@@ -451,6 +458,48 @@ class ChatViewModel internal constructor(
      */
     fun applyHostEvent(event: HermesEvent) {
         hostTranscript.apply(event).forEach { change -> applyHostTranscriptChange(change) }
+        when (event) {
+            is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
+            is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
+            else -> Unit
+        }
+    }
+
+    /**
+     * The host's prompt as the chat's one card (issue #4): the approval slot holds the buttons,
+     * the clarification slot the field and Submit. Nil clears both.
+     */
+    private fun applyHostPrompt(prompt: HostPrompt?) {
+        _state.update { current ->
+            current.copy(
+                hostPrompt = prompt,
+                pendingApproval = when (prompt?.kind) {
+                    HostPromptKind.Approval -> prompt.pendingApproval
+                    else -> null
+                },
+                pendingApprovalCount = if (prompt?.kind == HostPromptKind.Approval) prompt.pendingCount else 0,
+                pendingClarification = when (prompt?.kind) {
+                    HostPromptKind.Clarify -> prompt.pendingClarification
+                    else -> null
+                },
+                pendingClarificationCount = if (prompt?.kind == HostPromptKind.Clarify) prompt.pendingCount else 0,
+                clarificationDraft = if (prompt?.kind == HostPromptKind.Clarify) current.clarificationDraft else "",
+                isRespondingToPendingPrompt = false,
+            )
+        }
+    }
+
+    /** Sends one answer on the host socket and lets the card go; `clarify.settled` confirms it. */
+    private fun answerHostPrompt(method: String, params: JsonObject) {
+        val sender = hostPromptSender
+        if (sender == null) {
+            _state.update { it.copy(isRespondingToPendingPrompt = false, error = HOST_PROMPT_UNWIRED) }
+            return
+        }
+        _state.update { it.copy(isRespondingToPendingPrompt = true, error = null) }
+        sender.send(method, params)
+        hostPrompts.clear()
+        applyHostPrompt(null)
     }
 
     private fun applyHostTranscriptChange(change: HostTranscriptChange) {
@@ -3126,6 +3175,11 @@ class ChatViewModel internal constructor(
     }
 
     fun respondApproval(choice: ApprovalChoice) {
+        val hostPrompt = _state.value.hostPrompt?.takeIf { it.kind == HostPromptKind.Approval }
+        if (hostPrompt != null) {
+            answerHostPrompt(HermesMethod.ApprovalRespond, HostPrompts.approvalParams(sessionId, hostPrompt, choice))
+            return
+        }
         val approval = _state.value.pendingApproval ?: return
         viewModelScope.launch {
             _state.update { it.copy(isRespondingToPendingPrompt = true, error = null) }
@@ -3206,6 +3260,16 @@ class ChatViewModel internal constructor(
     }
 
     fun respondClarification(response: String = _state.value.clarificationDraft) {
+        val hostPrompt = _state.value.hostPrompt?.takeIf { it.kind == HostPromptKind.Clarify }
+        if (hostPrompt != null) {
+            val params = HostPrompts.clarifyParams(sessionId, hostPrompt, response)
+            if (params == null) {
+                _state.update { it.copy(error = "Enter a response before submitting.") }
+                return
+            }
+            answerHostPrompt(HermesMethod.ClarifyRespond, params)
+            return
+        }
         val clarification = _state.value.pendingClarification ?: return
         val trimmed = response.trim()
         if (trimmed.isEmpty()) {
@@ -4265,6 +4329,8 @@ private fun File.isInside(directory: File): Boolean {
         const val STREAMING_ASSISTANT_ID = "streaming"
         const val HOST_STREAM_OWNER_ID = "hermes-host-stream"
         const val HOST_TURN_FAILED_MESSAGE = "The host ended this turn with an error."
+        /** Answered on the host socket, which no chat has attached yet (issue #2). */
+        const val HOST_PROMPT_UNWIRED = "The host connection is not open, so that answer was not sent."
 
         val PERSONALITY_CLEAR_ARGS = setOf("none", "default", "clear")
         val REASONING_DISPLAY_ARGS = setOf("show", "hide", "on", "off")
