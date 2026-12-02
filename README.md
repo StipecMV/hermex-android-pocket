@@ -81,17 +81,17 @@ The matching AAB and version-specific notes are available on the [latest release
 
 ### Push notifications
 
-Remote push is not shipped. Nothing in the current APK asks for notifications on behalf of a
-relay, registers a device token, or receives a message from one — this repository ships no
-relay and no messaging service.
+Remote push is not enabled yet. The APK now contains the receive path — a real
+`FirebaseMessagingService` (`push/RelayMessagingService.kt`) registered for
+`com.google.firebase.MESSAGING_EVENT` — and the registration, pairing and tap code beneath it,
+but nothing turns it on: the connection screen still cannot complete an enable run without a
+host `pairing` read, and no release pairs a relay. A build compiled without the CI's
+`google-services.json` never initialises Firebase and never receives a push.
 
-The code under `android/app/src/main/java/com/uzairansar/hermex/push/` is client-side
-groundwork only: the pairing model and its encrypted per-server store, the host pairing
-routes, relay payload decoding, preview decryption, tap routing, and a notification sink.
-No screen calls them yet. [`docs/porting/push-relay.md`](docs/porting/push-relay.md) lists
-what each piece does, what is missing, and the data a relay will and will not see when push
-ships; [`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md) is
-the host contract behind it.
+[`docs/porting/push-relay.md`](docs/porting/push-relay.md) lists what each piece does, what is
+missing, and the data a relay will and will not see;
+[`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md) is the host
+contract behind it.
 
 ## Connect to your server
 

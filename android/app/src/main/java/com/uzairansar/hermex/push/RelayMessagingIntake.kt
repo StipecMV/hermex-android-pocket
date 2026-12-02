@@ -3,33 +3,40 @@ package com.uzairansar.hermex.push
 import android.content.Context
 
 /**
+ * The two callbacks a push transport can make, as one object so the service and its tests
+ * agree on the contract. [RelayMessagingIntake] is the only production implementation.
+ */
+interface RelayMessagingEndpoint {
+    /** One relay payload arrived, as the transport's `data` map verbatim. */
+    fun onMessageReceived(data: Map<String, String>): RelayPushIntakeDecision
+
+    /** The transport minted a new device token; report it to every paired server. */
+    suspend fun onNewToken(token: String): RelayPushTokenDecision
+}
+
+/**
  * The seam between a push transport and [RelayPushIntake].
  *
- * Android's transport is Firebase Cloud Messaging, but this build has no Firebase project and
- * no `google-services.json`, so the platform class cannot exist yet:
+ * [RelayMessagingService] (the `FirebaseMessagingService` in `push/`) is the Android transport
+ * that calls this: it hands `RemoteMessage.data` to [onMessageReceived] and the value of
+ * `onNewToken(String)` to [onNewToken]. The service adds only the Firebase lifecycle — the
+ * decision path stays here, Android-free apart from the [create] wiring, so it can be asserted
+ * on the JVM with no Firebase and no device.
  *
- * TODO(#110): add `RelayMessagingService : com.google.firebase.messaging.FirebaseMessagingService`
- * overriding `onMessageReceived(RemoteMessage)` (passing `remoteMessage.data` to
- * [onMessageReceived]) and `onNewToken(String)` (passing the token to [onNewToken]); register it
- * in `AndroidManifest.xml` with the `com.google.firebase.MESSAGING_EVENT` intent filter. Blocked
- * on two things only an Android Firebase project supplies: `android/app/google-services.json`
- * (project id, sender id, API key) and maintainer approval for the `firebase-messaging`
- * dependency in `android/app/build.gradle.kts`. Until both exist the seam below is what the
- * service body will be — a delegation, nothing more.
- *
- * Everything here is Android-free except the [create] wiring, so a messaging callback can be
- * asserted on the JVM long before Firebase is in the build.
+ * A build without `google-services.json` never initialises Firebase, so the service returns
+ * before calling in; see [RelayMessagingCallbacks] for that guard.
  */
 class RelayMessagingIntake(
     private val intake: RelayPushIntake,
     private val tokenRefresh: RelayPushTokenRefresh,
-) {
+) : RelayMessagingEndpoint {
     /**
      * One relay payload arrived. The map is the relay's `data` map verbatim; [RelayPushIntake]
      * decides whether it becomes a notification, so this method never throws on a malformed
      * payload and posts at most once.
      */
-    fun onMessageReceived(data: Map<String, String>): RelayPushIntakeDecision = intake.receive(data)
+    override fun onMessageReceived(data: Map<String, String>): RelayPushIntakeDecision =
+        intake.receive(data)
 
     /**
      * The transport minted a new device token (first launch, or a rotation). Tokens are never
@@ -38,7 +45,7 @@ class RelayMessagingIntake(
      * provider says a token is invalid, so a stored registration is never assumed to still
      * hold).
      */
-    suspend fun onNewToken(token: String): RelayPushTokenDecision {
+    override suspend fun onNewToken(token: String): RelayPushTokenDecision {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) return RelayPushTokenDecision.IgnoredBlankToken
         val outcomes = runCatching { tokenRefresh.refresh(trimmed) }.getOrNull()
@@ -48,7 +55,7 @@ class RelayMessagingIntake(
 
     companion object {
         /**
-         * Production wiring for the future messaging service: the stored pairings, the real
+         * Production wiring for [RelayMessagingService]: the stored pairings, the real
          * Android notification sink, and the shared [PushDeviceRegistrar].
          *
          * The registrar is the same instance the connection screen uses, so a token refresh
