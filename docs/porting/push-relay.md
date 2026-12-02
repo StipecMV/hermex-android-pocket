@@ -166,7 +166,7 @@ would break it:
 |---|---|
 | Firebase project | **done** — `hermex-pocket`, project number `843441558186`, package `sk.stipecmv.hermex.pocket` |
 | Config in builds | **done** — secret `GOOGLE_SERVICES_JSON` decoded by both workflows (PR #117); the file is gitignored |
-| FCM intake in the app | **in review** — #110 adds `RelayMessagingService`, the real `FirebaseMessagingService`, over the intake seam from PR #118 |
+| FCM intake in the app | **in review** — PR #134 adds `RelayMessagingService`, the real `FirebaseMessagingService`, over the intake seam from PR #118 |
 | Relay | **merged** — `relay/hermes_relay.py` serves the Android contract as a small stdlib service (PR #115) |
 
 **No Cloudflare account is required.** The upstream relay runs on a Cloudflare Worker because APNs
