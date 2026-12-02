@@ -17,6 +17,12 @@ data class BotSummary(
     val name: String,
     val description: String?,
     val model: String?,
+    /**
+     * The provider half of the bot's Default Model from `/api/profiles` (`provider`), the key
+     * `profiles.configure` writes next to `model`. Null on a host that names only the model,
+     * which makes the pair read-only until `profiles.describe` fills it in.
+     */
+    val provider: String? = null,
     val isActive: Boolean,
     val isDefault: Boolean,
     /**
@@ -79,6 +85,7 @@ object BotRoster {
             name = identity.title,
             description = identity.description,
             model = row.model?.trim()?.takeIf { it.isNotEmpty() },
+            provider = row.provider?.trim()?.takeIf { it.isNotEmpty() },
             isActive = row.isActive == true,
             isDefault = row.isDefault == true,
             hasAvatar = row.hasAvatar == true,
