@@ -39,6 +39,14 @@ Hermex is a native Kotlin and Jetpack Compose port of the original SwiftUI app. 
 
 The vendored iOS tree (`HermesMobile/`) is kept **read-only** as the parity reference for `ci/endpoint_parity.py`, pinned by `UPSTREAM_PARITY_TAG`; iOS development itself continues in the [upstream Hermex repository](https://github.com/uzairansaruzi/hermex). This README covers the Android port and its releases.
 
+
+> **Push notifications need a host plugin.** Android push mirrors the iOS design: the
+> [`hermex-push`](https://github.com/uzairansaruzi/hermex-push) plugin on the Hermes host creates the
+> pairing and seals the previews, and a relay forwards them through FCM. Without the plugin the
+> app installs and runs, but the notification switch has nothing to pair with. Setup:
+> [`docs/porting/push-relay.md`](docs/porting/push-relay.md) and
+> [`docs/porting/push-firebase-config.md`](docs/porting/push-firebase-config.md).
+
 ## Install Hermex
 
 Hermex is currently distributed as a signed APK through GitHub Releases and requires Android 8.0 (API 26) or newer.

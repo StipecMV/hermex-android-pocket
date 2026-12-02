@@ -51,6 +51,8 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping
+import urllib.error
+import urllib.request
 from urllib.parse import unquote, urlsplit
 
 __all__ = [
@@ -58,6 +60,7 @@ __all__ = [
     "DEVICE_LIMIT",
     "ENVELOPE_KEYS",
     "FileFcmSender",
+    "HttpFcmSender",
     "FcmSender",
     "PLAINTEXT_KEYS",
     "PREFS_KEYS",
@@ -327,6 +330,83 @@ class FileFcmSender(FcmSender):
                 handle.flush()
                 os.fsync(handle.fileno())
         return "local-" + hashlib.sha256(line.encode("utf-8")).hexdigest()[:24]
+
+
+class HttpFcmSender(FcmSender):
+    """Real FCM HTTP v1 delivery with a service-account key.
+
+    The relay stays dependency-free by default; this sender is the one place that needs
+    `google-auth`, imported lazily so a local run (and the test suite) never requires it.
+    Credentials are read once, the OAuth token is cached until shortly before it expires,
+    and only `data` plus the device token leave the process — the same privacy shape as the
+    file sender, which is why the sealed preview is all FCM ever sees.
+    """
+
+    ENDPOINT = "https://fcm.googleapis.com/v1/projects/%s/messages:send"
+    SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+
+    def __init__(self, credentials_path: str, timeout: float = 15.0) -> None:
+        try:
+            from google.oauth2 import service_account  # type: ignore[import-not-found]
+        except ImportError as error:  # pragma: no cover - depends on the host
+            raise RuntimeError(
+                "HttpFcmSender needs google-auth: python3 -m pip install google-auth"
+            ) from error
+        with open(credentials_path, encoding="utf-8") as handle:
+            info = json.load(handle)
+        project = info.get("project_id")
+        if not project:
+            raise RuntimeError("service-account file has no project_id")
+        self.project = str(project)
+        self._timeout = timeout
+        self._lock = threading.Lock()
+        self._credentials = service_account.Credentials.from_service_account_file(
+            credentials_path, scopes=[self.SCOPE]
+        )
+        self._token: str | None = None
+        self._expires_at = 0.0
+
+    def _access_token(self) -> str:
+        from google.auth.transport.requests import Request  # type: ignore[import-not-found]
+
+        with self._lock:
+            now = time.time()
+            if self._token is None or now > self._expires_at - 60:
+                self._credentials.refresh(Request())
+                self._token = str(self._credentials.token)
+                expiry = self._credentials.expiry
+                self._expires_at = expiry.timestamp() if expiry else now + 3000
+            return self._token
+
+    def build_body(self, message: Mapping[str, Any]) -> dict[str, Any]:
+        """The FCM request body for one stored device. Separated so a test can assert it."""
+        data = {str(key): str(value) for key, value in dict(message.get("data") or {}).items()}
+        return {
+            "message": {
+                "token": message["token"],
+                "data": data,
+                "android": {"priority": "HIGH"},
+            }
+        }
+
+    def send(self, message: Mapping[str, Any]) -> str:
+        platform = message.get("platform")
+        if platform not in (None, "android"):
+            # An APNs token belongs to the iOS relay; sending it here would fail opaquely.
+            raise ValueError("HttpFcmSender only delivers android tokens")
+        body = json.dumps(self.build_body(message)).encode("utf-8")
+        request = urllib.request.Request(
+            self.ENDPOINT % self.project,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + self._access_token(),
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            payload = json.loads(response.read() or b"{}")
+        return str(payload.get("name") or "fcm")
 
 
 # -- request validation --------------------------------------------------------
@@ -701,6 +781,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="where the local sender writes messages (env HERMES_RELAY_OUTBOX)",
     )
     parser.add_argument(
+        "--fcm-credentials",
+        default=os.environ.get("HERMES_RELAY_FCM_CREDENTIALS"),
+        help=(
+            "service-account JSON; when set the relay delivers through FCM HTTP v1 "
+            "(env HERMES_RELAY_FCM_CREDENTIALS), otherwise it writes to the outbox"
+        ),
+    )
+    parser.add_argument(
         "--device-limit",
         type=int,
         default=_env_int("HERMES_RELAY_DEVICE_LIMIT", DEVICE_LIMIT),
@@ -713,6 +801,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.device_limit < 1:
         raise SystemExit("--device-limit must be at least 1")
+    sender = None
+    if args.fcm_credentials:
+        try:
+            sender = HttpFcmSender(args.fcm_credentials)
+        except (OSError, RuntimeError, ValueError) as error:
+            sys.stderr.write("relay: cannot use FCM credentials: %s\n" % error)
+            return 1
     try:
         server = build_server(
             args.host,
@@ -720,6 +815,7 @@ def main(argv: list[str] | None = None) -> int:
             state_path=args.state,
             outbox_path=args.outbox,
             device_limit=args.device_limit,
+            sender=sender,
         )
     except (OSError, RelayError) as error:
         sys.stderr.write("relay: cannot start: %s\n" % error)
