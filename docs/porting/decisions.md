@@ -1140,6 +1140,63 @@ tested against MockWebServer shapes copied from the 2026-12-02 curl of the dashb
 `/api/auth/me` provider check is pinned by a test that also asserts nothing is registered and the
 attempt's cookie is dropped.
 
+### F8 — Move to Hermes runner + journal: a dedicated Room database, and the journal is the only state
+
+**Decision: the journal is stored in Room — a dedicated `hermex-move.db` with one plan row and one
+number-per-line row per event — rather than in DataStore.** The runner
+(`move/MoveToHermesRunner.kt`) writes through a pure-Kotlin `MoveToHermesJournalStorage` seam, so
+#147's screen and every test take the same path; `data/db/MoveJournalDatabase.kt` is the only
+Android implementation, and the codec that turns events into stored JSON is JVM-tested.
+
+**Why Room, and not DataStore.** A journal is an append-only log with a sequence and a
+"stored before it is acted on" contract. Room appends one row per event and commits it, which is
+exactly that contract: the row is either there (the event survives a process death) or it is not
+(the write failed and the runner pauses instead of acting on it). It also gives ordered reads,
+per-journal deletion and a primary key that makes a duplicate sequence an error rather than an
+overwrite. DataStore replaces a whole preferences file on every write: there is no append, no
+per-event durability boundary, no ordering or duplicate detection, and writing a Move's ~5 events
+per chat through it would rewrite the entire log each time. The history is not a setting.
+
+**Why its own database.** `hermex.db` is the offline cache, and a cache prune, a cache migration or
+a `clearCache` must never discard a resume journal. A second `@Database` at version 1 also keeps
+this feature out of the cache's migration chain: no `MIGRATION_2_3` that a future cache change
+would have to preserve, and no schema-identity coupling for a table this ephemeral. Room enables
+foreign keys, and the lines cascade from their plan, so a deleted journal cannot leave history
+behind; the storage deletes both rows explicitly anyway.
+
+| iOS (`MoveToHermesJournal.swift`, `MoveToHermesRunner.swift`) | Android | Why |
+|---|---|---|
+| `plan.json` + `log.jsonl` in a hashed folder, `plan.json` written with `completeUntilFirstUserAuthentication`, a torn last line truncated on open | plan row + numbered line rows; a sequence that isn't `1..n` is damage | Room's commit is the durability boundary. There is no torn line to cut: a row's write completed or it did not. The same reasoning (`seq` must be contiguous, a line may only name chats/Profiles the plan holds) is enforced by `MoveJournalCodec.decodeEvents`. |
+| `append(_:durable:)`, flushed for intents and not for outcomes | one `append(event)`, every line committed | Room has one durability: the insert. The iOS distinction existed to avoid an fsync per outcome line; there is no cheaper write here that is still safe, so the runner journals every outcome the same way. |
+| journal folder claimed by a process-local `Set<URL>` | same claim over `MoveJournalKey.id` (`MoveJournalClaims`) | Unchanged: a second runner over the same journal would replay what the first is still writing. |
+| `MoveToHermesProgress` folds `[MoveToHermesEvent]` into plans, in-flight writes, outcomes and the report | same fold, same last-wins rules, `ChangeKey(id, profile, field)` so a suffixed title retry replaces the title it tried | The runner recomputes it on every pass, so the journal is the only state — that is what makes a resume after a process death correct. |
+| `MoveToHermesReport` counts `foldersMissing` as a list of the attempted `.folder` operations, one per chat (`Runner.swift:254`, the `6518fdcf` fix) | `foldersMissing` stays one entry per chat, and `chatsMissingFolder` makes that explicit; the test plans two chats with the *same* folder and asserts `2`, not `1` | The report's unit is a chat. A folder-level count would need a host-side listing the move doesn't have. |
+| `MoveToHermesRunner` runs pairing → copy → reconcile → drafts, gated on the webui's streaming chats | reconcile only; the streaming gate is `MoveRunningProbe` (null = the list couldn't be read, so the pass pauses rather than assuming nothing is running) | Android has no import step (`WebuiSessionTransfer`), no push-pairing carry and no `ChatDraftStore`; `MoveToHermesDrafts` already ports the draft *decision* over a seam with no store behind it. Inventing those on the way to a runner would put untested chat-moving code in the app. #147's screen and the import/draft tickets plug into the same runner. |
+| `start` commits the move record (`AuthManager.commitMove`), then runs | `start` writes the frozen Review as the journal's plan, then runs; there is no move record yet | Android has no `ServerAccount.movedWebuiServers` equivalent. The journal is the record: `MoveToHermesState.Finished(report)` plus the journal's `finished` line, kept until `acknowledge`. |
+| a failed pass sets `paused(.saveFailed / .damaged / .unreadable / .needsRescan)` | `MovePause` carries `SaveFailed`, `Damaged`, `Unreadable` plus `WorkLeft`, `Cancelled`, `Streaming(chats)`, `SourceUnreadable` | `needsRescan` needs the move record that says a move is incomplete; without it a missing journal is `Idle`. |
+| cancellation ends the pass at the next request; a logged intent with no result is settled by reading | the same: `send` checks `isActive` before every dispatch, and a pass interrupted mid-write leaves `Changing` with no `Changed`, which the next pass settles by reading — never resends | `MoveToHermesRunnerTest` cancels during the first write and asserts the write that landed is read back, not sent again, and that only the second chat's write goes out on resume. |
+
+**What the resume test actually proves.** One runner is started against a journal whose append fails
+while the second chat's intent is being written: the first chat is `Applied`, the second is
+`NotSent`, the move pauses `SaveFailed`. A *new* runner over the same storage then performs exactly
+the second chat's write and finishes with `changesApplied = 2` — no write is repeated, and the
+first chat's result is never re-derived from a fresh snapshot.
+
+**Reviewer check.**
+
+```sh
+cd android && ./gradlew :app:testDebugUnitTest --rerun --tests 'com.uzairansar.hermex.move.*'
+grep -rn "import android" app/src/main/java/com/uzairansar/hermex/move   # empty: no Android imports
+grep -rn "MoveToHermesRunner\|RoomMoveJournalStorage" app/src/main/java   # runner + one storage
+```
+
+**What this does not prove.** That the Room database opens on a device: no emulator and no
+instrumentation test ran, and the DAO is the one part with no JVM test. The codec (decode, damage
+rules, sequence, report round-trip) and the runner (resume, refusal, folder counting, streaming,
+cancellation) are JVM-tested with fakes; the storage's SQL is Room's own generated schema. Nothing
+in the app calls the runner yet — #147 owns the screen — so no Move write can be sent from the UI
+today.
+
 ### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
 
 **Decision: `firebase-bom` + `firebase-messaging` are plain `implementation` dependencies in
