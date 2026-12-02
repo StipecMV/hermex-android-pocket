@@ -182,6 +182,10 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
 import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.push.AndroidBotTurnNotificationSink
+import com.uzairansar.hermex.push.BotTurnNotificationRelay
+import com.uzairansar.hermex.ui.push.HermesPushNotificationGate
+import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexGlassShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
@@ -244,6 +248,12 @@ fun ChatRoute(
     sharedDraftStore: SharedDraftStore? = null,
     consumeSharedDraft: Boolean = false,
     autoStartVoice: Boolean = false,
+    /**
+     * The push session for the chat's server, from `AppContainer`. Null (the default) keeps
+     * this route without push: the gate then reads an inert `Unavailable` session, so no
+     * turn card is ever drawn. The one production caller passes `container::pushSession`.
+     */
+    pushSessionFor: ((String) -> HermesPushPairingSession)? = null,
     onOpenChat: (String) -> Unit = {},
     onBack: () -> Unit,
     onOpenWorkspace: () -> Unit,
@@ -354,6 +364,26 @@ fun ChatRoute(
     val dictationRecorder = remember(context) { VoiceNoteRecorder(context) }
     val dictationController = remember(context) { VoiceDictationController(context) }
     val streamNotifier = remember(context) { StreamStatusNotifier(context.applicationContext) }
+    // The one production construction site of the bot-turn relay (#123): the sink is wrapped
+    // in the push gate, so a turn is drawn only while this phone is paired with this server.
+    // The session comes from the container, over the same pairing document the settings screen
+    // reads, so turning push off takes effect on the turn's next update.
+    val botTurnScope = rememberCoroutineScope()
+    val botTurnNotifications = remember(botTurnScope, pushSessionFor, serverId, sessionId) {
+        val pushSession = pushSessionFor?.invoke(serverId) ?: HermesPushPairingSession.Unavailable()
+        BotTurnNotifications(
+            serverId = serverId,
+            sessionId = sessionId,
+            relay = BotTurnNotificationRelay(
+                sink = HermesPushNotificationGate.of(
+                    session = pushSession,
+                    delegate = AndroidBotTurnNotificationSink(context.applicationContext),
+                ),
+                scope = botTurnScope,
+            ),
+            scope = botTurnScope,
+        )
+    }
     val listenPlaybackController = remember(context) { ListenPlaybackController(context) }
     val listenPlaybackState by listenPlaybackController.state.collectAsStateWithLifecycle()
     var speechJob by remember { mutableStateOf<Job?>(null) }
@@ -807,6 +837,14 @@ fun ChatRoute(
             autoVoiceConsumed = true
             requestVoiceDictation()
         }
+    }
+
+    LaunchedEffect(botTurnNotifications, viewModel) {
+        botTurnNotifications.monitor(viewModel.state)
+    }
+
+    DisposableEffect(botTurnNotifications) {
+        onDispose { botTurnNotifications.release() }
     }
 
     LaunchedEffect(state.isStreaming) {

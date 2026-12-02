@@ -20,8 +20,11 @@ import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.push.PushDeviceRegistrar
+import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
+import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -155,4 +158,27 @@ class AppContainer(private val application: Application) {
         )
     }
     fun gitRepository(baseUrl: HttpUrl): GitRepository = GitRepository(apiClient(baseUrl))
+
+    /**
+     * The push pairing document, or null when secure storage could not be opened at all.
+     *
+     * Built once from the container's [secretStore] and never inside a screen: each
+     * `AndroidSecretStore` caches its own map, so a second instance would let a screen write
+     * resurrect pairing keys another instance already deleted (ADR-18).
+     */
+    private val pushStore: PushPairingStore? = runCatching { PushPairingStore(secretStore) }.getOrNull()
+
+    /**
+     * The session the connection screen drives for [serverKey] (#123): the registrar over the
+     * document already on disk, or `Unavailable` when this build cannot read one.
+     *
+     * A fresh instance per call is deliberate — the screen's `remember(serverKey)` owns its
+     * lifetime, and the first frame is the document rather than a cache.
+     */
+    fun pushSession(serverKey: String): HermesPushPairingSession =
+        HermesPushPairingSession.forServer(
+            serverKey = serverKey,
+            store = pushStore,
+            registrar = { PushDeviceRegistrar.create(secretStore) },
+        )
 }

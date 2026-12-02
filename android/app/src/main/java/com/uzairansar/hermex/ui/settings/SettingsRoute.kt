@@ -136,6 +136,12 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenArchivedSessions: () -> Unit = {},
     onSignedOut: () -> Unit,
+    /**
+     * How this screen gets its push session for one server. `AppContainer` supplies the
+     * registrar over the app's one pairing document; the tests that render the screen without
+     * a container get the inert session, which explains itself instead of offering a run.
+     */
+    pushSessionFor: (String) -> HermesPushPairingSession = { HermesPushPairingSession.Unavailable() },
 ) {
     val activeServerKey = (authState as? AuthState.LoggedIn)?.server?.toString() ?: "disconnected"
     val viewModel: SettingsViewModel = viewModel(
@@ -175,16 +181,16 @@ fun SettingsRoute(
     }
     // One controller per signed-in server. The screen owns no decision — the tap it forwards
     // is answered by `HermesPushNotificationsPolicy` — and it never writes the pairing: the
-    // registrar in `push/` is the only writer (ADR-18). Until #50 lands that registrar,
-    // `Unavailable` reports "no device registration" so the row explains itself instead of
-    // offering a run that could not finish.
+    // registrar in `push/` is the only writer (ADR-18). The session comes from the container
+    // (#123), over the one `AndroidSecretStore` the app holds, so the row seeds from the
+    // persisted document on its first frame instead of assuming the phone is unpaired.
     val latestAuthState = rememberUpdatedState(authState)
     val pushControllerHolder = remember { mutableStateOf<HermesPushNotificationsController?>(null) }
     val pushPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pushControllerHolder.value?.onPermissionResult(granted)
     }
     val pushScope = rememberCoroutineScope()
-    val pushSession = remember { HermesPushPairingSession.Unavailable() }
+    val pushSession = remember(activeServerKey) { pushSessionFor(activeServerKey) }
     val pushController = remember(pushSession, activeServerKey) {
         HermesPushNotificationsController(
             session = pushSession,

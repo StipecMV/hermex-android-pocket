@@ -54,6 +54,7 @@ import com.uzairansar.hermex.ui.kanban.supportedKanbanLabScenarios
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.onboarding.OnboardingRoute
 import com.uzairansar.hermex.ui.panels.PanelsRoute
+import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
@@ -96,6 +97,12 @@ fun HermexApp(
     val latestAuthState by rememberUpdatedState(authState)
     val latestOnShortcutIntentConsumed by rememberUpdatedState(onShortcutIntentConsumed)
     val profileShortcutPublisher = remember(context) { ProfileShortcutPublisher(context) }
+    // One session builder for the whole app (#123): the screens ask the container for the
+    // server they are showing instead of building a store of their own (ADR-18). Remembered
+    // so a recomposition does not hand the routes a new lambda every frame.
+    val pushSessionFor: (String) -> HermesPushPairingSession = remember(container) {
+        { serverKey -> container.pushSession(serverKey) }
+    }
 
     container.secureStorageFailure?.let {
         HermexTheme(themeMode = themeMode) {
@@ -384,6 +391,7 @@ fun HermexApp(
                                         sharedDraftStore = container.sharedDraftStore,
                                         consumeSharedDraft = selectedConsumesShare,
                                         autoStartVoice = selectedAutoStartsVoice,
+                                        pushSessionFor = pushSessionFor,
                                         onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
                                         onBack = { selectedSessionId = null },
                                         onOpenWorkspace = { navController.navigate("workspace/$detailSessionId") },
@@ -432,6 +440,7 @@ fun HermexApp(
                             sharedDraftStore = container.sharedDraftStore,
                             consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
+                            pushSessionFor = pushSessionFor,
                             onOpenChat = { sessionId -> navController.navigateSingleTop("chat/$sessionId") },
                             onBack = { navController.popBackStack() },
                             onOpenWorkspace = {
@@ -528,6 +537,7 @@ fun HermexApp(
                         cacheMaintenanceRepository = container.cacheMaintenanceRepository,
                         panelsRepository = server?.let { container.panelsRepository(it) },
                         authState = authState,
+                        pushSessionFor = pushSessionFor,
                         onBack = { navController.popBackStack() },
                         onOpenArchivedSessions = { navController.navigateSingleTop("sessions?showArchived=true") },
                         onSignedOut = {
