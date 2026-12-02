@@ -394,6 +394,13 @@ class ChatViewModel internal constructor(
     private var streamLivenessJob: Job? = null
     private var streamLivenessGeneration = 0L
     private var streamActivityGeneration = 0L
+    /**
+     * One foreground recovery per stream and run (iOS `reconnectTask`, a6aaf599 / #310).
+     * Internal so the serialization can be exercised without coroutine timers.
+     */
+    internal val recoveryCoordinator = ChatStreamRecoveryCoordinator()
+    /** The only writer of the recovery chip; a repeated value is not a UI transition (cf0e59ce). */
+    private val recoveryStateWriter = ChatStreamRecoveryStateWriter(_state)
     private var streamConnectionStartedAtMillis = 0L
     private var lastStreamProgressAtMillis: Long? = null
     private var lastStreamTransportActivityAtMillis: Long? = null
@@ -675,9 +682,32 @@ class ChatViewModel internal constructor(
             when (val result = repository.loadSessionSnapshot(sessionId)) {
                 is ResultState.Data -> {
                     if (generation != loadGeneration) return@launch
-                    applySessionSnapshot(result.value, fromCache = result.fromCache) {
+                    // A reload of the stream run this transcript already shows does not carry the
+                    // optimistic turn the server has not written yet (iOS 4fa0b31b / #315).
+                    val preservedMessages = ChatOptimisticMessagePolicy.shouldPreserveLocalOptimisticMessages(
+                        activeStreamIdBeforeLoad = previousState.activeStreamId,
+                        activeStreamIdNow = _state.value.activeStreamId,
+                        loadedActiveStreamId = result.value.activeStreamId,
+                    )
+                    val reloadedMessages = if (preservedMessages) {
+                        ChatOptimisticMessageMerge.mergingLoadedMessages(
+                            loadedMessages = result.value.messages,
+                            candidates = previousState.messages,
+                            knownMessageIdsBeforeLoad = previousState.messages
+                                .mapNotNull { message -> message.messageId }
+                                .toSet(),
+                        )
+                    } else {
+                        result.value.messages
+                    }
+                    applySessionSnapshot(
+                        result.value,
+                        fromCache = result.fromCache,
+                        messagesOverride = reloadedMessages,
+                    ) {
                         it.copy(isLoading = false)
                     }
+                    recoveryCoordinator.fenceUnlessStream(result.value.activeStreamId)
                     refreshReasoningForModel(_state.value.selectedModel, reportError = false)
                     reconnectLoadedActiveStream(result.value, fromCache = result.fromCache)
                     resumeAuxiliaryTasks()
@@ -708,6 +738,7 @@ class ChatViewModel internal constructor(
     private fun applySessionSnapshot(
         snapshot: ChatSessionSnapshot,
         fromCache: Boolean? = null,
+        messagesOverride: List<ChatMessage>? = null,
         transform: (ChatUiState) -> ChatUiState = { it },
     ) {
         _state.update { current ->
@@ -716,7 +747,7 @@ class ChatViewModel internal constructor(
             val sessionModelSelection = current.modelOptions.firstMatchingCatalogModel(nextSessionModel, nextSessionModelProvider)
             transform(
                 current.copy(
-                    messages = snapshot.messages,
+                    messages = messagesOverride ?: snapshot.messages,
                     hasPersistedConversation = snapshot.messages.isNotEmpty() ||
                         snapshot.messagesOffset > 0 || snapshot.hasOlderMessages,
                     messagesOffset = snapshot.messagesOffset,
@@ -756,6 +787,12 @@ class ChatViewModel internal constructor(
     private fun reconnectLoadedActiveStream(snapshot: ChatSessionSnapshot, fromCache: Boolean) {
         val streamId = snapshot.activeStreamId?.takeIf { it.isNotBlank() }
         if (fromCache || streamId == null || !snapshot.isStreaming) {
+            return
+        }
+        // A recovery already owns this stream (a foreground wake-up or a transport retry in its
+        // backoff): it checks the status and restarts the stream itself. Attaching here as well
+        // would open a second connection and duplicate the restart (iOS a6aaf599 / #310).
+        if (recoveryCoordinator.isRecovering(streamId)) {
             return
         }
         if (_state.value.activeStreamId == streamId && streamJob?.isActive == true) {
@@ -3481,6 +3518,9 @@ class ChatViewModel internal constructor(
         replayAfterSeq: Int? = null,
         cancelRecovery: Boolean = true,
     ) {
+        // A new run owns recovery from here on: any status check still in flight belongs to the
+        // stream this one replaces (iOS `start(streamID:)` invalidating `reconnectTask`).
+        recoveryCoordinator.newGeneration()
         if (completedResponseStreamId != streamId) {
             completedResponseTitleOverride = null
         }
@@ -3663,11 +3703,11 @@ class ChatViewModel internal constructor(
                     current.pendingClarification != null ||
                     current.isRespondingToPendingPrompt
                 if (hasPendingPrompt) {
-                    if (current.activeStreamRecoveryState == ActiveStreamRecoveryState.Checking) {
-                        _state.update {
-                            it.copy(activeStreamRecoveryState = ActiveStreamRecoveryState.Idle, notice = null)
-                        }
-                    }
+                    // A pending prompt owns the run: the chip drops from checking to idle, and a
+                    // tick that finds it idle already writes nothing (iOS cf0e59ce).
+                    recoveryStateWriter.set(
+                        ChatStreamLivenessPolicy.stateAfterHeartbeat(current.activeStreamRecoveryState),
+                    )
                     continue
                 }
                 when (
@@ -3692,17 +3732,18 @@ class ChatViewModel internal constructor(
                         forceReconnect = true,
                     )
                     ChatStreamLivenessAction.None -> {
-                        if (_state.value.activeStreamRecoveryState == ActiveStreamRecoveryState.Checking &&
+                        if (
                             lastStreamTransportActivityAtMillis != null &&
                             monotonicMillis() - requireNotNull(lastStreamTransportActivityAtMillis) <
                             ChatStreamLivenessTiming().transportFreshIntervalMillis
                         ) {
-                            _state.update {
-                                it.copy(
-                                    activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
-                                    notice = null,
-                                )
-                            }
+                            // Transport is alive and the model is quiet: a `checking` chip is no
+                            // longer true. `reconnecting` stays — the reconnect flow owns it until
+                            // real progress lands (iOS cf0e59ce / ebb376bf). No write when the
+                            // chip already shows this.
+                            recoveryStateWriter.set(
+                                ChatStreamLivenessPolicy.stateAfterHeartbeat(_state.value.activeStreamRecoveryState),
+                            )
                         }
                     }
                 }
@@ -3716,55 +3757,55 @@ class ChatViewModel internal constructor(
         forceReconnect: Boolean,
     ) {
         if (streamLivenessGeneration != generation || !ownsStreamTransport(streamId)) return
-        val activityGeneration = streamActivityGeneration
         lastStreamStatusCheckAtMillis = monotonicMillis()
-        _state.update {
-            it.copy(
-                activeStreamRecoveryState = ActiveStreamRecoveryState.Checking,
-                notice = ActiveStreamRecoveryState.Checking.label,
-                error = null,
-            )
-        }
+        recoveryStateWriter.set(ActiveStreamRecoveryState.Checking) { it.copy(error = null) }
 
-        val statusResult = runSuspendCatching { repository.chatStreamStatus(streamId) }
-        if (
-            streamLivenessGeneration != generation ||
-            streamActivityGeneration != activityGeneration ||
-            !ownsStreamTransport(streamId) ||
-            _state.value.activeStreamRecoveryState != ActiveStreamRecoveryState.Checking
-        ) {
-            return
-        }
+        // The transport-error retry can be waiting on the same stream. It joins this attempt instead
+        // of issuing a second status check and a second restart (a6aaf599 / #310).
+        recoveryCoordinator.recover(streamId) { claim ->
+            if (!recoveryCoordinator.isCurrent(claim)) return@recover
+            val activityGeneration = streamActivityGeneration
+            val statusResult = runSuspendCatching { repository.chatStreamStatus(streamId) }
+            if (
+                !recoveryCoordinator.isCurrent(claim) ||
+                streamLivenessGeneration != generation ||
+                streamActivityGeneration != activityGeneration ||
+                !ownsStreamTransport(streamId) ||
+                _state.value.activeStreamRecoveryState != ActiveStreamRecoveryState.Checking
+            ) {
+                return@recover
+            }
 
-        statusResult
-            .onSuccess { status ->
-                if (!status.isActiveFor(streamId)) {
-                    streamLivenessGeneration += 1
-                    streamJob?.cancel()
-                    streamJob = null
-                    repository.clearStreamCursor(streamId)
-                    stopPendingPromptPolling(clearPrompts = true)
-                    _state.update {
-                        it.copy(
-                            isStreaming = false,
-                            activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
-                            activeStreamId = null,
-                            liveReasoning = "",
-                            liveToolActivity = null,
-                            notice = null,
-                            error = status.error.nonBlank(),
-                        )
+            statusResult
+                .onSuccess { status ->
+                    if (!status.isActiveFor(streamId)) {
+                        streamLivenessGeneration += 1
+                        streamJob?.cancel()
+                        streamJob = null
+                        repository.clearStreamCursor(streamId)
+                        stopPendingPromptPolling(clearPrompts = true)
+                        _state.update {
+                            it.copy(
+                                isStreaming = false,
+                                activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+                                activeStreamId = null,
+                                liveReasoning = "",
+                                liveToolActivity = null,
+                                notice = null,
+                                error = status.error.nonBlank(),
+                            )
+                        }
+                        refreshAfterInactiveStream()
+                    } else if (forceReconnect) {
+                        reconnectTransportQuietStream(streamId, replayAfterSeq(status, streamId))
                     }
-                    refreshAfterInactiveStream()
-                } else if (forceReconnect) {
-                    reconnectTransportQuietStream(streamId, replayAfterSeq(status, streamId))
                 }
-            }
-            .onFailure {
-                if (forceReconnect) {
-                    reconnectTransportQuietStream(streamId, repository.replayAfterSeq(streamId))
+                .onFailure {
+                    if (forceReconnect) {
+                        reconnectTransportQuietStream(streamId, repository.replayAfterSeq(streamId))
+                    }
                 }
-            }
+        }
     }
 
     private fun reconnectTransportQuietStream(streamId: String, replayAfterSeq: Int?) {
@@ -3786,11 +3827,13 @@ class ChatViewModel internal constructor(
     private fun recordStreamTransportActivity(demoteChecking: Boolean) {
         lastStreamTransportActivityAtMillis = monotonicMillis()
         if (demoteChecking) {
-            val nextState = ChatStreamLivenessPolicy.stateAfterHeartbeat(_state.value.activeStreamRecoveryState)
-            if (nextState != _state.value.activeStreamRecoveryState) {
-                streamActivityGeneration += 1
-                _state.update { it.copy(activeStreamRecoveryState = nextState, notice = null) }
-            }
+            // A heartbeat is not a chip transition by itself: only a `checking` chip is demoted,
+            // and an unchanged chip writes nothing (iOS cf0e59ce).
+            val wrote = recoveryStateWriter.set(
+                ChatStreamLivenessPolicy.stateAfterHeartbeat(_state.value.activeStreamRecoveryState),
+            )
+            // A chip that really moved also fences a status check still in flight.
+            if (wrote) streamActivityGeneration += 1
         }
     }
 
@@ -3827,31 +3870,75 @@ class ChatViewModel internal constructor(
             if (_state.value.activeStreamId != streamId) return@launch
 
             stopPendingPromptPolling(clearPrompts = true)
-            _state.update {
+            recoveryStateWriter.set(ActiveStreamRecoveryState.Checking) {
                 it.copy(
                     isStreaming = true,
-                    activeStreamRecoveryState = ActiveStreamRecoveryState.Checking,
                     activeStreamId = streamId,
                     liveToolActivity = null,
-                    notice = ActiveStreamRecoveryState.Checking.label,
                     error = null,
                 )
             }
-            delay(
-                StreamRecoveryBackoffPolicy.delayMillis(
-                    attempt = attempt,
-                    baseDelayMillis = STREAM_RECOVERY_RETRY_DELAY_MS,
-                    maximumDelayMillis = STREAM_RECOVERY_MAX_DELAY_MS,
-                ),
-            )
+            // The claim spans the backoff too: a session load during the wait must not attach a
+            // second connection over this recovery, and a liveness status check for the same
+            // stream joins this attempt instead of starting its own (iOS a6aaf599 / #310).
+            recoveryCoordinator.recover(streamId) { claim ->
+                delay(
+                    StreamRecoveryBackoffPolicy.delayMillis(
+                        attempt = attempt,
+                        baseDelayMillis = STREAM_RECOVERY_RETRY_DELAY_MS,
+                        maximumDelayMillis = STREAM_RECOVERY_MAX_DELAY_MS,
+                    ),
+                )
 
-            val statusResult = runSuspendCatching { repository.chatStreamStatus(streamId) }
-            if (_state.value.activeStreamId != streamId) return@launch
+                if (!recoveryCoordinator.isCurrent(claim) || _state.value.activeStreamId != streamId) {
+                    return@recover
+                }
+                val statusResult = runSuspendCatching { repository.chatStreamStatus(streamId) }
+                if (!recoveryCoordinator.isCurrent(claim) || _state.value.activeStreamId != streamId) {
+                    return@recover
+                }
 
-            statusResult
-                .onSuccess { status ->
-                    if (status.isActiveFor(streamId)) {
-                        val replayAfterSeq = replayAfterSeq(status, streamId)
+                statusResult
+                    .onSuccess { status ->
+                        if (!recoveryCoordinator.isCurrent(claim)) return@onSuccess
+                        if (status.isActiveFor(streamId)) {
+                            val replayAfterSeq = replayAfterSeq(status, streamId)
+                            if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
+                            _state.update {
+                                it.copy(
+                                    isStreaming = true,
+                                    activeStreamRecoveryState = ActiveStreamRecoveryState.Reconnecting,
+                                    activeStreamId = streamId,
+                                    notice = null,
+                                    error = null,
+                                )
+                            }
+                            attachStream(streamId, replayAfterSeq = replayAfterSeq, cancelRecovery = false)
+                            startPendingPromptPolling()
+                        } else {
+                            streamJob?.cancel()
+                            streamJob = null
+                            repository.clearStreamCursor(streamId)
+                            stopPendingPromptPolling(clearPrompts = true)
+                            _state.update {
+                                it.copy(
+                                    isStreaming = false,
+                                    activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+                                    activeStreamId = null,
+                                    liveReasoning = "",
+                                    liveToolActivity = null,
+                                    notice = null,
+                                    error = status.error.nonBlank(),
+                                )
+                            }
+                            refreshAfterInactiveStream()
+                        }
+                    }
+                    .onFailure {
+                        if (!recoveryCoordinator.isCurrent(claim) || _state.value.activeStreamId != streamId) {
+                            return@onFailure
+                        }
+                        val replayAfterSeq = repository.replayAfterSeq(streamId)
                         if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
                         _state.update {
                             it.copy(
@@ -3864,41 +3951,8 @@ class ChatViewModel internal constructor(
                         }
                         attachStream(streamId, replayAfterSeq = replayAfterSeq, cancelRecovery = false)
                         startPendingPromptPolling()
-                    } else {
-                        streamJob?.cancel()
-                        streamJob = null
-                        repository.clearStreamCursor(streamId)
-                        stopPendingPromptPolling(clearPrompts = true)
-                        _state.update {
-                            it.copy(
-                                isStreaming = false,
-                                activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
-                                activeStreamId = null,
-                                liveReasoning = "",
-                                liveToolActivity = null,
-                                notice = null,
-                                error = status.error.nonBlank(),
-                            )
-                        }
-                        refreshAfterInactiveStream()
                     }
-                }
-                .onFailure {
-                    if (_state.value.activeStreamId != streamId) return@launch
-                    val replayAfterSeq = repository.replayAfterSeq(streamId)
-                    if (replayAfterSeq == null) reconcileFinalTranscriptForStreamId = streamId
-                    _state.update {
-                        it.copy(
-                            isStreaming = true,
-                            activeStreamRecoveryState = ActiveStreamRecoveryState.Reconnecting,
-                            activeStreamId = streamId,
-                            notice = null,
-                            error = null,
-                        )
-                    }
-                    attachStream(streamId, replayAfterSeq = replayAfterSeq, cancelRecovery = false)
-                    startPendingPromptPolling()
-                }
+            }
         }
     }
 
@@ -4028,9 +4082,8 @@ class ChatViewModel internal constructor(
         streamRecoveryAttempt = 0
         streamRecoveryJob?.takeIf { it.isActive }?.cancel()
         streamRecoveryJob = null
-        if (_state.value.isRecoveringStream) {
-            _state.update { it.copy(activeStreamRecoveryState = ActiveStreamRecoveryState.Idle, notice = null) }
-        }
+        // Progress cleared the chip: a run that already shows no chip writes nothing (cf0e59ce).
+        recoveryStateWriter.set(ActiveStreamRecoveryState.Idle)
     }
 
     private fun restoreFailedSend(
@@ -4093,6 +4146,8 @@ class ChatViewModel internal constructor(
 
     private fun finishTerminalStream(streamId: String, error: String? = null) {
         if (!ownsStreamTransport(streamId)) return
+        // The turn is over: a recovery that is still in flight may not restart it.
+        recoveryCoordinator.newGeneration()
         flushPendingStreamingAssistant()
         if (reconcileFinalTranscriptForStreamId == streamId) reconcileFinalTranscriptForStreamId = null
         if (completedResponseStreamId == streamId) completedResponseStreamId = null
@@ -4131,7 +4186,13 @@ class ChatViewModel internal constructor(
             if (!ChatStreamOwnershipPolicy.stillOwnsStream(streamId, _state.value.activeStreamId)) return
             val completedSessionId = completedTranscript.sessionId?.trim()?.takeIf { it.isNotBlank() }
             if (completedSessionId == null || completedSessionId == sessionId) {
-                applySessionSnapshot(snapshot) {
+                // The completed transcript is the authority for the turn, but a local optimistic
+                // row it has not persisted yet still belongs on screen (iOS 4fa0b31b).
+                val completedMessages = ChatOptimisticMessageMerge.mergingLoadedMessages(
+                    loadedMessages = snapshot.messages,
+                    candidates = _state.value.messages,
+                )
+                applySessionSnapshot(snapshot, messagesOverride = completedMessages) {
                     it.copy(
                         isStreaming = true,
                         activeStreamId = streamId,
@@ -4178,6 +4239,9 @@ class ChatViewModel internal constructor(
 
     private fun completeCurrentResponse(streamId: String, needsTranscriptRefresh: Boolean) {
         if (!ChatStreamOwnershipPolicy.stillOwnsStream(streamId, _state.value.activeStreamId)) return
+        // The response settled: recovery work started for this run is now stale
+        // (iOS `completeCurrentResponse` invalidating `reconnectTask`).
+        recoveryCoordinator.newGeneration()
         completedResponseStreamId = streamId
         reconcileFinalTranscriptForStreamId = null
         repository.clearStreamCursor(streamId)
@@ -4254,6 +4318,7 @@ class ChatViewModel internal constructor(
     }
 
     private fun finishStream(needsTranscriptRefresh: Boolean = false) {
+        recoveryCoordinator.newGeneration()
         flushPendingStreamingAssistant()
         reconcileFinalTranscriptForStreamId = null
         completedResponseStreamId = null

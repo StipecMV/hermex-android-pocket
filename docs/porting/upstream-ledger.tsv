@@ -633,9 +633,9 @@ a80e707f	2026-08-30	fix	voice	port-1to1	fix(voice): let Server First dictation r
 89e76b71	2026-08-30	fix	sessions	done	fix(sessions): continue CLI and messaging sessions (#320)
 3225a890	2026-08-30	fix	chat	done	fix(chat): scope reasoning effort changes to sessions (#319)
 ed636f2e	2026-08-30	other	-	todo	chore: ignore local research notes (#318)
-4fa0b31b	2026-08-30	fix	chat	port-1to1	fix(chat): keep uncached optimistic messages across active-stream reloads
-cf0e59ce	2026-08-30	perf	chat	port-1to1	perf(chat): skip redundant stream observation writes (#296)
-a6aaf599	2026-08-30	fix	chat	port-1to1	fix(chat): serialize foreground stream recovery (#314)
+4fa0b31b	2026-08-30	fix	chat	done	fix(chat): keep uncached optimistic messages across active-stream reloads
+cf0e59ce	2026-08-30	perf	chat	done	perf(chat): skip redundant stream observation writes (#296)
+a6aaf599	2026-08-30	fix	chat	done	fix(chat): serialize foreground stream recovery (#314)
 d92d574c	2026-08-30	chore	release	todo	chore(release): open the 1.6 release train (#313)
 46bb052b	2026-08-29	fix	picker	port-1to1	fix(picker): expose the full model catalog
 ebb376bf	2026-08-29	perf	chat	port-1to1	perf(chat): skip replay buffering on normal streams
