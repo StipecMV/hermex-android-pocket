@@ -86,6 +86,7 @@ class ChatViewModelCacheFirstTest {
                 sse = SseStreamClient(server.url("/"), OkHttpClient()) { emptyList() },
             )
             val viewModel = ChatViewModel("session-1", repository)
+                .also { mainDispatcherRule.trackViewModel(it) }
 
             val cachedState = withTimeout(1_000) {
                 viewModel.state.first { state -> state.messages.singleOrNull()?.displayText == "cached transcript" }

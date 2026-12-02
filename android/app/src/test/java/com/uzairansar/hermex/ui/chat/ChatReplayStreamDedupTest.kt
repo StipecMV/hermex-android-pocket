@@ -64,17 +64,30 @@ class ChatReplayStreamDedupTest {
             }
             server.start()
             val viewModel = ChatViewModel("session-1", repository(server))
+                .also { mainDispatcherRule.trackViewModel(it) }
 
+            val expected = listOf("go", "The report is ready. And so on")
             viewModel.load()
             withContext(Dispatchers.Default) {
                 withTimeout(5_000) { viewModel.state.first { state -> state.isStreaming } }
                 withTimeout(5_000) { viewModel.state.first { state -> !state.isStreaming } }
             }
+            // The reveal queue paces the last part of the replayed token onto the row with
+            // `delay`, which lands on this rule's scheduler rather than on runTest's; pump that
+            // scheduler so the row settles before it is sampled (#87 — this used to be a race
+            // between the pacing job and `isStreaming` flipping).
+            val scheduler = mainDispatcherRule.dispatcher.scheduler
+            val settleDeadline = System.currentTimeMillis() + 5_000
+            while (
+                viewModel.state.value.messages.map { it.content } != expected &&
+                System.currentTimeMillis() < settleDeadline
+            ) {
+                scheduler.advanceTimeBy(100)
+                scheduler.runCurrent()
+                Thread.sleep(5)
+            }
 
-            assertEquals(
-                listOf("go", "The report is ready. And so on"),
-                viewModel.state.value.messages.map { it.content },
-            )
+            assertEquals(expected, viewModel.state.value.messages.map { it.content })
         } finally {
             server.close()
         }
