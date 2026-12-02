@@ -110,9 +110,14 @@ kapt {
 dependencies {
     implementation(project(":core:hermes-transport"))
 
+<<<<<<< Updated upstream
     // Unconditional: RelayMessagingService extends FirebaseMessagingService, so the vendor
     // class has to be on the compile classpath in every clone, config or no config. Whether
     // Firebase actually initialises is decided by google-services.json (see the plugin block).
+=======
+    // Always on the classpath: the messaging service class must compile in every checkout.
+    // Without google-services.json Firebase is simply never initialised, so nothing runs.
+>>>>>>> Stashed changes
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
 
