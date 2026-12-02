@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Kontextfenster"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Benutzerdefinierte Header konnten nicht gelesen werden."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Der sichere Speicher konnte nicht zur?ckgesetzt werden."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Dashboard-Passwort"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Dashboard-Benutzername"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Ablehnen"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Details"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Verwerfen"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Anmeldung fehlgeschlagen."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Bereitstellen"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Wechseln"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"Dieser Hermes-Host bietet nur die Anmeldung über einen Browser an, die Hermex noch nicht unterstützt. Um dich jetzt zu verbinden, füge auf dem Host einen Dashboard-Benutzernamen und ein Dashboard-Passwort hinzu."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"Dieses Dashboard hat kein Passwort. Jeder, der diese Adresse erreicht, kann deinen Agenten nutzen. Um eines zu verlangen, setze dashboard.public_url auf dem Host und aktiviere dessen Passwort."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Bereitstellung aufheben"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Nicht getestete Hermes-Version %@. Hermex wurde mit %@ getestet; einige Funktionen funktionieren möglicherweise nicht."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Benutzername"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Sprachdiktat. Lange drücken, um eine Sprachnotiz aufzunehmen."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Arbeitet"</string>
 </resources>

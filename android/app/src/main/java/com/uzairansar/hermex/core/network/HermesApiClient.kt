@@ -64,6 +64,30 @@ class HermesApiClient(
     suspend fun authStatus(): AuthStatusResponse = get(Endpoint.AuthStatus)
     suspend fun login(password: String): LoginResponse = postLoginWithoutCredentialLeak(LoginRequest(password))
 
+    /**
+     * The public `GET /api/status` a Hermes dashboard answers without credentials (iOS
+     * `HermesREST.status`). The path is a constant here, not an [Endpoint], because the vendored
+     * `Endpoints.swift` keeps it in `HermesREST.swift` and endpoint parity compares path sets.
+     */
+    suspend fun hostStatus(): HostStatusResponse = requestPath(HOST_STATUS_PATH, "GET", null)
+
+    /** `POST /auth/password-login`: the dashboard account sign-in (iOS `HermesREST.login`). */
+    suspend fun dashboardLogin(username: String, password: String): LoginResponse =
+        postCredentialsWithoutLeak(
+            DASHBOARD_LOGIN_PATH,
+            json.encodeToString(
+                DashboardLoginRequest.serializer(),
+                DashboardLoginRequest(
+                    provider = "basic",
+                    username = username,
+                    password = password,
+                ),
+            ),
+        )
+
+    /** `GET /api/auth/me`: the account a dashboard session cookie belongs to. */
+    suspend fun authIdentity(): AuthIdentityResponse = requestPath(AUTH_IDENTITY_PATH, "GET", null)
+
     /** Client that never follows a redirect on its own, so credentials stay on one origin. */
     private val noRedirectClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)
@@ -75,9 +99,12 @@ class HermesApiClient(
      * (iOS f1ab1186 / #1282). Redirects are followed manually and only within the
      * configured server origin; anything else surfaces as an explicit refusal.
      */
-    private suspend fun postLoginWithoutCredentialLeak(body: LoginRequest): LoginResponse {
-        var request = requestBuilder(Endpoint.Login)
-            .method("POST", json.encodeToString(LoginRequest.serializer(), body).toRequestBody(jsonMediaType))
+    private suspend fun postLoginWithoutCredentialLeak(body: LoginRequest): LoginResponse =
+        postCredentialsWithoutLeak(Endpoint.Login.path, json.encodeToString(LoginRequest.serializer(), body))
+
+    private suspend fun postCredentialsWithoutLeak(path: String, encodedBody: String): LoginResponse {
+        var request = Request.Builder().url(pathUrl(path))
+            .method("POST", encodedBody.toRequestBody(jsonMediaType))
             .header("Accept", "application/json")
             .build()
 
@@ -577,6 +604,27 @@ class HermesApiClient(
         return Request.Builder().url(endpoint.url(baseUrl))
     }
 
+    /** A path the vendored `Endpoints.swift` keeps outside [Endpoint], resolved like one. */
+    private fun pathUrl(path: String): HttpUrl {
+        val basePath = baseUrl.encodedPath.trimEnd('/')
+        val endpointPath = path.trimStart('/')
+        val resolvedPath = if (basePath.isEmpty()) "/$endpointPath" else "$basePath/$endpointPath"
+        return baseUrl.newBuilder().encodedPath(resolvedPath).encodedQuery(null).build()
+    }
+
+    private suspend inline fun <reified Response : Any> requestPath(
+        path: String,
+        method: String,
+        encodedBody: okhttp3.RequestBody?,
+    ): Response {
+        val request = Request.Builder()
+            .url(pathUrl(path))
+            .method(method, encodedBody)
+            .header("Accept", "application/json")
+            .build()
+        return executeAndDecode(client.newCall(request))
+    }
+
     private suspend inline fun <reified Response : Any> executeAndDecode(request: Request): Response =
         executeAndDecode(client.newCall(request))
 
@@ -689,6 +737,15 @@ class HermesApiClient(
     )
 
     companion object {
+        /**
+         * Paths the vendored `Endpoints.swift` does not enumerate: `/api/status` lives in
+         * `HermesREST.swift` there, and `/auth/password-login` + `/api/auth/me` beside it. They
+         * stay constants so `ci/endpoint_parity.py`'s path-set equality still holds.
+         */
+        private const val HOST_STATUS_PATH = "/api/status"
+        private const val DASHBOARD_LOGIN_PATH = "/auth/password-login"
+        private const val AUTH_IDENTITY_PATH = "/api/auth/me"
+
         private const val MAX_JSON_RESPONSE_BYTES = 16L * 1024L * 1024L
         private const val MAX_PREVIEW_RESPONSE_BYTES = 16L * 1024L * 1024L
         private const val MAX_MEDIA_RESPONSE_BYTES = 20L * 1024L * 1024L

@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.ServerKind
+import com.uzairansar.hermex.core.model.SignInCopy
+import com.uzairansar.hermex.core.model.SignInMethod
+import com.uzairansar.hermex.core.model.SignInMethods
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesApiClient
@@ -39,6 +43,18 @@ data class ServerProbe(
     val version: String?,
 )
 
+/**
+ * What the credential-free `GET /api/status` probe found (iOS `BotHostStatus`): a Hermes
+ * dashboard, the sign-ins it offers (`SignInMethods.offeredBy`) and the release it reports. A
+ * null return from [AuthRepository.probeServer] is the webui path, not a dashboard.
+ */
+data class DetectedHost(
+    val kind: ServerKind,
+    val signInMethods: List<SignInMethod>,
+    val version: String?,
+    val installId: String?,
+)
+
 class AuthRepository(
     private val registry: ServerRegistry,
     private val clientFactory: (okhttp3.HttpUrl) -> HermesApiClient,
@@ -72,6 +88,114 @@ class AuthRepository(
         if (health.status != "ok") throw ApiError.Http(200, "Unexpected health status.")
         val version = health.version?.trim()?.takeIf { it.isNotEmpty() }
         return ServerProbe(status = client.authStatus(), version = version)
+    }
+
+    /**
+     * Reads the credential-free `GET /api/status` the way iOS's Add Server does: a dashboard
+     * answers with `auth_required`, anything else (a webui's 404, an HTML page) is no dashboard
+     * and returns null so the caller stays on the webui path. A 401/403 is a refusal in front of
+     * the public route and is rethrown: no password belongs to such an address.
+     */
+    suspend fun probeServer(
+        serverUrlString: String,
+        customHeaders: List<CustomHeader> = emptyList(),
+    ): DetectedHost? {
+        val url = normalizeServerUrl(serverUrlString)
+        return probeHost(probeClientFactory(url, customHeaders))
+    }
+
+    private suspend fun probeHost(client: HermesApiClient): DetectedHost? {
+        val status = try {
+            client.hostStatus()
+        } catch (error: ApiError.Http) {
+            if (error.statusCode == 401 || error.statusCode == 403) throw error
+            return null
+        } catch (error: ApiError.Unauthorized) {
+            throw error
+        } catch (error: ApiError.Decoding) {
+            return null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            // Unreachable, timed out or answering something else: the webui path reports it.
+            return null
+        }
+        val methods = SignInMethods.offeredBy(status) ?: return null
+        return DetectedHost(
+            kind = ServerKind.Dashboard,
+            signInMethods = methods,
+            version = status.version?.trim()?.takeIf { it.isNotEmpty() },
+            installId = status.installId?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
+
+    /**
+     * Adds a Hermes dashboard: `POST /auth/password-login` with the `basic` provider, then
+     * `GET /api/auth/me` to confirm the session belongs to a `basic` account (iOS
+     * `HermesConnection.beginSignIn`). Only after that does the server become the active one, so
+     * a failed sign-in leaves the active server untouched (#17).
+     */
+    suspend fun addDashboardServer(
+        serverUrlString: String,
+        username: String,
+        password: String,
+        customHeaders: List<CustomHeader> = emptyList(),
+        displayName: String? = null,
+        initials: String? = null,
+        headerLogoColorHex: String? = null,
+    ): AddServerResult {
+        val url = normalizeServerUrl(serverUrlString)
+        val generation = advanceAuthGeneration(url)
+        return withAuthMutation(url) {
+            ensureCurrentAuthGeneration(url, generation)
+            val serverId = ServerRegistry.normalizedId(url)
+            if (registry.snapshot.value.servers.any { it.id == serverId }) {
+                throw IllegalArgumentException("This server is already configured.")
+            }
+            val client = probeClientFactory(url, customHeaders)
+            try {
+                val host = probeHost(client)
+                    ?: throw ApiError.InvalidResponse("This server is not a Hermes dashboard.")
+                if (SignInMethod.Password !in host.signInMethods) {
+                    val unsupported = if (SignInMethod.Browser in host.signInMethods) {
+                        SignInCopy.BrowserOnly
+                    } else {
+                        SignInCopy.OpenDashboard
+                    }
+                    throw IllegalStateException(unsupported)
+                }
+                if (username.isBlank() || password.isBlank()) {
+                    return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
+                }
+                val login = client.dashboardLogin(username.trim(), password)
+                if (login.ok != true) throw ApiError.Unauthorized
+                ensureCurrentAuthGeneration(url, generation)
+                val identity = client.authIdentity()
+                if (identity.provider != "basic") {
+                    throw ApiError.InvalidResponse("Hermes signed in a different account than the one entered.")
+                }
+                ensureCurrentAuthGeneration(url, generation)
+                accountSelectionGeneration.incrementAndGet()
+                val account = withSecureStorage {
+                    registry.activate(
+                        url = url,
+                        displayName = displayName,
+                        initials = initials,
+                        headerLogoColorHex = headerLogoColorHex,
+                        customHeaders = customHeaders,
+                        loggedOut = false,
+                        serverVersion = host.version,
+                    )
+                }
+                _state.value = AuthState.LoggedIn(url, account)
+                AddServerResult.Added(account)
+            } catch (error: Throwable) {
+                // The address never became a server, so no cookie may outlive this attempt.
+                cookieJar.clear(url)
+                discardSupersededCookies(url, generation)
+                throw error
+            }
+        }
     }
 
     suspend fun configure(
@@ -404,4 +528,7 @@ class AuthRepository(
 sealed interface AddServerResult {
     data class Added(val account: ServerAccount) : AddServerResult
     data object NeedsPassword : AddServerResult
+
+    /** A dashboard answered; its username and password are still missing (iOS `canSubmit`). */
+    data class NeedsDashboardSignIn(val host: DetectedHost) : AddServerResult
 }

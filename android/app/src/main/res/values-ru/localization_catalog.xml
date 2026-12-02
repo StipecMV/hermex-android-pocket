@@ -1404,6 +1404,8 @@
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Контекстное окно"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?? ??????? ????????? ???????????????? ?????????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ??????? ???????? ?????????? ?????????."</string>
+    <string name="l10n_ade7f2cb10e3a347" formatted="false">"Пароль панели"</string>
+    <string name="l10n_6e522d51d4569f53" formatted="false">"Имя пользователя панели"</string>
     <string name="l10n_53577bb5df0ee9b6" formatted="false">"Отклонить"</string>
     <string name="l10n_dc3decbb93847518" formatted="false">"Подробности"</string>
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Отбросить"</string>
@@ -1433,8 +1435,11 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?? ??????? ?????."</string>
     <string name="l10n_ca6d0e3aaa7d6cc0" formatted="false">"Индексировать"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Переключить"</string>
+    <string name="l10n_128a446207bcc4ed" formatted="false">"Этот хост Hermes предлагает только вход через браузер, который Hermex пока не поддерживает. Чтобы подключиться сейчас, добавьте на хосте имя пользователя и пароль панели."</string>
+    <string name="l10n_e4dc8bdcea17e658" formatted="false">"У этой панели нет пароля. Любой, кто может открыть этот адрес, может пользоваться вашим агентом. Чтобы потребовать пароль, задайте dashboard.public_url на хосте и включите его пароль."</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Убрать из индекса"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Непроверенная версия Hermes %@. Hermex тестировался с %@; некоторые функции могут не работать."</string>
+    <string name="l10n_84c29015de33e5d2" formatted="false">"Имя пользователя"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Голосовой ввод. Удерживайте, чтобы записать голосовую заметку."</string>
     <string name="l10n_3b4dfc9713939494" formatted="false">"Работает"</string>
 </resources>

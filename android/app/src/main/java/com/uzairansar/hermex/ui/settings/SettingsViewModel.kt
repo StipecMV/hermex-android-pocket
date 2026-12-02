@@ -128,12 +128,15 @@ data class SettingsUiState(
     val isAddingServer: Boolean = false,
     val addServerDialogVisible: Boolean = false,
     val addServerUrl: String = "",
+    val addServerUsername: String = "",
     val addServerPassword: String = "",
     val addServerHeadersText: String = "",
     val addServerDisplayName: String = "",
     val addServerInitials: String = "",
     val addServerHeaderColorHex: String = DefaultServerHeaderColorHex,
     val addServerNeedsPassword: Boolean = false,
+    /** What the credential-free probe answered for [addServerUrl]; reset when that text changes. */
+    val addServerDetection: AddServerDetection = AddServerDetection(),
     val addServerError: String? = null,
     val clearCacheServer: ServerAccount? = null,
     val forgetServer: ServerAccount? = null,
@@ -1004,12 +1007,14 @@ class SettingsViewModel(
             it.copy(
                 addServerDialogVisible = true,
                 addServerUrl = "",
+                addServerUsername = "",
                 addServerPassword = "",
                 addServerHeadersText = "",
                 addServerDisplayName = "",
                 addServerInitials = "",
                 addServerHeaderColorHex = DefaultServerHeaderColorHex,
                 addServerNeedsPassword = false,
+                addServerDetection = AddServerDetection(),
                 addServerError = null,
                 notice = null,
                 error = null,
@@ -1023,19 +1028,41 @@ class SettingsViewModel(
             it.copy(
                 addServerDialogVisible = false,
                 addServerUrl = "",
+                addServerUsername = "",
                 addServerPassword = "",
                 addServerHeadersText = "",
                 addServerDisplayName = "",
                 addServerInitials = "",
                 addServerHeaderColorHex = DefaultServerHeaderColorHex,
                 addServerNeedsPassword = false,
+                addServerDetection = AddServerDetection(),
                 addServerError = null,
             )
         }
     }
 
+    /**
+     * An edit to the address forgets what the old one answered — kind, offered sign-ins, release
+     * — and takes the password typed for it along (iOS `invalidateProbedAuthStatusIfNeeded` /
+     * `forgetProbe`): a credential written for one host never goes out to another.
+     */
     fun updateAddServerUrl(value: String) {
-        _state.update { it.copy(addServerUrl = SavedStatePolicy.boundedInput(value), addServerError = null) }
+        val bounded = SavedStatePolicy.boundedInput(value)
+        _state.update { current ->
+            val detection = AddServerProbe.afterEdit(current.addServerDetection, bounded)
+            val forgotProbe = detection != current.addServerDetection
+            current.copy(
+                addServerUrl = bounded,
+                addServerDetection = detection,
+                addServerPassword = if (forgotProbe) "" else current.addServerPassword,
+                addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
+                addServerError = null,
+            )
+        }
+    }
+
+    fun updateAddServerUsername(value: String) {
+        _state.update { it.copy(addServerUsername = SavedStatePolicy.boundedInput(value), addServerError = null) }
     }
 
     fun updateAddServerPassword(value: String) {
@@ -1043,7 +1070,17 @@ class SettingsViewModel(
     }
 
     fun updateAddServerHeadersText(value: String) {
-        _state.update { it.copy(addServerHeadersText = value, addServerError = null) }
+        _state.update { current ->
+            val detection = AddServerProbe.afterHeadersEdit(current.addServerDetection)
+            val forgotProbe = detection != current.addServerDetection
+            current.copy(
+                addServerHeadersText = value,
+                addServerDetection = detection,
+                addServerPassword = if (forgotProbe) "" else current.addServerPassword,
+                addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
+                addServerError = null,
+            )
+        }
     }
 
     fun updateAddServerDisplayName(value: String) {
@@ -1058,10 +1095,36 @@ class SettingsViewModel(
         _state.update { it.copy(addServerHeaderColorHex = normalizedHeaderColorHex(hex), addServerError = null) }
     }
 
+    /**
+     * The dialog's Add, in the two phases iOS's Connect has: the first tap on an address nothing
+     * has answered for reads the public `/api/status` and, for a Hermes dashboard, stops with
+     * its sign-in on screen (iOS `foundHermes`); the next tap signs that dashboard in. Anything
+     * that is not a dashboard falls through to the webui path, which asks for its password once
+     * (iOS `configureWebui`) and then adds the server as before.
+     */
     fun submitAddServer() {
         val snapshot = _state.value
         if (snapshot.addServerUrl.isBlank()) {
             _state.update { it.copy(addServerError = "Server URL is required.") }
+            return
+        }
+        if (
+            !AddServerProbe.canSubmit(
+                detection = snapshot.addServerDetection,
+                address = snapshot.addServerUrl,
+                username = snapshot.addServerUsername,
+                password = snapshot.addServerPassword,
+            )
+        ) {
+            return
+        }
+        if (
+            !snapshot.addServerDetection.isDashboard &&
+            snapshot.addServerNeedsPassword &&
+            snapshot.addServerPassword.isBlank()
+        ) {
+            // The webui asked once already: say what is missing instead of probing again.
+            _state.update { it.copy(addServerError = "Enter the server password.") }
             return
         }
         val headers = runCatching { parseCustomHeaderLines(snapshot.addServerHeadersText) }
@@ -1069,19 +1132,33 @@ class SettingsViewModel(
             .getOrNull() ?: return
         viewModelScope.launch {
             _state.update { it.copy(isAddingServer = true, addServerError = null, notice = null, error = null) }
-            runSuspendCatching {
-                authRepository.addServer(
-                    serverUrlString = snapshot.addServerUrl,
-                    password = snapshot.addServerPassword,
-                    customHeaders = headers,
-                    displayName = snapshot.addServerDisplayName,
-                    initials = snapshot.addServerInitials,
-                    headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
-                )
-            }
-                .onSuccess { result ->
-                    when (result) {
-                        is AddServerResult.Added -> {
+            runSuspendCatching { detectOrAddServer(snapshot, headers) }
+                .onSuccess { outcome ->
+                    when (outcome) {
+                        is AddServerOutcome.Detected -> {
+                            _state.update {
+                                it.copy(
+                                    isAddingServer = false,
+                                    addServerDetection = outcome.detection,
+                                    addServerNeedsPassword = false,
+                                    addServerError = null,
+                                    notice = null,
+                                )
+                            }
+                        }
+                        AddServerOutcome.NeedsPassword -> {
+                            _state.update {
+                                it.copy(
+                                    isAddingServer = false,
+                                    addServerNeedsPassword = true,
+                                    addServerDetection = AddServerProbe.webuiAnswered(snapshot.addServerUrl),
+                                    addServerError = null,
+                                    notice = null,
+                                )
+                            }
+                        }
+                        is AddServerOutcome.Added -> {
+                            val result = outcome
                             val finalName = snapshot.addServerDisplayName.trim().ifBlank { result.account.displayName }
                             val finalInitials = displayInitials(
                                 displayName = finalName,
@@ -1099,28 +1176,20 @@ class SettingsViewModel(
                                     isAddingServer = false,
                                     addServerDialogVisible = false,
                                     addServerUrl = "",
+                                    addServerUsername = "",
                                     addServerPassword = "",
                                     addServerHeadersText = "",
                                     addServerDisplayName = "",
                                     addServerInitials = "",
                                     addServerHeaderColorHex = DefaultServerHeaderColorHex,
                                     addServerNeedsPassword = false,
+                                    addServerDetection = AddServerDetection(),
                                     addServerError = null,
                                     notice = "Server added: ${savedAccount.displayName}.",
                                     error = null,
                                 )
                             }
                             loadServerSettings()
-                        }
-                        AddServerResult.NeedsPassword -> {
-                            _state.update {
-                                it.copy(
-                                    isAddingServer = false,
-                                    addServerNeedsPassword = true,
-                                    addServerError = null,
-                                    notice = null,
-                                )
-                            }
                         }
                     }
                 }
@@ -1132,6 +1201,58 @@ class SettingsViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * One tap's work, whichever path it takes. A dashboard is signed in through
+     * `addDashboardServer`, a webui through `addServer`; neither registers anything until it
+     * succeeds. [AddServerOutcome.Detected] is a dashboard this tap only found, which iOS also
+     * leaves on screen for its sign-in.
+     */
+    private suspend fun detectOrAddServer(
+        snapshot: SettingsUiState,
+        headers: List<CustomHeader>,
+    ): AddServerOutcome {
+        val detection = snapshot.addServerDetection
+        if (!detection.isDashboard) {
+            if (detection.addressedBy == null) {
+                val host = authRepository.probeServer(snapshot.addServerUrl, customHeaders = headers)
+                if (host != null) {
+                    return AddServerOutcome.Detected(AddServerProbe.detected(host, snapshot.addServerUrl))
+                }
+            }
+            return when (
+                val result = authRepository.addServer(
+                    serverUrlString = snapshot.addServerUrl,
+                    password = snapshot.addServerPassword,
+                    customHeaders = headers,
+                    displayName = snapshot.addServerDisplayName,
+                    initials = snapshot.addServerInitials,
+                    headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
+                )
+            ) {
+                is AddServerResult.Added -> AddServerOutcome.Added(result.account)
+                AddServerResult.NeedsPassword -> AddServerOutcome.NeedsPassword
+                is AddServerResult.NeedsDashboardSignIn ->
+                    AddServerOutcome.Detected(AddServerProbe.detected(result.host, snapshot.addServerUrl))
+            }
+        }
+        return when (
+            val result = authRepository.addDashboardServer(
+                serverUrlString = snapshot.addServerUrl,
+                username = snapshot.addServerUsername,
+                password = snapshot.addServerPassword,
+                customHeaders = headers,
+                displayName = snapshot.addServerDisplayName,
+                initials = snapshot.addServerInitials,
+                headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
+            )
+        ) {
+            is AddServerResult.Added -> AddServerOutcome.Added(result.account)
+            is AddServerResult.NeedsDashboardSignIn ->
+                AddServerOutcome.Detected(AddServerProbe.detected(result.host, snapshot.addServerUrl))
+            AddServerResult.NeedsPassword -> AddServerOutcome.NeedsPassword
         }
     }
 
@@ -1636,6 +1757,16 @@ class SettingsViewModel(
 
 private const val SETTINGS_SAVED_TRANSIENT_STATE = "settings_transient_state"
 const val DefaultServerHeaderColorHex = "#FFD700"
+
+/**
+ * One Add tap's outcome: a dashboard this tap found, whose sign-in is now on screen (iOS
+ * `foundHermes`); a webui that asked for its password; or a server that was added.
+ */
+private sealed interface AddServerOutcome {
+    data class Detected(val detection: AddServerDetection) : AddServerOutcome
+    data object NeedsPassword : AddServerOutcome
+    data class Added(val account: ServerAccount) : AddServerOutcome
+}
 
 val ServerHeaderColorPresets = listOf(
     DefaultServerHeaderColorHex,
