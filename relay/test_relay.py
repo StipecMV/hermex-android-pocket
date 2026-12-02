@@ -838,6 +838,23 @@ class SenderSelectionTest(unittest.TestCase):
                 os.environ["HERMEX_RELAY_FCM_SA"] = previous
         self.assertEqual(self.path, args.fcm_service_account)
 
+    def test_the_legacy_credentials_flag_survives_as_an_alias(self) -> None:
+        """#139 shipped `--fcm-credentials`; the merge keeps it, and the stdlib flag wins."""
+        args = hermes_relay.parse_args(["--fcm-credentials", self.path])
+        self.assertEqual(self.path, args.fcm_credentials)
+        self.assertIsNone(args.fcm_service_account)
+
+        previous = os.environ.get("HERMES_RELAY_FCM_CREDENTIALS")
+        os.environ["HERMES_RELAY_FCM_CREDENTIALS"] = self.path
+        try:
+            args = hermes_relay.parse_args([])
+        finally:
+            if previous is None:
+                del os.environ["HERMES_RELAY_FCM_CREDENTIALS"]
+            else:
+                os.environ["HERMES_RELAY_FCM_CREDENTIALS"] = previous
+        self.assertEqual(self.path, args.fcm_credentials)
+
 
 class FcmRelayIntegrationTest(RelayTestCase):
     """One dead token must not fail the whole install's push."""
@@ -881,6 +898,47 @@ class FcmRelayIntegrationTest(RelayTestCase):
         self.assertEqual(1, body["retired"])
         self.assertNotIn(DEVICE_TOKEN, json.dumps(self.server.relay_store.snapshot()))
         self.assertEqual({}, self.stored_devices())
+
+
+class NotifyPathTest(RelayTestCase):
+    """The host plugin posts to `/installs/{key}/notify`; same body as `/push`."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.assertEqual(201, self.register()[0])
+
+    def test_notify_is_the_push_path_the_plugin_calls(self) -> None:
+        body = {
+            "v": 1,
+            "kind": "reply",
+            "event_id": "e1",
+            "thread_id": "t1",
+            "collapse_id": "c1",
+            "session_id": "s1",
+            "source": "webui",
+            "is_subagent": False,
+            "sent_at": 1700000000,
+            "sealed": SEALED,
+        }
+        status, response = self.call(
+            "POST", "/installs/%s/notify" % INSTALL_KEY, body
+        )
+        self.assertEqual(202, status, response)
+        self.assertEqual(1, response["accepted"])
+        message = self.sender.sent[0]
+        self.assertEqual(DEVICE_TOKEN, message["token"])
+        self.assertEqual(SEALED, message["data"]["sealed"])
+        self.assertEqual("reply", message["data"]["kind"])
+        self.assertEqual("s1", message["data"]["session_id"])
+
+    def test_notify_without_a_registered_device_is_unknown_install(self) -> None:
+        status, response = self.call(
+            "POST",
+            "/installs/%s/notify" % ("f" * 64),
+            {"kind": "reply", "session_id": "s", "sealed": SEALED},
+        )
+        self.assertEqual(404, status, response)
+        self.assertEqual("unknown_install", response["error"])
 
 
 if __name__ == "__main__":

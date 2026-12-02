@@ -8,6 +8,7 @@ was a service to speak it to. This module serves the three routes issue #111 nee
     POST   /installs/{install_key}/devices
     DELETE /installs/{install_key}/devices/{device_token}
     POST   /installs/{install_key}/push
+    POST   /installs/{install_key}/notify   (the path the hermex-push plugin posts to)
 
 It is deliberately small and dependency-free: no framework, no third-party imports, one
 JSON file. There are no Firebase credentials in the repository and none are needed to run
@@ -63,9 +64,10 @@ __all__ = [
     "ENVELOPE_KEYS",
     "FcmAuthenticationError",
     "FcmHttpSender",
+    "FileFcmSender",
+    "HttpFcmSender",
     "FcmSender",
     "FcmUnregistered",
-    "FileFcmSender",
     "PLAINTEXT_KEYS",
     "PREFS_KEYS",
     "PushProviderError",
@@ -847,6 +849,87 @@ class FcmHttpSender(FcmSender):
                 pass
 
 
+class HttpFcmSender(FcmSender):
+    """Real FCM HTTP v1 delivery with a service-account key.
+
+    Kept from #139 for compatibility: the same deliver-through-FCM capability, but
+    depending on ``google-auth``. It is the legacy path (``--fcm-credentials`` /
+    ``HERMES_RELAY_FCM_CREDENTIALS``); :class:`FcmHttpSender` is the stdlib equivalent
+    and the default when ``--fcm-service-account`` is named.
+    The relay stays dependency-free by default; this sender is the one place that needs
+    `google-auth`, imported lazily so a local run (and the test suite) never requires it.
+    Credentials are read once, the OAuth token is cached until shortly before it expires,
+    and only `data` plus the device token leave the process — the same privacy shape as the
+    file sender, which is why the sealed preview is all FCM ever sees.
+    """
+
+    ENDPOINT = "https://fcm.googleapis.com/v1/projects/%s/messages:send"
+    SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
+
+    def __init__(self, credentials_path: str, timeout: float = 15.0) -> None:
+        try:
+            from google.oauth2 import service_account  # type: ignore[import-not-found]
+        except ImportError as error:  # pragma: no cover - depends on the host
+            raise RuntimeError(
+                "HttpFcmSender needs google-auth: python3 -m pip install google-auth"
+            ) from error
+        with open(credentials_path, encoding="utf-8") as handle:
+            info = json.load(handle)
+        project = info.get("project_id")
+        if not project:
+            raise RuntimeError("service-account file has no project_id")
+        self.project = str(project)
+        self._timeout = timeout
+        self._lock = threading.Lock()
+        self._credentials = service_account.Credentials.from_service_account_file(
+            credentials_path, scopes=[self.SCOPE]
+        )
+        self._token: str | None = None
+        self._expires_at = 0.0
+
+    def _access_token(self) -> str:
+        from google.auth.transport.requests import Request  # type: ignore[import-not-found]
+
+        with self._lock:
+            now = time.time()
+            if self._token is None or now > self._expires_at - 60:
+                self._credentials.refresh(Request())
+                self._token = str(self._credentials.token)
+                expiry = self._credentials.expiry
+                self._expires_at = expiry.timestamp() if expiry else now + 3000
+            return self._token
+
+    def build_body(self, message: Mapping[str, Any]) -> dict[str, Any]:
+        """The FCM request body for one stored device. Separated so a test can assert it."""
+        data = {str(key): str(value) for key, value in dict(message.get("data") or {}).items()}
+        return {
+            "message": {
+                "token": message["token"],
+                "data": data,
+                "android": {"priority": "HIGH"},
+            }
+        }
+
+    def send(self, message: Mapping[str, Any]) -> str:
+        platform = message.get("platform")
+        if platform not in (None, "android"):
+            # An APNs token belongs to the iOS relay; sending it here would fail opaquely.
+            raise ValueError("HttpFcmSender only delivers android tokens")
+        body = json.dumps(self.build_body(message)).encode("utf-8")
+        request = urllib.request.Request(
+            self.ENDPOINT % self.project,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + self._access_token(),
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            payload = json.loads(response.read() or b"{}")
+        return str(payload.get("name") or "fcm")
+
+
 # -- request validation --------------------------------------------------------
 
 
@@ -1067,6 +1150,8 @@ class RelayHandler(BaseHTTPRequestHandler):
                 return self._register(install)
             if len(segments) == 3 and segments[2] == "push":
                 return self._push(install)
+            if len(segments) == 3 and segments[2] == "notify":
+                return self._notify(install)
             return self._send_json(404, {"error": "not_found"})
         except RelayError as error:
             self._fail(error)
@@ -1121,6 +1206,15 @@ class RelayHandler(BaseHTTPRequestHandler):
                 "created": created,
             },
         )
+
+    def _notify(self, install: str) -> None:
+        """The host plugin's path for the same event: `POST /installs/{key}/notify`.
+
+        Its body is exactly what `/push` already accepts (both mirror the documented
+        contract), so the two paths share one implementation instead of drifting apart.
+        The plugin reads an optional `result` word back, which `/push` does not send.
+        """
+        self._push(install)
 
     def _push(self, install: str) -> None:
         payload = parse_push(self._read_json())
@@ -1240,8 +1334,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--fcm-service-account",
         default=os.environ.get("HERMEX_RELAY_FCM_SA") or None,
         help=(
-            "Google service-account JSON; enables the real FCM HTTP v1 sender "
-            "(env HERMEX_RELAY_FCM_SA; default: use the local outbox sender)"
+            "Google service-account JSON; enables the real FCM HTTP v1 sender using only "
+            "the standard library (env HERMEX_RELAY_FCM_SA; default: the local outbox)"
+        ),
+    )
+    parser.add_argument(
+        "--fcm-credentials",
+        default=os.environ.get("HERMES_RELAY_FCM_CREDENTIALS"),
+        help=(
+            "legacy alias for --fcm-service-account: same file, delivered through the "
+            "google-auth sender (env HERMES_RELAY_FCM_CREDENTIALS); ignored when "
+            "--fcm-service-account is set"
         ),
     )
     parser.add_argument(
@@ -1257,6 +1360,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.device_limit < 1:
         raise SystemExit("--device-limit must be at least 1")
+    sender = None
+    # --fcm-service-account wins: it is the stdlib sender this PR adds. The legacy
+    # --fcm-credentials path (google-auth) is kept for the #139 callers.
+    if args.fcm_credentials and not args.fcm_service_account:
+        try:
+            sender = HttpFcmSender(args.fcm_credentials)
+        except (OSError, RuntimeError, ValueError) as error:
+            sys.stderr.write("relay: cannot use FCM credentials: %s\n" % error)
+            return 1
     try:
         server = build_server(
             args.host,
@@ -1264,6 +1376,7 @@ def main(argv: list[str] | None = None) -> int:
             state_path=args.state,
             outbox_path=args.outbox,
             device_limit=args.device_limit,
+            sender=sender,
             fcm_service_account=args.fcm_service_account,
         )
     except (OSError, RelayError, PushProviderError, ValueError) as error:
@@ -1273,6 +1386,8 @@ def main(argv: list[str] | None = None) -> int:
     sender = server.relay_sender  # type: ignore[attr-defined]
     if isinstance(sender, FcmHttpSender):
         detail = "fcm_project=%s" % sender.project_id
+    elif isinstance(sender, HttpFcmSender):
+        detail = "fcm_project=%s (google-auth)" % sender.project
     else:
         detail = "outbox=%s" % os.path.abspath(args.outbox)
     sys.stderr.write(

@@ -13,7 +13,8 @@ What it does:
   token so the launch refresh is idempotent;
 - revokes one (`DELETE /installs/{key}/devices/{token}`), idempotently;
 - forwards a sealed preview to every registered device of the install
-  (`POST /installs/{key}/push`) through an injectable sender;
+  (`POST /installs/{key}/push`, and `POST /installs/{key}/notify` — the path the
+  `hermex-push` host plugin posts to; both share one handler) through an injectable sender;
 - persists only `sha256(install_key)`, device tokens and their derived transport metadata.
 
 What it is not: a production push service, a TLS terminator, or an authentication proxy.
@@ -43,13 +44,14 @@ the state path and either the outbox path or the FCM project, and never a key.
 | `--port` | `HERMES_RELAY_PORT` | `8787` | bind port (`0` = pick a free one) |
 | `--state` | `HERMES_RELAY_STATE` | `hermes-relay-state.json` | JSON state file, written atomically |
 | `--outbox` | `HERMES_RELAY_OUTBOX` | `hermes-relay-outbox.jsonl` | local sender's message log |
-| `--fcm-service-account` | `HERMEX_RELAY_FCM_SA` | unset | service-account JSON; enables the real FCM sender |
+| `--fcm-service-account` | `HERMEX_RELAY_FCM_SA` | unset | service-account JSON; enables the real FCM sender (stdlib) |
+| `--fcm-credentials` | `HERMES_RELAY_FCM_CREDENTIALS` | unset | legacy alias for the same file via the google-auth sender; ignored when `--fcm-service-account` is set |
 | `--device-limit` | `HERMES_RELAY_DEVICE_LIMIT` | `32` | devices per install before `409` |
 
 ## Test
 
 ```bash
-python3 -m unittest discover -s relay
+python3 -m unittest relay.test_relay
 ```
 
 The suite covers the exact registration body the Kotlin client sends, upsert idempotency,

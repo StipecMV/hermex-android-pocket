@@ -228,7 +228,7 @@ plaintext field cannot reach FCM through this path. The sender itself logs nothi
 
 ### What a green unit run does and does not prove
 
-`python3 -m unittest relay.test_relay` (43 tests) proves the JWT is structurally right and
+`python3 -m unittest relay.test_relay` (46 tests) proves the JWT is structurally right and
 that its signature verifies under `openssl dgst -sha256 -verify` against a throwaway RSA
 key generated inside the test; that the token exchange is the right form POST and is
 cached until 60 seconds before expiry; that the 401 refresh happens exactly once; that the
@@ -250,3 +250,42 @@ service-account key was not available to this change, and no request reached
 
 Until those four have run against the real project, "the relay can send push" is not a
 claim this repository makes.
+
+## Host dependency: the `hermex-push` plugin
+
+Push is not self-contained in the app. Like the iOS original, it needs a plugin on the Hermes
+host that owns pairing and sends the sealed events — without it the app has nothing to pair
+with, so the notification settings stay unusable even though the APK has everything.
+
+| piece | where from | what it does |
+|---|---|---|
+| `hermex-push` (hermes-agent plugin) | `https://github.com/uzairansaruzi/hermex-push.git/plugin` | mints the pairing (relay URL + install key), seals previews, posts `reply` / `progress` events to the relay on every turn boundary |
+| relay | `relay/hermes_relay.py` in this repository, or the upstream Cloudflare Worker | stores `sha256(install_key)` and device tokens, fans out to FCM |
+| app | this repository | registers the FCM token, decrypts the preview in-process, routes the tap |
+
+Install on the host (profile-scoped; the root `.env` value is inherited by profiles):
+
+```bash
+hermes plugins install 'https://github.com/uzairansaruzi/hermex-push.git/plugin'
+hermes plugins enable hermex-push
+# in <hermes home>/.env and every profile .env that should push:
+HERMEX_PUSH_RELAY_URL=https://<relay-host>:<port>
+```
+
+Then restart the gateway so the plugin reads the relay URL, and pair the phone from the
+connection screen. A profile without its own plugin copy still pushes as long as one copy is
+enabled in a process that shares the Hermes home (the plugin wraps `invoke_hook` for that).
+
+The relay must reach Google: give it the service-account key from
+`docs/porting/push-firebase-config.md` via `--fcm-service-account` (or
+`HERMEX_RELAY_FCM_SA`) — the stdlib sender. `--fcm-credentials` /
+`HERMES_RELAY_FCM_CREDENTIALS` is the older google-auth path to the same file and still
+works. Without either the relay writes to an outbox file instead of calling FCM, which is
+how the contract is tested.
+
+## The /notify path
+
+The `hermex-push` plugin posts to `POST /installs/{install_key}/notify`, not `/push`.
+Both paths are served and share one implementation: the body `/push` accepts is exactly
+the body `/notify` receives, so the two cannot drift. `POST /push` remains for older
+callers and for the contract tests.
