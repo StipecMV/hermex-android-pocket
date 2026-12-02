@@ -67,6 +67,40 @@ internal fun selectSharedAttachments(
     return SharedAttachmentSelection(accepted = accepted, rejected = rejected)
 }
 
+/**
+ * A shared attachment's byte stream plus the length its provider already declared.
+ *
+ * [declaredByteCount] is what `OpenableColumns.SIZE` (or an asset file descriptor's
+ * length) reports without opening the payload, so a source that is already known to
+ * be empty or over the limit can be rejected before a single byte is read. It is
+ * null when the provider cannot answer, and the copy then enforces the limit while
+ * streaming. [openStream] is only called when the declared length is acceptable.
+ */
+internal class SharedAttachmentSource(
+    val declaredByteCount: Long?,
+    private val openStream: () -> InputStream?,
+) {
+    fun open(): InputStream? = openStream()
+}
+
+/** Copies shared attachment bytes in bounded chunks, never materialising the payload. */
+internal const val SHARED_ATTACHMENT_COPY_BUFFER_BYTES = 64 * 1_024
+
+internal fun copyAcceptedSharedAttachment(
+    source: SharedAttachmentSource,
+    destination: File,
+    maximumBytes: Long = SharedDraftPolicy.MAXIMUM_SHARED_ATTACHMENT_BYTES,
+): Long? {
+    // Matches iOS 112ca1c6: a size the provider reports before the payload is readable
+    // rejects the item without reading it, so an oversized share never touches the disk
+    // cache and never sits in memory on the way to rejection.
+    source.declaredByteCount?.let { declared ->
+        if (!SharedDraftPolicy.acceptsByteCount(declared)) return null
+    }
+    val input = runCatching { source.open() }.getOrNull() ?: return null
+    return input.use { copyAcceptedSharedAttachment(it, destination, maximumBytes) }
+}
+
 internal fun copyAcceptedSharedAttachment(
     input: InputStream,
     destination: File,
@@ -76,8 +110,10 @@ internal fun copyAcceptedSharedAttachment(
     return try {
         var totalBytes = 0L
         destination.parentFile?.mkdirs()
-        destination.outputStream().buffered().use { output ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        // Fixed-size buffer: memory stays at one chunk regardless of how large the share is,
+        // and content:// streams (SAF, Photos) can pause between reads.
+        val buffer = ByteArray(SHARED_ATTACHMENT_COPY_BUFFER_BYTES)
+        destination.outputStream().buffered(SHARED_ATTACHMENT_COPY_BUFFER_BYTES).use { output ->
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break

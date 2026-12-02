@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.data.share.SharedAttachment
+import com.uzairansar.hermex.data.share.SharedAttachmentSource
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.copyAcceptedSharedAttachment
@@ -130,9 +131,7 @@ private fun Context.cacheSharedAttachment(uri: Uri): SharedAttachment? {
             .take(MAXIMUM_SHARED_FILENAME_CHARACTERS)
         val file = File(cacheDir, "shared-${UUID.randomUUID()}-$safeName")
         val copiedBytes = runCatching {
-            contentResolver.openInputStream(uri)?.use { input ->
-                copyAcceptedSharedAttachment(input = input, destination = file)
-            }
+            copyAcceptedSharedAttachment(source = sharedAttachmentSource(uri), destination = file)
         }.getOrNull() ?: return null
         if (!SharedDraftPolicy.acceptsByteCount(copiedBytes)) {
             runCatching { file.delete() }
@@ -146,6 +145,33 @@ private fun Context.cacheSharedAttachment(uri: Uri): SharedAttachment? {
             cachedPath = file.absolutePath,
         )
     }
+
+/**
+ * Streams a `content://` share into the draft cache without ever holding the payload.
+ *
+ * The declared length is read from `OpenableColumns.SIZE` (or the asset descriptor, for
+ * providers that only report it there) so an item that is already known to be empty or
+ * over 20 MB is rejected before its stream — and therefore its bytes — is opened.
+ */
+private fun Context.sharedAttachmentSource(uri: Uri): SharedAttachmentSource =
+    SharedAttachmentSource(declaredByteCount = sharedDeclaredByteCount(uri)) {
+        contentResolver.openInputStream(uri)
+    }
+
+private fun Context.sharedDeclaredByteCount(uri: Uri): Long? {
+    val fromColumns = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (index < 0 || !cursor.moveToFirst() || cursor.isNull(index)) return@use null
+            cursor.getLong(index)
+        }
+    }.getOrNull()
+    if (fromColumns != null && fromColumns > 0L) return fromColumns
+
+    return runCatching {
+        contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor -> descriptor.length }
+    }.getOrNull()?.takeIf { it > 0L }
+}
 
 private fun Context.sharedDisplayName(uri: Uri): String? {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
