@@ -108,3 +108,24 @@ blocked in this profile (use `git merge --ff-only`), and `.codex-tmp/ios-2.2` mu
 from the main worktree. #152 stays `status:blocked` (new dependency approval). Next tick:
 when Actions recovers, let #150/#151 run, merge on green and close #145, then unblock
 #146/#147 and resume #148 from that WIP. Do not redo merged rows.
+
+**Tick 36 (2026-12-02 18:54, job A):** Actions came back (first new runs ~19:05Z) and the
+first move happened: **merged #151** (`f0de475f`), the measured v2.2.0 reference
+re-baseline *plan* (docs only — it recommends refreshing the vendored tree and executes
+nothing; the maintainer decision is still open, §10 of
+`docs/porting/reference-rebaseline.md`). **PR #150** finally got its runs on head
+`f0da79cf`: PR CI green (CI Gate pass, `Build and Test` skipped by the inverted
+classifier), Android CI started in the same minute — **not merged**, because this tick's
+rule is a *previous-tick* green and the platform job was still running. Next tick: check
+Android CI on `f0da79cf`, merge #150, close **#145**, then unblock **#146** (runner +
+journal) and **#147** (Compose screen). **#148**: the dev child hit its iteration cap
+again after the code compiled; the parent finished the slice — committed **`da1afe9e`**,
+pushed `issue/148-add-server-detect`, draft **PR #165**. Locally proven on the committed
+tree: `:app:testDebugUnitTest --rerun :app:lintDebug :app:assembleDebug` BUILD
+SUCCESSFUL, **177 classes / 1,214 tests / 0 failures / 0 errors** (SignInMethodsTest 6,
+AddServerProbeTest 9, AuthRepositoryTest 26), lint 0 errors / 726 warnings, and
+`endpoint_parity` (123 paths), catalogue, literal-migration and UI-copy (50/50, 0 new)
+gates all exit 0. PR #165 had no PR CI run ~40 s after opening (the webhook backlog after
+the outage); the next tick must confirm a run exists before merging. Board: #148
+`status:todo` → `status:doing`. Do not redo merged rows (#144, #149, #151); do not start
+#152 (dependency approval).
