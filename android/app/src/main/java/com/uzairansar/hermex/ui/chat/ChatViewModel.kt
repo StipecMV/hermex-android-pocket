@@ -386,7 +386,7 @@ class ChatViewModel internal constructor(
     private val hostPrompts = HostPromptSlot()
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
-    private var pendingStreamingAssistantText: String = ""
+    private val streamingRevealBuffer = StreamingRevealBuffer()
     /** Replay matcher for the attached stream; a normal stream's matcher never touches content. */
     private var streamingReplayDeduper = StreamingReplayDeduper(isReplayConnection = false)
     private var streamRecoveryJob: Job? = null
@@ -3532,7 +3532,7 @@ class ChatViewModel internal constructor(
         streamPacingJob?.cancel()
         streamPacingJob = null
         streamPacingOwnerId = streamId
-        pendingStreamingAssistantText = ""
+        streamingRevealBuffer.clear()
         var assistantText = _state.value.streamingAssistantText()
         // Per-run fence: content queued before stream_end after a terminal event must not
         // reach the transcript again (iOS ce911562 / #288).
@@ -3574,7 +3574,7 @@ class ChatViewModel internal constructor(
                         val tokenText = if (streamingReplayDeduper.isReplayConnection) {
                             streamingReplayDeduper.assistantToken(
                                 event.text,
-                                assistantText + pendingStreamingAssistantText,
+                                assistantText + streamingRevealBuffer.pendingText(),
                             )
                         } else {
                             event.text
@@ -3985,9 +3985,29 @@ class ChatViewModel internal constructor(
             val messages = current.messages.toMutableList()
             val last = messages.lastOrNull()
             if (last?.role == "assistant") {
-                messages[messages.lastIndex] = last.copy(id = "streaming", content = text)
+                messages[messages.lastIndex] = last.copy(id = STREAMING_ASSISTANT_ID, content = text)
             } else {
-                messages += ChatMessage(id = "streaming", role = "assistant", content = text)
+                messages += ChatMessage(id = STREAMING_ASSISTANT_ID, role = "assistant", content = text)
+            }
+            current.copy(messages = messages)
+        }
+    }
+
+    /**
+     * Appends a revealed slice to the live row inside the state update, so the row the slice is
+     * appended to is the row as it is *now* — a terminal apply from another thread cannot be
+     * overwritten by a baseline read taken before it (#97).
+     */
+    private fun appendStreamingAssistant(tail: String) {
+        if (tail.isEmpty()) return
+        _state.update { current ->
+            val messages = current.messages.toMutableList()
+            val last = messages.lastOrNull()
+            val content = current.streamingAssistantText() + tail
+            if (last?.role == "assistant") {
+                messages[messages.lastIndex] = last.copy(id = STREAMING_ASSISTANT_ID, content = content)
+            } else {
+                messages += ChatMessage(id = STREAMING_ASSISTANT_ID, role = "assistant", content = content)
             }
             current.copy(messages = messages)
         }
@@ -3999,14 +4019,14 @@ class ChatViewModel internal constructor(
             flushPendingStreamingAssistant()
             streamPacingOwnerId = streamId
         }
-        pendingStreamingAssistantText += text
+        streamingRevealBuffer.append(text)
         if (streamPacingJob?.isActive == true) return
 
         streamPacingJob = viewModelScope.launch {
             delay(STREAMING_INITIAL_REVEAL_DELAY_MS)
-            while (streamPacingOwnerId == streamId && pendingStreamingAssistantText.isNotEmpty()) {
-                drainPendingStreamingAssistant()
-                if (pendingStreamingAssistantText.isNotEmpty()) delay(STREAMING_WORD_REVEAL_CADENCE_MS)
+            while (streamPacingOwnerId == streamId && !streamingRevealBuffer.isEmpty()) {
+                revealPendingStreamingAssistant()
+                if (!streamingRevealBuffer.isEmpty()) delay(STREAMING_WORD_REVEAL_CADENCE_MS)
             }
             if (streamPacingOwnerId == streamId) streamPacingJob = null
         }
@@ -4040,28 +4060,25 @@ class ChatViewModel internal constructor(
         }
     }
 
-    private fun drainPendingStreamingAssistant(maximumWordUnits: Int? = null): Boolean {
-        val pending = pendingStreamingAssistantText
-        if (pending.isEmpty()) return false
-        val quota = maximumWordUnits ?: StreamingWordDrainPolicy.drainQuota(
-            backlogUnitCount = StreamingWordDrainPolicy.unitCount(pending),
+    private fun revealPendingStreamingAssistant(): Boolean {
+        // The slice is taken out of the buffer and drawn inside one critical section (#97): once a
+        // slice is drawn, no flush or second tick can draw those characters again.
+        val drawn = streamingRevealBuffer.revealPaced(
             cadenceMillis = STREAMING_WORD_REVEAL_CADENCE_MS,
             maximumLagMillis = STREAMING_MAX_REVEAL_LAG_MS,
+            draw = ::appendStreamingAssistant,
         )
-        val (head, tail) = StreamingWordDrainPolicy.splitAtUnitBoundary(pending, quota)
-        if (head.isEmpty()) return false
-        pendingStreamingAssistantText = tail
-        upsertStreamingAssistant(_state.value.streamingAssistantText() + head)
-        return true
+        // Revealed content is progress: the recovery chip the stream may have raised is stale.
+        if (drawn) clearStreamRecoveryState()
+        return drawn
     }
 
     private fun flushPendingStreamingAssistant() {
         streamPacingJob?.cancel()
         streamPacingJob = null
-        if (pendingStreamingAssistantText.isNotEmpty()) {
-            drainPendingStreamingAssistant(maximumWordUnits = Int.MAX_VALUE)
+        if (streamingRevealBuffer.revealAll(draw = ::appendStreamingAssistant)) {
+            clearStreamRecoveryState()
         }
-        pendingStreamingAssistantText = ""
         streamPacingOwnerId = null
     }
 

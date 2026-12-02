@@ -19,8 +19,12 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
 
 /**
  * iOS 2.2.0 ebb376bf: attaching to a running stream is a replay, so the text it re-sends is
@@ -103,6 +107,99 @@ class ChatReplayStreamDedupTest {
         cacheOwnership = ServerCacheOwnership(),
         sse = SseStreamClient(server.url("/"), OkHttpClient()) { emptyList() },
     )
+
+    /**
+     * #97: the terminal apply and the reveal tick the pacing job had already scheduled both empty
+     * the pace buffer, and the old buffer let the tick draw the tail the flush had just drawn
+     * ("… And so on And "). Taking the slice out of the buffer is what closes that window.
+     */
+    @Test
+    fun aRevealTickThatRunsAfterTheTerminalFlushDrawsNothing() {
+        val buffer = StreamingRevealBuffer()
+        val drawn = StringBuilder()
+        buffer.append(" And so on")
+
+        // The terminal apply (`flushPendingStreamingAssistant`) draws the whole tail.
+        assertTrue(buffer.revealAll { drawn.append(it) })
+        assertEquals(" And so on", drawn.toString())
+        // The tick the pacing job had already scheduled now runs; nothing is left to draw.
+        assertFalse(buffer.revealPaced(cadenceMillis = 48, maximumLagMillis = 1_000) { drawn.append(it) })
+        assertEquals(" And so on", drawn.toString())
+        assertEquals("", buffer.pendingText())
+    }
+
+    /** Whatever order paced ticks and terminal applies interleave in, no character is drawn twice. */
+    @Test
+    fun pacedTicksAndTerminalFlushesNeverDrawTheSameTextTwice() {
+        repeat(200) {
+            val buffer = StreamingRevealBuffer()
+            val drawn = StringBuilder()
+            buffer.append(" And so on")
+
+            buffer.revealPaced(cadenceMillis = 48, maximumLagMillis = 1_000) { drawn.append(it) }
+            buffer.revealAll { drawn.append(it) }
+            buffer.revealPaced(cadenceMillis = 48, maximumLagMillis = 1_000) { drawn.append(it) }
+            buffer.revealAll { drawn.append(it) }
+
+            assertEquals(" And so on", drawn.toString())
+        }
+    }
+
+    /**
+     * The dedup/drain boundary as one loop: the replay token is matched against the row plus the
+     * pending pace buffer, and every tick removes what it draws from that same buffer, so the next
+     * replay of the token finds the text already in the row — and after 200 replays the row still
+     * holds the tail exactly once.
+     */
+    @Test
+    fun everyReplayOfTheTokenDrawsItsNewTailExactlyOnce() {
+        val shown = "The report is ready."
+
+        repeat(200) {
+            val deduper = StreamingReplayDeduper(isReplayConnection = true)
+            val buffer = StreamingRevealBuffer()
+            var row = shown
+
+            repeat(3) {
+                buffer.append(deduper.assistantToken("ready. And so on", row + buffer.pendingText()))
+                buffer.revealPaced(cadenceMillis = 48, maximumLagMillis = 1_000) { row += it }
+            }
+            buffer.revealAll { row += it }
+
+            assertEquals("$shown And so on", row)
+        }
+    }
+
+    /**
+     * The same boundary across threads, which is how #97 fails in the harness: the SSE collector
+     * resumes on the OkHttp reader thread while the pace job ticks on the test thread. The two
+     * callers may interleave freely; the row they draw must still be the tail once, in order.
+     *
+     * The window is narrow, so the race is replayed 2,000 times: against the old snapshot-then-
+     * write buffer this fails a few dozen times, with the fix it never does.
+     */
+    @Test
+    fun aTerminalFlushRacingARevealTickNeverDrawsTheTailTwice() {
+        repeat(2_000) { iteration ->
+            val buffer = StreamingRevealBuffer()
+            buffer.append(" And so on")
+            val drawn = StringBuffer()
+            val gate = CyclicBarrier(2)
+
+            val flush = thread {
+                gate.await()
+                buffer.revealAll { drawn.append(it) }
+            }
+            val tick = thread {
+                gate.await()
+                buffer.revealPaced(cadenceMillis = 48, maximumLagMillis = 1_000) { drawn.append(it) }
+            }
+            flush.join()
+            tick.join()
+
+            assertEquals("iteration $iteration", " And so on", drawn.toString())
+        }
+    }
 
     private fun json(body: String): MockResponse =
         MockResponse.Builder()
