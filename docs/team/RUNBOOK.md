@@ -131,6 +131,11 @@ confirm on `master` afterwards. A red `master` is the next tick's first priority
    `waiting: <reason>` only when there is no unreleased `done` phase, `master` CI is red, the
    version already has a tag, or an issue labelled `priority:release-fix` is open.
 
+   A phase row left at `in progress` never blocks a release either — only a `done` row that
+   has no `released <tag>` marker asks for one. Keep the table honest anyway: a stale
+   `in progress` row (F2 sat like that while its work had shipped in 1.1.4–1.1.9) makes every
+   report look wrong even when the gate is behaving.
+
    **Open pull requests from later phases never block a release.** They used to: the gate demanded
    zero open PRs, which is never true while the next phase keeps opening them, so F4, F5 and F6
    reached `done` with no candidate cut for 143 commits. Released phases are marked
