@@ -780,4 +780,37 @@ class HermesApiClientSessionTest {
             external.close()
         }
     }
+
+    @Test
+    fun importCliSessionPostsTheSessionIdAndDecodesTheAuthoritativeSession() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "application/json")
+                    .body(
+                        """
+                        {"imported":true,"session":{"session_id":"cli-1","title":"CLI run","is_cli_session":true,
+                        "source_tag":"cli","session_source":"webui","read_only":false,"message_count":12}}
+                        """.trimIndent(),
+                    )
+                    .build(),
+            )
+
+            val client = HermesApiClient(server.url("/"), OkHttpClient())
+            val response = client.importCliSession("cli-1")
+
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/session/import_cli", request.url.encodedPath)
+            assertEquals("""{"session_id":"cli-1"}""", request.body?.utf8())
+            assertEquals("cli-1", response.session?.sessionId)
+            assertEquals("webui", response.session?.sessionSource)
+            assertEquals(12, response.session?.messageCount)
+        } finally {
+            server.close()
+        }
+    }
 }

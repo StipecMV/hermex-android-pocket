@@ -81,6 +81,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -267,7 +268,7 @@ fun SessionListRoute(
             showsWorkspace = state.sessionRowDisplaySettings.showWorkspace,
             selected = selectedSessionId != null && selectedSessionId == session.sessionId,
             actionsExpanded = expandedActionsFor == rowKey,
-            onOpen = { session.sessionId?.let(onOpenChat) },
+            onOpen = { viewModel.openSession(session) },
             onToggleActions = {
                 expandedActionsFor = if (expandedActionsFor == rowKey) null else rowKey
             },
@@ -1590,8 +1591,12 @@ private fun SessionRow(
     onExport: (SessionExportFormat) -> Unit,
 ) {
     val metadata = session.sessionRowMetadataLabel(showsMessageCount, showsWorkspace)
+    val sourceLabel = session.sourceDisplayLabel
     val mutationActionsEnabled = !isMutating && !session.isSessionReadOnly
-    val rowMinimumHeight = if (metadata != null || session.isActiveStreaming || isViewingCachedData || session.isSessionReadOnly) 54.dp else 46.dp
+    val rowMinimumHeight = if (
+        metadata != null || session.isActiveStreaming || isViewingCachedData ||
+        session.isSessionReadOnly || sourceLabel != null
+    ) 54.dp else 46.dp
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1652,8 +1657,12 @@ private fun SessionRow(
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
                     }
                 }
-                if (metadata != null || session.isActiveStreaming || isViewingCachedData || session.isSessionReadOnly) {
+                if (
+                    metadata != null || session.isActiveStreaming || isViewingCachedData ||
+                    session.isSessionReadOnly || sourceLabel != null
+                ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1668,6 +1677,10 @@ private fun SessionRow(
                                 maxLines = 1,
                                 overflow = TextOverflow.MiddleEllipsis,
                             )
+                        }
+                        if (sourceLabel != null) {
+                            Spacer(Modifier.weight(1f))
+                            SessionSourceBadge(sourceLabel)
                         }
                     }
                 }
@@ -1695,7 +1708,7 @@ private fun SessionRow(
                 HermexPillButton(localizedString(if (session.archived == true) "Restore" else "Archive"), onArchive, enabled = mutationActionsEnabled)
                 HermexPillButton(localizedString("Rename"), onRename, enabled = mutationActionsEnabled)
                 HermexPillButton(localizedString("Branch"), onBranch, enabled = mutationActionsEnabled)
-                HermexPillButton(localizedString("Duplicate"), onDuplicate, enabled = mutationActionsEnabled && !isViewingCachedData && session.sessionId != null)
+                HermexPillButton(localizedString("Duplicate"), onDuplicate, enabled = mutationActionsEnabled && !isViewingCachedData && !session.requiresExternalImport && session.sessionId != null)
                 HermexPillButton(localizedString("Export HTML"), { onExport(SessionExportFormat.Html) }, enabled = !isMutating && !isViewingCachedData && session.sessionId != null)
                 HermexPillButton(localizedString("Export JSON"), { onExport(SessionExportFormat.Json) }, enabled = !isMutating && !isViewingCachedData && session.sessionId != null)
                 HermexPillButton(localizedString("Delete"), onDelete, enabled = mutationActionsEnabled)
@@ -1835,6 +1848,22 @@ private fun SwipeAction(
         }
         Text(localizedString(label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
+}
+
+@Composable
+private fun SessionSourceBadge(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+            .clearAndSetSemantics { },
+    )
 }
 
 @Composable

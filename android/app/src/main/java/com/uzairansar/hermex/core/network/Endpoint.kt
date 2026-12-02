@@ -39,6 +39,7 @@ sealed class Endpoint(
         ),
     )
     data class SessionStatus(val id: String) : Endpoint("/api/session/status", listOf("session_id" to id))
+    data object ImportCliSession : Endpoint("/api/session/import_cli")
     data class SessionUsage(val id: String) : Endpoint("/api/session/usage", listOf("session_id" to id))
     data object NewSession : Endpoint("/api/session/new")
     data object RenameSession : Endpoint("/api/session/rename")

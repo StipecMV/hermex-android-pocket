@@ -157,6 +157,27 @@ class SessionRepository(
         return response
     }
     suspend fun branch(sessionId: String, title: String? = null): SessionBranchResponse = client.branchSession(sessionId, title = title)
+
+    /**
+     * Imports a CLI or messaging session into the WebUI session store, matching
+     * hermes-webui's `_openSidebarSession` before navigating to it.
+     */
+    suspend fun importExternalSession(sessionId: String): SessionDetail? =
+        client.importCliSession(sessionId).session
+
+    /** The canonical detail route, used when an import fails but the session may already exist. */
+    suspend fun sessionDetail(sessionId: String): SessionDetail? =
+        client.session(sessionId, includeMessages = false, limit = null).session
+
+    /** Refreshes one cached row after an import returned authoritative metadata. */
+    suspend fun cacheSessionSummary(session: SessionSummary) {
+        val entity = CachedSessionEntity.from(serverUrl, session) ?: return
+        val cacheGeneration = cacheOwnership.generation(serverUrl)
+        cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
+            cacheDao.upsertSessions(listOf(entity))
+        }
+    }
+
     suspend fun duplicate(sessionId: String, title: String): SessionDuplicateResult {
         val response = client.branchSession(sessionId, title = title)
         val duplicateId = response.sessionId?.takeIf { it.isNotBlank() }

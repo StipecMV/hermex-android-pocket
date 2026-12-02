@@ -11,6 +11,7 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
 import com.uzairansar.hermex.core.model.ProjectSummary
 import com.uzairansar.hermex.core.model.SessionBranchResponse
+import com.uzairansar.hermex.core.model.SessionDetail
 import com.uzairansar.hermex.core.model.SessionExportFile
 import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.SessionMutationResponse
@@ -23,6 +24,7 @@ import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
 import com.uzairansar.hermex.data.repository.SessionRepository
+import com.uzairansar.hermex.data.repository.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -258,6 +260,7 @@ class SessionListViewModel(
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
     private var profilesGeneration = 0L
+    private var sessionOpenGeneration = 0L
     private var hasEnteredComposition = false
 
     init {
@@ -532,6 +535,7 @@ class SessionListViewModel(
         destination: SessionOpenDestination = SessionOpenDestination.Chat,
     ) {
         if (_state.value.isMutating || _state.value.isSwitchingProfile) return
+        invalidateSessionOpening()
         _state.update { it.copy(isMutating = true, error = null, notice = null) }
         viewModelScope.launch {
             runSuspendCatching { repository.createSession(profile) }
@@ -561,6 +565,102 @@ class SessionListViewModel(
 
     fun reportActionError(message: String) {
         _state.update { it.copy(isMutating = false, notice = null, error = message) }
+    }
+
+    /**
+     * Opens a row, importing CLI/messaging sessions into the WebUI store first. Matches
+     * hermes-webui's `_openSidebarSession`: import, then navigate with the server's metadata.
+     */
+    fun openSession(
+        session: SessionSummary,
+        destination: SessionOpenDestination = SessionOpenDestination.Chat,
+    ) {
+        viewModelScope.launch {
+            val resolvedSession = sessionForOpening(session) ?: return@launch
+            val sessionId = resolvedSession.sessionId?.takeIf { it.isNotBlank() } ?: return@launch
+            eventChannel.send(SessionListEvent.OpenSession(sessionId, destination))
+        }
+    }
+
+    /**
+     * Imports external sessions before navigation. A newer tap invalidates any older response so
+     * a slow import cannot replace the destination the user picked last.
+     */
+    internal suspend fun sessionForOpening(session: SessionSummary): SessionSummary? {
+        val generation = ++sessionOpenGeneration
+        _state.update { it.copy(error = null) }
+
+        if (_state.value.isViewingCachedData || !session.requiresExternalImport) return session
+
+        val sessionId = session.sessionId?.takeIf { it.isNotBlank() }
+        if (sessionId == null) {
+            _state.update { it.copy(error = "The server did not provide a session ID.") }
+            return null
+        }
+
+        try {
+            val detail = repository.importExternalSession(sessionId)
+            if (generation != sessionOpenGeneration) return null
+            if (detail == null) {
+                _state.update { it.copy(error = "The server did not return the linked session.") }
+                return null
+            }
+            return storeOpenedExternalSession(detail, session, sessionId)
+                ?: run {
+                    _state.update { it.copy(error = "The server did not return the linked session.") }
+                    null
+                }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (importError: Throwable) {
+            if (generation != sessionOpenGeneration) return null
+
+            // WebUI treats import as a refresh: if it fails, an already imported session may
+            // still be available through the canonical detail route.
+            val existing = runSuspendCatching { repository.sessionDetail(sessionId) }.getOrNull()
+            if (generation != sessionOpenGeneration) return null
+            val existingSession = existing?.let { detail ->
+                storeOpenedExternalSession(detail, session, sessionId)
+            }
+            if (existingSession == null) {
+                reportSessionImportFailure(importError)
+                return null
+            }
+            return existingSession
+        }
+    }
+
+    private suspend fun storeOpenedExternalSession(
+        detail: SessionDetail,
+        listedSession: SessionSummary,
+        expectedSessionId: String,
+    ): SessionSummary? {
+        val currentSession = _state.value.sessions.firstOrNull { it.sessionId == expectedSessionId }
+            ?: listedSession
+        val resolvedSession = currentSession.mergingImportedDetail(detail)
+        if (resolvedSession.sessionId != expectedSessionId) return null
+
+        _state.update { current ->
+            current.copy(
+                sessions = current.sessions.map { existing ->
+                    if (existing.sessionId == expectedSessionId) resolvedSession else existing
+                },
+            )
+        }
+        runSuspendCatching { repository.cacheSessionSummary(resolvedSession) }
+            .onFailure { error ->
+                _state.update { it.copy(error = error.message ?: "Could not cache the session.") }
+            }
+        return resolvedSession
+    }
+
+    private fun reportSessionImportFailure(error: Throwable) {
+        _state.update { it.copy(error = error.userMessage()) }
+    }
+
+    /** A newer destination was chosen; drop any in-flight import response. */
+    fun invalidateSessionOpening() {
+        sessionOpenGeneration += 1
     }
 
     fun togglePin(session: SessionSummary) {
@@ -660,6 +760,7 @@ class SessionListViewModel(
         val id = session.sessionId ?: return
         val title = _state.value.branchTitleDraft.trim().ifBlank { null }
         _state.update { it.copy(branchSession = null, branchTitleDraft = "") }
+        invalidateSessionOpening()
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
             runSuspendCatching { repository.branch(id, title) }
