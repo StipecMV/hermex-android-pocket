@@ -37,12 +37,9 @@
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
-<<<<<<< Updated upstream
         <!-- FCM receive path (#110). Data-only relay payloads land in onMessageReceived; the
              intent filter is the one Firebase uses to find the app's messaging service, and
              exported=false keeps only the SDK inside this app able to bind it. -->
-=======
->>>>>>> Stashed changes
         <service
             android:name=".push.RelayMessagingService"
             android:exported="false">
