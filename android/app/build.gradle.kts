@@ -8,6 +8,9 @@ plugins {
 // Firebase config carries the project's API key, so it is a per-machine file, never committed:
 // CI materialises it from the GOOGLE_SERVICES_JSON secret. Applying the plugin unconditionally
 // would fail every build that has no such file, so it is applied only when the file is there.
+// The *dependencies* are not gated: RelayMessagingService extends FirebaseMessagingService, so
+// the vendor class must compile in every clone. Initialisation is what the json controls — a
+// build without it has no default FirebaseApp, and the service's callbacks return early.
 val hasFirebaseConfig = file("google-services.json").exists()
 if (hasFirebaseConfig) {
     apply(plugin = "com.google.gms.google-services")
@@ -107,10 +110,11 @@ kapt {
 dependencies {
     implementation(project(":core:hermes-transport"))
 
-    if (hasFirebaseConfig) {
-        implementation(platform(libs.firebase.bom))
-        implementation(libs.firebase.messaging)
-    }
+    // Unconditional: RelayMessagingService extends FirebaseMessagingService, so the vendor
+    // class has to be on the compile classpath in every clone, config or no config. Whether
+    // Firebase actually initialises is decided by google-services.json (see the plugin block).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     implementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(platform(libs.androidx.compose.bom))

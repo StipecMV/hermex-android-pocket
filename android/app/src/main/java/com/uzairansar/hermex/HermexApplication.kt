@@ -22,6 +22,7 @@ import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
+import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
@@ -71,6 +72,16 @@ class AppContainer(private val application: Application) {
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * The one registrar for the process. The connection screen and the messaging service share
+     * it so a token rotation and a user-initiated enable/disable serialize on the same lock
+     * (ADR-18: one writer). Lazy: a session that never touches push builds nothing.
+     */
+    private val pushRegistrar: PushDeviceRegistrar by lazy {
+        PushDeviceRegistrar.create(secretStore, okHttpClient)
+    }
+
     private val database = HermexDatabase.create(application)
     private val cacheOwnership = ServerCacheOwnership()
     val cacheMaintenanceRepository = CacheMaintenanceRepository(database.cacheDao(), cacheOwnership)
@@ -179,6 +190,22 @@ class AppContainer(private val application: Application) {
         HermesPushPairingSession.forServer(
             serverKey = serverKey,
             store = pushStore,
-            registrar = { PushDeviceRegistrar.create(secretStore) },
+            registrar = { pushRegistrar },
         )
+
+    /**
+     * The delivery path a push arrives on (#110): the stored pairings, the Android notification
+     * sink, and the shared [pushRegistrar]. Null when secure storage could not be opened, which
+     * a messaging callback treats as "this install can hold no pairing" rather than a crash.
+     *
+     * Built per callback on purpose: the pairing document, not a cache, is what the intake
+     * reads, and the container's store is the only writer (ADR-18).
+     */
+    fun relayMessagingIntake(): RelayMessagingIntake? = pushStore?.let { store ->
+        RelayMessagingIntake.create(
+            context = application,
+            store = store,
+            registrar = pushRegistrar,
+        )
+    }
 }

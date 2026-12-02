@@ -37,6 +37,17 @@
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
+        <!-- FCM receive path (#110). Data-only relay payloads land in onMessageReceived; the
+             intent filter is the one Firebase uses to find the app's messaging service, and
+             exported=false keeps only the SDK inside this app able to bind it. -->
+        <service
+            android:name=".push.RelayMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <activity
             android:name=".ShareActivity"
             android:exported="true"
