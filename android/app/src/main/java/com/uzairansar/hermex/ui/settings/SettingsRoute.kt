@@ -1574,7 +1574,7 @@ private fun DefaultModelPickerDialog(
     var searchText by rememberSaveable(state.showDefaultModelPicker) { mutableStateOf("") }
     var customModel by rememberSaveable(state.showDefaultModelPicker) { mutableStateOf("") }
     val groups = remember(state.models, state.modelProviders, searchText) {
-        defaultModelPickerGroups(state.models, state.modelProviders, searchText)
+        ModelPickerSelection.groups(state.models, state.modelProviders, searchText)
     }
 
     AlertDialog(

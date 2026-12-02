@@ -86,7 +86,7 @@ object ModelPickerSelection {
     fun matchesQuery(model: ModelSummary, query: String): Boolean {
         val normalizedQuery = query.trim()
         if (normalizedQuery.isBlank()) return true
-        return listOfNotNull(displayModelTitle, modelIdentifier, normalizedProvider)
+        return listOfNotNull(model.displayModelTitle, model.modelIdentifier, model.normalizedProvider)
             .any { value -> value.contains(normalizedQuery, ignoreCase = true) }
     }
 
