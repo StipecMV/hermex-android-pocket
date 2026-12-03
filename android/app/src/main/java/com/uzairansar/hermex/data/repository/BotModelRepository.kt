@@ -19,6 +19,14 @@ import kotlinx.serialization.json.JsonElement
  */
 fun interface BotModelHost {
     suspend fun call(request: HermesHostRequest): BotModelHostReply
+
+    /**
+     * Releases whatever this host holds open — the app's socket, in production. A scripted host
+     * has nothing to release. The screen that opened the sheet closes it once; the repository
+     * never closes per call, because a load and its save share one socket (iOS
+     * `BotProfileEditor.close()`).
+     */
+    fun close() {}
 }
 
 /** What one [BotModelHost.call] gave: an answer, the host's error, or nothing sent at all. */
@@ -63,6 +71,9 @@ interface BotModelGateway {
     suspend fun describe(profileName: String): BotProfileRead
 
     suspend fun configure(changes: HermesProfileChanges): BotModelWrite
+
+    /** Releases the host behind this gateway; the screen calls it when the sheet goes away. */
+    fun close() {}
 }
 
 /**
@@ -109,8 +120,12 @@ class BotModelRepository(
             BotModelHostReply.Unsent -> BotModelWrite.Unavailable
         }
     }
+
+    /** Releases the socket the sheet opened (iOS `BotProfileEditor.close()`). */
+    override fun close() {
+        host?.close()
+    }
 }
 
-/** The host's own words, preferring `data.detail` where it puts one (iOS reads the same). */
 private fun BotModelHostReply.Failed.words(): String? =
     detail?.trim()?.takeIf { it.isNotEmpty() } ?: message?.trim()?.takeIf { it.isNotEmpty() }

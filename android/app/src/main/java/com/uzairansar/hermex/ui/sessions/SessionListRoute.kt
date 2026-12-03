@@ -194,6 +194,21 @@ fun SessionListRoute(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
     var showsBots by rememberSaveable { mutableStateOf(false) }
+    var editingBotId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The `/api/models` + `/api/providers` catalog the Default Model sheet groups; a failed
+    // read leaves the shared picker's empty state, as iOS shows when `configuredModelOptions`
+    // cannot be read (`BotProfileEditor.load`).
+    val botModelCatalog: suspend () -> BotModelCatalog = remember(loggedIn.server) {
+        {
+            val panels = container.panelsRepository(loggedIn.server)
+            runCatching {
+                BotModelCatalog(
+                    models = panels.models().flattenedModels,
+                    providers = panels.providers().providers.orEmpty(),
+                )
+            }.getOrElse { BotModelCatalog() }
+        }
+    }
     val context = LocalContext.current
     val latestContext by rememberUpdatedState(context)
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
@@ -309,16 +324,37 @@ fun SessionListRoute(
     }
 
     if (BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
-        BotsPreviewScreen(
-            bots = BotRoster.fromProfiles(state.profileOptions),
-            isLoading = state.isLoadingProfiles,
-            error = state.profileError,
-            onBack = { showsBots = false },
-            onOpenBot = viewModel::openBotChat,
-            seen = state.botSeen,
-            returnedFrom = state.returnedFromBotId,
-            onBotReturn = viewModel::noteBotReturn,
-        )
+        val bots = BotRoster.fromProfiles(state.profileOptions)
+        val editingBot = bots.firstOrNull { it.id == editingBotId }
+        if (editingBot != null) {
+            // One socket per bot detail, closed when the screen leaves (iOS
+            // `BotProfileEditor.close()` on disappear).
+            val botModelGateway = remember(editingBot.id, loggedIn.server) {
+                container.botModelRepository(loggedIn.server)
+            }
+            DisposableEffect(botModelGateway) {
+                onDispose { botModelGateway.close() }
+            }
+            BotProfileScreen(
+                bot = editingBot,
+                gateway = botModelGateway,
+                loadCatalog = botModelCatalog,
+                onBack = { editingBotId = null },
+                onSaved = viewModel::refreshProfiles,
+            )
+        } else {
+            BotsPreviewScreen(
+                bots = bots,
+                isLoading = state.isLoadingProfiles,
+                error = state.profileError,
+                onBack = { showsBots = false },
+                onOpenBot = viewModel::openBotChat,
+                seen = state.botSeen,
+                returnedFrom = state.returnedFromBotId,
+                onBotReturn = viewModel::noteBotReturn,
+                onEditBot = { bot -> editingBotId = bot.id },
+            )
+        }
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
             state = state,

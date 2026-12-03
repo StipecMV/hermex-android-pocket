@@ -10,6 +10,7 @@ import com.uzairansar.hermex.data.db.HermexDatabase
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
+import com.uzairansar.hermex.data.repository.BotModelRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -25,6 +26,7 @@ import com.uzairansar.hermex.data.transport.AndroidNetworkPaths
 import com.uzairansar.hermex.data.transport.ChatHostDecision
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.google.firebase.messaging.FirebaseMessaging
@@ -208,6 +210,28 @@ class AppContainer(private val application: Application) {
         )
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
+
+    /**
+     * The bot Default Model sheet's host (#155): its own `/api/ws` socket per sheet, minted the
+     * same way the chat's is, so `profiles.describe` / `profiles.configure` travel exactly as
+     * iOS `BotProfileEditor`'s `BotClient` carries them. The screen that opens the sheet closes
+     * the repository when it goes away ([com.uzairansar.hermex.data.repository.BotModelRepository.close]).
+     */
+    fun botModelRepository(baseUrl: HttpUrl): BotModelRepository {
+        val client = apiClient(baseUrl)
+        return BotModelRepository(
+            HermesSocketBotModelCalls(
+                TicketMintingChatHostTransport(
+                    scope = applicationScope,
+                    mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
+                    build = { ticket ->
+                        HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket)
+                    },
+                ),
+            ),
+        )
+    }
+
     fun workspaceRepository(baseUrl: HttpUrl): WorkspaceRepository = WorkspaceRepository(apiClient(baseUrl))
     fun kanbanRepository(baseUrl: HttpUrl): KanbanRepository {
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)

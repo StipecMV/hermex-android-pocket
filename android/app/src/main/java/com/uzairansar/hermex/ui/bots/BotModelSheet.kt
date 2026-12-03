@@ -30,15 +30,28 @@ import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
 import kotlinx.coroutines.launch
 
 /**
+ * The model catalog the sheet groups: `GET /api/models` and `GET /api/providers` as the host
+ * sent them. Empty lists render the shared picker's own empty state, exactly as an iOS editor
+ * whose `configuredModelOptions` read failed shows no groups.
+ */
+data class BotModelCatalog(
+    val models: List<ModelSummary> = emptyList(),
+    val providers: List<ProviderSummary> = emptyList(),
+)
+
+/**
  * The bot Default Model sheet (iOS `BotProfileEditorView` "Model" section + `modelPicker`,
  * `BotProfileEditorView.swift:124-127,288-301`).
  *
  * One row names the pair the host currently holds; the rest of the sheet is the shared model
  * picker the composer, Settings > Default Model and the Default Profile sheet use, so grouping,
  * search, selected state and empty states are identical everywhere
- * (`SharedModelPickerSurface`, PHASES F6 / PR #91). Picking a row writes it through
- * `profiles.configure`; the sheet closes on a landed write and stays open — with the choice
- * still selected — when the host asks for a confirmation.
+ * (`SharedModelPickerSurface`, PHASES F6 / PR #91).
+ *
+ * Picking a row changes the draft only, exactly as iOS `setModel` does; **Save** writes it
+ * through `profiles.configure` and closes the sheet on a landed write. A host that asks for an
+ * expensive-model confirmation keeps the sheet open with the choice still selected until the
+ * user continues or cancels (iOS `confirmModelChange` / `declineModelChange`).
  */
 @Composable
 fun BotModelSheet(
@@ -81,12 +94,10 @@ fun BotModelSheet(
                     groups = groups,
                     hasCatalogModels = models.isNotEmpty(),
                     isSelected = { model -> state.model?.matches(model) == true },
-                    onSelect = { model ->
-                        editor.select(model)
-                        scope.launch { editor.save() }
-                    },
+                    onSelect = { model -> editor.select(model) },
                     enabled = !state.isSaving,
                     errorMessage = botModelErrorText(state.error),
+                    loadingLabel = if (state.isLoading) "Loading" else null,
                     searchTestTag = "bot_model_search",
                     listTestTag = "bot_model_picker_list",
                     emptyMessage = "No models available.",
@@ -95,7 +106,16 @@ fun BotModelSheet(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+            TextButton(
+                onClick = { scope.launch { editor.save() } },
+                enabled = state.canSave,
+                modifier = Modifier.testTag("bot_model_save"),
+            ) {
+                Text(localizedString("Save"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(localizedString("Cancel")) }
         },
     )
 
@@ -174,6 +194,7 @@ private fun BotModelCurrentRow(
 private fun botModelStatusText(state: BotModelEditor.State): String? = when {
     state.isSaving -> localizedString("Saving")
     state.isSaved -> localizedString("Saved")
+    state.isLoading -> localizedString("Loading")
     else -> botModelErrorText(state.error)
 }
 
