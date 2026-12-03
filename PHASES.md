@@ -417,8 +417,9 @@ with merge shas (#158 `3f25ed6e`, #159 `b125178d`, #176 `ae17782b`, #177 `bf7a78
 resumes a merged worktree. **Dependency audit:** 0 open `priority:release-fix`, no closed issue
 carries a live `status:` label, #55 closed by #199, #53 re-scoped by measurement (40 catalogue
 keys + 138 expression sites, not 2,116); #152/#63/#113 correctly blocked. **Master:** `229a0087`
-(docs-only, `[skip ci]`) sits on the four tick-47 merges; their push runs on `32974ba7`/
-`4e020a81`/`a7520913` were cancelled by the workflow's concurrency group and `19ce578a`'s run is
-the live gate, still running at tick close — master CI is **not yet confirmed green** on the
-newest code head, and no release depends on it. Next: job A merges #201 and takes #53's key
+(docs-only, `[skip ci]`) sits on the four tick-47 merges; `32974ba7`'s push run is **success**
+(run `47034941518`), the two queued behind it (`4e020a81`, `a7520913`) were superseded while still
+pending — GitHub keeps only the newest queued run per concurrency group, expected and not a fault —
+and `19ce578a`'s run (`47034976568`) is in progress at tick close, so the newest code head is **not
+yet confirmed green**; no release depends on it. Next: job A merges #201 and takes #53's key
 slices, #204/#205 and #157. Do not redo merged rows.
