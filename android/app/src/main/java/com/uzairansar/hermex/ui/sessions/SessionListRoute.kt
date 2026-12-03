@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -128,6 +129,7 @@ import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexColorFromHex
+import kotlinx.coroutines.delay
 import com.uzairansar.hermex.ui.theme.hermexBackgroundColor
 import com.uzairansar.hermex.ui.theme.hermexPrimaryActionContainerColor
 import com.uzairansar.hermex.ui.theme.hermexPrimaryActionContentColor
@@ -193,6 +195,15 @@ fun SessionListRoute(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val hasStreamingRow = state.sessions.any { it.isActiveStreaming }
+    // iOS polls only while the list is visible and a row is streaming (`ActiveSessionMonitorTaskID`).
+    LaunchedEffect(hasStreamingRow) {
+        if (!hasStreamingRow) return@LaunchedEffect
+        while (true) {
+            delay(AttentionPollIntervalMillis)
+            viewModel.refreshAttentionStates()
+        }
+    }
     val headerLogoColorHex = loggedIn.account.headerLogoColorHex
     val shortcutKey = listOfNotNull(shortcutAction, shortcutNonce).joinToString(":")
     var shortcutConsumed by rememberSaveable(shortcutKey) { mutableStateOf(false) }
@@ -488,6 +499,18 @@ fun SessionListRoute(
                     }
                 } else {
                     val scheduledGroups = state.scheduledSessionGroups
+                    val needsYouSessions = if (state.showArchived) emptyList() else scheduledGroups.needsYou
+                    if (needsYouSessions.isNotEmpty()) {
+                        item(key = "needs_you_header") {
+                            NeedsYouHeader(count = needsYouSessions.size)
+                        }
+                        itemsIndexed(
+                            items = needsYouSessions,
+                            key = { index, session -> "needs_you:${session.stableId}:$index" },
+                        ) { index, session ->
+                            sessionRowContent(session, "needs_you:${session.stableId}:$index")
+                        }
+                    }
                     val searchIsActive = state.searchQuery.trim().isNotEmpty()
                     val showsScheduledDisclosure = !state.showArchived &&
                         scheduledGroups.showsDisclosure(searchIsActive)
@@ -804,6 +827,53 @@ private fun ScheduledSessionsViewAllRow(onClick: () -> Unit) {
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.size(16.dp),
         )
+    }
+}
+
+/**
+ * The rows waiting on the user, under a "Needs you" header with their count
+ * (iOS `NeedsYouSessionsSection`, `SessionListComponents.swift:1234`).
+ */
+@Composable
+private fun NeedsYouHeader(count: Int) {
+    val label = localizedString("Needs you")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, top = 12.dp, bottom = 4.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+            },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}
+
+/** The iOS asset tint for the row's attention badge (`AttentionApproval` and friends). */
+@Composable
+private fun attentionTint(state: SessionRowAttentionState): Color {
+    val dark = isSystemInDarkTheme()
+    return when (state) {
+        SessionRowAttentionState.Approval ->
+            if (dark) HermexColors.AttentionApprovalDark else HermexColors.AttentionApprovalLight
+        SessionRowAttentionState.Input ->
+            if (dark) HermexColors.AttentionInputDark else HermexColors.AttentionInputLight
+        SessionRowAttentionState.Working ->
+            if (dark) HermexColors.AttentionWorkingDark else HermexColors.AttentionWorkingLight
     }
 }
 
@@ -1847,8 +1917,32 @@ private fun SessionRow(
                         )
                     }
                     session.relativeDate?.let {
+                        if (attentionState == null) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (attentionState != null) {
+                        // One line, one meaning: the attention state takes the slot the
+                        // relative time would sit in (`SessionRowView.swift:212-249`).
+                        val attentionLabel = localizedString(attentionState.accessibilityLabel)
+                        val attentionTitle = localizedString(attentionState.title)
                         Spacer(Modifier.width(8.dp))
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                        Text(
+                            text = attentionTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = attentionTint(attentionState),
+                            maxLines = 1,
+                            modifier = Modifier.clearAndSetSemantics {
+                                contentDescription = attentionLabel
+                            },
+                        )
                     }
                 }
                 if (

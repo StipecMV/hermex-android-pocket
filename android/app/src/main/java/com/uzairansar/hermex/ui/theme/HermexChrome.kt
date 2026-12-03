@@ -65,6 +65,13 @@ object HermexColors {
     val TertiarySystemDark = Color(0xFF2C2C2E)
     val SoftLineLight = Color(0x1F000000)
     val SoftLineDark = Color(0x2EFFFFFF)
+    // iOS asset colors `AttentionApproval` / `AttentionInput` / `AttentionWorking`.
+    val AttentionApprovalLight = Color(0xFFB45309)
+    val AttentionApprovalDark = Color(0xFFFCD34D)
+    val AttentionInputLight = Color(0xFF4F46E5)
+    val AttentionInputDark = Color(0xFFA5B4FC)
+    val AttentionWorkingLight = Color(0xFF0284C7)
+    val AttentionWorkingDark = Color(0xFF38BDF8)
 }
 
 enum class HermexSurfaceLevel {

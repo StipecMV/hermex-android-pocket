@@ -61,3 +61,48 @@ internal fun SessionSummary.selfResolvedAttentionState(isViewingCachedData: Bool
         hasPendingClarification = false,
     )
 }
+
+/** How often the sessions screen re-probes a running row (iOS `ActiveSessionMonitorTaskID.pollInterval`). */
+internal const val AttentionPollIntervalMillis: Long = 3_000L
+
+/**
+ * One streaming row's two pending probes. `null` is a failed probe — not evidence that nothing
+ * is pending — so the merge keeps what the last successful tick knew.
+ */
+internal data class AttentionProbeResult(
+    val sessionId: String,
+    val hasPendingApproval: Boolean?,
+    val hasPendingClarification: Boolean?,
+)
+
+/**
+ * The states one probe pass yields for the list (iOS `refreshAttentionStates`,
+ * `SessionListViewModel.swift:803`).
+ *
+ * Only a row the server still reports streaming is asked, so the result carries exactly those
+ * rows: a reload that ends a stream drops the entry. A failed approval probe keeps a previous
+ * `Approval`; a failed clarification probe keeps a previous `Input`. The previous map is
+ * returned unchanged when nothing moved, so rows and the "Needs you" split don't churn.
+ */
+internal fun mergeAttentionStates(
+    streaming: List<SessionSummary>,
+    previous: Map<String, SessionRowAttentionState>,
+    probes: List<AttentionProbeResult>,
+): Map<String, SessionRowAttentionState> {
+    val probeById = probes.associateBy { it.sessionId }
+    val merged = LinkedHashMap<String, SessionRowAttentionState>()
+    for (session in streaming) {
+        val sessionId = session.sessionId?.takeIf { it.isNotBlank() } ?: continue
+        val probe = probeById[sessionId] ?: continue
+        val prior = previous[sessionId]
+        val hasPendingApproval = probe.hasPendingApproval ?: (prior == SessionRowAttentionState.Approval)
+        val hasPendingClarification = probe.hasPendingClarification ?: (prior == SessionRowAttentionState.Input)
+        val state = resolveAttentionState(
+            isStreaming = session.isActiveStreaming,
+            hasPendingApproval = hasPendingApproval,
+            hasPendingClarification = hasPendingClarification,
+        ) ?: continue
+        merged[sessionId] = state
+    }
+    return if (merged == previous) previous else merged
+}
