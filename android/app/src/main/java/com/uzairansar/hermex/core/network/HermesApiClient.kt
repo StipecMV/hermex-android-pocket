@@ -457,6 +457,45 @@ class HermesApiClient(
         post(Endpoint.Settings, UpdateSettingsRequest(showCliSessions = showCliSessions))
     suspend fun updateClaudeCodeSessionVisibility(enabled: Boolean): SettingsResponse =
         post(Endpoint.Settings, UpdateSettingsRequest(showClaudeCodeSessions = enabled))
+    /**
+     * The host update flow's raw reads and writes (#211). iOS keeps these paths in
+     * `HermesREST.swift`'s `request(base:)` switch (`:418,423,431`), not in `Endpoints.swift`, so
+     * they are constants here rather than [Endpoint]s: `ci/endpoint_parity.py` compares
+     * `Endpoint.kt` with the vendored catalogue, and a route the catalogue does not list would
+     * read as Android-only. [HermesUpdateClient] decodes the bodies.
+     */
+    suspend fun hermesUpdateCheckBody(force: Boolean): String = requestPathText(
+        HERMES_UPDATE_CHECK_PATH,
+        "GET",
+        null,
+        if (force) listOf("force" to "true") else emptyList(),
+    )
+
+    /** `POST api/hermes/update`, body-less as iOS `Self.bare("POST", url)` sends it. */
+    suspend fun hermesUpdateStartBody(): String =
+        requestPathText(HERMES_UPDATE_PATH, "POST", ByteArray(0).toRequestBody())
+
+    suspend fun hermesUpdateStatusBody(): String =
+        requestPathText(HERMES_UPDATE_STATUS_PATH, "GET", null, listOf("lines" to "40"))
+
+    suspend fun hermesUpdateReceiptBody(): String =
+        requestPathText(HERMES_UPDATE_RECEIPT_PATH, "GET", null)
+
+    /**
+     * The release the running dashboard reports, read without this client's 401 sign-out rule
+     * (iOS `HermesConnection.publicData(.health)`): the dashboard's session key is new after the
+     * restart the update performs, so a health read that refuses credentials must read as "not
+     * back yet", not as the user's session having expired (#211).
+     */
+    suspend fun publicHealthBody(): String {
+        val request = Request.Builder()
+            .url(pathUrl(HERMES_HEALTH_PATH))
+            .get()
+            .header("Accept", "application/json")
+            .build()
+        return executePublicJson(client.newCall(request))
+    }
+
     suspend fun updatesCheck(): UpdatesCheckResponse = get(Endpoint.UpdatesCheck)
     suspend fun updatesCheckForced(): UpdatesCheckResponse = post(Endpoint.UpdatesCheck, UpdatesCheckForceRequest(force = true))
     suspend fun applyUpdate(target: String = "webui"): UpdatesApplyResponse = post(Endpoint.UpdatesApply, UpdatesApplyRequest(target))
@@ -728,24 +767,66 @@ class HermesApiClient(
     }
 
     /** A path the vendored `Endpoints.swift` keeps outside [Endpoint], resolved like one. */
-    private fun pathUrl(path: String): HttpUrl {
+    private fun pathUrl(path: String, query: List<Pair<String, String?>> = emptyList()): HttpUrl {
         val basePath = baseUrl.encodedPath.trimEnd('/')
         val endpointPath = path.trimStart('/')
         val resolvedPath = if (basePath.isEmpty()) "/$endpointPath" else "$basePath/$endpointPath"
-        return baseUrl.newBuilder().encodedPath(resolvedPath).encodedQuery(null).build()
+        val resolved = baseUrl.newBuilder().encodedPath(resolvedPath).encodedQuery(null)
+        query.forEach { (name, value) ->
+            if (value != null) resolved.addQueryParameter(name, value)
+        }
+        return resolved.build()
     }
 
     private suspend inline fun <reified Response : Any> requestPath(
         path: String,
         method: String,
         encodedBody: okhttp3.RequestBody?,
+        query: List<Pair<String, String?>> = emptyList(),
     ): Response {
         val request = Request.Builder()
-            .url(pathUrl(path))
+            .url(pathUrl(path, query))
             .method(method, encodedBody)
             .header("Accept", "application/json")
             .build()
         return executeAndDecode(client.newCall(request))
+    }
+
+    /** A JSON read whose body stays text, so the caller can decode it tolerantly. */
+    private suspend fun requestPathText(
+        path: String,
+        method: String,
+        encodedBody: okhttp3.RequestBody?,
+        query: List<Pair<String, String?>> = emptyList(),
+    ): String {
+        val request = Request.Builder()
+            .url(pathUrl(path, query))
+            .method(method, encodedBody)
+            .header("Accept", "application/json")
+            .build()
+        return executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES).decodeToString()
+    }
+
+    /**
+     * A read that never turns a 401 into this app's session expiry: the host's own refusal
+     * travels as [ApiError.Http] with its status, so a caller can tell "not answering yet" from
+     * "this sign-in is gone" (iOS `publicData`, which does not sign in).
+     */
+    private suspend fun executePublicJson(call: Call): String {
+        val response = call.awaitResponse()
+        try {
+            return withContext(Dispatchers.IO) {
+                val body = if (response.isSuccessful) {
+                    response.body.readLimited(MAX_JSON_RESPONSE_BYTES, failOnOverflow = true)
+                } else {
+                    response.body.readLimited(MAX_ERROR_RESPONSE_BYTES, failOnOverflow = false)
+                }
+                if (!response.isSuccessful) throw ApiError.Http(response.code, body.bytes.decodeToString())
+                body.bytes.decodeToString()
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { response.close() }
+        }
     }
 
     private suspend inline fun <reified Response : Any> executeAndDecode(request: Request): Response =
@@ -869,6 +950,13 @@ class HermesApiClient(
         private const val HOST_STATUS_PATH = "/api/status"
         private const val DASHBOARD_LOGIN_PATH = "/auth/password-login"
         private const val AUTH_IDENTITY_PATH = "/api/auth/me"
+
+        /** The host update flow (#211): paths iOS builds in `HermesREST.swift`, not `Endpoints.swift`. */
+        private const val HERMES_UPDATE_CHECK_PATH = "/api/hermes/update/check"
+        private const val HERMES_UPDATE_PATH = "/api/hermes/update"
+        private const val HERMES_UPDATE_STATUS_PATH = "/api/actions/hermes-update/status"
+        private const val HERMES_UPDATE_RECEIPT_PATH = "/api/hermes/update/receipt"
+        private const val HERMES_HEALTH_PATH = "/api/health"
 
         /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
         private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
