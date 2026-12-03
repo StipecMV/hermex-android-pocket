@@ -3698,6 +3698,7 @@
     <string name="l10n_a37182bf8dd849db" formatted="false">"Tak"</string>
     <string name="l10n_f9321cc3905c7d2d" formatted="false">"Wijzigingen niet beschikbaar"</string>
     <string name="l10n_9e6ea5e8eaef7ed6" formatted="false">"Sessies en berichten in de cache worden bewaard om offline te bekijken. Bij het wissen wordt alleen de cache van deze server verwijderd — andere servers en de Hermes-server worden niet beïnvloed."</string>
+    <string name="l10n_5b5d3108125e92ca" formatted="false">"Server controleren…"</string>
     <string name="l10n_df84985b4315284f" formatted="false">"Verduidelijking vereist"</string>
     <string name="l10n_59985e5b3d9b300a" formatted="false">"Offline cache wissen"</string>
     <string name="l10n_a3d8dc1f9dce8b9c" formatted="false">"Wis het huidige gesprek"</string>
@@ -3763,19 +3764,24 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ is van dit apparaat verwijderd, dus de resterende chats kunnen niet worden gekopieerd."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld gearchiveerde sessie"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld gearchiveerde sessies"</string>
+    <string name="l10n_4d064726954a1748" formatted="false">"Geavanceerd"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Altijd"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Achtergrondherstel van de stream kon niet worden gestart."</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Selectie committen"</string>
+    <string name="l10n_a7ae36ffe31be847" formatted="false">"Verbind via Tailscale met je zelf-gehoste Web UI."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Contextvenster"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Aangepaste headers konden niet worden verwerkt."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Beveiligde opslag kon niet opnieuw worden ingesteld."</string>
+    <string name="l10n_6332c9abaf956af9" formatted="false">"Voer de exacte HTTPS Tailscale Serve-URL in die je agent heeft teruggegeven, bijvoorbeeld `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex kon de versleutelde accountgegevens niet openen. Bij opnieuw instellen worden opgeslagen servers, aanmeldcookies en aangepaste headers van dit apparaat verwijderd."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Verbergt de Git-knop, de commitknoppen en het overzicht van bestandswijzigingen in de chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatibel Kanban-antwoord"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"De chats kunnen niet worden verplaatst omdat de server niet meer is ingesteld."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Externe afbeelding laden"</string>
+    <string name="l10n_4158bedc2fcd0e25" formatted="false">"Omlaag"</string>
+    <string name="l10n_c6370aded9036c0e" formatted="false">"Omhoog"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Naam: waarde"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Er is geen Hermes-server ingesteld. Voeg er een toe in Instellingen en kom terug."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Er is geen webui-server ingesteld om te verplaatsen."</string>
@@ -3793,6 +3799,7 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Aanmelden mislukt."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Animatie van gestreamde tekst"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Wisselen"</string>
+    <string name="l10n_580f6ab716ab4ca9" formatted="false">"Verbinding testen"</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"Het overzicht van wat er is verzonden is niet betrouwbaar, dus op basis daarvan wordt niets meer verzonden. Scan opnieuw om te zien wat %@ nog mist."</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Dit apparaat kan de voortgang van de verplaatsing nu niet lezen. Dat kan gebeuren voordat de opslag voor het eerst wordt ontgrendeld. Er wordt niets meer verzonden tot de voortgang leesbaar is."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Deze server is verwijderd"</string>
@@ -3800,4 +3807,6 @@
     <string name="l10n_696dd6311952a353" formatted="false">"Probeer de instellingen van de actieve server te vernieuwen."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Niet-geteste Hermes-versie %@. Hermex is getest met %@; sommige functies werken mogelijk niet."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Spraakdictaat. Houd ingedrukt om een spraaknotitie op te nemen."</string>
+    <string name="l10n_8ac7aa173f261d8b" formatted="false">"Wat je krijgt"</string>
+    <string name="l10n_e972ad1daa70f255" formatted="false">"Je Hermes-agent, bereikbaar vanaf Android via Tailscale."</string>
 </resources>

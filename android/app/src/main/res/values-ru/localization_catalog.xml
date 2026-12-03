@@ -3698,6 +3698,7 @@
     <string name="l10n_a37182bf8dd849db" formatted="false">"Филиал"</string>
     <string name="l10n_f9321cc3905c7d2d" formatted="false">"Изменения недоступны"</string>
     <string name="l10n_9e6ea5e8eaef7ed6" formatted="false">"Кэшированные сессии и сообщения сохраняются для просмотра офлайн. Очистка удаляет только кэш этого сервера — другие серверы и сервер Hermes не затрагиваются."</string>
+    <string name="l10n_5b5d3108125e92ca" formatted="false">"Проверка сервера…"</string>
     <string name="l10n_df84985b4315284f" formatted="false">"Требуется уточнение"</string>
     <string name="l10n_59985e5b3d9b300a" formatted="false">"Очистить офлайн-кэш"</string>
     <string name="l10n_a3d8dc1f9dce8b9c" formatted="false">"Очистить текущий разговор"</string>
@@ -3763,19 +3764,24 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ удалён с этого устройства, поэтому его оставшиеся чаты нельзя скопировать."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld архивный сеанс"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld архивных сеансов"</string>
+    <string name="l10n_4d064726954a1748" formatted="false">"Дополнительно"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Всегда"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ??????? ????????? ??????? ?????????????? ??????."</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Зафиксировать выбранное"</string>
+    <string name="l10n_a7ae36ffe31be847" formatted="false">"Подключитесь к своей Web UI на своём хостинге через Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Контекстное окно"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?? ??????? ????????? ???????????????? ?????????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ??????? ???????? ?????????? ?????????."</string>
+    <string name="l10n_6332c9abaf956af9" formatted="false">"Введите точный URL HTTPS Tailscale Serve, который вернул ваш агент, например `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Фильтры"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ??????? ??????? ????????????? ?????? ??????? ??????. ????? ?????? ? ????? ?????????? ??????????? ???????, ????? cookie ????? ? ???????????????? ?????????."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Скрывает кнопку Git, элементы управления коммитами и сводку изменений файлов в чате."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Несовместимый ответ Kanban"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Его чаты нельзя перенести, потому что он больше не настроен."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Загрузить удалённое изображение"</string>
+    <string name="l10n_4158bedc2fcd0e25" formatted="false">"Вниз"</string>
+    <string name="l10n_c6370aded9036c0e" formatted="false">"Вверх"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Имя: значение"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Сервер Hermes не настроен. Добавьте его в настройках и вернитесь."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Не настроен сервер webui для переноса."</string>
@@ -3793,6 +3799,7 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?? ??????? ?????."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Анимация потокового текста"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Переключить"</string>
+    <string name="l10n_580f6ab716ab4ca9" formatted="false">"Проверить подключение"</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"Записи о том, что было отправлено, нельзя доверять, поэтому по ней больше ничего не будет отправлено. Запустите сканирование снова, чтобы увидеть, чего по-прежнему не хватает у %@."</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Это устройство сейчас не может прочитать ход переноса — так бывает до первой разблокировки его хранилища. Больше ничего не отправляется, пока его не удастся прочитать."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Этот сервер удалён"</string>
@@ -3800,4 +3807,6 @@
     <string name="l10n_696dd6311952a353" formatted="false">"Попробуйте обновить настройки активного сервера."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Непроверенная версия Hermes %@. Hermex тестировался с %@; некоторые функции могут не работать."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Голосовой ввод. Удерживайте, чтобы записать голосовую заметку."</string>
+    <string name="l10n_8ac7aa173f261d8b" formatted="false">"Что вы получите"</string>
+    <string name="l10n_e972ad1daa70f255" formatted="false">"Ваш агент Hermes, доступный с Android через Tailscale."</string>
 </resources>

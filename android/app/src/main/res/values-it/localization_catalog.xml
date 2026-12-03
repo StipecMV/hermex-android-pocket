@@ -3698,6 +3698,7 @@
     <string name="l10n_a37182bf8dd849db" formatted="false">"Ramo"</string>
     <string name="l10n_f9321cc3905c7d2d" formatted="false">"Modifiche non disponibili"</string>
     <string name="l10n_9e6ea5e8eaef7ed6" formatted="false">"Le sessioni e i messaggi nella cache vengono conservati per la visualizzazione offline. La cancellazione rimuove solo la cache di questo server — gli altri server e il server Hermes non vengono interessati."</string>
+    <string name="l10n_5b5d3108125e92ca" formatted="false">"Verifica del server in corso…"</string>
     <string name="l10n_df84985b4315284f" formatted="false">"Chiarimento richiesto"</string>
     <string name="l10n_59985e5b3d9b300a" formatted="false">"Svuota cache offline"</string>
     <string name="l10n_a3d8dc1f9dce8b9c" formatted="false">"Cancella la conversazione corrente"</string>
@@ -3763,19 +3764,24 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ è stato rimosso da questo dispositivo, quindi le sue chat rimanenti non possono essere copiate."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld sessione archiviata"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld sessioni archiviate"</string>
+    <string name="l10n_4d064726954a1748" formatted="false">"Avanzato"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Sempre"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Impossibile avviare il ripristino dello stream in background."</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Crea commit selezionato"</string>
+    <string name="l10n_a7ae36ffe31be847" formatted="false">"Connettiti alla tua Web UI self-hosted tramite Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Finestra di contesto"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Impossibile analizzare le intestazioni personalizzate."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Impossibile reimpostare l?archiviazione sicura."</string>
+    <string name="l10n_6332c9abaf956af9" formatted="false">"Inserisci l’URL HTTPS Tailscale Serve esatta restituita dal tuo agente, ad esempio `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtri"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex non ha potuto aprire i dati crittografati dell?account. Il ripristino rimuover? da questo dispositivo i server salvati, i cookie di accesso e le intestazioni personalizzate."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Nasconde il pulsante Git, i controlli di commit e il riepilogo delle modifiche ai file nella chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Risposta Kanban incompatibile"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Le sue chat non possono essere spostate perché non è più configurato."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Carica immagine remota"</string>
+    <string name="l10n_4158bedc2fcd0e25" formatted="false">"Sposta giù"</string>
+    <string name="l10n_c6370aded9036c0e" formatted="false">"Sposta su"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Nome: valore"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Nessun server Hermes è configurato. Aggiungine uno in Impostazioni, poi torna qui."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Nessun server webui è configurato da spostare."</string>
@@ -3793,6 +3799,7 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Accesso non riuscito."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Animazione del testo in streaming"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Cambia"</string>
+    <string name="l10n_580f6ab716ab4ca9" formatted="false">"Verifica connessione"</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"Il registro di ciò che è stato inviato non è affidabile, quindi non verrà inviato nient’altro in base a esso. Esegui di nuovo la scansione per vedere cosa manca ancora a %@."</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Questo dispositivo non può leggere ora l’avanzamento del trasferimento, cosa che può succedere prima del primo sblocco della sua memoria. Non viene inviato nient’altro finché non è leggibile."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Questo server è stato rimosso"</string>
@@ -3800,4 +3807,6 @@
     <string name="l10n_696dd6311952a353" formatted="false">"Prova ad aggiornare le impostazioni del server attivo."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Versione di Hermes non testata %@. Hermex è stato testato con %@; alcune funzioni potrebbero non funzionare."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dettatura vocale. Tieni premuto per registrare una nota vocale."</string>
+    <string name="l10n_8ac7aa173f261d8b" formatted="false">"Cosa ottieni"</string>
+    <string name="l10n_e972ad1daa70f255" formatted="false">"Il tuo agente Hermes, raggiungibile da Android tramite Tailscale."</string>
 </resources>

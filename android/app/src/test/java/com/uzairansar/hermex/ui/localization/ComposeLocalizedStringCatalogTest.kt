@@ -29,19 +29,8 @@ class ComposeLocalizedStringCatalogTest {
     private val knownMissing = mapOf(
         "MoveToHermesRoute.kt" to emptySet(),
         "SettingsRoute.kt" to emptySet(),
-        "OnboardingRoute.kt" to setOf(
-            "Connect to your self-hosted Web UI over Tailscale.",
-            "What you get",
-            "Your Hermes agent, reachable from Android over Tailscale.",
-            "Advanced",
-            "Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`.",
-            "Checking server...",
-            "Test Connection",
-        ),
-        "WorkspaceManagerDialog.kt" to setOf(
-            "Move Up",
-            "Move Down",
-        ),
+        "OnboardingRoute.kt" to emptySet(),
+        "WorkspaceManagerDialog.kt" to emptySet(),
     )
 
     /** The ten keys this slice fixed; each must resolve for every locale. */
@@ -84,6 +73,25 @@ class ComposeLocalizedStringCatalogTest {
     fun sliceTwoKeysAreInTheCatalogue() {
         val unresolved = sliceTwoKeys.filter { AndroidLocalizationCatalog.resourceId(it) == null }
         assertTrue("Keys from #53 slice 2 missing from the catalogue: $unresolved", unresolved.isEmpty())
+    }
+
+    /** The nine keys #53 slice 3 fixed; each must resolve for every locale. */
+    private val sliceThreeKeys = listOf(
+        "Connect to your self-hosted Web UI over Tailscale.",
+        "What you get",
+        "Your Hermes agent, reachable from Android over Tailscale.",
+        "Advanced",
+        "Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`.",
+        "Checking server...",
+        "Test Connection",
+        "Move Up",
+        "Move Down",
+    )
+
+    @Test
+    fun sliceThreeKeysAreInTheCatalogue() {
+        val unresolved = sliceThreeKeys.filter { AndroidLocalizationCatalog.resourceId(it) == null }
+        assertTrue("Keys from #53 slice 3 missing from the catalogue: $unresolved", unresolved.isEmpty())
     }
 
     @Test
