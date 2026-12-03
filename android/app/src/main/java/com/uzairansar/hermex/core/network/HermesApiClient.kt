@@ -33,10 +33,11 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * One answer from the public `GET /api/status`, its status code kept beside the body so the Add
- * Server probe can tell a 401/403 by the body's shape (iOS `HermesConnection.publicStatus`: a JSON
- * object is the webui's auth gate, anything else is something in front of Hermes). Every other
- * read hands its body to the typed decoder and hides a same-origin 401 behind
- * [ApiError.Unauthorized] (#170).
+ * Server probe can tell the webui's auth gate (a 401 whose body is a JSON object) from something
+ * in front of Hermes (iOS `HermesConnection.publicStatus`). Only a 401 travels this way: a 403,
+ * a 5xx and every other failed status is a refusal and surfaces as [ApiError.Http], never as the
+ * webui path. Every other read hands its body to the typed decoder and hides a same-origin 401
+ * behind [ApiError.Unauthorized] (#170).
  */
 data class HostStatusReply(val statusCode: Int, val body: String)
 
@@ -79,10 +80,13 @@ class HermesApiClient(
      * `HermesREST.status`). The path is a constant here, not an [Endpoint], because the vendored
      * `Endpoints.swift` keeps it in `HermesREST.swift` and endpoint parity compares path sets.
      *
-     * The status code travels with the body: a 401/403 from this public route is classified by
-     * its body shape (iOS `HermesConnection.publicStatus`), and the client-wide rule that turns a
-     * same-origin 401 into [ApiError.Unauthorized] before its body is read would hide it (#170).
-     * Every other failed status is still an [ApiError.Http] carrying the server's answer.
+     * The status code travels with the body for a 401 only: that is the one status
+     * `HermesConnection.publicStatus` classifies by its body shape (a JSON object is the webui's
+     * auth gate, anything else comes from something in front of Hermes), and the client-wide rule
+     * that turns a same-origin 401 into [ApiError.Unauthorized] before its body is read would hide
+     * it (#170). A 403, a 5xx and every other failed status is a refusal and stays an
+     * [ApiError.Http] carrying the server's answer, as `case let code: throw
+     * BotFailure.rejected(code)` does (#176).
      */
     suspend fun hostStatus(): HostStatusReply {
         val request = Request.Builder()
@@ -103,8 +107,9 @@ class HermesApiClient(
                     response.body.readLimited(MAX_ERROR_RESPONSE_BYTES, failOnOverflow = false)
                 }
                 val bytes = body.bytes
-                val refused = (response.code == 401 || response.code == 403) &&
-                    response.request.url.isSameOriginAs(baseUrl)
+                // Only a 401 is body-classified (iOS `HermesConnection.publicStatus`); a 403, a
+                // 5xx and every other failed status is a refusal, not a candidate webui (#176).
+                val refused = response.code == 401 && response.request.url.isSameOriginAs(baseUrl)
                 if (refused) {
                     HostStatusReply(response.code, bytes.decodeToString())
                 } else if (!response.isSuccessful) {
