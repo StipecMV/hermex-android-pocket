@@ -5096,8 +5096,8 @@ private fun ForkOriginRow(
 /**
  * How a Hermes chat's last turn ended, under it (iOS `HermesTurnOutcomeRow`, #878, #1139): a
  * failure shows its title, the host's raw error, when a rate limit resets, and Retry or the
- * billing page; a warning shows the host's own sentence. Static: nothing animates, and a passed
- * reset time simply drops on the next redraw.
+ * billing page; a warning shows the host's own sentence. The reset line is a live clock: it
+ * reads the current time and drops once the reset passes, while nothing animates.
  */
 @Composable
 private fun HermesTurnOutcomeCard(
@@ -5111,8 +5111,18 @@ private fun HermesTurnOutcomeCard(
     val uriHandler = LocalUriHandler.current
     val zone = remember { ZoneId.systemDefault() }
     val locale = LocalConfiguration.current.locales[0]
-    // Drawn once per outcome: a reset that passes while the card sits there drops on the next one.
-    val now = remember(failure?.surface?.resetsAt) { Instant.now() }
+    // A live clock, not one read per resetsAt: the line counts against the current time and
+    // drops once the reset passes while the card sits there (iOS `resetsAt > Date()` on every
+    // redraw). The wait lives with the composition and restarts when the turn's reset changes.
+    val resetsAt = failure?.surface?.resetsAt
+    var now by remember(resetsAt) { mutableStateOf(Instant.now()) }
+    LaunchedEffect(resetsAt) {
+        while (true) {
+            val wait = HermesTurnOutcome.resetWait(Instant.now(), resetsAt) ?: break
+            delay(wait.toMillis().coerceAtLeast(1))
+            now = Instant.now()
+        }
+    }
 
     Column(
         modifier = Modifier

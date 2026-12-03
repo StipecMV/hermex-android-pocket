@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
@@ -150,6 +151,20 @@ class HermesTurnOutcomeTest {
             HermesTurnOutcome.failure(future)?.resetTime(now, ZoneOffset.UTC, Locale.US),
         )
         assertNull(HermesTurnOutcome.failure(past)?.resetTime(now, ZoneOffset.UTC, Locale.US))
+    }
+
+    @Test
+    fun theLineDropsExactlyWhenTheResetArrives() {
+        val at = obj("""{"error":"x","error_surface":{"layer":"provider","resets_at":${now.epochSecond}}}""")
+
+        assertNull(HermesTurnOutcome.failure(at)?.resetTime(now, ZoneOffset.UTC, Locale.US))
+        assertNull("nothing left to wait for", HermesTurnOutcome.resetWait(now, now))
+        assertNull(HermesTurnOutcome.resetWait(now, now.minusSeconds(1)))
+        assertNull(HermesTurnOutcome.resetWait(now, null))
+        assertEquals(
+            Duration.ofSeconds(600),
+            HermesTurnOutcome.resetWait(now, now.plusSeconds(600)),
+        )
     }
 
     @Test
