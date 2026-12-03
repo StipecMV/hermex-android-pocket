@@ -123,6 +123,35 @@ data class HermesProfileLook(
         return copy(fields = JsonObject(merged))
     }
 
+    /**
+     * The look with the editor's static appearance written over it, as iOS
+     * `BotProfileAppearance.merging(into:)` (`:41-58`) writes it:
+     *
+     *  - `expression` is always set or removed, whatever [appearance] says about [custom];
+     *  - `custom`/`shape`/`color`/`imageKind` are written only when custom is on, and all four
+     *    are removed when it is off, so Desktop never keeps half of a discarded face;
+     *  - every other key — Desktop's pin, section, timestamps, a newer build's fields, and the
+     *    `generated` avatar that belongs to the "Describe It" slice — rides along untouched.
+     */
+    fun withAppearance(appearance: HermesProfileLookAppearance): HermesProfileLook {
+        val merged = fields.toMutableMap()
+        merged.putOrRemove(EXPRESSION_KEY, appearance.expression)
+        if (appearance.custom) {
+            merged[CUSTOM_KEY] = JsonPrimitive(true)
+            merged.putOrRemove(SHAPE_KEY, appearance.shape)
+            merged.putOrRemove(COLOR_KEY, appearance.color)
+            merged.putOrRemove(IMAGE_KIND_KEY, appearance.imageKind)
+        } else {
+            CUSTOM_KEYS.forEach(merged::remove)
+        }
+        return copy(fields = JsonObject(merged))
+    }
+
+    private fun MutableMap<String, JsonElement>.putOrRemove(key: String, value: String?) {
+        val trimmed = value?.trim()
+        if (trimmed.isNullOrEmpty()) remove(key) else put(key, JsonPrimitive(trimmed))
+    }
+
     companion object {
         /** The look a roster row carries, or null when it carries none. */
         fun from(uiMeta: JsonElement?): HermesProfileLook? {
@@ -135,8 +164,32 @@ data class HermesProfileLook(
         fun revisionOf(uiMetaRevisions: JsonElement?): Int? =
             ((uiMetaRevisions as? JsonObject)?.get(HermesProfileCalls.LOOK_KEY) as? JsonPrimitive)
                 ?.intOrNull
+
+        /** The look keys the appearance write owns; iOS `BotProfileAppearance.merging(into:)`. */
+        const val CUSTOM_KEY = "custom"
+        const val SHAPE_KEY = "shape"
+        const val COLOR_KEY = "color"
+        const val IMAGE_KIND_KEY = "imageKind"
+        const val EXPRESSION_KEY = "expression"
+
+        /** Exactly the four keys a reset removes (iOS `BotProfileEditor.resetAppearance`). */
+        val CUSTOM_KEYS = listOf(CUSTOM_KEY, SHAPE_KEY, COLOR_KEY, IMAGE_KIND_KEY)
     }
 }
+
+/**
+ * The static look a bot's face is drawn from (iOS `BotProfileAppearance`): the five keys this
+ * build writes, with `generated` deliberately absent — that avatar belongs to the "Describe It"
+ * slice, which no Android surface edits. `imageKind` is `"shape"` for every drawn face; a photo
+ * (`"photo"`) is an asset, not a look key, and is written by the avatar slice.
+ */
+data class HermesProfileLookAppearance(
+    val custom: Boolean,
+    val shape: String? = null,
+    val color: String? = null,
+    val imageKind: String? = null,
+    val expression: String? = null,
+)
 
 /** A model pair `profiles.configure` may carry; not written by this slice (#155 chooses it). */
 data class HermesProfileModel(

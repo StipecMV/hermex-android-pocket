@@ -35,9 +35,10 @@ import com.uzairansar.hermex.ui.localization.localizedString
 import kotlinx.coroutines.launch
 
 /**
- * The bot detail sheet's persona editor (iOS `BotProfileEditorView`): the display name, the
- * description and the instructions (the host's `soul`), loaded over `profiles.describe` and
- * written over `profiles.configure` by [BotProfileEditorState].
+ * The bot detail sheet's persona editor (iOS `BotProfileEditorView`): the appearance (shape,
+ * colour, expression, reset), the display name, the description and the instructions (the host's
+ * `soul`), loaded over `profiles.describe` and written over `profiles.configure` by
+ * [BotProfileEditorState].
  *
  * The **Model** section is iOS's `navigationRow` (`BotProfileEditorView.swift:124-127`): it names
  * the pair the host holds and opens the Default Model sheet ([BotModelSheet], #155) — one editor
@@ -45,8 +46,8 @@ import kotlinx.coroutines.launch
  * titles the row prints (iOS `modelGroups`); [onEditModel] is null when no socket can carry the
  * write, which draws the row as a read-only summary.
  *
- * The avatar, skills, toolsets and MCP sections are later slices, so this sheet shows what it can
- * actually write rather than a control that would do nothing.
+ * The avatar photo, skills, toolsets and MCP sections are later slices, so this sheet shows what
+ * it can actually write rather than a control that would do nothing.
  *
  * The roster opens it with `rememberBotProfileEditorState(BotProfileSeed.from(row)!!, wire)`;
  * [wire] is the editor's own `HostProfileSession` — a `HermesSocketProfileCalls` over a host
@@ -163,6 +164,19 @@ private fun EditorFields(
         label = { Text(localizedString("Display Name")) },
     )
     FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Title])
+
+    // iOS `BotProfileEditorView.swift:102-103`: Identity then Appearance, before the prose.
+    SectionLabel(localizedString("Appearance"))
+    BotAppearanceSection(
+        profile = ui.profile,
+        appearance = ui.appearance,
+        enabled = enabled,
+        onShape = state::setShape,
+        onColor = state::setColor,
+        onExpression = state::setExpression,
+        onReset = state::resetAppearance,
+    )
+    FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Appearance])
 
     SectionLabel(localizedString("Description"))
     OutlinedTextField(
