@@ -4,6 +4,7 @@ import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.move.MoveDestinationProfile
 import com.uzairansar.hermex.move.MoveHermesScanPage
 import com.uzairansar.hermex.move.MoveJournalEvent
+import com.uzairansar.hermex.move.MoveJournalFailure
 import com.uzairansar.hermex.move.MoveJournalKey
 import com.uzairansar.hermex.move.MoveJournalOpened
 import com.uzairansar.hermex.move.MoveRowLookup
@@ -37,6 +38,7 @@ class TestMoveEnvironment(
     var profilesError: Exception? = null
     var running: Set<String>? = emptySet()
     val runners = mutableListOf<MoveToHermesRunner>()
+    var releases = 0
 
     override suspend fun destinationProfiles(destination: ServerAccount): List<MoveDestinationProfile> {
         profilesError?.let { throw it }
@@ -58,6 +60,10 @@ class TestMoveEnvironment(
 
     override suspend fun discardJournal(key: MoveJournalKey) = storage.discard(key)
 
+    override fun release() {
+        releases += 1
+    }
+
     fun key(destination: ServerAccount) = MoveJournalKey(server.id, destination.id)
 }
 
@@ -68,8 +74,10 @@ class InMemoryMoveJournalStorage : MoveToHermesJournalStorage {
 
     var damaged = false
     var unreadable = false
+    var createFails = false
 
     override suspend fun create(key: MoveJournalKey, review: MoveToHermesReview): MoveToHermesJournal {
+        if (createFails) throw MoveJournalFailure("The move's plan could not be written.")
         reviews[key.id] = review
         lines[key.id] = mutableListOf()
         return Journal(key, review)
@@ -107,8 +115,8 @@ class InMemoryMoveJournalStorage : MoveToHermesJournalStorage {
 class ScriptedReads : MoveToHermesReadTransport {
     var chats: List<MoveToHermesSourceChat> = emptyList()
 
-    /** The chats the destination already has, by id, with the title it holds for them. */
-    var present: Map<String, String> = emptyMap()
+    /** The chats the destination already has, by id, with the title it holds for them (null when it has none). */
+    var present: Map<String, String?> = emptyMap()
 
     /** Ids the webui is streaming into right now. */
     var running: Set<String> = emptySet()
@@ -147,9 +155,11 @@ class ScriptedReads : MoveToHermesReadTransport {
         }
 
     override suspend fun snapshot(profile: String, id: String): MoveSnapshotRead {
-        val title = present[id] ?: return MoveSnapshotRead.Absent
+        if (!present.containsKey(id) || chats.none { it.id == id && it.profile == profile }) {
+            return MoveSnapshotRead.Absent
+        }
         return MoveSnapshotRead.Row(
-            com.uzairansar.hermex.move.MoveSessionSnapshot(title = title),
+            com.uzairansar.hermex.move.MoveSessionSnapshot(title = present[id]),
         )
     }
 }
