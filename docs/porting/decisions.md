@@ -1318,3 +1318,47 @@ executed — the tester's `docs/porting/verification-tick-37.md` owns that measu
 sent to a live dashboard, and D6's 409 claim comes from the iOS client's own comment
 (`HermesREST.swift:88-93`, "read at hermes-agent main, past the pin"), not from a host.
 
+## Reference re-baseline — v2.2.0 (issue #181, 2026-12-03)
+
+**What changed.** The vendored tree was replaced with the clean `v2.2.0` checkout
+(`.codex-tmp/ios-2.2` = `9b55fa34dee40ab8dd2759101ad70379b50eb757`, `git describe` = `v2.2.0`).
+`HermesMobile/` went from 267 to 787 files via `rsync -a --delete`, and `diff -r` against the
+checkout shows it byte-identical. The other upstream trees the issue names — `HermesMobileTests`
+(92 → 275 files), `HermesShareExtension`, `HermesLiveActivityWidget`, `HermesMobile.xcodeproj`,
+`Config` — were **not on disk** in `.codex-tmp` (it is a sparse checkout limited to
+`HermesMobile`), so they were materialised with `git archive v2.2.0` and copied the same way,
+together with the tag's new `HermesNotificationService`; every copied tree was `diff -r`-ed
+against the archive. Nothing under `.codex-tmp` was written or reconfigured.
+`UPSTREAM_PARITY_TAG` already read `v2.2.0` and is unchanged.
+
+**Measured before → after.** Reference files 267 → 787; `Localizable.xcstrings` keys 1,223 →
+3,267 (`AppShortcuts.xcstrings` 9 → 11); endpoint paths the gate counts 123 → 125; generated
+Android catalogue keys 1,345 → 3,357 across 18 locales (the plan's estimate was 3,357).
+
+| Gate (as CI runs it) | Before | After the tree landed | After this PR |
+|---|---|---|---|
+| `python3 ci/endpoint_parity.py` | exit 0 — `OK: 123 paths` | exit 1 — Android missing `/api/crons/recent`, `/api/provider/quota`, `/api/session/duplicate`; extra `/api/session/usage` | exit 0 — `125 iOS paths, 123 Android paths (1 android-only, 3 iOS pending port)` |
+| `python3 ci/generate_android_localization_catalog.py --check` | exit 0 — `Verified 1345 … from 1223` | exit 1 — `Localization aliases reference missing iOS keys: […]` (3 entries) | exit 0 — `Verified 3357 Android localization keys from 3267 iOS entries for 18 locales.` |
+| `python3 ci/migrate_android_compose_literals.py --check` | exit 0 | exit 0 | exit 0 |
+| `python3 ci/check_android_ui_copy.py` | exit 0 — `50 literals found, 50 baselined, 0 new` | exit 1 — `41 found, 39 baselined, 2 new` (`Tailscale ready`; the `Fades words in as a response streams…` footnote) | exit 0 — `41 literals found, 41 baselined, 0 new unregistered strings in 24 Compose files` |
+| `python3 ci/check_android_ui_copy_test.py` | exit 0 — 23 tests | exit 0 | exit 0 — 23 tests |
+
+**Decisions, one per gate and per baseline file.**
+
+| decision | why |
+|---|---|
+| Drop the three orphan entries from `ci/android_localization_aliases.json` (`Wrap` → `Wrap Code Block Lines`, and the two platform aliases onto the old iPhone onboarding copy) | v2.2.0 no longer has those keys: iOS rewrote the onboarding feature page and the settings label. An alias may only point at an entry that exists, and inventing a translation source (or 18 hand-written translations) would be worse than the fallback. `localizedString()` returns the English key when a key is unregistered, so the three Android strings still render — in English — and their translations return with #53. |
+| Regenerate the catalogue (19 generated files: 18 `values-*/localization_catalog.xml` + `AndroidLocalizationCatalog.kt`) | The gate's contract is exactly "the committed generated files match what the reference produces". Regeneration *is* the re-baseline; nothing hand-written changed. It was verified to compile: `:app:processDebugResources` and `:app:compileDebugKotlin` both BUILD SUCCESSFUL offline (so 3,357 keys × 18 locales stays inside the resource limit). |
+| Add `ci/endpoint_parity_baseline.json` and teach the gate to subtract it, instead of editing `Endpoint.kt` | The old contract was strict set equality. At v2.2.0 it cannot hold without app changes: it would mean adding three `Endpoint` objects with no caller and retiring `/api/session/usage`, which `SessionRepository.usage` still calls (dead in the UI, alive in the repository and its tests). #181 is reference-only, so the gate now names that debt explicitly instead of pretending the sets match. The gate still fails on **any** unlisted delta in both directions, fails when a baseline path is not sent by its own client, and prints (does not fail on) entries that are no longer a difference; each entry carries its reason and belongs to the P1 wire-shape phase. This is the same shape as the UI-copy baseline, not a new gate philosophy. |
+| Rewrite `ci/android_ui_copy_baseline.json` (44 → 35 entries) | All 11 dropped entries are real v2.2.0 catalogue keys now, so those literals resolve and no longer need a baseline; the two literals that lost their key (`Tailscale ready`, the `Fades words…` footnote) are pre-existing Android copy — the gate's own documented escape hatch. Net: 41 findings, 35 unique baselined. |
+| Leave `UPSTREAM_TESTED_SHA` (`f1d399b4`) alone | It records the upstream commit whose behaviour was tested against a host, not the vendored tag. Nothing here ran against a live 2.2.0 host, so moving it would be a false claim. |
+
+**Scope that is deliberately not here.** No hand-written Kotlin changed: the only `.kt` file in
+the diff is the generated catalogue. Endpoint parity records debt rather than closing it; the
+three unported paths and `/api/session/usage` are app work for #161/#162, not reference work.
+
+**What this does not prove.** No emulator, no live host, no unit-test suite run here — Android CI
+owns that; locally only `:app:processDebugResources` and `:app:compileDebugKotlin` were run, both
+BUILD SUCCESSFUL. And 2,116 of the new keys have no Android translation yet: they fall back to
+English until #53 is re-scoped and run.
+
