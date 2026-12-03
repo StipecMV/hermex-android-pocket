@@ -293,3 +293,22 @@ success (run `47014989195`)**. #186 was reopened with the evidence and re-closed
 closed #176/#174 relabelled `status:done`. **Next:** confirm CI on `bf7a78be`/`c74a7fc4` (merged
 #183/#188), then #191/#192 tests and #185 (#181); #55 unblocks after #147, #53/#62 after #181.
 Do not redo merged rows.
+
+**Tick 43 (2026-12-03 03:24, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 are
+`in progress` and S2 is not closed (#153 done, #154 merged `c74a7fc4`, #155 PR #192 ready,
+#160 `status:doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode
+51, APK+AAB); `build.gradle.kts` already `1.1.20`/51 — no duplicate bump. **The reference
+re-vendor landed:** PR **#185** (#181) merged as `86680499` at 02:22Z — 267 → 787 vendored
+files, 3,267 xcstrings entries, 125 endpoints; the vendored tree is byte-identical to the
+`.codex-tmp/ios-2.2` checkout (`git describe` = `v2.2.0`, `diff -rq` clean). Four parity gates
+re-run on the merged tree all exit 0 (125 iOS / 123 Android paths, 3,357 keys / 18 locales,
+literal migration, UI-copy 41/41), and **master Android CI on `86680499` = success**
+(run `47019218180`, confirming `c74a7fc4`/`bf7a78be` were green too). Board: #181 (closed by the
+merge) still carried `status:review` → relabelled `status:done`; #53/#62 are already
+`status:todo` (unblocked by the merge), #55 correctly stays blocked on #147; no open
+`priority:release-fix` and no other stale closed labels. **Next:** job A merges #191 (#147,
+now ready + mergeable) and #192 (#155), which unblocks #55 and clears the last remediation
+items before 2.2.0; then #160–#163 one slice each. Do not redo merged rows; 2.2.0 stays gated
+by F8/F9 reaching `done`.
