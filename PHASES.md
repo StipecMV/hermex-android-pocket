@@ -260,3 +260,15 @@ exit 0; #158/#159 wiring verified, residual seams: `HermesSocketMoveCalls`,
 `status:todo` → `status:review`. **Next tick:** merge the green PRs (#184/#185/#187/#188/#190
 first, then #182/#183), then finish #191's and #192's tests, then #160–#163 one slice each.
 Do not redo merged rows; #55 unblocks only after #147 merges, #53/#62 after #181 (#185).
+
+**Tick 41 (2026-12-03 02:45, job A) — addendum:** merged **#182** (#176 — `/api/status`
+403/5xx are refusals), **#184** (tick-41 verification report), **#187** (#174 — canonical
+chat from `profiles.list`), **#190** (tick-41 architecture review); `origin/master` is
+`a1acbee8`. The two draft PRs #191 (#147 Move screen) and #192 (#155 bot model) failed the
+localization-copy gate on a bare chevron glyph — the object is a `symbol` parameter now
+(`f5454cdb`, `036252bc`), and #192 additionally merged `origin/master` (conflicts in
+`HermexApplication.kt` / `SessionListRoute.kt` resolved keeping both the canonical-chat read
+and the bot editor branch). #188 merged `origin/master` too, so all five open PRs are
+`MERGEABLE`; **CI was still running at tick close, so nothing else was merged — do not read
+"open PR" as "done"**. Still missing before ready: `MoveToHermesStateTest`/`ViewModelTest`
+(#191) and the four bot-model JVM test classes (#192).
