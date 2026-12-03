@@ -108,6 +108,30 @@ ENVELOPE_KEYS = frozenset(
     }
 )
 
+#: The Live-Activity progress event ``hermex-push`` posts to the same ``/notify`` route
+#: (``hermes_push.payload.progress_event``, 0.7.x). It carries no ``sealed`` blob and no
+#: ``collapse_id``: the relay builds no activity because Android has none, so it only
+#: recognises the shape and answers ``no_activity``.
+PROGRESS_KEYS = frozenset(
+    {
+        "v",
+        "kind",
+        "event_id",
+        "thread_id",
+        "session_id",
+        "source",
+        "is_subagent",
+        "sent_at",
+        "status",
+        "tool",
+        "tool_calls",
+        "started_at",
+    }
+)
+
+#: ``hermes_push.payload.PROGRESS_STATUSES``.
+PROGRESS_STATUSES = frozenset({"running", "waiting", "done", "failed"})
+
 #: Names that would carry preview plaintext. A push naming one is refused, not dropped:
 #: a host that tries to send plaintext should learn that the relay will not take it.
 PLAINTEXT_KEYS = frozenset(
@@ -1065,6 +1089,85 @@ def parse_push(body: Any) -> dict[str, Any]:
     return payload
 
 
+def parse_progress(body: Any) -> dict[str, Any]:
+    """Validate one Live-Activity progress event from ``hermex-push``.
+
+    This is the plugin's ``progress_event`` shape, not the notification envelope: it
+    has no ``sealed`` blob and no ``collapse_id``, and every key it does carry is
+    required (``tool`` may be null). Unknown keys and plaintext names are refused for
+    the same reason ``parse_push`` refuses them: the relay never carries preview text,
+    and a host that sends more than the contract should learn so rather than have it
+    silently dropped. Nothing is forwarded; the return value only proves the body is
+    the one the plugin sends.
+    """
+    body = _require_object(body)
+    names = set(body)
+    plaintext = sorted(names & PLAINTEXT_KEYS)
+    if plaintext:
+        raise RelayError(
+            400,
+            "plaintext_not_accepted",
+            "the relay forwards sealed previews only; refused: %s" % ", ".join(plaintext),
+        )
+    unknown = sorted(names - PROGRESS_KEYS)
+    if unknown:
+        raise _malformed("unknown field(s): %s" % ", ".join(unknown))
+    missing = sorted(PROGRESS_KEYS - names)
+    if missing:
+        raise _malformed("missing field(s): %s" % ", ".join(missing))
+
+    if body["kind"] != "progress":
+        raise _malformed("'kind' must be 'progress'")
+
+    if not isinstance(body["v"], int) or isinstance(body["v"], bool):
+        raise _malformed("'v' must be an integer")
+
+    for name in ("event_id", "thread_id", "session_id", "source"):
+        _string_field(body, name, max_length=MAX_STRING_FIELD)
+
+    if not isinstance(body["is_subagent"], bool):
+        raise _malformed("'is_subagent' must be a boolean")
+
+    for name in ("sent_at", "started_at"):
+        value = body[name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise _malformed("'%s' must be a number" % name)
+
+    status = body["status"]
+    if not isinstance(status, str) or status not in PROGRESS_STATUSES:
+        raise _malformed(
+            "'status' must be one of: %s" % ", ".join(sorted(PROGRESS_STATUSES))
+        )
+
+    tool = body["tool"]
+    if tool is not None:
+        if not isinstance(tool, str) or not tool.strip():
+            raise _malformed("'tool' must be a non-empty string or null")
+        if len(tool) > MAX_STRING_FIELD:
+            raise _malformed("'tool' is too long")
+
+    tool_calls = body["tool_calls"]
+    if isinstance(tool_calls, bool) or not isinstance(tool_calls, int):
+        raise _malformed("'tool_calls' must be an integer")
+    if tool_calls < 0:
+        raise _malformed("'tool_calls' must not be negative")
+
+    return {
+        "kind": "progress",
+        "event_id": body["event_id"],
+        "thread_id": body["thread_id"],
+        "session_id": body["session_id"],
+        "source": body["source"],
+        "is_subagent": body["is_subagent"],
+        "sent_at": body["sent_at"],
+        "status": status,
+        "tool": tool,
+        "tool_calls": tool_calls,
+        "started_at": body["started_at"],
+        "v": body["v"],
+    }
+
+
 # -- HTTP ----------------------------------------------------------------------
 
 
@@ -1257,16 +1360,27 @@ class RelayHandler(BaseHTTPRequestHandler):
         )
 
     def _notify(self, install: str) -> None:
-        """The host plugin's path for the same event: `POST /installs/{key}/notify`.
+        """The host plugin's path for both event kinds: `POST /installs/{key}/notify`.
 
-        Its body is exactly what `/push` already accepts (both mirror the documented
-        contract), so the two paths share one implementation instead of drifting apart.
-        The plugin reads an optional `result` word back, which `/push` does not send.
+        A sealed notification has exactly the body `/push` already accepts, so the two
+        share one implementation instead of drifting apart. A Live-Activity progress
+        event is the plugin's ``progress_event`` shape: Android has no Live Activity to
+        start or update, so the relay validates it, writes nothing, and answers
+        ``no_activity`` — the word that tells the plugin to quiet this session's routine
+        updates. ``/push`` itself stays sealed-only.
         """
-        self._push(install)
+        body = self._read_json()
+        if isinstance(body, dict) and body.get("kind") == "progress":
+            parse_progress(body)
+            self._send_json(200, {"result": "no_activity"})
+            return
+        self._push_body(install, body)
 
     def _push(self, install: str) -> None:
-        payload = parse_push(self._read_json())
+        self._push_body(install, self._read_json())
+
+    def _push_body(self, install: str, body: Any) -> None:
+        payload = parse_push(body)
         devices = self.store.devices_for_install(install)
         if not devices:
             # The install hash is deterministic, so "no devices" is the only honest
