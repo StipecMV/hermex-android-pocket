@@ -578,3 +578,15 @@ routes are accepted as `android_only` because iOS builds them through `HermesRES
 which the gate does not read; **#231** tracks teaching the gate the builder and pruning the
 entries. **Next:**
 #53 slice 3, #157 S3, #223–#225, #211, #231, the remaining #160/#162 slices. Do not redo merged rows.
+
+**Tick 55 (2026-12-03 07:45, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` (S2's #160 and S3's #161/#162 `doing`, S4's #157 `doing`/#163 `todo`), so no phase
+and no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and the tag exists — no duplicate
+bump. `master` is green through the newest code merge `e2509eb3` (#230, #157 S2 — Android CI run
+`47049897472` success); tip `e782a06f` is docs-only. 0 open PRs, 0 open `priority:release-fix`,
+no closed issue carries a live `status:` label, all 14 open issues carry a milestone; nothing to
+unblock (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked; #53/#62
+`status:todo`). No decision needed.
