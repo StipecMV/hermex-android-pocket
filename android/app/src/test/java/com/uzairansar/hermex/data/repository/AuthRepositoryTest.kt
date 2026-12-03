@@ -572,10 +572,39 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun probeServerLeavesAJsonUnauthorizedOrForbiddenOnTheWebuiPath() = runBlocking {
-        // iOS `HermesConnection.publicStatus`: a 401/403 whose body is a JSON object is the webui's
-        // own auth gate, so the address is no dashboard and the tap continues on the webui path.
-        for (code in listOf(401, 403)) {
+    fun probeServerLeavesAJsonUnauthorizedOnTheWebuiPath() = runBlocking {
+        // iOS `HermesConnection.publicStatus` (HermesConnection.swift:655-665) classifies only a 401
+        // by its body: `case 401: throw body?.fields != nil ? .notDashboard : .blocked`. A JSON
+        // object is the webui's own auth gate, so the address is no dashboard and the tap
+        // continues on the webui path.
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(401)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"detail":"Not authenticated"}""")
+                    .build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            assertNull(repository.probeServer(server.url("/").toString()))
+            assertEquals("/api/status", server.takeRequest().url.encodedPath)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun probeServerRethrowsAForbiddenOrFailedStatusInsteadOfTheWebuiPath() = runBlocking {
+        // `HermesConnection.swift:655-665` closes with `case let code: throw BotFailure.rejected(code)`:
+        // only a 401 is body-classified, so a 403 or a 5xx is that server's refusal whatever its body
+        // says. The tap must show it (#176) and never continue to `addServer` / `addDashboardServer`.
+        for (code in listOf(403, 500)) {
             val server = MockWebServer()
             try {
                 server.start()
@@ -583,16 +612,24 @@ class AuthRepositoryTest {
                     MockResponse.Builder()
                         .code(code)
                         .addHeader("Content-Type", "application/json")
-                        .body("""{"detail":"Not authenticated"}""")
+                        .body("""{"detail":"Not allowed"}""")
                         .build(),
                 )
                 val secretStore = InMemorySecretStore()
                 val registry = ServerRegistry(secretStore)
                 val repository = authRepository(registry, secretStore)
 
-                assertNull(repository.probeServer(server.url("/").toString()))
+                val error = runCatching { repository.probeServer(server.url("/").toString()) }.exceptionOrNull()
+
+                assertTrue("expected ApiError.Http, got $error", error is ApiError.Http)
+                val refusal = error as ApiError.Http
+                assertEquals(code, refusal.statusCode)
+                assertTrue(refusal.body.orEmpty().contains("Not allowed"))
+                // Only the probe ran: no `/health`, no `/api/auth/status`, nothing registered.
+                assertEquals(1, server.requestCount)
                 assertEquals("/api/status", server.takeRequest().url.encodedPath)
                 assertTrue(registry.snapshot.value.servers.isEmpty())
+                assertNull(registry.activeServer())
             } finally {
                 server.close()
             }

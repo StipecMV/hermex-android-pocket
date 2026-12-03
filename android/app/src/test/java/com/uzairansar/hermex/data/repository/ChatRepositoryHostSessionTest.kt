@@ -9,6 +9,7 @@ import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesNetworkPath
+import com.uzairansar.hermex.transport.HermesProbePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -184,8 +185,15 @@ class ChatRepositoryHostSessionTest {
         }
     }
 
+    /**
+     * Wait for the probe counter, budgeting more than the probe's own deadline
+     * ([HermesProbePolicy.DEADLINE_MILLIS]): [com.uzairansar.hermex.data.transport.ChatHostLiveness]
+     * launches it on the session scope and hops to `Dispatchers.IO`, so a loaded CI runner can spend
+     * seconds getting there. A 5 s budget asserted on an 8 s operation was a flake by construction
+     * (#186) — the release gate failed on it once while the class passed 5/5 locally.
+     */
     private fun awaitProbes(transport: FakeChatHostTransport, expected: Int) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (transport.probes < expected && System.currentTimeMillis() < deadline) Thread.sleep(5)
+        val deadline = System.currentTimeMillis() + HermesProbePolicy.DEADLINE_MILLIS + 7_000
+        while (transport.probes < expected && System.currentTimeMillis() < deadline) Thread.sleep(10)
     }
 }
