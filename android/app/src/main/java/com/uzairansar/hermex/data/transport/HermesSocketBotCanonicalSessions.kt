@@ -9,21 +9,24 @@ import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
  * [BotCanonicalSessions] over the host's `/api/ws` gateway: one `profiles.list` with
- * `include_sessions: true`, the call iOS makes on its inbox socket (`BotInbox.reload`,
- * `HermesCall.profilesList`). A fresh socket per read is enough because the roster is a snapshot,
- * not a subscription; it is closed as soon as the answer lands.
+ * `include_sessions: true` for the roster, the call iOS makes on its inbox socket
+ * (`BotInbox.reload`, `HermesCall.profilesList`), and one `session.list{profile}` for a tap the
+ * roster could not answer (`BotChatOpen`, iOS `HermesConversation.identify`). A fresh socket per
+ * read is enough because both are snapshots, not subscriptions; it is closed as soon as the
+ * answer lands.
  *
- * A host that never becomes ready, refuses the call, or answers after [timeoutMillis] yields an
- * empty map rather than an error: the roster keeps drawing REST rows and a bot tap falls back to
- * [com.uzairansar.hermex.ui.bots.BotChatTarget.Create], which is what a bot without a canonical
- * chat already does.
+ * A host that never becomes ready, refuses the call, or answers after [timeoutMillis] yields no
+ * data rather than an error: the roster keeps drawing REST rows, and a bot tap shows the iOS
+ * `missingChat` refusal instead of opening or creating anything.
  */
 class HermesSocketBotCanonicalSessions(
     private val openTransport: () -> ChatHostTransport,
@@ -31,9 +34,16 @@ class HermesSocketBotCanonicalSessions(
 ) : BotCanonicalSessions {
 
     override suspend fun canonicalSessions(): Map<String, CanonicalSessionSummary> =
-        withTimeoutOrNull(timeoutMillis) { read() }.orEmpty()
+        withTimeoutOrNull(timeoutMillis) { read(HermesMethod.ProfilesList, INCLUDE_SESSIONS) }
+            ?.let(::decodeRoster)
+            .orEmpty()
 
-    private suspend fun read(): Map<String, CanonicalSessionSummary> {
+    override suspend fun canonicalChat(profile: String): CanonicalSessionSummary? =
+        withTimeoutOrNull(timeoutMillis) {
+            read(HermesMethod.SessionList, profileParams(profile))
+        }?.let(::decodeChat)
+
+    private suspend fun read(method: String, params: JsonObject): JsonElement? {
         val transport = openTransport()
         return try {
             val ready = CompletableDeferred<Boolean>()
@@ -51,24 +61,24 @@ class HermesSocketBotCanonicalSessions(
                 },
             )
             val isReady = transport.state is HermesTransportState.Ready || ready.await()
-            if (!isReady) return emptyMap()
+            if (!isReady) return null
 
             val answer = CompletableDeferred<JsonElement?>()
-            val sent = transport.send(HermesMethod.ProfilesList, INCLUDE_SESSIONS) { frame ->
+            val sent = transport.send(method, params) { frame ->
                 when (frame) {
                     is HermesServerFrame.Response -> answer.complete(frame.result)
                     is HermesServerFrame.Failure -> answer.complete(null)
                     is HermesServerFrame.Event -> Unit
                 }
             }
-            if (sent == null) return emptyMap()
-            answer.await()?.let(::decode).orEmpty()
+            if (sent == null) return null
+            answer.await()
         } finally {
             transport.close(CLOSE_REASON)
         }
     }
 
-    private fun decode(result: JsonElement): Map<String, CanonicalSessionSummary> {
+    private fun decodeRoster(result: JsonElement): Map<String, CanonicalSessionSummary> {
         val response = runCatching {
             HermesJson.decodeFromString<ProfilesResponse>(result.toString())
         }.getOrNull() ?: return emptyMap()
@@ -83,9 +93,29 @@ class HermesSocketBotCanonicalSessions(
         return sessions
     }
 
+    /**
+     * The one row `session.list{profile}` answered with, as iOS reads it: `id` is the root,
+     * `resolved_id` the tip the host resumes (`HermesConversation.swift:522-530`). Any other
+     * number of rows is `BotFailure.missingChat` on iOS and no chat here; a row missing either id
+     * is `BotFailure.unsupported` there and no chat here.
+     */
+    private fun decodeChat(result: JsonElement): CanonicalSessionSummary? {
+        val sessions = (result as? JsonObject)?.get("sessions") as? JsonArray ?: return null
+        val row = sessions.singleOrNull() as? JsonObject ?: return null
+        val root = row.text("id") ?: return null
+        val tip = row.text("resolved_id") ?: return null
+        return CanonicalSessionSummary(id = root, resolvedId = tip)
+    }
+
+    private fun JsonObject.text(key: String): String? =
+        (get(key) as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() }
+
     private companion object {
         /** `HermesCall.profilesList(includeSessions: true)`: the rows that carry `canonical_session`. */
         val INCLUDE_SESSIONS: JsonObject = buildJsonObject { put("include_sessions", true) }
+
+        /** `HermesCall.sessionList(profile:)`: the one row a Bot Chat is found by (`identify`). */
+        fun profileParams(profile: String): JsonObject = buildJsonObject { put("profile", profile) }
 
         const val CLOSE_REASON = "roster read finished"
 

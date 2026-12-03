@@ -30,13 +30,13 @@ class BotRosterCanonicalTest {
     }
 
     @Test
-    fun aHostWithoutACanonicalChatStillFallsBackToCreate() {
+    fun aHostWithoutACanonicalChatLeavesTheTapNothingToOpen() {
         val rest = restRoster("""{"profiles":[{"name":"review","display_name":"Review"}]}""")
 
         val bot = BotRoster.fromProfiles(BotRoster.withCanonicalChats(rest, emptyMap())).single()
 
         assertNull(bot.canonicalChatRoot)
-        assertEquals(BotChatTarget.Create, botChatTarget(bot))
+        assertEquals(BotChatTarget.MissingChat, botChatTarget(bot))
     }
 
     @Test
