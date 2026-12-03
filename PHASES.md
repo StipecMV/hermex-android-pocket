@@ -1020,3 +1020,25 @@ was closed by #274 (`d0e2f75d`) but still carried `status:todo` → `status:done
 its gap line no longer says the service-account key and a real device are missing (both exist); the
 blocker is #275. Nothing to unblock (#113 blocked on #275, #152 on dependency approval — both
 correct; #53/#62 `status:todo`). No decision needed.
+
+**Tick 71 (2026-12-03 12:35, job A):** merged **#274** (#261 turn-outcome Retry rewinds the failed
+turn via `session.mutate{rewind}` + queued `prompt.submit` on a canonical host, `d0e2f75d`) and
+**#271** (tick-70 tester docs, `1ec28e1f`). Spawned 5 devs + tester + architect off `1ec28e1f`;
+the parent rescued the one child that wrote into the main worktree and kept `master` clean.
+Opened drafts: **#276** (#275 — relay rejection log now carries path, error code and peer, with the
+install key hashed; relay tests 51/0) — the live 400 flood is **identified**: the host `hermex-push`
+plugin posts Live-Activity `progress` events to `/notify`, which the relay refuses
+(`400 malformed_body`, per-second journal pairing), while the 404s are `unknown_install` replies;
+**#277** (#157 S5 — take/hand-back control 1:1 with `ScreenSession.swift`, `releaseAny` now has its
+real caller, 1902/0), **#278** (#224 S2 — pinned/sectioned/hidden roster drawing, 1903/0),
+**#279** (#266 S3 — capabilities: skills/toolsets/MCP through the editor, focused 15+21, full suite
+green, gates 0). **#225** WIP: the model/room-calls/reader were written into the wrong worktree and
+rescued to `issue/225-group-chats` (`1db48661`, uncompiled, no PR — resume, do not restart).
+Tester **#284** (master `1ec28e1f` = 244 app classes / 1893 tests + 21 transport / 152 = 2045, 0
+failures from JUnit XML after `--rerun-tasks`, lint 0 errors, four gates 0; #274's retry chain
+verified end to end; findings: `/retry` slash command still posts the webui route) and architect
+**#285**, which filed **#280** (relay refuses progress events), **#281** (2xx bodies omit the
+`result` word), **#282** (fresh `PushDeviceRegistrar` per callback bypasses the shared mutex),
+**#283** (iOS/APNs registrations accepted with no APNs sender). Next: merge #276–#279/#284/#285 on
+green, finish #225 S1 in place, then #280–#283 and the remaining #160/#161/#162 slices.
+Do not redo #261/#271/#274.
