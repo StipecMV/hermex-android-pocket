@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.bots
 
 import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfileSummary
+import kotlinx.serialization.json.JsonObject
 
 /**
  * One bot as the roster draws it. A Hermes bot *is* a Profile: the host lists them at
@@ -12,6 +13,10 @@ import com.uzairansar.hermex.core.model.ProfileSummary
  * Identity comes only from server fields via [BotIdentity]: the Desktop Bot Mode title
  * (`bot_title` / `ui_meta["hermes-bots"].title`), then `display_name`, then the Profile name
  * (`default` reads as "Hermes", as in Desktop). The description follows the same order.
+ *
+ * Pinned, hidden and the user section are Desktop's roster organization, and Desktop stamps
+ * each filed bot with the section's id and name (`sectionId`, `sectionName`); its section list
+ * and order stay in Desktop's plugin storage, so nothing here invents them.
  */
 data class BotSummary(
     val id: String,
@@ -52,6 +57,24 @@ data class BotSummary(
      * seconds); the watermark seen/unread compares against. Null when the host reports none.
      */
     val lastActiveAt: Double? = null,
+    /** Desktop pinned this bot to the top of the inbox (`hermes-bots.pinned`, literal `true`). */
+    val pinned: Boolean = false,
+    /** Desktop hid this bot behind the inbox's "Show hidden" toggle (`hermes-bots.hidden`). */
+    val hidden: Boolean = false,
+    /**
+     * Desktop's user section id (`hermes-bots.sectionId`), trimmed; null when unfiled. A bot with
+     * an id but no [sectionName] cannot be headed, so iOS treats it as unfiled.
+     */
+    val sectionId: String? = null,
+    /** The section's name as Desktop stamped it (`hermes-bots.sectionName`), trimmed; null when none. */
+    val sectionName: String? = null,
+    /**
+     * Desktop's `ui_meta["hermes-bots"]` object as received, unknown keys included. A pin, hide
+     * or section write sends this block back whole with the changed fields applied, so
+     * Desktop-only fields survive a round trip (iOS `BotProfile.look`, `BotConnection.swift:251`).
+     * Empty when the row carries no block, which is also what a write would then start from.
+     */
+    val look: JsonObject = JsonObject(emptyMap()),
 )
 
 /** `profiles.list` / `/api/profiles` rows as the bot list draws them. */
@@ -93,6 +116,7 @@ object BotRoster {
     /** One row; null when the host did not name the Profile, so nothing could identify it. */
     fun fromProfile(row: ProfileSummary): BotSummary? {
         val id = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val look = BotIdentity.lookBlock(row.uiMeta)
         val identity = BotIdentity.resolve(
             name = id,
             botTitle = row.botTitle,
@@ -114,6 +138,11 @@ object BotRoster {
             canonicalChatRoot = canonical?.id?.trim()?.takeIf { it.isNotEmpty() },
             canonicalChatTip = canonical?.resolvedId?.trim()?.takeIf { it.isNotEmpty() },
             lastActiveAt = canonical?.lastActive,
+            pinned = BotIdentity.flag(look, "pinned"),
+            hidden = BotIdentity.flag(look, "hidden"),
+            sectionId = BotIdentity.text(look, "sectionId"),
+            sectionName = BotIdentity.text(look, "sectionName"),
+            look = look ?: JsonObject(emptyMap()),
         )
     }
 }
