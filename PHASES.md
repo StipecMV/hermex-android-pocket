@@ -758,3 +758,26 @@ job A's: #248 (#160 turn-outcome, ready + green, `MERGEABLE`), #249 (draft #233,
 live `status:` label; all 19 open issues carry a milestone. Nothing to unblock: #53/#62
 `status:todo` (re-vendor landed), #152/#63/#113 correctly blocked (dependency approval /
 hardware + live key). New F8 rows #251/#252 are seeded `status:todo`. No decision needed.
+
+**Tick 61 (2026-12-03 09:21, job A):** merged the two green draft PRs of tick 59 — **#246** (#162
+composer prefs: dismiss-after-send + Send-with-Return; tester confirmed the full wiring chain
+`SettingsRoute → SettingsViewModel → LocalSettingsRepository → ChatRoute`) and **#247** (#161 search
+excerpts: `SessionSearchExcerpt` + `SessionListUiState.searchExcerpt` fed by `match_preview`).
+**#248** (#160 turn-outcome) conflicted with #246 on `ChatRoute.kt` (one import block) — merged
+`origin/master`, kept both `LocalUriHandler` and `LocalSoftwareKeyboardController`, pushed
+`5757cc8c`; its CI was still running at tick close, so it was **not** merged. Spawned 5 devs +
+tester + architect off `b7399afa`, one worktree each (`wt-t61-*`); all seven hit their iteration
+caps, so the parent committed and opened what they left: **#249** (#233 roster watermark seeding,
+2 commits, 1,744/0 locally, four gates 0), **#254** (#243 BotServerRequest 1:1 — choices fallback,
+cwd/pattern_keys/tool_name + `ApprovalScope`, five Desktop kinds, `.connection`; 48 focused tests
+0 failures, full suite unconfirmed), **#253** (#241+#242 server-request receive + `request.answer`
+receipts; committed WIP, **no gradle run**), **#255** (#211 update client + 120/600/60 s machine +
+VM; UI, route and tests still missing), **#256** (#157 S4 `ScreenRoute` + VM + `ScreenHostClient`;
+**uncompiled**, entry point still missing), tester **#250** (master `b7399afa` = 249 classes /
+**1,883 tests**, 0 failures/errors, lint 0, six gates exit 0; `ScreenSession` is the only zero-caller
+class — S3 inert pending #157 S4) and architect **#257** (must-fix **#251** — the turn-outcome card
+is lost on every reattach because `session.resume`'s `inflight` is never read; **#252** —
+`SessionSearchExcerpt.fromHermesSnippet` is test-only, the Hermes-host search is not ported; #246 and
+#247 verified clean). Next: merge **#248/#249/#250/#254** on green, then finish #253's and #255's
+suites, wire #256's entry point, and take #235, #224/#225, #53 expression sites, #157 S5. Do not
+redo merged rows (#246/#247).
