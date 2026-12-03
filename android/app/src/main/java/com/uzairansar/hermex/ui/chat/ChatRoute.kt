@@ -166,7 +166,6 @@ import com.uzairansar.hermex.core.model.UploadResponse
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.core.model.shouldRenderTranscriptItem
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
-import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
@@ -334,9 +333,6 @@ fun ChatRoute(
     val dictationProviderPreference by remember(localSettingsRepository) {
         localSettingsRepository?.dictationProviderPreference ?: flowOf(DictationProviderPreference.ServerFirst)
     }.collectAsStateWithLifecycle(initialValue = DictationProviderPreference.ServerFirst)
-    val composerPreferences by remember(localSettingsRepository) {
-        localSettingsRepository?.composerPreferences ?: flowOf(ComposerPreferences())
-    }.collectAsStateWithLifecycle(initialValue = ComposerPreferences())
     val tintPrimaryActionsWithThemeColor by remember(localSettingsRepository) {
         localSettingsRepository?.tintPrimaryActionsWithThemeColor ?: flowOf(false)
     }.collectAsStateWithLifecycle(initialValue = false)

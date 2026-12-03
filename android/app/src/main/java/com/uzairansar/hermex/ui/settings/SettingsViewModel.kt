@@ -28,7 +28,6 @@ import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
 import com.uzairansar.hermex.data.preferences.AppThemeMode
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
-import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
@@ -74,7 +73,6 @@ data class SettingsUiState(
     val headerLogoColorHex: String = "#FFD700",
     val streamingSendBehavior: StreamingSendBehavior = StreamingSendBehavior.Steer,
     val dictationProviderPreference: DictationProviderPreference = DictationProviderPreference.ServerFirst,
-    val composerPreferences: ComposerPreferences = ComposerPreferences(),
     val chatDisplaySettings: ChatDisplaySettings = ChatDisplaySettings(),
     val sessionRowDisplaySettings: SessionRowDisplaySettings = SessionRowDisplaySettings(),
     val mainPageDisplaySettings: MainPageDisplaySettings = MainPageDisplaySettings(),
@@ -270,11 +268,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             localSettingsRepository.dictationProviderPreference.collectLatest { preference ->
                 _state.update { it.copy(dictationProviderPreference = preference) }
-            }
-        }
-        viewModelScope.launch {
-            localSettingsRepository.composerPreferences.collectLatest { preferences ->
-                _state.update { it.copy(composerPreferences = preferences) }
             }
         }
         viewModelScope.launch {
@@ -742,14 +735,6 @@ class SettingsViewModel(
         localSettingsRepository.setShowsChatGitControls(enabled)
     }
 
-    fun setDismissKeyboardAfterSend(enabled: Boolean) = updateComposerPreferences {
-        localSettingsRepository.setDismissKeyboardAfterSend(enabled)
-    }
-
-    fun setReturnSends(enabled: Boolean) = updateComposerPreferences {
-        localSettingsRepository.setReturnSends(enabled)
-    }
-
     fun setSessionRowShowMessageCount(enabled: Boolean) {
         viewModelScope.launch {
             runSuspendCatching { localSettingsRepository.setSessionRowShowMessageCount(enabled) }
@@ -818,10 +803,6 @@ class SettingsViewModel(
 
     private fun updateChatDisplay(update: suspend () -> Unit) {
         persistDisplaySetting(update, "Chat display updated.", "Could not update chat display.")
-    }
-
-    private fun updateComposerPreferences(update: suspend () -> Unit) {
-        persistDisplaySetting(update, "Composer updated.", "Could not update the composer.")
     }
 
     private fun updateSessionDisplay(update: suspend () -> Unit) {
