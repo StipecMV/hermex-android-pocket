@@ -1,0 +1,11 @@
+{
+  "comment": "Endpoint paths the two clients are allowed to disagree on. The gate compares the iOS reference set with the Android Endpoint.kt set after removing these entries, and fails on any other delta. Every entry is debt: remove it when the path is ported or retired, and the gate warns while it is still listed but no longer a difference. Rationale per path lives in docs/porting/decisions.md (reference re-baseline, v2.2.0).",
+  "android_only": {
+    "/api/session/usage": "iOS dropped this endpoint at v2.2.0. Android still calls it from SessionRepository.usage (no UI caller) and the response type is exercised by tests, so retiring it is app work, not reference work."
+  },
+  "ios_pending_port": {
+    "/api/crons/recent": "Exists at v2.2.0; the cron surface does not exist on Android yet (P1 wire shape in docs/porting/reference-rebaseline.md).",
+    "/api/provider/quota": "Exists at v2.2.0; provider quota is part of the P1 wire shape and has no Android caller yet.",
+    "/api/session/duplicate": "Exists at v2.2.0; duplicate-session is part of the P1 wire shape and has no Android caller yet."
+  }
+}
