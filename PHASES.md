@@ -575,5 +575,6 @@ exit 0) and **#226** (architect: bots audit filed **#223** credential/Desktop se
 only S2 landed, S3 (session/RFB attach) and S4 (Compose UI + entry point) remain, so it must not
 be re-closed. Endpoint-parity gate blind spot recorded: the five `/api/plugins/hermex-screen/*`
 routes are accepted as `android_only` because iOS builds them through `HermesREST.screenRoute`,
-which the gate does not read; remove the entries when the gate learns the builder. **Next:**
-#53 slice 3, #157 S3, #223–#225, #211, the remaining #160/#162 slices. Do not redo merged rows.
+which the gate does not read; **#231** tracks teaching the gate the builder and pruning the
+entries. **Next:**
+#53 slice 3, #157 S3, #223–#225, #211, #231, the remaining #160/#162 slices. Do not redo merged rows.
