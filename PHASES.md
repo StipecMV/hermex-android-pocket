@@ -801,3 +801,20 @@ milestone; no fork-created `android-v*` tag lacks a release (the 25 without one 
 pre-fork refs). Nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
 correctly blocked; #53/#62 `status:todo`). No decision needed; next: job A merges #249/#253/#254/#250,
 finishes #255/#256, then #235, #224/#225, #251/#252, #53 expression sites, #157 S5.
+
+**Tick 64 (2026-12-03 10:07, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 open, S3's #161/#162 `doing`,
+S4's #157/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode
+51, APK + AAB, prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and the tag exists —
+no duplicate bump. `master` advanced after tick 63 to `e7fee194` (job A: **#254** #243
+BotServerRequest 1:1, **#249** #233 roster watermarks, then tester #250 and architect #257);
+Android CI on `618e3150` = success, while the two newest code merges `ee8975b4`/`395f48d1` were
+still pending/in progress at tick close. Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`,
+`.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Board: closed
+#243/#233 still carried `status:todo` → relabelled `status:done`; 0 open
+`priority:release-fix`; all 21 open issues carry a milestone; every fork-created `android-v1.1.*`
+tag has a release; nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
+correctly blocked; #53/#62 `status:todo`). Draft PRs #253/#255/#256 are job A's, none a gate
+item. No decision needed.
