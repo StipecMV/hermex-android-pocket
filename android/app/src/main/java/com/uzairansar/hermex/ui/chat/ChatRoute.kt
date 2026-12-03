@@ -115,9 +115,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -944,7 +946,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && !state.showsTurnOutcome) {
                 ChatTranscriptEmptyState()
             } else {
                 val renderedMessages = remember(
@@ -1126,6 +1128,16 @@ fun ChatRoute(
                     if (state.showsAssistantTypingIndicator(chatDisplaySettings.showThinkingAndToolCards)) {
                         item("assistant-typing-indicator") {
                             AssistantTypingIndicator()
+                        }
+                    }
+                    if (state.showsTurnOutcome) {
+                        item("turn-outcome") {
+                            HermesTurnOutcomeCard(
+                                failure = state.turnOutcome,
+                                notice = state.turnNotice,
+                                mayRetry = state.mayRetryTurn,
+                                onRetry = viewModel::retryLastTurn,
+                            )
                         }
                     }
                     state.requestWithdrawal?.let { withdrawal ->
@@ -5013,6 +5025,144 @@ private fun ForkOriginRow(
             thickness = 0.5.dp,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
+    }
+}
+
+/**
+ * How a Hermes chat's last turn ended, under it (iOS `HermesTurnOutcomeRow`, #878, #1139): a
+ * failure shows its title, the host's raw error, when a rate limit resets, and Retry or the
+ * billing page; a warning shows the host's own sentence. Static: nothing animates, and a passed
+ * reset time simply drops on the next redraw.
+ */
+@Composable
+private fun HermesTurnOutcomeCard(
+    failure: HermesTurnOutcome?,
+    notice: HermesTurnOutcome?,
+    mayRetry: Boolean,
+    onRetry: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val zone = remember { ZoneId.systemDefault() }
+    val locale = LocalConfiguration.current.locales[0]
+    // Drawn once per outcome: a reset that passes while the card sits there drops on the next one.
+    val now = remember(failure?.surface?.resetsAt) { Instant.now() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("turn_outcome_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (failure != null) {
+            TurnOutcomeBlock(
+                symbol = "\u2715",
+                tint = MaterialTheme.colorScheme.error,
+                title = localizedString(failure.titleKey),
+                detail = failure.error,
+                resetLine = failure.resetTime(now, zone, locale)
+                    ?.let { time -> localizedString("Limit resets at %@", time) },
+            ) {
+                val billingUrl = notice?.billingUrl
+                if (failure.offersRetry || billingUrl != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (failure.offersRetry) {
+                            HermexPillButton(
+                                label = localizedString("Retry"),
+                                onClick = onRetry,
+                                enabled = mayRetry,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (billingUrl != null) {
+                            // The browser directly, not an in-app sheet: the provider's sign-in
+                            // lives there (iOS opens Safari past the link router, #770).
+                            HermexPillButton(
+                                label = localizedString("Open billing page"),
+                                onClick = { runCatching { uriHandler.openUri(billingUrl) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        notice?.warning?.let { warning ->
+            // The host's words, verbatim: a fixed sentence could lie about a new warning.
+            TurnOutcomeBlock(
+                symbol = "\u26A0",
+                tint = MaterialTheme.colorScheme.tertiary,
+                title = localizedString("Reply shown but not saved"),
+                detail = warning,
+                resetLine = null,
+            )
+        }
+    }
+}
+
+/**
+ * One recessed block: icon and title, then the detail and the reset line under the title, then
+ * any buttons across the full width (iOS `HermesTurnOutcomeRow.block`).
+ */
+@Composable
+private fun TurnOutcomeBlock(
+    symbol: String,
+    tint: Color,
+    title: String,
+    detail: String?,
+    resetLine: String?,
+    buttons: @Composable () -> Unit = {},
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hermexGlass(
+                shape = RoundedCornerShape(10.dp),
+                castsShadow = false,
+                surfaceLevel = HermexSurfaceLevel.Raised,
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                symbol,
+                style = MaterialTheme.typography.labelMedium,
+                color = tint,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (detail != null) {
+                    // Raw provider text is often a JSON blob: capped, and selectable to copy.
+                    SelectionContainer {
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (resetLine != null) {
+                    Text(
+                        resetLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        buttons()
     }
 }
 
