@@ -1042,3 +1042,15 @@ verified end to end; findings: `/retry` slash command still posts the webui rout
 **#283** (iOS/APNs registrations accepted with no APNs sender). Next: merge #276–#279/#284/#285 on
 green, finish #225 S1 in place, then #280–#283 and the remaining #160/#161/#162 slices.
 Do not redo #261/#271/#274.
+
+**Tick 71 (2026-12-03 12:58, job A) — addendum:** merged **#277** (#157 S5 take/hand-back control,
+`139e88d1`), **#278** (#224 S2 split roster, `32b25195`), **#276** (#275 relay rejection log,
+`493a0bd1`), **#284** (tick-71 tester: 265 classes / 2045 tests / 0 failures, lint 0, four gates 0,
+`4ea3c0d5`) and **#285** (arch tick-71, which filed **#280**–**#283**, `75cdf49e`). **#279** (#266 S3
+capabilities) was still running Android CI at tick close — not merged, job A next tick. **Relay
+deploy pending:** the merged logging is on master but `hermes-relay.service` still runs the old code —
+restarting the user unit is blocked in an unattended cron session, so the new
+path/error/peer line is unobserved in production; #275 stays open until that restart plus a real
+201 registration and a sealed push with `message_ids`. **#225** has no PR; its WIP branch
+`issue/225-group-chats` (`1db48661`) is uncompiled and must be resumed in `wt-t71-225`.
+Do not redo #261/#271/#274/#276/#277/#278.
