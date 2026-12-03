@@ -8,6 +8,8 @@ on:
     paths:
       - android/**
       - ci/endpoint_parity.py
+      - ci/endpoint_parity_test.py
+      - ci/endpoint_parity_baseline.json
       - ci/generate_android_localization_catalog.py
       - ci/migrate_android_compose_literals.py
       - ci/android_compose_strings.py
@@ -17,6 +19,8 @@ on:
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
       - HermesMobile/Networking/Endpoints.swift
+      - HermesMobile/Networking/Hermes/HermesREST.swift
+      - HermesMobile/Features/Screen/ScreenSession.swift
       - HermesMobile/Resources/Localizable.xcstrings
       - .github/workflows/android-ci.yml
   push:
@@ -25,6 +29,8 @@ on:
     paths:
       - android/**
       - ci/endpoint_parity.py
+      - ci/endpoint_parity_test.py
+      - ci/endpoint_parity_baseline.json
       - ci/generate_android_localization_catalog.py
       - ci/migrate_android_compose_literals.py
       - ci/android_compose_strings.py
@@ -34,6 +40,8 @@ on:
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
       - HermesMobile/Networking/Endpoints.swift
+      - HermesMobile/Networking/Hermes/HermesREST.swift
+      - HermesMobile/Features/Screen/ScreenSession.swift
       - HermesMobile/Resources/Localizable.xcstrings
       - .github/workflows/android-ci.yml
 
@@ -83,6 +91,9 @@ jobs:
 
       - name: Verify endpoint parity
         run: python3 ci/endpoint_parity.py
+
+      - name: Test the endpoint parity gate
+        run: python3 ci/endpoint_parity_test.py
 
       - name: Verify localization catalog parity
         run: |
