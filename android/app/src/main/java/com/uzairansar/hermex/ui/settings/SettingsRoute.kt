@@ -432,7 +432,7 @@ fun SettingsRoute(
                     SettingsFootnote("Fades words in as a response streams. Turn off to show text instantly.")
                     SettingsDivider()
                     SettingsToggleRow(
-                        label = localizedString("Response Timestamps"),
+                        label = localizedString("Message Timestamps"),
                         iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_clock,
                         value = state.chatDisplaySettings.showsAssistantTurnTimestamps,
                         onValueChange = viewModel::setShowsAssistantTurnTimestamps,
@@ -447,7 +447,7 @@ fun SettingsRoute(
                     )
                     SettingsDivider()
                     SettingsToggleRow(
-                        label = localizedString("Wrap Code Block Lines"),
+                        label = localizedString("Wrap Lines"),
                         iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_wrap_line,
                         value = state.chatDisplaySettings.wrapsCodeBlockLines,
                         onValueChange = viewModel::setWrapsCodeBlockLines,

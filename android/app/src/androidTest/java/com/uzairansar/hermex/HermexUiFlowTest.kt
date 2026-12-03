@@ -1437,7 +1437,7 @@ class HermexUiFlowTest {
 
         composeRule.waitUntil(timeoutMillis = 5_000) { hasText("Visible answer") }
         composeRule.onNodeWithText("[Attached files: /workspace/hermex/design.pdf]", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Response Timestamps").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Message Timestamps").assertIsDisplayed()
         composeRule.onNodeWithText("Thinking").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Deep Android parity thought").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithText("kotlin").assertIsDisplayed()
@@ -2335,9 +2335,9 @@ class HermexUiFlowTest {
         composeRule.onNodeWithText("Expand Thinking by Default").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Expand Tools by Default").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Streamed Text Animation").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Response Timestamps").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Message Timestamps").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Response Speed").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Wrap Code Block Lines").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Wrap Lines").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Hide Attachment Paths").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Right-to-Left Chat Layout").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Files Button").performScrollTo().assertIsDisplayed()
