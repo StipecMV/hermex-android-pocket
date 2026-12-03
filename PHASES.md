@@ -589,8 +589,8 @@ negative check red as required, gate self-tests 13/13 and Android CI green), **#
 waiting-for-connection send row with Cancel and the lost-turn row, wired into the real
 `ChatRoute` LazyColumn) and **#236** (tester: master `e782a06f` = 224 app classes / 1723
 tests + 19 transport / 138 = 1861 tests, 0 failures/errors/skipped from the JUnit XML after
-`--rerun-tasks`, lint 0 errors, four gates exit 0). Architect **#238** (tick-55 review) is
-open and ready; it filed **#235** — the S2 screen slice has no production caller and the
+`--rerun-tasks`, lint 0 errors, four gates exit 0). Architect **#238** (tick-55 review) merged;
+it filed **#235** — the S2 screen slice has no production caller and the
 lost-turn row has no host data source (the queued row is phone-local), so #160's remaining
 row needs a transport leg, not more UI. Two WIP branches were pushed instead of leaving
 work stranded: **#239** (#223 — `HermesServerFrame.ServerRequest` + `BotServerRequest`
