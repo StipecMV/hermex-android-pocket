@@ -401,3 +401,24 @@ denominator (10 keys/PR × 17 locales, plus a gate that every `localizedString("
 resolves). #204/#205 seeded `status:todo`; #160/#161/#162/#163 stay `doing` with their
 slices ticked; #157 still `todo`; #55 closed. Next: merge #201 on green, then #53 in key
 slices, #204/#205 and the remaining epic slices. Do not redo merged rows.
+
+**Tick 47 (2026-12-03 05:25, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19 + host
+prep 1.1.20); F8/F9 are `in progress` and no sprint is closed (S2's #160, S3's #161/#162 and
+S4's #157/#163 are open with slices ticking), so nothing qualifies. Newest release stays
+`android-v1.1.20` (versionCode 51, APK+AAB); `android/app/build.gradle.kts` is already
+`1.1.20`/51 and that tag exists — no duplicate bump. **Board hygiene:** the five epics
+#160/#161/#162/#163/#157 carried neither a milestone nor a `phase:` label, so a plan view read
+them as an empty backlog; all five now carry `phase:F8` + milestone `F8 · Android parity and
+adaptations`. `docs/team/AGENT-REMEDIATION-PLAN.md` §2 now records the P0/P1 queue as COMPLETE
+with merge shas (#158 `3f25ed6e`, #159 `b125178d`, #176 `ae17782b`, #177 `bf7a78be`, #174
+`a1acbee8`, #154 `c74a7fc4`, #147 `56872f38`, #155 `e60fc74c`, #181 `86680499`) so no tick
+resumes a merged worktree. **Dependency audit:** 0 open `priority:release-fix`, no closed issue
+carries a live `status:` label, #55 closed by #199, #53 re-scoped by measurement (40 catalogue
+keys + 138 expression sites, not 2,116); #152/#63/#113 correctly blocked. **Master:** `229a0087`
+(docs-only, `[skip ci]`) sits on the four tick-47 merges; their push runs on `32974ba7`/
+`4e020a81`/`a7520913` were cancelled by the workflow's concurrency group and `19ce578a`'s run is
+the live gate, still running at tick close — master CI is **not yet confirmed green** on the
+newest code head, and no release depends on it. Next: job A merges #201 and takes #53's key
+slices, #204/#205 and #157. Do not redo merged rows.

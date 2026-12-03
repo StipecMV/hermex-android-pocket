@@ -71,9 +71,16 @@ explicitly approved both decisions on 2026-12-02:**
 
 ## 2. Mandatory Remediation Queue (Fix First — Before New Features)
 
-Job A MUST prioritize these items in order before picking generic backlog items:
+Job A MUST prioritize these items in order before picking generic backlog items.
 
-| Priority | Issue | Worktree / Branch | Required Action |
+**Queue status — COMPLETE (verified 2026-12-03, tick 47 job B).** Every row below is merged,
+tested and closed; do **not** resume those worktrees or re-open those issues. Merge shas:
+#158 `3f25ed6e` · #159 `b125178d` · #176 `ae17782b` · #177 `bf7a78be` · #174 `a1acbee8` ·
+#154 `c74a7fc4` · #147 `56872f38` · #155 `e60fc74c` · #181 `86680499`. The only 2.2.0 gates
+left are #53 (re-scoped by measurement to 40 missing keys + 138 expression sites), #62
+(checklist) and #63 (real-device smoke).
+
+| Priority | Issue | Worktree / Branch | Required Action (all done — kept for the record) |
 |---|---|---|---|
 | **P0-1** | **#158** — Chat must dial `/api/ws` gateway | `/home/hp-z6-workstation/workspace/wt-t37-158` (`issue/158-ws-gateway`) | Resume existing worktree (408 LOC + 8 new files already written). Verify compile + unit tests, ensure `HermexApplication` injects `hostTransport`, flip host-socket policy on for `.hermes` servers, commit, push, open PR. Unblocks `#155`. |
 | **P0-2** | **#159** — Push enrollment prepares host | `/home/hp-z6-workstation/workspace/wt-t37-159` (`issue/159-push-enrollment`, **PR #179**) | Check CI on PR #179 (`72ec7739`, 1364 local tests pass). Mark PR ready / merge when green and close `#159`. |
