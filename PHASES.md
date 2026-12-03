@@ -818,3 +818,19 @@ still pending/in progress at tick close. Reference honest: `UPSTREAM_PARITY_TAG=
 tag has a release; nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
 correctly blocked; #53/#62 `status:todo`). Draft PRs #253/#255/#256 are job A's, none a gate
 item. No decision needed.
+
+**Tick 65 (2026-12-03 10:22, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 is 4/22 checkboxes, S3's
+#161/#162 `doing`, S4's #157 `doing`/#163 `doing`), so no phase and no sprint qualifies. Newest
+release stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` is **green through the newest
+code merge `ee8975b4`** (#249; push run `47072323627` success) and `395f48d1` (#254; run
+`47072251814` success); the two pending `android-ci` runs are `pull_request` runs on
+`issue/241-server-request-receive`, not master, and the tip `511a9495` is docs-only. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …`
+clean. Board: 4 open PRs (#258 docs, #253/#255/#256 draft WIP — job A's), 0 open
+`priority:release-fix`, no closed issue carries a live `status:` label, all 18 open issues carry a
+milestone. Nothing to unblock: #152 stays blocked on dependency approval, #63/#113 on hardware + the
+live service-account key; #53/#62 `status:todo` (#181 landed). No decision needed.
