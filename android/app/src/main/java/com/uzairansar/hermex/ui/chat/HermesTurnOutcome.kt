@@ -133,6 +133,13 @@ data class HermesTurnOutcome(
             return next
         }
 
+        /**
+         * The failed turn's prompt as the host received it (`inflight.user`), which Retry
+         * resends: iOS `HermesChatActivity.readSnapshot` (`:280`) keeps it as `failedPrompt`,
+         * trimmed, and nil when it is blank. Null on a snapshot or frame that carries none.
+         */
+        fun retainedPrompt(payload: JsonObject?): String? = nonEmpty(payload?.get("user"))
+
         private fun fromFailureFields(fields: JsonObject): HermesTurnOutcome {
             val surface = fields["error_surface"] as? JsonObject
             return HermesTurnOutcome(

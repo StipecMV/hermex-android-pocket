@@ -94,6 +94,15 @@ class HostChatSession(
     private val _state = MutableStateFlow<HostSessionState>(HostSessionState.Idle)
     val state: StateFlow<HostSessionState> = _state.asStateFlow()
 
+    /**
+     * The last `session.resume` reply's `result`, for the chat that asked for it: its `inflight`
+     * is the failure the host still retains, so a reattach rebuilds the outcome row the live
+     * `message.complete` drew (iOS `HermesChatActivity.readSnapshot`, `:268-281`). Written on
+     * every resume, including a reconnect's, and cleared when the session closes.
+     */
+    private val _snapshot = MutableStateFlow<HostSessionSnapshot?>(null)
+    val snapshot: StateFlow<HostSessionSnapshot?> = _snapshot.asStateFlow()
+
     private val _events = MutableSharedFlow<HermesEvent>(
         extraBufferCapacity = EVENT_BUFFER,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -169,6 +178,7 @@ class HostChatSession(
             detaches = subscriptions.release(CONSUMER)
             target = null
             attached = false
+            _snapshot.value = null
             opening?.complete(HostSessionOpenResult.Failed(CLOSED_REASON))
             opening = null
             if (!silent) _state.value = HostSessionState.Idle
@@ -315,6 +325,11 @@ class HostChatSession(
                     attached = true
                     attempts = 1
                     reconnectScheduled = false
+                    // The reply is the chat's snapshot of live state, `inflight` included: the
+                    // outcome row is rebuilt from it on every attach and reconnect (iOS reads
+                    // it in `readSnapshot`). The id is the one the chat asked for, so a
+                    // compression tip the host resolved to still reaches it.
+                    if (result != null) _snapshot.value = HostSessionSnapshot(request.sessionId, result)
                     _state.value = HostSessionState.Attached(request.profile, reached, isCanonical && subscription != null)
                     opening.also { opening = null }
                 }

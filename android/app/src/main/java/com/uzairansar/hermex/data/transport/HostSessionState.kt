@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.data.transport
 
+import kotlinx.serialization.json.JsonObject
+
 /**
  * What the chat's host session is doing, for whichever screen shows it.
  *
@@ -31,3 +33,14 @@ sealed interface HostSessionOpenResult {
 
     data class Failed(val reason: String) : HostSessionOpenResult
 }
+
+/**
+ * The `result` object of one `session.resume` reply, as the host sent it — the chat's only
+ * live-state snapshot on the socket (iOS `HermesConversation`'s `lastResume`, which the turn
+ * coordinator reads with `readSnapshot`).
+ *
+ * [sessionId] is the session **asked for**, not the one the host reached: a canonical reply may
+ * resolve to a newer compression tip, and the chat that opened it is the one that must read the
+ * snapshot. Everything else is left as JSON so each reader takes only the fields it understands.
+ */
+data class HostSessionSnapshot(val sessionId: String, val result: JsonObject)
