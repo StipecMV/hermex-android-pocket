@@ -1093,3 +1093,22 @@ label, all 19 open issues carry a milestone, only #152 (dependency approval) and
 correctly blocked; one open PR, draft **#286** (#280 relay progress events, job A's). Nothing to
 unblock. Decision for the user: restart `hermes-relay.service` so the gate can measure a real 201.
 
+**Tick 73 (2026-12-03 13:36, job A):** merged **#279** (#266 S3 capabilities — carried over from
+tick 72) and the tick-73 wave: **#286** (#280 relay accepts the plugin's Live-Activity progress
+bodies on `/notify`, answers `{"result":"no_activity"}`, 60 relay tests), **#288** (#163
+same-session banner collapse keyed on the plugin's `collapse_id`, request/event id removed), **#289**
+(arch tick-73 docs), **#290** (#282 one shared `PushDeviceRegistrar` on the messaging path — the
+per-callback factory is gone, 21 registrar tests). Spawned 5 devs + tester + architect off
+`d9b5f383`; drafts **#291** (#225 S1 — room/member/capability models, 12 `groups.*` calls, pure
+`BotRoomLog`; `Part of #225`) and **#292** (#157 stop + remove-from-host — `display.stop`,
+`plugins.manage remove`, confirmation dialogs; dev hit its iteration cap before `git push`, the
+integrator pushed `8527c010` and opened it) await CI. Tester measured `master` `d9b5f383`: **266
+suites / 2074 tests / 0 failures / 0 errors** from JUnit XML with `--rerun-tasks`, lint 0 errors,
+all six CI gates exit 0 (endpoint 130 iOS/129 Android; localization 3384 keys/18 locales; literal
+migration 0; UI copy 41 baselined / 0 new). Architect **verified #279's capabilities 1:1** against
+`BotProfileEditor.swift` (real call site `BotProfileEditorScreen.kt:225` ← `EditorFields:146` ←
+`BotProfileEditorSheet:140` ← `SessionListRoute.kt:709`) and filed **#287** (relay log writes the
+unquoted path). Do not redo #279/#286/#288/#289/#290. Next: merge #291/#292 on green, then relay
+#281/#283/#287 and the remaining #157/#160–#163 slices. #275 still waits on the attended relay
+restart.
+
