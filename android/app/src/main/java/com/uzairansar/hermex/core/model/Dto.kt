@@ -200,6 +200,8 @@ data class SessionSummary(
     @SerialName("read_only") val readOnly: Boolean? = null,
     @SerialName("is_read_only") val isReadOnly: Boolean? = null,
     @SerialName("match_type") val matchType: String? = null,
+    /** The server's content-search excerpt (`match_preview`): already cut and elided. */
+    @SerialName("match_preview") val matchPreview: String? = null,
     /** A compressed chain's root id: the scan lists both the tip and the root it names. */
     @SerialName("_lineage_root_id") val lineageRootId: String? = null,
 ) {
