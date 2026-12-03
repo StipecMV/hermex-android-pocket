@@ -32,6 +32,28 @@ object BotSeen {
     fun noteReturn(bot: BotSummary, watermarks: Map<String, Double>): Map<String, Double> =
         watermark(bot, watermarks)
 
+    /**
+     * Seeds the marks after a roster read, as iOS does on every `reload`
+     * (`BotInbox.swift:669-675`): a bot that has activity but no watermark gets one, so a bot the
+     * user has never opened reads seen until its chat moves again. A mark this device already
+     * wrote is left alone, so a reload never swallows an unread dot — except for [returnedFromId],
+     * the bot the user just came back from: its mark follows the refreshed activity, because that
+     * activity was on screen while they were in the chat.
+     */
+    fun seed(
+        bots: List<BotSummary>,
+        watermarks: Map<String, Double>,
+        returnedFromId: String? = null,
+    ): Map<String, Double> {
+        var seeded = watermarks
+        for (bot in bots) {
+            val lastActive = bot.lastActiveAt ?: continue
+            if (seeded[bot.id] != null && bot.id != returnedFromId) continue
+            seeded = seeded + (bot.id to lastActive)
+        }
+        return if (seeded == watermarks) watermarks else seeded
+    }
+
     /** Reads the mark a row is compared against; null when the bot was never seen here. */
     fun watermarkFor(bot: BotSummary, watermarks: Map<String, Double>): Double? = watermarks[bot.id]
 
