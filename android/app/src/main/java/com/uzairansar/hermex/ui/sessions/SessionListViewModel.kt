@@ -329,6 +329,8 @@ class SessionListViewModel(
     private var profilesJob: Job? = null
     private var attentionJob: Job? = null
     private var archiveUndoJob: Job? = null
+    /** The archive toast's Undo window; [SessionListUiState.archiveUndo] mirrors it. */
+    private val archiveUndoWindow = SessionArchiveUndoWindow()
     private var returnedFromSessionId: String? = null
     /**
      * The chat the user is in right now (iOS `viewingSessionID`): its row reads as read
@@ -967,9 +969,76 @@ class SessionListViewModel(
     fun toggleArchive(session: SessionSummary) {
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
-        val archived = session.archived != true
-        mutate(if (archived) "Session archived." else "Session restored.") {
-            repository.archive(id, archived).mutationError("The server could not update the archive state.")
+        if (session.archived != true) {
+            archiveWithUndo(session, id)
+            return
+        }
+        mutate("Session restored.") {
+            repository.archive(id, false).mutationError("The server could not update the archive state.")
+        }
+    }
+
+    /**
+     * Archives a row and opens its Undo toast (iOS `archive(_:toastHost:)` +
+     * `showArchiveUndoToast`, `SessionListView.swift:1314-1357`): the server confirms the
+     * archive first, and only then does the toast appear, so Undo always has something to
+     * restore. iOS shows no notice for an archive — the toast is the only confirmation.
+     */
+    private fun archiveWithUndo(session: SessionSummary, id: String) {
+        if (_state.value.isMutating || _state.value.isSwitchingProfile) return
+        _state.update { it.copy(isMutating = true, error = null, notice = null) }
+        viewModelScope.launch {
+            runSuspendCatching {
+                repository.archive(id, true).mutationError("The server could not update the archive state.")
+            }
+                .onSuccess { error ->
+                    if (error != null) {
+                        _state.update { it.copy(isMutating = false, error = error) }
+                        return@onSuccess
+                    }
+                    _state.update { it.copy(isMutating = false, notice = null) }
+                    showArchiveUndo(session)
+                    refresh(clearNotice = false)
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(isMutating = false, error = error.message ?: "Session action failed.")
+                    }
+                }
+        }
+    }
+
+    /**
+     * Puts "Archived · Undo" on screen for [SessionArchiveUndoLifetimeMillis] (iOS
+     * `showArchiveUndoToast` and the `ActionToastState` clock). A newer archive replaces the
+     * toast and restarts the clock; an earlier timer leaves the newer toast alone.
+     */
+    private fun showArchiveUndo(session: SessionSummary) {
+        val undo = archiveUndoWindow.open(session)
+        _state.update { it.copy(archiveUndo = undo) }
+        archiveUndoJob?.cancel()
+        archiveUndoJob = viewModelScope.launch {
+            delay(SessionArchiveUndoLifetimeMillis)
+            if (archiveUndoWindow.expire(undo)) {
+                _state.update { it.copy(archiveUndo = null) }
+            }
+        }
+    }
+
+    /**
+     * The toast's Undo (iOS `undoArchive`, `SessionListView.swift:1362`): it takes the toast
+     * down and restores the session the archive moved. A tap that arrives after the window
+     * closed or was replaced does nothing.
+     */
+    fun undoArchive() {
+        val tapped = _state.value.archiveUndo ?: return
+        val session = archiveUndoWindow.undo(tapped) ?: return
+        archiveUndoJob?.cancel()
+        archiveUndoJob = null
+        _state.update { it.copy(archiveUndo = null) }
+        val id = session.sessionId ?: return
+        mutate("Session restored.") {
+            repository.archive(id, false).mutationError("The server could not update the archive state.")
         }
     }
 
