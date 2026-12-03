@@ -984,3 +984,20 @@ HermesMobile …` clean (exit 0). 0 open `priority:release-fix`; all open issues
 every fork-created `android-v*` tag has a release. Nothing to unblock (#113 hardware + live relay
 key, #152 dependency approval stay correctly blocked; #53/#62 `status:todo`). 2.2.0 stays gated by
 #53's expression sites, #62's checklist and F8 reaching done. No decision needed.
+
+**Tick 70 (2026-12-03 12:40, job B) — addendum: push E2E is measurably broken, filed #275.** With
+#63 and the Firebase key both in place, the gate checked the one F7 claim still marked blocked and
+found the relay refusing everything: `hermes-relay.service` is active for 23 h on
+`127.0.0.1:8788` (tailnet `:18788`) with the service-account key, its journal records **only**
+`POST -> 400` (a few `404`) every ~5 s, and `~/.hermes/state/hermes-relay-state.json` was never
+written — zero installs, zero devices, so every push is `404 unknown_install` behind the 400s. A
+scratch instance on port 18789 accepted the app's exact `registrationBody` with **201**
+(`platform=android, provenance=fcm`) and refused a plaintext push with **400
+`plaintext_not_accepted`**, so the relay contract and the Android client agree; the live caller is
+sending something refused by design. The relay logs only the status, not the path or the
+machine-readable `error`, so **#275** (`priority:release-fix`, `phase:F7`, F7 milestone) makes that
+log line its first task, then requires a real 201 against the production relay and a sealed push
+with `message_ids` before #113's device test can run. #113's body no longer claims the key/hardware
+are missing — it now records both as present and points at #275, so the phantom "blocked only on
+hardware and the key" wait cannot come back. This stands the 2.2.0 gate down until #275 is merged;
+F8/F9 and the sprints are unchanged.
