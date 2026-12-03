@@ -26,7 +26,7 @@ class ComposeLocalizedStringCatalogTest {
     )
 
     /** Keys still absent from the catalogue; each one is a later #53 slice. */
-    private val knownMissing = mapOf(
+    private val knownMissing: Map<String, Set<String>> = mapOf(
         "MoveToHermesRoute.kt" to emptySet(),
         "SettingsRoute.kt" to emptySet(),
         "OnboardingRoute.kt" to emptySet(),
