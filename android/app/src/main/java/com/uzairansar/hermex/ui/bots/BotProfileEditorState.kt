@@ -230,6 +230,13 @@ class BotProfileEditorState(
         dirtyFields().isNotEmpty()
 
     /**
+     * True once any section of a write was accepted by the host, so a caller can re-read the
+     * roster this editor changed (iOS `BotProfileEditor`'s `onSaved` revision).
+     */
+    fun savedSomething(): Boolean =
+        _ui.value.outcomes.values.any { outcome -> outcome is Outcome.Saved }
+
+    /**
      * Writes only the dirty sections (iOS `save(fields:)`). Each section's outcome follows the
      * host's own `applied` flag, and a section's baseline advances only when it was applied.
      */
