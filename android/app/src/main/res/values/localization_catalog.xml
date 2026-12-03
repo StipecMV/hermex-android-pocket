@@ -3698,6 +3698,7 @@
     <string name="l10n_a37182bf8dd849db" formatted="false">"Branch Session"</string>
     <string name="l10n_f9321cc3905c7d2d" formatted="false">"Branch list unavailable."</string>
     <string name="l10n_9e6ea5e8eaef7ed6" formatted="false">"Cached sessions and messages are scoped to the active server for offline viewing."</string>
+    <string name="l10n_5b5d3108125e92ca" formatted="false">"Checking server..."</string>
     <string name="l10n_df84985b4315284f" formatted="false">"Clarification needed"</string>
     <string name="l10n_59985e5b3d9b300a" formatted="false">"Clear Offline Cache?"</string>
     <string name="l10n_a3d8dc1f9dce8b9c" formatted="false">"Clear all messages? This cannot be undone."</string>
@@ -3763,19 +3764,24 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ was removed from this device, so its remaining chats can’t be copied."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld archived session"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld archived sessions"</string>
+    <string name="l10n_4d064726954a1748" formatted="false">"Advanced"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Always"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Background stream recovery could not start."</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Commit selected"</string>
+    <string name="l10n_a7ae36ffe31be847" formatted="false">"Connect to your self-hosted Web UI over Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Context Window"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Could not parse custom headers."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Could not reset secure storage."</string>
+    <string name="l10n_6332c9abaf956af9" formatted="false">"Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Hides the git button, the commit controls, and the file changes recap in chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatible Kanban response"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Its chats can't be moved because it is no longer configured."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Load remote image"</string>
+    <string name="l10n_4158bedc2fcd0e25" formatted="false">"Move Down"</string>
+    <string name="l10n_c6370aded9036c0e" formatted="false">"Move Up"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Name: Value"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"No Hermes server is configured. Add one in Settings, then come back."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"No webui server is configured to move."</string>
@@ -3793,6 +3799,7 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Sign in failed."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Streamed Text Animation"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Switch"</string>
+    <string name="l10n_580f6ab716ab4ca9" formatted="false">"Test Connection"</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"The record of what was sent can’t be trusted, so nothing more will be sent from it. Scan again to see what %@ still lacks."</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. Nothing more is sent until it can be read."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"This server was removed"</string>
@@ -3800,4 +3807,6 @@
     <string name="l10n_696dd6311952a353" formatted="false">"Try refreshing the Active Server settings."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Untested Hermes version %@. Hermex was tested with %@; some features may not work."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Voice dictation. Long press to record a voice note."</string>
+    <string name="l10n_8ac7aa173f261d8b" formatted="false">"What you get"</string>
+    <string name="l10n_e972ad1daa70f255" formatted="false">"Your Hermes agent, reachable from Android over Tailscale."</string>
 </resources>

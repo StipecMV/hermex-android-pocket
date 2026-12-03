@@ -3698,6 +3698,7 @@
     <string name="l10n_a37182bf8dd849db" formatted="false">"شاخ"</string>
     <string name="l10n_f9321cc3905c7d2d" formatted="false">"تبدیلیاں دستیاب نہیں ہیں۔"</string>
     <string name="l10n_9e6ea5e8eaef7ed6" formatted="false">"کیشے شدہ سیشنز اور پیغامات آف لائن دیکھنے کے لیے رکھے جاتے ہیں۔ صاف کرنے سے صرف اس سرور کا کیشے ہٹتا ہے — دیگر سرورز اور Hermes سرور متاثر نہیں ہوتے۔"</string>
+    <string name="l10n_5b5d3108125e92ca" formatted="false">"سرور کی جانچ ہو رہی ہے…"</string>
     <string name="l10n_df84985b4315284f" formatted="false">"وضاحت درکار"</string>
     <string name="l10n_59985e5b3d9b300a" formatted="false">"آف لائن کیشے صاف کریں"</string>
     <string name="l10n_a3d8dc1f9dce8b9c" formatted="false">"موجودہ گفتگو صاف کریں"</string>
@@ -3763,19 +3764,24 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ کو اس ڈیوائس سے ہٹا دیا گیا، اس لیے اس کی باقی چیٹس کاپی نہیں ہو سکتیں۔"</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld محفوظ شدہ سیشن"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld محفوظ شدہ سیشنز"</string>
+    <string name="l10n_4d064726954a1748" formatted="false">"جدید"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"ہمیشہ"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ?? ????? ???? ???? ?? ????"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"منتخب کو کمٹ کریں"</string>
+    <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale کے ذریعے اپنے سیلف ہوسٹڈ Web UI سے منسلک ہوں۔"</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"سیاق ونڈو"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"??? ????? ????? ?? ???? ???? ?? ????"</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"????? ??????? ?? ??? ???? ?? ????"</string>
+    <string name="l10n_6332c9abaf956af9" formatted="false">"اپنے ایجنٹ کی واپس کردہ درست HTTPS Tailscale Serve URL درج کریں، مثلاً `https://server.tailnet-name.ts.net`۔"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"فلٹرز"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ????? ?????? ???? ???? ???? ???? ?? ??? ???? ?? ?? ??? ?? ????? ???? ?????? ???? ??? ????? ??? ??? ????? ????? ?? ????? ???"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git بٹن، کمٹ کنٹرولز اور چیٹ میں فائل تبدیلیوں کا خلاصہ چھپاتا ہے۔"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"غیر موافق Kanban جواب"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"اس کی چیٹس منتقل نہیں کی جا سکتیں کیونکہ یہ اب کنفیگر نہیں ہے۔"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"ریموٹ تصویر لوڈ کریں"</string>
+    <string name="l10n_4158bedc2fcd0e25" formatted="false">"نیچے منتقل کریں"</string>
+    <string name="l10n_c6370aded9036c0e" formatted="false">"اوپر منتقل کریں"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"نام: قدر"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"کوئی Hermes سرور کنفیگر نہیں ہے۔ ترتیبات میں ایک شامل کریں، پھر واپس آئیں۔"</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"منتقلی کے لیے کوئی webui سرور کنفیگر نہیں ہے۔"</string>
@@ -3793,6 +3799,7 @@
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"???? ??? ????? ?? ????"</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"اسٹریم شدہ متن کی اینیمیشن"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبدیل کریں"</string>
+    <string name="l10n_580f6ab716ab4ca9" formatted="false">"کنکشن کی جانچ کریں"</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"جو کچھ بھیجا گیا اس کے ریکارڈ پر بھروسا نہیں کیا جا سکتا، اس لیے اس سے مزید کچھ نہیں بھیجا جائے گا۔ یہ دیکھنے کے لیے دوبارہ اسکین کریں کہ %@ میں ابھی کیا کمی ہے۔"</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"یہ ڈیوائس ابھی منتقلی کی پیش رفت نہیں پڑھ سکتا، جو اس کے اسٹوریج کے پہلی بار ان لاک ہونے سے پہلے ہو سکتا ہے۔ جب تک اسے پڑھا نہ جا سکے، مزید کچھ نہیں بھیجا جاتا۔"</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"یہ سرور ہٹا دیا گیا"</string>
@@ -3800,4 +3807,6 @@
     <string name="l10n_696dd6311952a353" formatted="false">"فعال سرور کی ترتیبات کو تازہ کرنے کی کوشش کریں۔"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"غیر آزمودہ Hermes ورژن %@۔ Hermex کا %@ کے ساتھ تجربہ کیا گیا ہے؛ کچھ خصوصیات کام نہیں کر سکتیں۔"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"صوتی املا۔ صوتی نوٹ ریکارڈ کرنے کے لیے دیر تک دبائیں۔"</string>
+    <string name="l10n_8ac7aa173f261d8b" formatted="false">"آپ کو کیا ملتا ہے"</string>
+    <string name="l10n_e972ad1daa70f255" formatted="false">"آپ کا Hermes ایجنٹ، Android سے Tailscale کے ذریعے قابل رسائی۔"</string>
 </resources>

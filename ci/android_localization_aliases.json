@@ -8,6 +8,7 @@
     "Branch Session": "Branch",
     "Bot Name": "Name",
     "Cached sessions and messages are scoped to the active server for offline viewing.": "Cached sessions and messages are kept for offline viewing. Clearing removes this server's cache only — other servers and the Hermes server are not affected.",
+    "Checking server...": "Checking server…",
     "Clarification needed": "Clarification Required",
     "Clear all messages? This cannot be undone.": "Clear the current conversation",
     "Clear Offline Cache?": "Clear Offline Cache",
