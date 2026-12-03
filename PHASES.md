@@ -423,3 +423,19 @@ pending — GitHub keeps only the newest queued run per concurrency group, expec
 and `19ce578a`'s run (`47034976568`) **completed success** at 04:41Z, so `master` is **green
 through the newest code head**; no release depends on it either way. Next: job A merges #201 and takes #53's key
 slices, #204/#205 and #157. Do not redo merged rows.
+
+**Tick 48 (2026-12-03 05:52, job B):** release gate — **queue empty, no release cut**. Every
+`done` row carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+stay `in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 are
+open with slices ticking; #113 blocked). Newest release stays `android-v1.1.20`
+(versionCode 51, APK+AAB); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag
+exists — no duplicate bump. **Master advanced past the tick-47 note:** #201 merged
+(`a9665008`, chat plan strip + queued-prompt rows), then #206 tester (`a5c12c20`) and #207
+architect (`97aeee28`); Android CI on the newest code head `a9665008` = **success**
+(run `47037375686`), so master is green. Board: 0 open PRs, 0 open `priority:release-fix`,
+no closed issue carries a live `status:` label, and all 12 open issues carry an F8/F9
+milestone. Dependency audit: nothing to unblock — #53/#62 are `status:todo` (#181 landed),
+#55 closed by #199, #152/#63/#113 stay blocked (dependency approval / hardware + live key).
+Next: job A takes #53 key slices, #204/#205 and the #160–#163 slices. Do not redo merged
+rows; 2.2.0 stays gated by F8/F9 reaching `done`.
