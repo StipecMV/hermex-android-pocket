@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.screen
 
+import com.uzairansar.hermex.core.network.ApiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -30,11 +31,10 @@ import kotlin.time.Duration.Companion.seconds
  * `suspend()` delivers late; a lease reply about a hold still updates the saved hold, which is
  * the host's truth rather than this view's.
  *
- * **This slice is viewing only.** No keyboard or pointer bytes are produced, and take/hand-back
- * control is not offered: `ScreenSession.swift`'s `takeOver`, `handBack`, `forceHandBack`, input
- * and plugin install/restart/remove are the next slice's. What is here is the lifecycle those
- * actions need, and the four testing entry points its route calls: [open], [suspend],
- * [returnToForeground] and [leave].
+ * Taking and handing back control is here, ported from `takeOver`, `handBack` and
+ * `forceHandBack` (`ScreenSession.swift:875-985`). Keyboard and pointer input, and the plugin's
+ * install/restart/remove, are still the next slice's; a `keepControl` that nudges the plugin's
+ * pointer needs the input queue, so the idle prompt's button waits for it too.
  *
  * Threading: call from the session's own dispatcher (the Screen route's main scope);
  * [scope] carries the stream, the backoff waits and the idle timer.
@@ -111,7 +111,9 @@ internal class ScreenSession(
         SomeoneTookOver,
         HandedBackAutomatically,
         ReturnedToBot,
+        TakeOverFailed,
         HandBackFailed,
+        ForceFailed,
     }
 
     /**
@@ -534,6 +536,109 @@ internal class ScreenSession(
         } finally {
             if (wait === job) wait = null
         }
+    }
+
+    // MARK: - Control
+
+    /**
+     * Take Over. The bot's tools answer `human_has_control` from the host's reply on. The hold is
+     * saved first, so a phone that suspends before the reply can still find it on return
+     * (`ScreenSession.swift:875-911`).
+     */
+    fun takeOver() {
+        val viewer = viewerId ?: return
+        val owner = generation
+        val taken = options.now()
+        val source = sourceFlow.value
+        options.holds.save(
+            ScreenHold(listOf(viewer), isConfirmed = false, lastInputEpochMillis = taken, source = source),
+            options.serverKey,
+            profile,
+        )
+        scope.launch {
+            try {
+                val lease = calls.acquire(source, viewer)
+                if (!lease.isHeldBy(viewer)) {
+                    // iOS's `BotFailure.unsupported`: the host took it but won't say this id holds it.
+                    options.holds.forget(listOf(viewer), options.serverKey, profile)
+                    if (owner == generation) noticeFlow.value = Notice.TakeOverFailed
+                    return@launch
+                }
+                // A late reply can't replace what's been saved since, or bring back what's been released.
+                if (hold?.viewerIds == listOf(viewer)) {
+                    options.holds.save(
+                        ScreenHold(listOf(viewer), isConfirmed = true, lastInputEpochMillis = taken, source = source),
+                        options.serverKey,
+                        profile,
+                    )
+                }
+                if (owner != generation) return@launch
+                lastInput = taken
+                noticeFlow.value = null
+                setControl(Control.Mine)
+                startIdleTimer()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: ScreenRefusal) {
+                // The host answered no.
+                options.holds.forget(listOf(viewer), options.serverKey, profile)
+                if (owner == generation) noticeFlow.value = Notice.TakeOverFailed
+            } catch (refused: ApiError.Http) {
+                if (refused.statusCode == 409) {
+                    // The plugin's `viewer_mismatch`: this connection's `/observe` didn't mint it.
+                    options.holds.forget(listOf(viewer), options.serverKey, profile)
+                    if (owner == generation) noticeFlow.value = Notice.TakeOverFailed
+                } else {
+                    // The reply was lost, so it may have landed. The next status read settles that.
+                    if (owner == generation) {
+                        noticeFlow.value = Notice.TakeOverFailed
+                        restart()
+                    }
+                }
+            } catch (_: Throwable) {
+                // The reply was lost, so it may have landed. The next status read settles that.
+                if (owner == generation) {
+                    noticeFlow.value = Notice.TakeOverFailed
+                    restart()
+                }
+            }
+        }
+    }
+
+    /** Hand Back. It counts as done only when the host's lease says this phone no longer holds. */
+    fun handBack() {
+        val hold = hold ?: return
+        val owner = generation
+        scope.launch { release(hold, owner) }
+    }
+
+    /**
+     * Clears whoever holds the screen, for a takeover nobody will end: the bot is blocked until
+     * someone does, and stock leases never expire. It sends no id, so it needs no hold of its own
+     * (`ScreenSession.swift:920-936`).
+     */
+    fun forceHandBack() {
+        val owner = generation
+        scope.launch {
+            try {
+                val lease = calls.releaseAny(sourceFlow.value)
+                options.holds.save(null, options.serverKey, profile)
+                if (owner != generation) return@launch
+                apply(lease)
+                noticeFlow.value = null
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                if (owner != generation) return@launch
+                noticeFlow.value = Notice.ForceFailed
+            }
+        }
+    }
+
+    /** Re-reads the host after a reply that may have landed (`ScreenSession.swift:503-506`). */
+    private fun restart() {
+        if (stream == null) return
+        open()
     }
 
     // MARK: - Lease

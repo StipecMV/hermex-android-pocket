@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,8 +66,8 @@ private const val FRAME_POLL_MILLIS = 50L
  * screen and the app is in the foreground — iOS's `.onAppear`/`.onDisappear`/`scenePhase`
  * (`:52-64`) are the lifecycle events below.
  *
- * **This slice is watch-only.** Take Over, Hand Back, the keyboard and the trackpad are the next
- * slice's, so a live screen shows the picture and who holds it and offers no control of its own.
+ * Take Over, Hand Back and the force Hand Back are here; the keyboard and the trackpad are the
+ * input slice's, so the picture does not take touches yet.
  */
 @Composable
 internal fun ScreenRoute(
@@ -90,6 +90,7 @@ internal fun ScreenRoute(
 
     val frames = viewModel.frames
     var picture by remember { mutableStateOf<RfbFrame?>(null) }
+    var isConfirmingForce by remember { mutableStateOf(false) }
 
     // The frames are kept outside the flows so a frame never invalidates the whole screen
     // (`ScreenSession.ScreenFrames`); this is the one place that turns a new one into state.
@@ -133,7 +134,14 @@ internal fun ScreenRoute(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        ScreenHeader(title = environment.title, source = source, onClose = close)
+        ScreenHeader(
+            title = environment.title,
+            source = source,
+            control = control,
+            notice = notice,
+            onClose = close,
+            onHandBack = viewModel::handBack,
+        )
         val body = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
@@ -149,15 +157,45 @@ internal fun ScreenRoute(
                 notice = notice,
                 isHostLocked = isHostLocked,
                 canUnlockHost = canUnlockHost,
+                onTakeOver = viewModel::takeOver,
+                onForceHandBack = { isConfirmingForce = true },
                 modifier = body,
             )
         } else {
             ScreenNoticeBody(
                 state = state,
+                control = control,
                 onCheckAgain = viewModel::open,
+                onForceHandBack = { isConfirmingForce = true },
                 modifier = body,
             )
         }
+    }
+
+    if (isConfirmingForce) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingForce = false },
+            title = { Text(localizedString("Hand back for whoever holds this screen?")) },
+            text = { Text(localizedString("They lose control at once, and the bot carries on.")) },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingForce = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingForce = false
+                        viewModel.forceHandBack()
+                    },
+                ) {
+                    Text(
+                        localizedString("Hand Back (Force)"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -165,20 +203,35 @@ internal fun ScreenRoute(
 private fun ScreenHeader(
     title: String,
     source: com.uzairansar.hermex.data.screen.ScreenSource,
+    control: ScreenSession.Control,
+    notice: ScreenSession.Notice?,
     onClose: () -> Unit,
+    onHandBack: () -> Unit,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        HermexIconButton(localizedString("Close"), "\u00d7", onClose)
+        // iOS's cancellation slot: closing while holding would hand back, so the button says so.
+        // A hand-back that failed offers the way out too, or a dead link would trap the user here
+        // (`ScreenView.swift:67-78`).
+        Box(Modifier.align(Alignment.CenterStart)) {
+            if (control == ScreenSession.Control.Mine && notice != ScreenSession.Notice.HandBackFailed) {
+                HermexPillButton(
+                    label = localizedString("Hand Back"),
+                    onClick = onHandBack,
+                )
+            } else {
+                HermexIconButton(localizedString("Close"), "\u00d7", onClose)
+            }
+        }
         Column(
             modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 104.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -202,8 +255,6 @@ private fun ScreenHeader(
                 )
             }
         }
-        // The header is symmetric so the title stays centred: no action sits opposite Close in S4.
-        Spacer(Modifier.width(44.dp))
     }
 }
 
@@ -220,6 +271,8 @@ private fun LiveScreen(
     notice: ScreenSession.Notice?,
     isHostLocked: Boolean,
     canUnlockHost: Boolean,
+    onTakeOver: () -> Unit,
+    onForceHandBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -279,6 +332,25 @@ private fun LiveScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+            if (control != ScreenSession.Control.Mine) {
+                // iOS disables Take Over until the stream is live, or while a locked host can't be
+                // unlocked from here (`ScreenView.swift:322-330`).
+                HermexPillButton(
+                    label = localizedString("Take Over"),
+                    onClick = onTakeOver,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = phase == ScreenSession.Phase.Live && (!isHostLocked || canUnlockHost),
+                    filled = true,
+                )
+                if (control == ScreenSession.Control.Other) {
+                    HermexPillButton(
+                        label = localizedString("Hand Back (Force)"),
+                        onClick = onForceHandBack,
+                        modifier = Modifier.fillMaxWidth(),
+                        outlinedContentColor = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
     }
 }
@@ -325,7 +397,9 @@ private fun StatusPill(label: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ScreenNoticeBody(
     state: ScreenNoticeState,
+    control: ScreenSession.Control,
     onCheckAgain: () -> Unit,
+    onForceHandBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -401,6 +475,23 @@ private fun ScreenNoticeBody(
                 label = localizedString("Check Again"),
                 onClick = onCheckAgain,
                 filled = true,
+            )
+        }
+        // A takeover on a screen with no stream: the bot stays blocked until someone ends it
+        // (`ScreenView.swift:345-356`).
+        if (control == ScreenSession.Control.Other && state.allowsForceHandBack) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = localizedString("Another session holds control, so the bot is blocked until someone hands back."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            HermexPillButton(
+                label = localizedString("Hand Back (Force)"),
+                onClick = onForceHandBack,
+                outlinedContentColor = MaterialTheme.colorScheme.error,
             )
         }
     }

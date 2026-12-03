@@ -1,11 +1,13 @@
 package com.uzairansar.hermex.data.screen
 
 import com.uzairansar.hermex.data.secure.SecretStore
+import com.uzairansar.hermex.transport.HermesCalls
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -203,6 +205,131 @@ class ScreenSessionTest {
     }
 
     @Test
+    fun takingOverAcquiresTheViewerIdAndSavesAConfirmedHold() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        val calls = FakeCalls()
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+
+        session.takeOver()
+        runCurrent()
+
+        assertEquals(listOf("viewer-1"), calls.acquires)
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+        val hold = holds.hold(SERVER, PROFILE)
+        assertEquals(listOf("viewer-1"), hold?.viewerIds)
+        assertTrue("the host answered for it", hold?.isConfirmed == true)
+        assertNull(session.notice.value)
+    }
+
+    @Test
+    fun aRefusedTakeOverForgetsTheHoldAndSaysSo() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        val calls = FakeCalls()
+        calls.acquireFailure = ScreenRefusal(
+            ScreenCallFailure(HermesCalls.ERROR_DISPLAY, refusal = "someone_holds", message = null),
+        )
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+
+        session.takeOver()
+        runCurrent()
+
+        assertNull("nothing was taken", holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+        assertEquals(ScreenSession.Notice.TakeOverFailed, session.notice.value)
+    }
+
+    @Test
+    fun aTakeOverWhoseReplyWasLostReadsTheHostAgain() = runTest {
+        val calls = FakeCalls()
+        calls.acquireFailure = IOException("the reply never came")
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+
+        session.takeOver()
+        runCurrent()
+
+        assertEquals("the lost reply may have landed, so the host is read again", 2, calls.observations.size)
+        assertEquals(listOf("viewer-1"), calls.acquires)
+    }
+
+    @Test
+    fun handingBackReleasesTheHoldAndReturnsControl() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-old"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-old")))
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        session.handBack()
+        runCurrent()
+
+        assertEquals("the hold moves to the new viewer id, and that is what is released", listOf(listOf("viewer-1")), calls.releases)
+        assertNull(holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+    }
+
+    @Test
+    fun aFailedHandBackKeepsTheHoldAndSaysTheBotStaysPaused() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-1"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-1")))
+        calls.releaseFailure = IOException("the host never answered")
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        session.handBack()
+        runCurrent()
+
+        assertEquals("a hand-back counts only when the lease says it went", ScreenSession.Control.Mine, session.control.value)
+        assertNotNull("the hold is kept for the retry", holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Notice.HandBackFailed, session.notice.value)
+    }
+
+    @Test
+    fun forceHandBackClearsWhoeverHoldsItWithoutAHoldOfItsOwn() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")))
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+
+        session.forceHandBack()
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.releaseAnyCalls)
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+        assertNull(session.notice.value)
+    }
+
+    @Test
+    fun aFailedForceHandBackSaysSo() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")))
+        calls.releaseAnyFailure = IOException("the host never answered")
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+
+        session.forceHandBack()
+        runCurrent()
+
+        assertEquals(ScreenSession.Notice.ForceFailed, session.notice.value)
+        assertEquals("nothing says it moved", ScreenSession.Control.Other, session.control.value)
+    }
+
+    @Test
     fun anIdleHoldHandsBackAtTheLimit() = runTest {
         val holds = ScreenHoldStore(MemorySecrets())
         holds.save(ScreenHold(listOf("viewer-1"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
@@ -344,11 +471,16 @@ class ScreenSessionTest {
         var acquireAnswer: (String) -> ScreenLease = { viewer ->
             ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash(viewer))
         }
+        var acquireFailure: Throwable? = null
         var releaseAnswer: ScreenLease = ScreenLease(ScreenLease.Holder.Agent, null)
+        var releaseFailure: Throwable? = null
+        var releaseAnyAnswer: ScreenLease = ScreenLease(ScreenLease.Holder.Agent, null)
+        var releaseAnyFailure: Throwable? = null
 
         val observations = mutableListOf<ScreenSource>()
         val acquires = mutableListOf<String>()
         val releases = mutableListOf<List<String>>()
+        val releaseAnyCalls = mutableListOf<ScreenSource>()
         val urls = mutableListOf<String>()
         val sockets = mutableListOf<ScriptedRfbSocket>()
         var closeCount = 0
@@ -369,15 +501,21 @@ class ScreenSessionTest {
 
         override suspend fun acquire(source: ScreenSource, viewerId: String): ScreenLease {
             acquires += viewerId
+            acquireFailure?.let { throw it }
             return acquireAnswer(viewerId)
         }
 
         override suspend fun release(source: ScreenSource, viewerIds: List<String>): ScreenLease {
             releases += viewerIds
+            releaseFailure?.let { throw it }
             return releaseAnswer
         }
 
-        override suspend fun releaseAny(source: ScreenSource): ScreenLease = releaseAnswer
+        override suspend fun releaseAny(source: ScreenSource): ScreenLease {
+            releaseAnyCalls += source
+            releaseAnyFailure?.let { throw it }
+            return releaseAnyAnswer
+        }
 
         override suspend fun pluginState(): ScreenPlugin.State = pluginState
 

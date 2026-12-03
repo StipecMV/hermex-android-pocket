@@ -149,6 +149,38 @@ class ScreenPresentationTest {
     }
 
     @Test
+    fun `a stale takeover is cleared only where control can be read without a stream`() {
+        listOf(
+            ScreenSession.Phase.PluginNotInstalled,
+            ScreenSession.Phase.PluginNeedsRestart(canRestart = false),
+            ScreenSession.Phase.PluginFailed,
+            ScreenSession.Phase.HostRefused("no screen"),
+            ScreenSession.Phase.DriverProblem("no capture"),
+            ScreenSession.Phase.PermissionsMissing(accessibility = true, screenRecording = false),
+        ).forEach { phase ->
+            assertTrue(
+                "${phase::class.simpleName} offers the force Hand Back, as iOS's staleTakeover does",
+                screenNoticeFor(phase)?.allowsForceHandBack == true,
+            )
+        }
+        listOf(
+            ScreenSession.Phase.Connecting,
+            ScreenSession.Phase.Stopped,
+            ScreenSession.Phase.Starting,
+            ScreenSession.Phase.Blocked("too little memory"),
+            ScreenSession.Phase.NeedsPackages(null),
+            ScreenSession.Phase.PluginBusy,
+            ScreenSession.Phase.Unavailable,
+            ScreenSession.Phase.Failed,
+        ).forEach { phase ->
+            assertFalse(
+                "${phase::class.simpleName} has no takeover to clear",
+                screenNoticeFor(phase)?.allowsForceHandBack == true,
+            )
+        }
+    }
+
+    @Test
     fun `the pill names whose control it is, a reconnect first`() {
         assertEquals(
             "Reconnecting",
