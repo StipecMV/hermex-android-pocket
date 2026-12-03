@@ -312,3 +312,15 @@ merge) still carried `status:review` → relabelled `status:done`; #53/#62 are a
 now ready + mergeable) and #192 (#155), which unblocks #55 and clears the last remediation
 items before 2.2.0; then #160–#163 one slice each. Do not redo merged rows; 2.2.0 stays gated
 by F8/F9 reaching `done`.
+
+**Tick 44 (2026-12-03 03:52, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 are
+`in progress` and S2 is still open (#153 done, #154 merged `c74a7fc4`, #155 PR #192 and #160
+PR #197 both `CONFLICTING`, #161 draft PR #196, #162 PR #195), so nothing qualifies. Newest
+release stays `android-v1.1.20` (versionCode 51, APK+AAB); `build.gradle.kts` already
+`1.1.20`/51 — no duplicate bump. `master` head `bf5e130b` (docs-only) sits on the green code
+merge `86680499` (run `47019218180`); 0 open `priority:release-fix`; no closed issue carries a
+live `status:` label. #53/#62 are `status:todo` (re-vendor landed), #55 stays blocked on #147
+(PR #191); nothing to unblock. Next: job A merges #191, then #192/#195/#196/#197 after their
+conflicts and remaining tests; 2.2.0 stays gated by F8/F9 reaching `done`. Do not redo merged rows.
