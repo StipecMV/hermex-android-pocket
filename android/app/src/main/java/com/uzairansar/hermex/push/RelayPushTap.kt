@@ -47,6 +47,13 @@ data class RelayPushDestination(
             }
             if (opensParent) append("&${RelayPushTap.SUBAGENT_PARAMETER}=${RelayPushTap.SUBAGENT_VALUE}")
         }
+
+    /**
+     * Leaves the Profile out: a banner's content must never be printed, and a Profile name is
+     * the user's own copy (the preview test holds this).
+     */
+    override fun toString(): String =
+        "RelayPushDestination(serverKey=$serverKey, sessionId=$sessionId, opensParent=$opensParent)"
 }
 
 /**

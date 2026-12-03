@@ -33,12 +33,14 @@ class RelayPushTapTest {
         installKey: String = installKeyOne,
         sessionId: String? = "session-9",
         source: String? = "bot",
+        isSubagent: Boolean = false,
     ) = RelayPushPayload(
         installHash = PushInstallHash.of(installKey),
         sessionId = sessionId,
         source = source,
         kind = "reply",
         sealed = null,
+        isSubagent = isSubagent,
     )
 
     @Test
@@ -92,11 +94,55 @@ class RelayPushTapTest {
     }
 
     @Test
-    fun aWebuiOrUnknownSourceDoesNotOpenAChat() {
-        assertNull(RelayPushTap.destination(payload(source = "webui"), pairings))
-        assertNull(RelayPushTap.destination(payload(source = "other"), pairings))
+    fun everySourceOpensTheSessionItNames() {
+        // iOS `PushNotificationRouter.link`: a webui push opens its webui session
+        // (`webuiDestination`), and bot/other/older-payload pushes open their Hermes session
+        // (`hermesDestination`). Android has one chat route and the server's kind decides its
+        // transport, so all three resolve to the same destination shape.
+        assertEquals("server-1", RelayPushTap.destination(payload(source = "webui"), pairings)?.serverKey)
+        assertEquals("server-1", RelayPushTap.destination(payload(source = "other"), pairings)?.serverKey)
+        assertEquals("server-1", RelayPushTap.destination(payload(source = "bot"), pairings)?.serverKey)
         // A missing source is an older plugin: the session id is still trustworthy.
         assertEquals("server-1", RelayPushTap.destination(payload(source = null), pairings)?.serverKey)
+    }
+
+    @Test
+    fun aSubagentPushAsksForTheParentConversation() {
+        val destination = RelayPushTap.destination(
+            payload(isSubagent = true),
+            pairings,
+            activeServerKey = null,
+        )
+
+        assertEquals(true, destination?.opensParent)
+        assertEquals(
+            "hermes-agent://chat?serverId=server-1&sessionId=session-9&subagent=1",
+            destination?.uri,
+        )
+        assertEquals(destination, destination?.let { RelayPushTap.parse(it.uri) })
+    }
+
+    @Test
+    fun aWebuiSubagentPushNeverAsksForAParent() {
+        // iOS reads `is_subagent` only in `hermesDestination`, whose guard excludes webui.
+        val destination = RelayPushTap.destination(payload(source = "webui", isSubagent = true), pairings)
+
+        assertEquals(false, destination?.opensParent)
+        assertEquals(
+            "hermes-agent://chat?serverId=server-1&sessionId=session-9",
+            destination?.uri,
+        )
+    }
+
+    @Test
+    fun thePreviewProfileTravelsWithTheTap() {
+        val destination = RelayPushTap.destination(payload(), pairings, profile = "work")
+        val defaultProfile = RelayPushTap.destination(payload(), pairings, profile = "")
+
+        assertEquals("hermes-agent://chat?serverId=server-1&sessionId=session-9&profile=work", destination?.uri)
+        assertEquals(destination, destination?.let { RelayPushTap.parse(it.uri) })
+        // An empty value is the host's default Profile, which is not "no Profile".
+        assertEquals("", RelayPushTap.parse(defaultProfile!!.uri)?.profile)
     }
 
     @Test
