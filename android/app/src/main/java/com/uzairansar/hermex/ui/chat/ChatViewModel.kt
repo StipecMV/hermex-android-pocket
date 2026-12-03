@@ -396,13 +396,20 @@ data class ChatUiState(
     /** Prompts the user queued while a turn was running (iOS `queuedPrompts`). */
     val queuedDrafts: List<QueuedDraft> = emptyList(),
     /**
+     * The admissions a canonical host holds for later turns, in the order it runs them
+     * (iOS `queuedPrompts`, from its `pending`; #235). A prompt queued on another client shows
+     * here, unlike [queuedDrafts], which is only this phone's queue.
+     */
+    val queuedPrompts: List<QueuedPrompt> = emptyList(),
+    /**
      * The plain-text Send held for the reconnect (iOS `waitingSend`): its dimmed bubble waits at
      * the transcript's end with Cancel, and it goes out once the chat is live again.
      */
     val waitingSend: WaitingSend? = null,
     /**
-     * A turn the host lost across its restart (iOS `lostTurn`): its row replaces the reply that
-     * never came, and the queued prompts behind it wait until Discard.
+     * A turn the host lost across its restart (iOS `lostTurn`, from its `pending` status
+     * `unknown`; #235): its row replaces the reply that never came, and the queued prompts
+     * behind it wait until Discard.
      */
     val lostTurn: LostTurn? = null,
     /** The plan was revised in the turn the chat is showing (`HermesChatActivity.planTurn.turn == turn`). */
@@ -543,6 +550,8 @@ class ChatViewModel internal constructor(
      * `stopped` withdrawal stays silent meanwhile (iOS `HermesChatRequests.isStoppingHere`).
      */
     private var isStoppingHere = false
+    /** A Discard is on its way: a second tap sends nothing (iOS `isDiscardingLostTurn`). */
+    private var isDiscardingLostTurn = false
     /**
      * True when the host socket was the chosen transport but would not open. The chat then
      * keeps the SSE stream, which is the fallback every non-dashboard host already uses.
@@ -670,6 +679,9 @@ class ChatViewModel internal constructor(
         hostTranscript.apply(event).forEach { change -> applyHostTranscriptChange(change) }
         when (event) {
             is HermesEvent.TodoUpdated -> applyPlanPayload(event.payload)
+            // The host's live state carries its `pending` admissions: the queued and lost rows
+            // have no event of their own (#235, iOS `applyInfo`).
+            is HermesEvent.SessionInfo -> applyHostPending(event.payload["pending"])
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
@@ -1024,6 +1036,23 @@ class ChatViewModel internal constructor(
                     )
                 }
                 _state.update { current ->
+                    // A queued admission opening its turn leaves the queued area and joins the
+                    // transcript as its prompt's row (iOS `beginTurn(prompt:)`; #1602). A host
+                    // turn with no admission starts the first queued prompt, as a dashboard's
+                    // one slot does.
+                    val startsOwnSend = change.admissionId == null && current.isStreaming
+                    val startedPrompt = when {
+                        change.admissionId != null ->
+                            current.queuedPrompts.firstOrNull { it.admissionId == change.admissionId }
+                        startsOwnSend -> null
+                        else -> current.queuedPrompts.firstOrNull()
+                    }
+                    val queuedPrompts = when {
+                        change.admissionId != null ->
+                            current.queuedPrompts.filterNot { it.admissionId == change.admissionId }
+                        startsOwnSend -> current.queuedPrompts
+                        else -> emptyList()
+                    }
                     val messages = current.messages.mapNotNull { message ->
                         when {
                             message.id != STREAMING_ASSISTANT_ID -> message
@@ -1032,9 +1061,24 @@ class ChatViewModel internal constructor(
                             else -> message.copy(id = null)
                         }
                     }.toMutableList()
+                    startedPrompt?.let { prompt ->
+                        // A send's own admission can be listed as queued just before it starts;
+                        // its optimistic row is already on screen (iOS `submittingText`).
+                        val alreadyShown = current.isStreaming &&
+                            current.messages.lastOrNull { it.role == "user" }?.displayText?.trim() == prompt.text.trim()
+                        if (!alreadyShown) {
+                            messages += ChatMessage(
+                                id = "local-${prompt.admissionId}",
+                                role = "user",
+                                content = prompt.text,
+                                timestamp = (System.currentTimeMillis() / 1000.0),
+                            )
+                        }
+                    }
                     messages += ChatMessage(id = STREAMING_ASSISTANT_ID, role = "assistant", content = "")
                     current.copy(
                         messages = messages,
+                        queuedPrompts = queuedPrompts,
                         isStreaming = true,
                         liveReasoning = "",
                         liveToolActivity = null,
@@ -1403,6 +1447,11 @@ class ChatViewModel internal constructor(
         // instead of vanishing (iOS `HermesChatActivity.readSnapshot`). It is read for the
         // session asked for, so another chat's attach can never fill this one's row.
         hostStateJobs = listOf(
+            // The attach's snapshot is the host's live state, `pending` included: subscribed before
+            // opening so the reply's queued and lost admissions are never missed (#235).
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                repository.hostSessionAttachSnapshots().collect { snapshot -> applyHostPending(snapshot["pending"]) }
+            },
             viewModelScope.launch {
                 repository.hostSessionSnapshot.collect { snapshot ->
                     if (snapshot == null || snapshot.sessionId != sessionId) return@collect
@@ -2461,12 +2510,60 @@ class ChatViewModel internal constructor(
         persistPendingState(durable = true)
     }
 
-    /** Discard on the lost turn's row: the queued prompts behind it run. */
+    /**
+     * A canonical host's `pending` admissions (iOS `applyPending`, #1602): the queued prompts
+     * in the order it runs them, and the first turn it lost across a restart. Fed from the
+     * attach snapshot and from `session.info`, so it survives an app kill. A payload without a
+     * `pending` array leaves what the chat already shows alone; an empty one clears both rows.
+     */
+    private fun applyHostPending(pending: kotlinx.serialization.json.JsonElement?) {
+        val projection = HermesPendingAdmissions.read(pending) ?: return
+        val lost = projection.lostTurn?.let { row ->
+            LostTurn(
+                // Its bubble only when the transcript doesn't already end on that prompt.
+                prompt = row.text.takeIf { !transcriptEndsOnPrompt(_state.value.messages, it) },
+                admissionId = row.admissionId,
+                generation = row.generation,
+            )
+        }
+        _state.update { it.copy(queuedPrompts = projection.queuedPrompts, lostTurn = lost) }
+    }
+
+    /**
+     * Discard on a lost turn's row (iOS `discardLostTurn`, #1602, decision 4): acknowledge the
+     * lost admission with its own generation, so the prompts queued behind it run. Sent once,
+     * from the tap; the host's next `pending` retires the row. Never resends the lost prompt.
+     */
     fun discardLostTurn() {
-        if (_state.value.lostTurn == null) return
-        _state.update { it.copy(lostTurn = null) }
-        persistPendingState()
-        drainQueuedSlashMessageIfIdle()
+        val lost = _state.value.lostTurn ?: return
+        // A second tap while the first is on its way sends nothing.
+        if (isDiscardingLostTurn) return
+        isDiscardingLostTurn = true
+        viewModelScope.launch {
+            try {
+                val params = HermesCalls.promptResolveUnknown(
+                    sessionId = _state.value.hostSessionId ?: sessionId,
+                    admissionId = lost.admissionId,
+                    fence = HermesFence(
+                        profile = _state.value.hostSessionProfile
+                            ?: _state.value.selectedProfile?.name
+                            ?: _state.value.sessionProfile
+                            ?: "default",
+                        generation = lost.generation,
+                    ),
+                )
+                if (repository.sendOnHostSocket(HermesMethod.PromptResolveUnknown, params)) {
+                    // The next `pending` says whether it landed; until then the row is gone.
+                    _state.update { current ->
+                        if (current.lostTurn == lost) current.copy(lostTurn = null) else current
+                    }
+                } else {
+                    _state.update { it.copy(error = "Couldn’t discard the lost reply. Try again.") }
+                }
+            } finally {
+                isDiscardingLostTurn = false
+            }
+        }
     }
 
     /** Sends the waiting send once the chat is live and idle (iOS `deliverWaitingSendIfReady`). */
@@ -4487,7 +4584,7 @@ class ChatViewModel internal constructor(
                                 error = status.error.nonBlank(),
                             )
                         }
-                        refreshAfterInactiveStream(markLostTurn = true)
+                        refreshAfterInactiveStream()
                     } else if (forceReconnect) {
                         reconnectTransportQuietStream(streamId, replayAfterSeq(status, streamId))
                     }
@@ -4621,7 +4718,7 @@ class ChatViewModel internal constructor(
                                     error = status.error.nonBlank(),
                                 )
                             }
-                            refreshAfterInactiveStream(markLostTurn = true)
+                            refreshAfterInactiveStream()
                         }
                     }
                     .onFailure {
@@ -4645,7 +4742,7 @@ class ChatViewModel internal constructor(
         }
     }
 
-    private suspend fun refreshAfterInactiveStream(markLostTurn: Boolean = false) {
+    private suspend fun refreshAfterInactiveStream() {
         when (val result = repository.loadSessionSnapshot(sessionId)) {
             is ResultState.Data -> applySessionSnapshot(result.value, fromCache = result.fromCache) {
                 it.copy(
@@ -4656,17 +4753,6 @@ class ChatViewModel internal constructor(
             }
             is ResultState.Error -> _state.update { it.copy(error = result.message) }
             ResultState.Loading -> Unit
-        }
-        if (markLostTurn) {
-            // The run the app followed ended without a reply and the live transcript has none
-            // after its prompt: the host lost that turn across a restart (iOS `.unknown`).
-            val current = _state.value
-            val lost = ChatLostTurnPolicy.lostTurn(
-                messages = current.messages,
-                isViewingCachedData = current.isViewingCachedData,
-                isStreaming = current.isStreaming,
-            )
-            if (lost != null) _state.update { it.copy(lostTurn = lost) }
         }
         deliverWaitingSendIfReady()
         drainQueuedSlashMessageIfIdle()

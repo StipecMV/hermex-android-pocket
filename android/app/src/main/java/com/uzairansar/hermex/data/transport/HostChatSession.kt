@@ -112,6 +112,18 @@ class HostChatSession(
     val events: SharedFlow<HermesEvent> = _events.asSharedFlow()
 
     /**
+     * Each accepted `session.resume`'s snapshot (iOS `conversationDidReadSnapshot`): the live
+     * state the host answers an attach with, `pending` included. Emitted once per attach and
+     * once per reconnect, so a chat that was killed still reads what the host holds for it
+     * (#235). A snapshot is not a transcript event, hence its own flow.
+     */
+    private val _attachSnapshots = MutableSharedFlow<JsonObject>(
+        extraBufferCapacity = EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val attachSnapshots: SharedFlow<JsonObject> = _attachSnapshots.asSharedFlow()
+
+    /**
      * Every server→client request of the held session (`sudo`, `secret`, `approval`,
      * `clarify`, a Desktop task), in arrival order. iOS forwards them from `consume` before its
      * call bookkeeping (`HermesGateway.swift:498-502`); here they take their own flow so an
@@ -342,6 +354,7 @@ class HostChatSession(
                     ?.takeIf { it.isNotBlank() } ?: request.sessionId
                 val subscription = (result?.get("subscription_id") as? JsonPrimitive)?.contentOrNull
                     ?.takeIf { it.isNotBlank() }
+                var attachedNow = false
                 val settle = synchronized(lock) {
                     if (closing || target !== request) return
                     if (subscription != null) {
@@ -355,6 +368,7 @@ class HostChatSession(
                         target = request.copy(sessionId = reached)
                     }
                     attached = true
+                    attachedNow = true
                     attempts = 1
                     reconnectScheduled = false
                     // The reply is the chat's snapshot of live state, `inflight` included: the
@@ -365,6 +379,9 @@ class HostChatSession(
                     _state.value = HostSessionState.Attached(request.profile, reached, isCanonical && subscription != null)
                     opening.also { opening = null }
                 }
+                // The snapshot rides outside the lock: its consumers apply it on their own
+                // coroutine and must never hold this session's lock while doing so.
+                if (attachedNow && result != null) _attachSnapshots.tryEmit(result)
                 settle?.complete(HostSessionOpenResult.Attached)
             }
 

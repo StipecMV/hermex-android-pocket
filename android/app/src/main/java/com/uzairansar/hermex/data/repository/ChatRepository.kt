@@ -298,6 +298,14 @@ class ChatRepository(
     fun hostSessionEvents(): Flow<HermesEvent> = hostSession?.events ?: emptyFlow()
 
     /**
+     * Each accepted attach's `session.resume` snapshot, `pending` included (iOS
+     * `conversationDidReadSnapshot`). Emitted per attach and per reconnect, so the chat reads
+     * the host's queued admissions and a turn it lost across a restart even after a kill
+     * (#235). Empty while the flag is off or no session is attached.
+     */
+    fun hostSessionAttachSnapshots(): Flow<JsonObject> = hostSession?.attachSnapshots ?: emptyFlow()
+
+    /**
      * Server→client requests the attached session must answer (`sudo`, `secret`, a Desktop
      * task), in arrival order. Empty while the flag is off or no session is attached.
      */

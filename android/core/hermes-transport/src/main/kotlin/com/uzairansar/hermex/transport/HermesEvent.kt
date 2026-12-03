@@ -39,6 +39,13 @@ sealed interface HermesEvent {
     /** The agent's plan (`todo.updated`): `{todos, revision}`, read by the chat's plan views. */
     data class TodoUpdated(override val payload: JsonObject) : HermesEvent
 
+    /**
+     * `session.info`: the host's live state for this session, `{model, running, pending}`
+     * (iOS `applyInfo`). The chat reads `pending` from it: the queued admissions and a turn
+     * lost across a restart have no event of their own (#235).
+     */
+    data class SessionInfo(override val payload: JsonObject) : HermesEvent
+
     data class MessageComplete(
         val admissionId: String?,
         val hasGeneration: Boolean,
@@ -106,6 +113,8 @@ object HermesEventParser {
             )
 
             "todo.updated" -> HermesEvent.TodoUpdated(payload)
+
+            "session.info" -> HermesEvent.SessionInfo(payload)
 
             "message.complete" -> HermesEvent.MessageComplete(
                 admissionId = event.raw["admission_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
