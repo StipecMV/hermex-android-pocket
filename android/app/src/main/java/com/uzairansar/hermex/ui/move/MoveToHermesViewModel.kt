@@ -232,16 +232,16 @@ class MoveToHermesViewModel(
     /** Review's counts under the current mapping (iOS A2). */
     private fun counts(entries: List<MoveToHermesScan.Entry>, mapping: Map<String, String>): MoveReviewCountsUi {
         var present = 0
-        var toCopy = 0
+        var notCopied = 0
         var unchecked = 0
         for (entry in entries) {
             when (entry.location) {
                 is MoveToHermesLocation.Present -> present += 1
                 MoveToHermesLocation.Unknown, is MoveToHermesLocation.Ambiguous -> unchecked += 1
-                MoveToHermesLocation.Missing -> if (mapping[entry.chat.profile] != null) toCopy += 1
+                MoveToHermesLocation.Missing -> if (mapping[entry.chat.profile] != null) notCopied += 1
             }
         }
-        return MoveReviewCountsUi(present = present, toCopy = toCopy, unchecked = unchecked)
+        return MoveReviewCountsUi(present = present, notCopied = notCopied, unchecked = unchecked)
     }
 
     /** The destination Profile one source Profile's chats go to, as Review's picker sets it. */

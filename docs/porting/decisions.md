@@ -1403,3 +1403,24 @@ three unported paths and `/api/session/usage` are app work for #161/#162, not re
 `:app:lintDebug` (0 errors) all pass offline; Android CI repeats them. And 2,116 of the new keys
 have no Android translation yet: they fall back to English until #53 is re-scoped and run.
 
+### F8 — Move to Hermes applies metadata only, so the screen says so (issue #204)
+
+**Decision: do not port the copy; the Review card and the report name what stays on the source.**
+
+| iOS | Android | Why |
+|---|---|---|
+| `WebuiSessionTransfer.swift:307` `hermes.importSessions(body:)` sends converted webui exports in batches (`WebuiSessionTransfer.swift:190-235`) | no import step: `MoveToHermesRunner.kt:110-111` writes titles, pins and folders on chats Hermes already holds | Android's transport implements `PATCH /api/sessions/{key}` and `session.workspace.move` only. There is no webui export client and no import caller (`grep -rn "importSessions\|/api/sessions/import" android/app/src` is empty), so porting the copy would mean inventing a transport the port does not have, not translating one it does. |
+| `MoveToHermesView.swift:252-255` Review shows "`counts.toCopy` to copy"; `:292` its button says "Move" | Review shows "`%lld not copied`" under a "Titles, pins and folders" header (`MoveToHermesRoute.kt:306-316`); its button says "Apply" (`:370`) | The count is the same chats (Missing in every destination Profile, mapped), but Android never copies them, so "to copy" promised work the runner cannot do. Both strings are existing iOS catalogue keys (`MoveToHermesView.swift:657`, `:401`), so no new copy is invented and all 18 locales resolve. |
+| `MoveToHermesView.swift:281-290` "Also brought over" (titles/pins/archives, drafts, notifications) / "Stays behind" | not rendered: the port has no copy, draft or push-pairing pass | The sections would promise drafts and notifications the port does not carry; Review already says what the move does. |
+| `MoveToHermesView.swift:581-583` the report lists the chats that stay on `source`; `MoveToHermesModel.swift:802` words them "`%lld not copied`" | `MoveToHermesReport.notCopied` and a "`%lld not copied`" report row (`MoveToHermesProgress.kt:191-199`, `MoveToHermesUi.kt:246-253`) | A chat the scan reports `Missing` used to be dropped by `MoveToHermesReconcile.targets` (`MoveToHermesReconcile.kt:121-132`), and the report then said "No chats were changed." Now every such chat is named and counted, matching iOS's "staying" row instead of silently omitting it. |
+| entry point: "Move %@ to Hermes" / "Bring your chats to Hermes." / "Move" (Android copy; iOS `MoveToHermesView.swift:292` says "Move") | "Move %@ to Hermes" / "Titles, pins and folders" / "Apply" (`SettingsRoute.kt:2720-2737`) | The entry is where the promise starts; it now names the metadata the screen applies. |
+
+**Scope that is deliberately not here.** The copy, the draft pass, the push-pairing pass, "Copy
+Missing Chats Again" and "Also brought over" stay unported (see the entries above); the report's
+counts are metadata writes plus `notCopied`, never imported chats.
+
+**Test.** `MoveToHermesStateTest.a chat the host reports Missing is reported as not copied` folds a
+Review holding one `Missing` and one `Present` chat and pins the report's first row (`%lld not
+copied`, quantity 1); `MoveToHermesJournalTest.every kind of line round-trips` pins that the list
+survives the journal.
+

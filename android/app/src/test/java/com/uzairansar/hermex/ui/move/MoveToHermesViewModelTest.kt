@@ -179,7 +179,7 @@ class MoveToHermesViewModelTest {
             review.profiles,
         )
         assertEquals("default", review.hermesDefault)
-        assertEquals(MoveReviewCountsUi(present = 1, toCopy = 1), review.counts)
+        assertEquals(MoveReviewCountsUi(present = 1, notCopied = 1), review.counts)
         // A same-named Profile keeps its name; anything else starts on the host's default.
         assertEquals(mapOf("default" to "default", "work" to "default"), state.mapping)
         assertNull(model.unchosenProfile())
@@ -210,7 +210,7 @@ class MoveToHermesViewModelTest {
 
         assertNull(model.unchosenProfile())
         assertEquals(mapOf("default" to "work"), model.state.value.mapping)
-        assertEquals(MoveReviewCountsUi(toCopy = 1), model.state.value.review!!.counts)
+        assertEquals(MoveReviewCountsUi(notCopied = 1), model.state.value.review!!.counts)
     }
 
     // MARK: Move, progress and report (iOS `move`, A3, A4)

@@ -65,6 +65,7 @@ class MoveToHermesJournalTest {
             foldersMissing = listOf(operations[2]),
             changesRejected = listOf(RejectedChange(operations[0], "That title is reserved.")),
             notReconciled = listOf(CHAT),
+            notCopied = listOf(CHAT),
             titles = mapOf(CHAT to "Chat"),
         )
         val events = listOf(

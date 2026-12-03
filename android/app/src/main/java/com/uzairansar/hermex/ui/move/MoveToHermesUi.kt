@@ -40,7 +40,11 @@ data class MoveProfileChoiceUi(
 /** The counts Review shows under the current mapping (iOS A2). */
 data class MoveReviewCountsUi(
     val present: Int = 0,
-    val toCopy: Int = 0,
+    /**
+     * Chats only the source has. This move has no copy step, so they aren't copied: the count is
+     * what stays on the source, not what iOS's `%lld to copy` promises.
+     */
+    val notCopied: Int = 0,
     val unchecked: Int = 0,
 )
 
@@ -240,6 +244,15 @@ object MoveToHermesPresentation {
     /** A4's report rows: what was applied, what wasn't, and what needs a look. */
     fun reportRows(report: MoveToHermesReport, destination: String): List<MoveStepRow> {
         val rows = ArrayList<MoveStepRow>()
+        if (report.notCopied.isNotEmpty()) {
+            // iOS imports these chats (`WebuiSessionTransfer.swift:307`) and lists them as staying
+            // when the copy fails; Android has no import, so every one of them stays (issue #204).
+            rows += MoveStepRow(
+                MoveStepState.Attention,
+                "%lld not copied",
+                quantity = report.notCopied.size,
+            )
+        }
         if (report.changesApplied > 0) {
             rows += MoveStepRow(MoveStepState.Done, "${report.changesApplied} titles, pins and archives applied")
         }

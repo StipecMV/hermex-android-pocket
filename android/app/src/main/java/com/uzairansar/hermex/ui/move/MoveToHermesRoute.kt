@@ -304,8 +304,16 @@ private fun ReviewContent(
         )
     }
     MoveCard {
+        // Android has no copy step (iOS imports them, `WebuiSessionTransfer.swift:307`), so the
+        // card counts the metadata this move applies and the chats it leaves where they are.
+        Text(
+            text = localizedString("Titles, pins and folders").uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         Text(localizedString("%lld already in Hermes", review.counts.present), style = MaterialTheme.typography.bodyMedium)
-        Text(localizedString("%lld to copy", review.counts.toCopy), style = MaterialTheme.typography.bodyMedium)
+        Text(localizedString("%lld not copied", review.counts.notCopied), style = MaterialTheme.typography.bodyMedium)
         if (review.counts.unchecked > 0) {
             Text(localizedString("%lld couldn’t be checked", review.counts.unchecked), style = MaterialTheme.typography.bodyMedium)
         }
@@ -359,7 +367,7 @@ private fun ReviewContent(
         MoveFooterText(localizedString("Choose where “%@” goes to continue.", unchosen.source))
     }
     HermexPillButton(
-        label = localizedString("Move"),
+        label = localizedString("Apply"),
         onClick = onMove,
         enabled = unchosen == null,
         filled = true,

@@ -5,9 +5,15 @@ import com.uzairansar.hermex.move.MovePause
 import com.uzairansar.hermex.move.MoveSnapshot
 import com.uzairansar.hermex.move.MoveStartFailure
 import com.uzairansar.hermex.move.MoveStep
+import com.uzairansar.hermex.move.MoveToHermesLocation
+import com.uzairansar.hermex.move.MoveToHermesProfileMapping
+import com.uzairansar.hermex.move.MoveToHermesProgress
 import com.uzairansar.hermex.move.MoveToHermesReconcile.Change
 import com.uzairansar.hermex.move.MoveToHermesReconcile.Operation
 import com.uzairansar.hermex.move.MoveToHermesReport
+import com.uzairansar.hermex.move.MoveToHermesReview
+import com.uzairansar.hermex.move.MoveToHermesScan
+import com.uzairansar.hermex.move.MoveToHermesSourceChat
 import com.uzairansar.hermex.move.RejectedChange
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -196,6 +202,30 @@ class MoveToHermesStateTest {
     }
 
     // MARK: A4 report
+
+    @Test
+    fun `a chat the host reports Missing is reported as not copied`() {
+        val missing = MoveToHermesSourceChat(id = "a", profile = "default", title = "Alpha")
+        val present = MoveToHermesSourceChat(id = "b", profile = "default", title = "Beta")
+        val review = MoveToHermesReview(
+            firstMove = true,
+            profiles = listOf(MoveToHermesProfileMapping("default", "default")),
+            hermesProfiles = listOf("default"),
+            entries = listOf(
+                MoveToHermesScan.Entry(missing, MoveToHermesLocation.Missing),
+                MoveToHermesScan.Entry(present, MoveToHermesLocation.Present("default")),
+            ),
+        )
+
+        // Metadata only: the Missing chat is never written, so the report names it as staying.
+        val report = MoveToHermesProgress(review, emptyList()).report()
+
+        assertEquals(listOf("a"), report.notCopied)
+        assertEquals(
+            MoveStepRow(MoveStepState.Attention, "%lld not copied", quantity = 1),
+            MoveToHermesPresentation.reportRows(report, "Hermes").first(),
+        )
+    }
 
     @Test
     fun `an empty report lists nothing`() {
