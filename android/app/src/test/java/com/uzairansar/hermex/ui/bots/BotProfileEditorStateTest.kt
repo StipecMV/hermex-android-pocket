@@ -56,6 +56,15 @@ class BotProfileEditorStateTest {
 
     private val describeBody = """{"name":"review","description":"reads diffs","soul":"be terse"}"""
 
+    /**
+     * `profiles.describe` with the Capabilities section's three lists: skills default to on,
+     * toolsets default to on, one MCP server carries its transport as its detail.
+     */
+    private val capabilitiesBody = """{"name":"review","description":"reads diffs","soul":"be terse",
+        "skills":[{"name":"review","label":"Review Code"},{"name":"tdd","label":"TDD","enabled":false}],
+        "toolsets":[{"name":"shell","label":"Shell"},{"name":"web","label":"Web"}],
+        "mcp_servers":[{"name":"fs","transport":"stdio"}]}"""
+
     @Test
     fun loadSeedsTheDraftFromDescribe() = runBlocking {
         val wire = FakeWire(answered(describeBody))
@@ -348,5 +357,129 @@ class BotProfileEditorStateTest {
             "Fresh name",
             params["ui_meta"]?.jsonObject?.get("hermes-bots")?.jsonObject?.get("title")?.jsonPrimitive?.content,
         )
+    }
+
+    @Test
+    fun loadSeedsTheThreeCapabilityLists() = runBlocking {
+        val editor = state(FakeWire(answered(capabilitiesBody)))
+
+        editor.load()
+
+        val ui = editor.ui.value
+        assertEquals(listOf("review", "tdd"), ui.skills.map { it.id })
+        // iOS labels a skill with its own `name`.
+        assertEquals(listOf("review", "tdd"), ui.skills.map { it.name })
+        assertEquals(listOf(true, false), ui.skills.map { it.enabled })
+        assertEquals(listOf("shell", "web"), ui.toolsets.map { it.id })
+        assertEquals(listOf("fs"), ui.mcpServers.map { it.id })
+        assertEquals("stdio", ui.mcpServers.single().detail)
+        assertFalse(ui.isDirty)
+        assertFalse(editor.canSave())
+    }
+
+    @Test
+    fun togglingASkillWritesDisabledSkillsAndNothingElse() = runBlocking {
+        val wire = FakeWire(answered(capabilitiesBody), answered("""{"applied":{"skills":true}}"""))
+        val editor = state(wire)
+        editor.load()
+
+        // "review" was enabled; switching it off is a disabled_skills entry, alongside the one
+        // the host already had off ("tdd"), in the list's own order.
+        editor.setEnabled(BotProfileEditorState.Field.Skills, "review", false)
+        assertTrue(editor.canSave())
+        assertEquals(setOf(BotProfileEditorState.Field.Skills), editor.dirtyFields())
+
+        editor.save()
+
+        val params = wire.last.params
+        assertEquals("""["review","tdd"]""", params["disabled_skills"].toString())
+        assertFalse(params.containsKey("enabled_toolsets"))
+        assertFalse(params.containsKey("enabled_mcp_servers"))
+        assertFalse(params.containsKey("description"))
+        assertFalse(params.containsKey("soul"))
+        assertFalse(params.containsKey("ui_meta"))
+        assertEquals(BotProfileEditorState.Outcome.Saved, editor.ui.value.outcomes[BotProfileEditorState.Field.Skills])
+        assertFalse(editor.ui.value.isDirty)
+    }
+
+    @Test
+    fun aToolsetTurnedOffIsWrittenAsTheRemainingEnabledIds() = runBlocking {
+        val wire = FakeWire(answered(capabilitiesBody), answered("""{"applied":{"toolsets":true}}"""))
+        val editor = state(wire)
+        editor.load()
+
+        editor.setEnabled(BotProfileEditorState.Field.Toolsets, "web", false)
+        editor.save()
+
+        assertEquals("""["shell"]""", wire.last.params["enabled_toolsets"].toString())
+        // The host took it: the baseline moved and the section is no longer dirty.
+        assertFalse(editor.ui.value.isDirty)
+        assertFalse(editor.ui.value.toolsets.first { it.id == "web" }.enabled)
+    }
+
+    @Test
+    fun everyToolsetEnabledIsWrittenAsTheHostsEmptyRestriction() = runBlocking {
+        val wire = FakeWire(
+            answered("""{"name":"review","toolsets":[{"name":"shell","label":"Shell"},{"name":"web","label":"Web","enabled":false}]}"""),
+            answered("""{"applied":{"toolsets":true}}"""),
+        )
+        val editor = state(wire)
+        editor.load()
+
+        editor.setEnabled(BotProfileEditorState.Field.Toolsets, "web", true)
+        editor.save()
+
+        // iOS `changes(for:)`: all enabled is `[]`, not a list naming every toolset.
+        assertEquals("""[]""", wire.last.params["enabled_toolsets"].toString())
+    }
+
+    @Test
+    fun theLastEnabledToolsetCannotBeSwitchedOff() = runBlocking {
+        val wire = FakeWire(
+            answered("""{"name":"review","toolsets":[{"name":"shell","label":"Shell"},{"name":"web","label":"Web","enabled":false}]}"""),
+        )
+        val editor = state(wire)
+        editor.load()
+
+        editor.setEnabled(BotProfileEditorState.Field.Toolsets, "shell", false)
+
+        // A Profile with no toolsets cannot run: iOS ignores the toggle on the same condition.
+        assertTrue(editor.ui.value.toolsets.single { it.id == "shell" }.enabled)
+        assertFalse(editor.ui.value.isDirty)
+        assertFalse(editor.canSave())
+    }
+
+    @Test
+    fun eachCapabilitySectionKeepsItsOwnOutcome() = runBlocking {
+        val wire = FakeWire(
+            answered(capabilitiesBody),
+            answered("""{"applied":{"skills":true,"toolsets":false}}"""),
+        )
+        val editor = state(wire)
+        editor.load()
+
+        editor.setEnabled(BotProfileEditorState.Field.Skills, "review", false)
+        editor.setEnabled(BotProfileEditorState.Field.Toolsets, "web", false)
+        editor.save()
+
+        assertEquals(BotProfileEditorState.Outcome.Saved, editor.ui.value.outcomes[BotProfileEditorState.Field.Skills])
+        assertTrue(
+            editor.ui.value.outcomes[BotProfileEditorState.Field.Toolsets] is BotProfileEditorState.Outcome.Failed,
+        )
+        // Only the refused section stays dirty; the saved one advanced its baseline.
+        assertEquals(setOf(BotProfileEditorState.Field.Toolsets), editor.dirtyFields())
+    }
+
+    @Test
+    fun anMcpServerIsWrittenAsItsEnabledIds() = runBlocking {
+        val wire = FakeWire(answered(capabilitiesBody), answered("""{"applied":{"mcp_servers":true}}"""))
+        val editor = state(wire)
+        editor.load()
+
+        editor.setEnabled(BotProfileEditorState.Field.McpServers, "fs", false)
+        editor.save()
+
+        assertEquals("""[]""", wire.last.params["enabled_mcp_servers"].toString())
+        assertFalse(editor.ui.value.isDirty)
     }
 }

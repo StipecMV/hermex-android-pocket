@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.bots
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.transport.HermesHostRequest
 import com.uzairansar.hermex.transport.HermesProfileCalls
+import com.uzairansar.hermex.transport.HermesProfileCapability
 import com.uzairansar.hermex.transport.HermesProfileChanges
 import com.uzairansar.hermex.transport.HermesProfileLook
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,8 +72,8 @@ data class BotProfileSeed(
 
 /**
  * One bot's persona editor: loads it over `profiles.describe`, lets the user edit the display
- * name, the appearance (shape, colour, expression, reset), the description and the instructions,
- * and writes only what changed over `profiles.configure`.
+ * name, the appearance (shape, colour, expression, reset), the description, the instructions and
+ * the three capability lists, and writes only what changed over `profiles.configure`.
  *
  * iOS `BotProfileEditor` (HermesMobile/Features/Bots/BotProfileEditor.swift) is the reference: a
  * section is saved only when the host reports it under `applied`, and only then does its baseline
@@ -80,7 +81,7 @@ data class BotProfileSeed(
  *
  * Deliberately out of this state: per-bot model choice. The Model section's row opens
  * `BotModelSheet` (#155), which reads and writes the pair through its own `BotModelGateway`;
- * skills/toolsets/MCP and the avatar photo asset are later slices.
+ * the avatar photo asset is the remaining slice of #266.
  */
 class BotProfileEditorState(
     private val seed: BotProfileSeed,
@@ -95,6 +96,11 @@ class BotProfileEditorState(
 
         /** iOS's Appearance card: the look's `shape`/`color`/`expression`/`custom` keys. */
         Appearance,
+
+        /** iOS's Capabilities card: three lists, each written under its own wire key. */
+        Skills,
+        Toolsets,
+        McpServers,
         ;
 
         /** The key the host reports this section under in `applied`. */
@@ -103,10 +109,17 @@ class BotProfileEditorState(
                 Title, Appearance -> "ui_meta"
                 Description -> "description"
                 Instructions -> "soul"
+                Skills -> "skills"
+                Toolsets -> "toolsets"
+                McpServers -> "mcp_servers"
             }
 
         /** True for the sections written as one `ui_meta` block, under one revision. */
         val isLook: Boolean get() = wireKey == "ui_meta"
+
+        /** True for the three lists the Capabilities card edits. */
+        val isCapability: Boolean
+            get() = this == Skills || this == Toolsets || this == McpServers
     }
 
     /** What one field's last save did (iOS `BotProfileEditor.Outcome`). */
@@ -132,6 +145,10 @@ class BotProfileEditorState(
         val instructions: String = "",
         /** The look's static face: shape, colour and expression, as the host stores them. */
         val appearance: BotAppearance = BotAppearance.Default,
+        /** iOS's Capabilities card: the three grants, as `profiles.describe` reported them. */
+        val skills: List<HermesProfileCapability> = emptyList(),
+        val toolsets: List<HermesProfileCapability> = emptyList(),
+        val mcpServers: List<HermesProfileCapability> = emptyList(),
         /** The host's model for this bot, as `profiles.describe` named it. */
         val model: String? = null,
         /** The provider half of that pair; both are required before the Model row names one. */
@@ -148,20 +165,38 @@ class BotProfileEditorState(
         val description: String,
         val instructions: String,
         val appearance: BotAppearance,
+        val skills: List<HermesProfileCapability> = emptyList(),
+        val toolsets: List<HermesProfileCapability> = emptyList(),
+        val mcpServers: List<HermesProfileCapability> = emptyList(),
     ) {
         fun text(field: Field): String = when (field) {
             Field.Title -> title
             Field.Description -> description
             Field.Instructions -> instructions
-            // Appearance is a set of look keys, compared as a value below, never as text.
-            Field.Appearance -> ""
+            // Appearance and the capability lists are values, compared as such below.
+            else -> ""
         }
 
         fun with(field: Field, value: String): Draft = when (field) {
             Field.Title -> copy(title = value)
             Field.Description -> copy(description = value)
             Field.Instructions -> copy(instructions = value)
-            Field.Appearance -> this
+            else -> this
+        }
+
+        /** The list [field] edits; empty for a field that is not a capability list. */
+        fun capabilities(field: Field): List<HermesProfileCapability> = when (field) {
+            Field.Skills -> skills
+            Field.Toolsets -> toolsets
+            Field.McpServers -> mcpServers
+            else -> emptyList()
+        }
+
+        fun withCapabilities(field: Field, values: List<HermesProfileCapability>): Draft = when (field) {
+            Field.Skills -> copy(skills = values)
+            Field.Toolsets -> copy(toolsets = values)
+            Field.McpServers -> copy(mcpServers = values)
+            else -> this
         }
 
         /** The look block this draft writes: iOS `BotProfileAppearance.merging(into:)`. */
@@ -212,6 +247,9 @@ class BotProfileEditorState(
                         description = details.description,
                         instructions = details.instructions,
                         appearance = BotAppearance.read(look),
+                        skills = details.skills,
+                        toolsets = details.toolsets,
+                        mcpServers = details.mcpServers,
                     )
                     saved = draft
                     _ui.update {
@@ -220,6 +258,9 @@ class BotProfileEditorState(
                             description = draft.description,
                             instructions = draft.instructions,
                             appearance = draft.appearance,
+                            skills = draft.skills,
+                            toolsets = draft.toolsets,
+                            mcpServers = draft.mcpServers,
                             model = details.modelId,
                             modelProvider = details.modelProvider,
                             status = Status.Loaded,
@@ -249,6 +290,33 @@ class BotProfileEditorState(
 
     /** iOS `resetAppearance`: drop every look key this slice owns and return to Desktop's face. */
     fun resetAppearance() = editAppearance { it.reset() }
+
+    /**
+     * Grants or revokes one capability (iOS `setEnabled`). A toolset can never be switched off
+     * by this control while it is the last enabled one — iOS guards it on the same condition,
+     * because a Profile with no toolsets cannot run anything.
+     */
+    fun setEnabled(field: Field, id: String, enabled: Boolean) {
+        if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
+        if (!field.isCapability) return
+        if (field == Field.Toolsets && !enabled && draft.toolsets.count { it.enabled } <= 1) return
+        val current = draft.capabilities(field)
+        val index = current.indexOfFirst { it.id == id }
+        // A toggle for a row the host never reported changes nothing, as iOS's `update` does.
+        if (index < 0) return
+        if (current[index].enabled == enabled) return
+        val updated = current.toMutableList().also { it[index] = it[index].copy(enabled = enabled) }
+        draft = draft.withCapabilities(field, updated)
+        _ui.update {
+            it.copy(
+                skills = draft.skills,
+                toolsets = draft.toolsets,
+                mcpServers = draft.mcpServers,
+                outcomes = it.outcomes - field,
+                isDirty = draft != saved,
+            )
+        }
+    }
 
     /** Only a loaded draft is editable: a failed load has nothing trustworthy to write back. */
     private fun edit(field: Field, value: String) {
@@ -280,8 +348,11 @@ class BotProfileEditorState(
 
     /** iOS `dirtyFields`: only the sections whose draft differs from what the host last had. */
     fun dirtyFields(): Set<Field> = Field.entries.filter { field ->
-        if (field == Field.Appearance) draft.appearance != saved.appearance
-        else draft.text(field) != saved.text(field)
+        when {
+            field == Field.Appearance -> draft.appearance != saved.appearance
+            field.isCapability -> draft.capabilities(field) != saved.capabilities(field)
+            else -> draft.text(field) != saved.text(field)
+        }
     }.toSet()
 
     /** iOS `canSave`. */
@@ -312,6 +383,16 @@ class BotProfileEditorState(
             // Title and appearance are one block: whichever of them was edited, the look is sent
             // whole (title included) under the revision it was read at.
             look = draft.lookWrite(look).takeIf { lookField != null },
+            // iOS `changes(for:)` writes grants in the host's negative form for skills and its
+            // positive form for toolsets/MCP; an all-enabled toolset list is written as `[]`,
+            // which is the host's own "no restriction" spelling.
+            disabledSkills = draft.skills.filterNot { it.enabled }.map { it.id }
+                .takeIf { Field.Skills in fields },
+            enabledToolsets = draft.toolsets.filter { it.enabled }.map { it.id }
+                .takeIf { Field.Toolsets in fields }
+                ?.let { enabled -> if (enabled.size == draft.toolsets.size) emptyList() else enabled },
+            enabledMcpServers = draft.mcpServers.filter { it.enabled }.map { it.id }
+                .takeIf { Field.McpServers in fields },
         )
         when (val reply = wire.call(HermesProfileCalls.configureRequest(changes))) {
             is BotProfileReply.Refused -> markFailed(fields, reply.message)
@@ -352,6 +433,9 @@ class BotProfileEditorState(
                 description = draft.description,
                 instructions = draft.instructions,
                 appearance = draft.appearance,
+                skills = draft.skills,
+                toolsets = draft.toolsets,
+                mcpServers = draft.mcpServers,
                 outcomes = it.outcomes + outcomes,
                 isSaving = false,
                 // A saved section's baseline moved, so only the refused ones stay dirty.
@@ -366,17 +450,16 @@ class BotProfileEditorState(
      * appearance keys are stored exactly as they were chosen.
      */
     private fun advance(field: Field) {
-        if (field == Field.Appearance) {
-            saved = saved.copy(appearance = draft.appearance)
-            return
+        when {
+            field == Field.Appearance -> saved = saved.copy(appearance = draft.appearance)
+            field.isCapability -> saved = saved.withCapabilities(field, draft.capabilities(field))
+            else -> {
+                // Title and description trim on save; instructions are kept verbatim.
+                val value = if (field == Field.Instructions) draft.text(field) else draft.text(field).trim()
+                draft = draft.with(field, value)
+                saved = saved.with(field, value)
+            }
         }
-        val value = when (field) {
-            Field.Title, Field.Description -> draft.text(field).trim()
-            Field.Instructions -> draft.text(field)
-            Field.Appearance -> return
-        }
-        draft = draft.with(field, value)
-        saved = saved.with(field, value)
     }
 
     private fun markFailed(fields: Set<Field>, message: String) {

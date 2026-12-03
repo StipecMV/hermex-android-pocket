@@ -46,6 +46,73 @@ class HermesProfileCallsTest {
     }
 
     @Test
+    fun describeReadsTheThreeCapabilityLists() {
+        val details = HermesProfileCalls.decodeDetails(
+            Json.parseToJsonElement(
+                """{"name":"review",
+                   "skills":[{"name":"review","label":"Review Code","enabled":true},
+                             {"name":"tdd","label":"TDD","enabled":false}],
+                   "toolsets":[{"name":"shell","label":"Shell","description":"runs commands","tool_count":3},
+                               {"name":"web","label":"Web","enabled":false}],
+                   "mcp_servers":[{"name":"fs","transport":"stdio","enabled":true}]}""",
+            ),
+            expectedName = "review",
+        )
+
+        assertEquals(listOf("review", "tdd"), details?.skills?.map { it.id })
+        // iOS labels a skill with its own `name`, not a separate display field.
+        assertEquals(listOf("review", "tdd"), details?.skills?.map { it.name })
+        assertEquals(listOf(true, false), details?.skills?.map { it.enabled })
+
+        assertEquals(listOf("shell", "web"), details?.toolsets?.map { it.id })
+        assertEquals(listOf("Shell", "Web"), details?.toolsets?.map { it.name })
+        // iOS joins the description and the tool count with " · ", keeping whichever it has.
+        assertEquals("runs commands · 3", details?.toolsets?.first()?.detail)
+        assertNull(details?.toolsets?.get(1)?.detail)
+
+        assertEquals(listOf("fs"), details?.mcpServers?.map { it.id })
+        assertEquals("stdio", details?.mcpServers?.single()?.detail)
+        assertTrue(details?.mcpServers?.single()?.enabled == true)
+    }
+
+    @Test
+    fun aCapabilityRowIsNamedByItsLabelAndEnabledUnlessTheHostSaysOtherwise() {
+        val details = HermesProfileCalls.decodeDetails(
+            Json.parseToJsonElement(
+                """{"name":"review",
+                   "skills":[{"name":"unlabelled"},{"name":"off","enabled":"false"},
+                             {"name":"","label":"Nameless"},{"name":"unlabelled","label":"Duplicate"}],
+                   "toolsets":"nonsense"}""",
+            ),
+            expectedName = "review",
+        )
+
+        // A missing label falls back to the id; an absent `enabled` is a grant, as iOS reads it.
+        assertEquals(listOf("unlabelled", "off"), details?.skills?.map { it.id })
+        assertEquals(listOf("unlabelled", "off"), details?.skills?.map { it.name })
+        assertEquals(listOf(true, false), details?.skills?.map { it.enabled })
+        assertTrue(details?.toolsets?.isEmpty() == true)
+        assertTrue(details?.mcpServers?.isEmpty() == true)
+    }
+
+    @Test
+    fun configureWritesTheCapabilityGrantsUnderTheHostsKeys() {
+        val params = HermesProfileCalls.configureRequest(
+            HermesProfileChanges(
+                name = "review",
+                disabledSkills = listOf("tdd"),
+                enabledToolsets = emptyList(),
+                enabledMcpServers = listOf("fs"),
+            ),
+        ).params
+
+        assertEquals("""["tdd"]""", params["disabled_skills"].toString())
+        // An empty toolset list is the host's "no restriction", not a missing field.
+        assertEquals("""[]""", params["enabled_toolsets"].toString())
+        assertEquals("""["fs"]""", params["enabled_mcp_servers"].toString())
+    }
+
+    @Test
     fun describeToleratesAMissingDescriptionSoulOrModel() {
         val details = HermesProfileCalls.decodeDetails(
             Json.parseToJsonElement("""{"name":"review"}"""),
