@@ -22,10 +22,23 @@ data class WaitingSend(val text: String) {
 }
 
 /**
- * A turn the host lost across its restart (iOS `ChatLostTurn`). [prompt] is its bubble, nil when
- * the transcript already ends on that prompt.
+ * One prompt the host holds for a later turn, from a canonical `pending` row (iOS
+ * `HermesQueuedPrompt`, #1602). The row's admission is what the host runs it as; the text is
+ * what its dimmed bubble shows.
  */
-data class LostTurn(val prompt: String?) {
+data class QueuedPrompt(val admissionId: String, val text: String)
+
+/**
+ * A turn the host lost across its restart (iOS `ChatLostTurn`, from `pending` status
+ * `unknown`, #1602). [prompt] is its bubble, nil when the transcript already ends on that
+ * prompt. [admissionId] and [generation] are what Discard acknowledges it with; both are
+ * always present when the row came from the host.
+ */
+data class LostTurn(
+    val prompt: String?,
+    val admissionId: String,
+    val generation: Int,
+) {
     companion object {
         /** The row's id in the transcript (iOS `ChatLostTurn.rowID`). */
         const val ROW_ID = "hermes-lost-turn"
@@ -73,30 +86,6 @@ object ChatWaitingSendPolicy {
 }
 
 /**
- * The lost turn's trigger (iOS `HermesChatTurnCoordinator.applyPending`'s `.unknown` admission,
- * which the webui transport has no pending row for): a run the app followed ended without a reply
- * and the host's live transcript still has none after the last prompt. A transcript that ends on
- * its prompt needs no bubble; one that ends elsewhere shows the prompt above the notice.
- */
-object ChatLostTurnPolicy {
-    fun lostTurn(
-        messages: List<ChatMessage>,
-        isViewingCachedData: Boolean,
-        isStreaming: Boolean,
-    ): LostTurn? {
-        if (isViewingCachedData || isStreaming) return null
-        val promptIndex = messages.indexOfLast { it.role == "user" }
-        if (promptIndex < 0) return null
-        val answered = messages.drop(promptIndex + 1).any { message ->
-            message.role == "assistant" && message.displayText.isNotBlank()
-        }
-        if (answered) return null
-        val prompt = messages[promptIndex].displayText.trim().takeIf { it.isNotBlank() }
-        return LostTurn(prompt = if (promptIndex == messages.lastIndex) null else prompt)
-    }
-}
-
-/**
  * The composer's draft once a send is returned to it (iOS `returnWaitingSend` / a failed send's
  * restore): the text ahead of anything typed since, unchanged when it is the draft already.
  */
@@ -104,4 +93,19 @@ internal fun composerDraftAfterReturnedSend(current: String, text: String): Stri
     current.isBlank() -> text
     current == text -> current
     else -> "$text\n\n$current"
+}
+
+/**
+ * The transcript's id for a host queued prompt's row (iOS keys the row by the admission).
+ */
+internal fun queuedPromptRowId(admissionId: String): String = "hermes-queued-prompt-$admissionId"
+
+/**
+ * Whether the transcript ends on [prompt], so the lost-turn row must not repeat its bubble
+ * (iOS `ChatViewModel.lostTurn`: only the last message counts, and only when it is the user's).
+ */
+internal fun transcriptEndsOnPrompt(messages: List<ChatMessage>, prompt: String): Boolean {
+    val last = messages.lastOrNull() ?: return false
+    return last.role == "user" &&
+        last.content?.trim() == prompt.trim()
 }

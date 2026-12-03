@@ -1,0 +1,116 @@
+package com.uzairansar.hermex.ui.chat
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * The canonical `pending` projection (#235, iOS `HermesChatTurnCoordinator.applyPending`):
+ * queued admissions, the one lost turn, and the shapes that must never invent either.
+ */
+class ChatTurnCoordinatorPendingAdmissionsTest {
+
+    private fun pending(json: String): JsonElement = Json.parseToJsonElement(json)
+
+    @Test
+    fun `queued rows keep host order and skip steering and unnamed admissions`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"queued","admission_id":"adm-1","text":"first"},
+                  {"status":"queued","admission_id":"adm-steer","text":"steer","steering":true},
+                  {"status":"queued","admission_id":"","text":"nameless"},
+                  {"status":"queued","text":"no admission"},
+                  {"status":"running","admission_id":"adm-running","text":"running"},
+                  {"status":"queued","admission_id":"adm-2","text":"second"}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                QueuedPrompt(admissionId = "adm-1", text = "first"),
+                QueuedPrompt(admissionId = "adm-2", text = "second"),
+            ),
+            projection?.queuedPrompts,
+        )
+        assertNull(projection?.lostTurn)
+    }
+
+    @Test
+    fun `the first unknown admission with a generation is the lost turn`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"unknown","admission_id":"adm-nogen","text":"no generation"},
+                  {"status":"unknown","admission_id":"adm-lost","text":"lost prompt","execution_generation":7},
+                  {"status":"unknown","admission_id":"adm-later","text":"later lost turn","execution_generation":9}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(
+            HostLostAdmission(admissionId = "adm-lost", generation = 7, text = "lost prompt"),
+            projection?.lostTurn,
+        )
+    }
+
+    @Test
+    fun `an unknown row without an admission or a generation is not a lost turn`() {
+        assertNull(
+            HermesPendingAdmissions.read(
+                pending(
+                    """
+                    [
+                      {"status":"unknown","text":"no admission","execution_generation":7},
+                      {"status":"unknown","admission_id":"adm-no-generation","text":"no generation"},
+                      {"status":"unknown","admission_id":"adm-null","execution_generation":null}
+                    ]
+                    """,
+                ),
+            )?.lostTurn,
+        )
+    }
+
+    @Test
+    fun `an empty pending array clears both rows`() {
+        val projection = HermesPendingAdmissions.read(pending("[]"))
+
+        assertEquals(emptyList<QueuedPrompt>(), projection?.queuedPrompts)
+        assertNull(projection?.lostTurn)
+    }
+
+    @Test
+    fun `an absent or non array pending leaves the shown rows alone`() {
+        assertNull(HermesPendingAdmissions.read(null))
+        assertNull(HermesPendingAdmissions.read(pending("null")))
+        assertNull(HermesPendingAdmissions.read(pending("""{"queued":[]}""")))
+    }
+
+    @Test
+    fun `non object rows and missing fields decode tolerantly`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  "not a row",
+                  null,
+                  3,
+                  {"status":"queued","admission_id":"adm-1"},
+                  {"status":7,"admission_id":"adm-typed","text":"bad status"},
+                  {"status":"queued","admission_id":42,"text":"bad admission"}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(listOf(QueuedPrompt(admissionId = "adm-1", text = "")), projection?.queuedPrompts)
+        assertNull(projection?.lostTurn)
+    }
+}

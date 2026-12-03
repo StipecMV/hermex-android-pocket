@@ -3,7 +3,6 @@ package com.uzairansar.hermex.ui.chat
 import com.uzairansar.hermex.core.model.ChatMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -127,56 +126,17 @@ class ChatTranscriptPendingRowsTest {
     }
 
     @Test
-    fun `a transcript ending on its unanswered prompt shows no lost-turn bubble`() {
-        val lost = ChatLostTurnPolicy.lostTurn(
-            messages = listOf(message("assistant", "hi"), message("user", "still there?")),
-            isViewingCachedData = false,
-            isStreaming = false,
-        )
-        assertEquals(LostTurn(prompt = null), lost)
-    }
-
-    @Test
-    fun `a transcript that moved past the prompt carries it into the lost-turn row`() {
-        val lost = ChatLostTurnPolicy.lostTurn(
-            messages = listOf(
-                message("user", "still there?"),
-                message("assistant", ""),
-            ),
-            isViewingCachedData = false,
-            isStreaming = false,
-        )
-        assertEquals(LostTurn(prompt = "still there?"), lost)
-    }
-
-    @Test
-    fun `an answered prompt, a running turn, the offline cache and an empty chat lose no turn`() {
-        assertNull(
-            ChatLostTurnPolicy.lostTurn(
-                messages = listOf(message("user", "hello"), message("assistant", "hi")),
-                isViewingCachedData = false,
-                isStreaming = false,
+    fun `a transcript ending on the lost prompt needs no bubble above it`() {
+        assertTrue(
+            transcriptEndsOnPrompt(
+                listOf(message("user", "Hello"), message("user", "still there?")),
+                "still there?",
             ),
         )
-        assertNull(
-            ChatLostTurnPolicy.lostTurn(
-                messages = listOf(message("user", "hello")),
-                isViewingCachedData = false,
-                isStreaming = true,
-            ),
-        )
-        assertNull(
-            ChatLostTurnPolicy.lostTurn(
-                messages = listOf(message("user", "hello")),
-                isViewingCachedData = true,
-                isStreaming = false,
-            ),
-        )
-        assertNull(
-            ChatLostTurnPolicy.lostTurn(
-                messages = emptyList(),
-                isViewingCachedData = false,
-                isStreaming = false,
+        assertFalse(
+            transcriptEndsOnPrompt(
+                listOf(message("user", "still there?"), message("assistant", "Lost during restart")),
+                "still there?",
             ),
         )
     }

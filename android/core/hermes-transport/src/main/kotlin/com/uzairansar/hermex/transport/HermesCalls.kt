@@ -382,6 +382,21 @@ object HermesCalls {
         fenceWith(buildJsonObject { put("session_id", sessionId) }, fence)
 
     /**
+     * `prompt.resolve_unknown`: the acknowledgement a lost turn's Discard sends, naming its
+     * admission and carrying the generation the host lost it under (iOS
+     * `HermesCall.promptResolveUnknown`, `HermesCall.swift:751-752`). The prompts queued behind
+     * it run once the host accepts it; the frame is sent once and never retried here.
+     */
+    fun promptResolveUnknown(sessionId: String, admissionId: String, fence: HermesFence): JsonObject =
+        fenceWith(
+            buildJsonObject {
+                put("session_id", sessionId)
+                put("admission_id", admissionId)
+            },
+            fence,
+        )
+
+    /**
      * Answers an approval. The canonical host keys the answer by prompt, so `prompt_id` replaces
      * `request_id` there; the legacy dashboard keeps the request id it queued.
      */

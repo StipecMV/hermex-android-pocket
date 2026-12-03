@@ -961,7 +961,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && !state.showsTurnOutcome) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome) {
                 ChatTranscriptEmptyState()
             } else {
                 val renderedMessages = remember(
@@ -1165,12 +1165,25 @@ fun ChatRoute(
                             LostTurnRow(turn = turn, onDiscard = viewModel::discardLostTurn)
                         }
                     }
+                    // The host's own queue, in the order it runs it (iOS `queuedPrompts`, #1602).
+                    items(
+                        items = state.queuedPrompts,
+                        key = { prompt -> queuedPromptRowId(prompt.admissionId) },
+                    ) { prompt ->
+                        QueuedPromptRow(
+                            text = prompt.text,
+                            attachments = emptyList(),
+                            onCopy = copyText,
+                        )
+                    }
                     items(
                         count = state.queuedDrafts.size,
                         key = { index -> "queued-prompt-$index" },
                     ) { index ->
+                        val draft = state.queuedDrafts[index]
                         QueuedPromptRow(
-                            draft = state.queuedDrafts[index],
+                            text = draft.text,
+                            attachments = draft.attachments,
                             onCopy = copyText,
                         )
                     }
@@ -6248,7 +6261,8 @@ private fun PlanRow(
  */
 @Composable
 private fun QueuedPromptRow(
-    draft: QueuedDraft,
+    text: String,
+    attachments: List<UploadResponse>,
     onCopy: (String) -> Unit,
 ) {
     Column(
@@ -6258,14 +6272,14 @@ private fun QueuedPromptRow(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (draft.text.isNotBlank()) {
+        if (text.isNotBlank()) {
             Box(Modifier.alpha(0.62f)) {
-                UserMessageBubble(text = draft.text, onShowActions = {})
+                UserMessageBubble(text = text, onShowActions = {})
             }
         }
-        if (draft.attachments.isNotEmpty()) {
+        if (attachments.isNotEmpty()) {
             Text(
-                draft.attachments.joinToString(", ") { it.filename.orEmpty() },
+                attachments.joinToString(", ") { it.filename.orEmpty() },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -6285,7 +6299,7 @@ private fun QueuedPromptRow(
             HermexIconButton(
                 label = localizedString("Copy"),
                 symbol = "\u29c9",
-                onClick = { onCopy(draft.text) },
+                onClick = { onCopy(text) },
                 modifier = Modifier.size(28.dp),
             )
         }

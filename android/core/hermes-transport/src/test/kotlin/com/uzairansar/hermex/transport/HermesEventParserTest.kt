@@ -77,6 +77,18 @@ class HermesEventParserTest {
     }
 
     @Test
+    fun sessionInfoIsKeptForTheChatsPendingProjection() {
+        val parsed = HermesEventParser.parse(
+            event(
+                """{"method":"event","params":{"type":"session.info",
+                   "payload":{"running":false,"pending":[{"status":"queued","admission_id":"adm-1","text":"hi"}]}}}""",
+            ),
+        ) as HermesEvent.SessionInfo
+
+        assertTrue(parsed.payload["pending"] is kotlinx.serialization.json.JsonArray)
+    }
+
+    @Test
     fun anUnknownEventIsKeptRatherThanDropped() {
         val parsed = HermesEventParser.parse(
             event("""{"method":"event","params":{"type":"todo.archived","payload":{"items":[]}}}"""),
