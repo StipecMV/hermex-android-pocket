@@ -7,7 +7,10 @@ import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.HermexDatabase
+import com.uzairansar.hermex.data.db.MoveJournalDatabase
+import com.uzairansar.hermex.data.db.RoomMoveJournalStorage
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.move.ProductionMoveToHermesEnvironment
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
@@ -26,7 +29,9 @@ import com.uzairansar.hermex.data.transport.ChatHostDecision
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
+import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
 import com.uzairansar.hermex.push.PushDeviceRegistrar
@@ -226,6 +231,28 @@ class AppContainer(private val application: Application) {
         )
     }
     fun gitRepository(baseUrl: HttpUrl): GitRepository = GitRepository(apiClient(baseUrl))
+
+    /**
+     * The Move to Hermes screen's dependencies (#147): the source's webui client, the destination's
+     * dashboard client and host socket, and the Move journal's Room storage. One instance per
+     * screen, so `release` closes only the sockets that screen opened.
+     */
+    fun moveToHermes(): MoveToHermesEnvironment = ProductionMoveToHermesEnvironment(
+        apiFor = { server -> apiClient(moveServerUrl(server)) },
+        journal = moveJournalStorage,
+        hostCallsFor = { server ->
+            val url = moveServerUrl(server)
+            OpeningMoveHostCalls(hostSocketTransport(apiClient(url), url))
+        },
+    )
+
+    private fun moveServerUrl(server: com.uzairansar.hermex.data.secure.ServerAccount): HttpUrl =
+        server.urlString.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("${server.id} is not a server URL.")
+
+    /** The Move journal's own database: a cache prune must never discard a resume journal. */
+    private val moveJournalDatabase by lazy { MoveJournalDatabase.create(application) }
+    private val moveJournalStorage by lazy { RoomMoveJournalStorage(moveJournalDatabase) }
 
     /**
      * The push pairing document, or null when secure storage could not be opened at all.
