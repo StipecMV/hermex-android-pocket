@@ -402,6 +402,27 @@ object HermesCalls {
         return fenceWith(params, fence)
     }
 
+    /**
+     * `request.answer`: a server request's answer carried as a normal call, `{id, result}`
+     * (iOS `HermesCall.requestAnswer(_:result:)`, `HermesCall.swift:463-474`). Its reply names
+     * the verdict in `status` (`ok` or `expired`), which a bare response frame cannot report.
+     */
+    fun requestAnswer(id: String, result: JsonObject): JsonObject = buildJsonObject {
+        put("id", id)
+        put("result", result)
+    }
+
+    /**
+     * `clarify.lock`: one question of a batch, `{request_id, question_id, answer}` (iOS
+     * `HermesCall.clarifyLock(requestID:questionID:answer:)`). The unkeyed shape is answered
+     * with `request.answer` instead.
+     */
+    fun clarifyLock(requestId: String, questionId: String, answer: String): JsonObject = buildJsonObject {
+        put("request_id", requestId)
+        put("question_id", questionId)
+        put("answer", answer)
+    }
+
     private fun fenceWith(params: JsonObject, fence: HermesFence?): JsonObject {
         if (fence == null) return params
         return JsonObject(params + fence.params())
