@@ -6,6 +6,7 @@ import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.core.network.SseStreamClient
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.data.db.HermexDatabase
 import com.uzairansar.hermex.data.db.MoveJournalDatabase
 import com.uzairansar.hermex.data.db.RoomMoveJournalStorage
@@ -258,6 +259,14 @@ class AppContainer(private val application: Application) {
     }
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
+
+    /**
+     * Whether the Add Server probe classified this address as a Hermes dashboard (iOS
+     * `ServerKind.hermes`): the host whose sessions list, search and writes travel the
+     * Hermes-native routes. False for the webui and for an unclassified record.
+     */
+    fun isHermesHost(baseUrl: HttpUrl): Boolean =
+        registry.kindOf(ServerRegistry.normalizedId(baseUrl)) == ServerKind.Dashboard
 
     /**
      * The bot Default Model sheet's host (#155): its own `/api/ws` socket per sheet, minted the

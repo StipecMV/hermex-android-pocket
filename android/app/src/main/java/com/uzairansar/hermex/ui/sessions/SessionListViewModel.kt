@@ -7,6 +7,7 @@ import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.setBoundedEncodedState
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
 import com.uzairansar.hermex.core.model.ProjectSummary
@@ -120,6 +121,19 @@ data class SessionListUiState(
     val remoteContentSearchSessionIds: List<String> = emptyList(),
     /** Session id → the server's `match_preview` from the last content search. */
     val remoteContentSearchExcerpts: Map<String, String> = emptyMap(),
+    /**
+     * Whether this server is a Hermes host (iOS `hermes != nil`), as the Add Server probe
+     * classified it. Its search runs per Profile over `/api/sessions/search` and its rows carry
+     * an FTS snippet instead of a `match_preview`.
+     */
+    val isHermesHost: Boolean = false,
+    /** Row identity → the FTS `snippet()` of that row's last Hermes search match. */
+    val hermesSearchSnippets: Map<String, String> = emptyMap(),
+    /**
+     * The host's rows for that search, in host order, so a match the loaded pages lack still
+     * shows. A loaded row replaces its own by identity, keeping its pin and read mark.
+     */
+    val hermesSearchRows: List<SessionSummary> = emptyList(),
     /** Session id → the newest server timestamp this device has shown (iOS unread marks). */
     val seenWatermarks: Map<String, Double> = emptyMap(),
     /** Session id → what its run is doing right now, probed only for streaming rows. */
@@ -166,34 +180,63 @@ data class SessionListUiState(
 ) {
     val visibleSessions: List<SessionSummary>
         get() {
-            val archiveFiltered = if (showArchived) {
-                sessions.filter { it.archived == true }
-            } else {
-                sessions.filter { it.archived != true }
-            }
-            val sourceFiltered = archiveFiltered.filter { showCliSessions || it.isCliSession != true }
-                .filter { sessionRowDisplaySettings.showCronSessions || !it.isCronSession }
-                .filter { showClaudeCodeSessions || !it.isClaudeCodeSession }
-                .filter { sessionRowDisplaySettings.showSubagentSessions || !it.isDelegatedSubagentSession }
-            val projectFiltered = selectedProjectId?.let { projectId ->
-                sourceFiltered.filter { it.projectId == projectId }
-            } ?: sourceFiltered
             val query = searchQuery.normalizedSearchQuery()
-            val localMatches = projectFiltered
+            val localMatches = sessions
+                .filter { it.passesDisplayFilters() }
+                .filter { selectedProjectId?.let { projectId -> it.projectId == projectId } ?: true }
                 .filter { query.isEmpty() || it.searchableText.contains(query) }
                 .sortedForSessionList()
 
             if (query.isEmpty() || remoteSearchQuery != query) return localMatches
 
+            // iOS `visibleSessions`: a Hermes search also brings the host's matches the loaded
+            // pages lack, in the host's order, each merged with its loaded row by identity.
+            if (isHermesHost) return localMatches + hermesSearchMatches(excluding = localMatches)
+
             val localMatchIds = localMatches.mapNotNullTo(mutableSetOf()) { it.sessionId }
-            val sessionsById = projectFiltered.mapNotNull { session ->
-                session.sessionId?.takeIf { it.isNotBlank() }?.let { it to session }
-            }.toMap()
+            val sessionsById = sessions
+                .filter { it.passesDisplayFilters() }
+                .filter { selectedProjectId?.let { projectId -> it.projectId == projectId } ?: true }
+                .mapNotNull { session ->
+                    session.sessionId?.takeIf { it.isNotBlank() }?.let { it to session }
+                }.toMap()
             val remoteMatches = remoteContentSearchSessionIds.mapNotNull { sessionId ->
                 if (sessionId in localMatchIds) null else sessionsById[sessionId]
             }
             return localMatches + remoteMatches.sortedForSessionList()
         }
+
+    /**
+     * Whether the row survives the list's display filters: the archive mode and the source
+     * toggles the sidebar offers. Pure, so the Hermes search's host-only rows obey them too.
+     */
+    private fun SessionSummary.passesDisplayFilters(): Boolean {
+        if (if (showArchived) archived != true else archived == true) return false
+        if (!showCliSessions && isCliSession == true) return false
+        if (!sessionRowDisplaySettings.showCronSessions && isCronSession) return false
+        if (!showClaudeCodeSessions && isClaudeCodeSession) return false
+        if (!sessionRowDisplaySettings.showSubagentSessions && isDelegatedSubagentSession) return false
+        return true
+    }
+
+    /**
+     * The host's matches the loaded rows missed, in the host's order (iOS
+     * `hermesSearchMatches(excluding:selectedProjectID:)`): each merges with the loaded row of
+     * its identity, so a listed row shows as it is — pin, read mark and project included — and
+     * any other from the result itself.
+     */
+    private fun hermesSearchMatches(excluding: List<SessionSummary>): List<SessionSummary> {
+        if (hermesSearchRows.isEmpty()) return emptyList()
+        val seen = excluding.mapNotNullTo(mutableSetOf()) { it.stableId.takeIf(String::isNotBlank) }
+        val loaded = sessions.mapNotNull { session -> session.stableId.takeIf(String::isNotBlank)?.let { it to session } }
+            .toMap()
+        return hermesSearchRows.mapNotNull { result ->
+            val row = loaded[result.stableId] ?: result
+            if (!row.passesDisplayFilters()) return@mapNotNull null
+            if (selectedProjectId?.let { projectId -> row.projectId != projectId } == true) return@mapNotNull null
+            if (!seen.add(row.stableId)) null else row
+        }
+    }
 
     val scheduledSessionGroups: ScheduledSessionGroups
         get() {
@@ -227,10 +270,18 @@ data class SessionListUiState(
      * `searchExcerpt(for:searchText:)`). Null when the row did not match on content, when the
      * search was cleared or replaced, or when the server is older than `match_preview`; the row
      * then falls back to its title and metadata alone, exactly as a non-result row does.
+     *
+     * A Hermes row reads its host's FTS `snippet()`, whose `>>>`/`<<<` marks the excerpt bolds;
+     * a dashboard row reads the server's `match_preview`.
      */
     fun searchExcerpt(session: SessionSummary, searchQuery: String): SessionSearchExcerpt? {
         val query = searchQuery.normalizedSearchQuery()
         if (query.isEmpty() || remoteSearchQuery != query) return null
+
+        if (session.hermes != null) {
+            val snippet = hermesSearchSnippets[session.stableId] ?: return null
+            return SessionSearchExcerpt.fromHermesSnippet(snippet, query)
+        }
 
         val sessionId = session.sessionId?.takeIf { it.isNotBlank() } ?: return null
         val text = remoteContentSearchExcerpts[sessionId] ?: return null
@@ -335,12 +386,21 @@ class SessionListViewModel(
      * `missingChat` copy instead of opening or creating a chat (#205).
      */
     private val botCanonicalSessions: BotCanonicalSessions? = null,
+    /**
+     * What the Add Server probe classified this server as (#252): a Hermes dashboard gets the
+     * per-Profile `/api/sessions/search` with FTS snippets, a webui the legacy content search.
+     * False for an unclassified record, which keeps the webui path it has always taken.
+     */
+    private val isHermesHost: Boolean = false,
 ) : ViewModel() {
     private val eventChannel = Channel<SessionListEvent>(Channel.BUFFERED)
     internal val events = eventChannel.receiveAsFlow()
     private val restoredState = savedStateHandle?.get<String>(SAVED_TRANSIENT_STATE)
         ?.let { encoded -> runCatching { HermesJson.decodeFromString<SessionListSavedState>(encoded) }.getOrNull() }
-    private val _state = MutableStateFlow(restoredState?.toUiState() ?: SessionListUiState(isLoading = true))
+    private val _state = MutableStateFlow(
+        (restoredState?.toUiState() ?: SessionListUiState(isLoading = true))
+            .copy(isHermesHost = isHermesHost),
+    )
     val state: StateFlow<SessionListUiState> = _state
     private var refreshJob: Job? = null
     private var remoteSearchJob: Job? = null
@@ -450,7 +510,7 @@ class SessionListViewModel(
                         cachedPreview = cached
                         _state.update {
                             it.copy(
-                                sessions = cached.sessions,
+                                sessions = cached.sessions.asHostRows(),
                                 archivedCount = cached.archivedCount,
                                 isViewingCachedData = false,
                             )
@@ -465,11 +525,13 @@ class SessionListViewModel(
                     if (result.fromCache) remoteSearchJob?.cancel()
                     _state.update {
                         it.copy(
-                            sessions = result.value.sessions,
+                            sessions = result.value.sessions.asHostRows(),
                             archivedCount = result.value.archivedCount,
                             isViewingCachedData = result.fromCache,
                             remoteContentSearchSessionIds = if (result.fromCache) emptyList() else it.remoteContentSearchSessionIds,
                             remoteContentSearchExcerpts = if (result.fromCache) emptyMap() else it.remoteContentSearchExcerpts,
+                            hermesSearchSnippets = if (result.fromCache) emptyMap() else it.hermesSearchSnippets,
+                            hermesSearchRows = if (result.fromCache) emptyList() else it.hermesSearchRows,
                             isSearchingRemoteSessions = if (result.fromCache) false else it.isSearchingRemoteSessions,
                             isLoading = false,
                         )
@@ -583,6 +645,8 @@ class SessionListViewModel(
                 remoteSearchQuery = query.takeIf(String::isNotEmpty),
                 remoteContentSearchSessionIds = emptyList(),
                 remoteContentSearchExcerpts = emptyMap(),
+                hermesSearchSnippets = emptyMap(),
+                hermesSearchRows = emptyList(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -598,6 +662,8 @@ class SessionListViewModel(
                 remoteSearchQuery = query.takeIf(String::isNotEmpty),
                 remoteContentSearchSessionIds = emptyList(),
                 remoteContentSearchExcerpts = emptyMap(),
+                hermesSearchSnippets = emptyMap(),
+                hermesSearchRows = emptyList(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -613,6 +679,8 @@ class SessionListViewModel(
                 remoteSearchQuery = null,
                 remoteContentSearchSessionIds = emptyList(),
                 remoteContentSearchExcerpts = emptyMap(),
+                hermesSearchSnippets = emptyMap(),
+                hermesSearchRows = emptyList(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -629,6 +697,8 @@ class SessionListViewModel(
                 remoteSearchQuery = null,
                 remoteContentSearchSessionIds = emptyList(),
                 remoteContentSearchExcerpts = emptyMap(),
+                hermesSearchSnippets = emptyMap(),
+                hermesSearchRows = emptyList(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -1401,16 +1471,20 @@ class SessionListViewModel(
 
             _state.update { it.copy(isSearchingRemoteSessions = true) }
             try {
-                val response = repository.searchSessions(query, content = true, depth = 5)
-                if (_state.value.searchQuery.normalizedSearchQuery() != query) return@launch
-                val matches = contentMatches(_state.value.sessions, response.sessions.orEmpty())
-                _state.update {
-                    it.copy(
-                        remoteSearchQuery = query,
-                        remoteContentSearchSessionIds = matches.sessionIds,
-                        remoteContentSearchExcerpts = matches.excerpts,
-                        searchError = null,
-                    )
+                if (isHermesHost) {
+                    searchHermes(query)
+                } else {
+                    val response = repository.searchSessions(query, content = true, depth = 5)
+                    if (_state.value.searchQuery.normalizedSearchQuery() != query) return@launch
+                    val matches = contentMatches(_state.value.sessions, response.sessions.orEmpty())
+                    _state.update {
+                        it.copy(
+                            remoteSearchQuery = query,
+                            remoteContentSearchSessionIds = matches.sessionIds,
+                            remoteContentSearchExcerpts = matches.excerpts,
+                            searchError = null,
+                        )
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -1420,6 +1494,8 @@ class SessionListViewModel(
                         it.copy(
                             remoteContentSearchSessionIds = emptyList(),
                             remoteContentSearchExcerpts = emptyMap(),
+                            hermesSearchSnippets = emptyMap(),
+                            hermesSearchRows = emptyList(),
                             searchError = error.message ?: "Could not search sessions.",
                         )
                     }
@@ -1431,6 +1507,73 @@ class SessionListViewModel(
             }
         }
     }
+
+    /**
+     * One search of each listed Profile on a Hermes host (iOS `searchHermes`,
+     * `SessionListViewModel.swift:2460-2481`): the Profile's own list, then its Scheduled Tasks
+     * with archived ones dropped. Each match's FTS `snippet()` is kept under its identity, the
+     * first one winning, and the rows are shown in host order. A search replaced meanwhile —
+     * a newer query, a Profile switch — writes nothing.
+     */
+    private suspend fun searchHermes(query: String) {
+        val profiles = hermesListedProfiles()
+        // No Profile listed yet means the roster has not answered; the next load retries.
+        if (profiles.isEmpty()) return
+
+        val found = mutableListOf<Pair<String, HermesSessionSearchResult>>()
+        for (profile in profiles) {
+            found += repository.searchHermesSessions(query, profile).map { profile to it }
+            if (isSearchReplaced(query)) return
+            found += repository.searchHermesSessions(query, profile, scheduled = true)
+                .filter { it.archived != true }
+                .map { profile to it }
+            if (isSearchReplaced(query)) return
+        }
+
+        val snippets = mutableMapOf<String, String>()
+        for ((_, result) in found) {
+            val identity = result.identity ?: continue
+            val snippet = result.contentSnippet ?: continue
+            snippets.putIfAbsent(identity, snippet)
+        }
+        val rows = found.mapNotNull { (profile, result) -> result.toSummary(profile) }
+
+        _state.update { state ->
+            if (state.searchQuery.normalizedSearchQuery() != query) {
+                state
+            } else {
+                state.copy(
+                    remoteSearchQuery = query,
+                    remoteContentSearchSessionIds = emptyList(),
+                    remoteContentSearchExcerpts = emptyMap(),
+                    hermesSearchSnippets = snippets,
+                    hermesSearchRows = rows,
+                    searchError = null,
+                )
+            }
+        }
+    }
+
+    /** Whether a newer query, or a cleared search, has replaced [query] while it ran. */
+    private fun isSearchReplaced(query: String): Boolean =
+        _state.value.searchQuery.normalizedSearchQuery() != query
+
+    /**
+     * The Profiles a search covers (iOS `hermesListedProfiles`): every Profile the roster lists,
+     * or just the active one when the host runs in isolated-Profile mode. The active Profile is
+     * the fallback while the roster is still being read.
+     */
+    private fun hermesListedProfiles(): List<String> {
+        val snapshot = _state.value
+        val active = snapshot.activeProfileName?.takeIf { it.isNotBlank() }
+        if (snapshot.isSingleProfileMode) return listOfNotNull(active)
+        val listed = snapshot.profileOptions.mapNotNull { it.name?.takeIf(String::isNotBlank) }
+        return listed.ifEmpty { listOfNotNull(active) }
+    }
+
+    /** A Hermes host lists Hermes rows: each carries the identity its lineage root names. */
+    private fun List<SessionSummary>.asHostRows(): List<SessionSummary> =
+        if (isHermesHost) map { it.asHermesRow() } else this
 
     private fun rejectReadOnlyMutation(session: SessionSummary): Boolean {
         if (!session.isSessionReadOnly) return false

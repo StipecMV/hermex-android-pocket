@@ -204,10 +204,35 @@ data class SessionSummary(
     @SerialName("match_preview") val matchPreview: String? = null,
     /** A compressed chain's root id: the scan lists both the tip and the root it names. */
     @SerialName("_lineage_root_id") val lineageRootId: String? = null,
+    /**
+     * What a Hermes host's row carries beyond a webui one (iOS `SessionSummary.Hermes`): the
+     * identity it merges with the rest of the list by. Never decoded from a webui reply — a
+     * Hermes host's load and its search results stamp it ([asHermesRow]).
+     */
+    val hermes: Hermes? = null,
 ) {
+    @Serializable
+    data class Hermes(
+        /** The row's identity across a legacy compression chain, whose tip `sessionId` names. */
+        val lineageRoot: String,
+    )
+
+    /**
+     * The row's identity (iOS `SessionSummary.id`): on a Hermes host the compression lineage's
+     * root, so a chain's tip and its root merge into the one row; otherwise its `sessionId`.
+     */
     val stableId: String
-        get() = sessionId?.takeIf { it.isNotBlank() }
+        get() = hermes?.lineageRoot?.takeIf { it.isNotBlank() }
+            ?: sessionId?.takeIf { it.isNotBlank() }
             ?: "session-${title.orEmpty()}-${createdAt ?: updatedAt ?: lastMessageAt ?: 0.0}"
+
+    /**
+     * The same row as a Hermes host lists it (iOS `HermesSessionRow.summary(in:)` always sets
+     * `hermes`): its identity is the lineage root it names, falling back to its own id.
+     */
+    fun asHermesRow(): SessionSummary =
+        if (hermes != null) this
+        else copy(hermes = Hermes(lineageRoot = lineageRootId?.takeIf { it.isNotBlank() } ?: stableId))
 
     val isDelegatedSubagentSession: Boolean
         get() = listOfNotNull(sourceTag, rawSource, sessionSource, sourceLabel)
