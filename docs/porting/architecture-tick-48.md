@@ -70,8 +70,8 @@ Coverage measured as *completed checkboxes / total* on the open epics:
 
 | Epic | Area | Done | Remaining | Coverage |
 |---|---|---|---|---|
-| #161 | sessions / workspace / tasks / kanban | 2 / 23 | 21 | **9 %** |
-| #162 | settings / onboarding / server auth | 3 / 19 | 17 | **16 %** |
+| #161 | sessions / workspace / tasks / kanban | 2 / 20 | 18 | **10 %** |
+| #162 | settings / onboarding / server auth | 3 / 19 | 16 | **16 %** |
 | #160 | chat transcript surfaces | 4 / 22 | 18 | 18 % |
 
 Audited: **#161 sessions** and **#162 settings** (the two lowest). Chat was left out because
