@@ -520,3 +520,23 @@ gate stands down until job A merges it; #53's next slice is draft PR #229, and #
 draft PRs #221/#227. Board: no closed issue carries a live `status:` label; nothing to unblock
 (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked). No decision
 needed.
+
+**Tick 53 (2026-12-03 07:15, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` (S2's #160 `doing`, S3's #161/#162 `doing`, S4's #157/#163 `todo`), so no phase and
+no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and the tag exists — no duplicate
+bump. **#220 is closed and its fix is on master:** `5f213a0c` (#228) makes both `android-ci.yml`
+and `android-named-release.yml` run `:core:hermes-transport:test` (grep-verified in the merged
+tree), so the CI coverage hole that stood the 2.2.0 gate down is gone; no open
+`priority:release-fix` remains. `master` is green through the newest code merge `3c538b1a`
+(#229, #53 slice 2; Android CI run `47046586643` success); #227's own push run was cancelled by
+that newer push in the same concurrency group, and #229's run covers its code; the two docs-only
+merges above it (`2c673b15`, `6ac9fc98`) touch only `docs/` and produce no run by path filter.
+Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`,
+`diff -rq HermesMobile …` clean. Board: closed #220 (still carried `priority:release-fix` +
+`status:todo`) and #210 (`status:todo`) → `status:done`, priority label removed; nothing to
+unblock (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked; #53/#62
+`status:todo`). No decision needed; next: job A merges #221/#230 and keeps the #160–#163 and
+#53/#209/#211 slices moving; 2.2.0 stays gated by F8/F9 and #63.
