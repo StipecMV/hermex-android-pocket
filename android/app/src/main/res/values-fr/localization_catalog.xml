@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld sur %2$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld outils"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Toujours"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"L’approbation a expiré, donc rien n’a été exécuté."</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Approbation retirée, car Hermes s’est arrêté."</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"Approbation retirée, car le travail s’est arrêté."</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"Approbation retirée."</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Retour"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"La r?cup?ration du flux en arri?re-plan n?a pas pu d?marrer."</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Valider la sélection"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Ignorer"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"Modifications de fichiers"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtres"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"Dérivé de %@"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"Dérivé d’une autre discussion"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex n?a pas pu ouvrir les donn?es chiffr?es du compte. La r?initialisation supprimera de cet appareil les serveurs enregistr?s, les cookies de connexion et les en-t?tes personnalis?s."</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"En cours"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Réponse Kanban incompatible"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"Nom : valeur"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Ouvrir"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Ouvrir le diff"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"Ouvre la discussion d’origine."</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"En attente"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Demandes en attente : %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"La question a expiré. Le bot a continué sans réponse."</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Question retirée, car Hermes s’est arrêté."</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"Question retirée, car le travail s’est arrêté."</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"Question retirée."</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Mettre en file"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Enregistrement de la note vocale"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"La demande a expiré. Le bot a continué sans elle."</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Demande retirée, car Hermes s’est arrêté."</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"Demande retirée, car le travail s’est arrêté."</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"Demande retirée."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"R?initialiser les donn?es s?curis?es"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Réponse"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Enregistrement de la mémoire..."</string>

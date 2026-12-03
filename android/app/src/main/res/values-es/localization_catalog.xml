@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld de %2$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld herramientas"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Siempre"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"La aprobación caducó, así que no se ejecutó nada."</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Aprobación retirada porque Hermes se cerró."</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"Aprobación retirada porque el trabajo se detuvo."</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"Aprobación retirada."</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Atrás"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"No se pudo iniciar la recuperaci?n de la transmisi?n en segundo plano."</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Confirmar selección"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Descartar"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"Cambios de archivos"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtros"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"Bifurcado de %@"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"Bifurcado de otro chat"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex no pudo abrir los datos cifrados de la cuenta. Al restablecer se eliminar?n de este dispositivo los servidores guardados, las cookies de inicio de sesi?n y los encabezados personalizados."</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"En curso"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Respuesta de Kanban incompatible"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"Nombre: valor"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Abrir"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Abrir diferencias"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"Abre el chat original."</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"Pendiente"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Solicitudes pendientes: %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"La pregunta caducó. El bot continuó sin respuesta."</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Pregunta retirada porque Hermes se cerró."</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"Pregunta retirada porque el trabajo se detuvo."</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"Pregunta retirada."</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Poner en cola"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Grabando nota de voz"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"La solicitud caducó. El bot continuó sin ella."</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Solicitud retirada porque Hermes se cerró."</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"Solicitud retirada porque el trabajo se detuvo."</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"Solicitud retirada."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Restablecer datos seguros"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Respuesta"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Guardando memoria..."</string>

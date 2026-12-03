@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld/%2$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld araç"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Her zaman"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"Onayın süresi doldu, bu yüzden hiçbir şey çalıştırılmadı."</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Hermes kapandığı için onay geri çekildi."</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"Çalışma durduğu için onay geri çekildi."</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"Onay geri çekildi."</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Geri"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Arka planda ak?? kurtarma ba?lat?lamad?."</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Seçilenleri işle"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Vazgeç"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"Dosya değişiklikleri"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtreler"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"Çatallandığı sohbet: %@"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"Başka bir sohbetten çatallandı"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?ifrelenmi? hesap verilerini a?amad?. S?f?rlama, kay?tl? sunucular?, oturum a?ma ?erezlerini ve ?zel ba?l?klar? bu cihazdan kald?r?r."</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"Devam ediyor"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Uyumsuz Kanban yanıtı"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"Ad: Değer"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Aç"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Farkı aç"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"Orijinal sohbeti açar."</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"Bekliyor"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Bekleyen istemler: %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"Sorunun süresi doldu. Bot yanıt olmadan devam etti."</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Hermes kapandığı için soru geri çekildi."</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"Çalışma durduğu için soru geri çekildi."</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"Soru geri çekildi."</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Kuyruğa al"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Sesli not kaydediliyor"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"İsteğin süresi doldu. Bot bu olmadan devam etti."</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Hermes kapandığı için istek geri çekildi."</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"Çalışma durduğu için istek geri çekildi."</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"İstek geri çekildi."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"G?venli verileri s?f?rla"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Yanıt"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Bellek kaydediliyor..."</string>

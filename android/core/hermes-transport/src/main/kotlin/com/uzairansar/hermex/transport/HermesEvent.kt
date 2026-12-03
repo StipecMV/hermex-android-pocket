@@ -50,6 +50,18 @@ sealed interface HermesEvent {
         enum class Kind { Approval, Clarify }
     }
 
+    /**
+     * `request.cancel`: the host withdrew the request with this envelope id and method,
+     * and says why (iOS `HermesChatRequests.cancel(_:)`). Both id and method are
+     * required — a frame naming one of them cannot address a card.
+     */
+    data class RequestCancel(
+        val id: String,
+        val method: String,
+        val reason: String?,
+        override val payload: JsonObject,
+    ) : HermesEvent
+
     data class ErrorEvent(val message: String, override val payload: JsonObject) : HermesEvent
 
     data class Other(val type: String, override val payload: JsonObject) : HermesEvent
@@ -109,6 +121,13 @@ object HermesEventParser {
                 payload.text("prompt_id"),
                 payload,
             )
+
+            "request.cancel" -> {
+                val id = payload.text("id")
+                val method = payload.text("method")
+                if (id == null || method == null) HermesEvent.Other(event.type, payload)
+                else HermesEvent.RequestCancel(id = id, method = method, reason = payload.text("reason"), payload = payload)
+            }
 
             "error" -> HermesEvent.ErrorEvent(payload.text("message").orEmpty(), payload)
 

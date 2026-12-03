@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%2$lld میں سے %1$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld ٹولز"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"ہمیشہ"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"منظوری کا وقت ختم ہو گیا، اس لیے کچھ نہیں چلایا گیا۔"</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Hermes بند ہونے کی وجہ سے منظوری واپس لے لی گئی۔"</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"کام رک جانے کی وجہ سے منظوری واپس لے لی گئی۔"</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"منظوری واپس لے لی گئی۔"</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"واپس"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ?? ????? ???? ???? ?? ????"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"منتخب کو کمٹ کریں"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"مسترد کریں"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"فائل کی تبدیلیاں"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"فلٹرز"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"%@ سے فورک کیا گیا"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"کسی دوسری چیٹ سے فورک کیا گیا"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ????? ?????? ???? ???? ???? ???? ?? ??? ???? ?? ?? ??? ?? ????? ???? ?????? ???? ??? ????? ??? ??? ????? ????? ?? ????? ???"</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"جاری ہے"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"غیر موافق Kanban جواب"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"نام: قدر"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"کھولیں"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"فرق کھولیں"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"اصل چیٹ کھولتا ہے۔"</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"زیرِ التوا"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"زیر التوا درخواستیں: %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"منصوبہ"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"منصوبہ، %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"سوال کا وقت ختم ہو گیا۔ بوٹ جواب کے بغیر جاری رہا۔"</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Hermes بند ہونے کی وجہ سے سوال واپس لے لیا گیا۔"</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"کام رک جانے کی وجہ سے سوال واپس لے لیا گیا۔"</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"سوال واپس لے لیا گیا۔"</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"قطار میں شامل کریں"</string>
     <string name="l10n_409a421432653b85" formatted="false">"صوتی نوٹ ریکارڈ ہو رہا ہے"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"درخواست کا وقت ختم ہو گیا۔ بوٹ اس کے بغیر جاری رہا۔"</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Hermes بند ہونے کی وجہ سے درخواست واپس لے لی گئی۔"</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"کام رک جانے کی وجہ سے درخواست واپس لے لی گئی۔"</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"درخواست واپس لے لی گئی۔"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ???? ?? ??? ????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"جواب"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"یادداشت محفوظ کی جا رہی ہے..."</string>

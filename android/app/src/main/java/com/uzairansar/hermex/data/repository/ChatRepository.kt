@@ -85,6 +85,10 @@ data class ChatSessionSnapshot(
     val profile: String? = null,
     val activeStreamId: String? = null,
     val isStreaming: Boolean = false,
+    /** `session_source` as the host stamped it; "fork" is the only value the row reads. */
+    val sessionSource: String? = null,
+    /** The chat this one was forked from, when the host named one. */
+    val parentSessionId: String? = null,
 )
 
 data class ChatSessionConfiguration(
@@ -140,6 +144,19 @@ class ChatRepository(
             now = System.currentTimeMillis(),
             operationGeneration = cacheOwnership.generation(serverUrl),
         )
+
+    /**
+     * The session list's cached row for [sessionId], or null when the list never held it.
+     *
+     * The fork row reads the parent's title from here instead of fetching it, the way iOS
+     * looks the parent up in the list it already has (`ChatView.updateForkOrigin`).
+     */
+    suspend fun cachedSession(sessionId: String): SessionSummary? =
+        cacheOwnership.readIfCurrent(serverUrl, cacheOwnership.generation(serverUrl)) {
+            cacheDao.cachedSessions(serverUrl, System.currentTimeMillis(), includeArchived = true)
+                .firstOrNull { it.sessionId == sessionId }
+                ?.toSummary()
+        }
 
     suspend fun loadSessionSnapshot(sessionId: String): ResultState<ChatSessionSnapshot> {
         val operationGeneration = cacheOwnership.generation(serverUrl)
@@ -556,6 +573,8 @@ class ChatRepository(
             profile = session?.profile,
             activeStreamId = activeStreamId,
             isStreaming = session?.isStreaming == true || activeStreamId != null,
+            sessionSource = session?.sessionSource,
+            parentSessionId = session?.parentSessionId,
         )
     }
 
@@ -571,6 +590,8 @@ class ChatRepository(
         profile = session?.profile,
         activeStreamId = session?.activeStreamId,
         isStreaming = session?.isStreaming == true || !session?.activeStreamId.isNullOrBlank(),
+        sessionSource = session?.sessionSource,
+        parentSessionId = session?.parentSessionId,
     )
 }
 

@@ -144,4 +144,109 @@ class HostPromptCoordinatorTest {
         assertFalse(slot.settle(settled(HermesEvent.PromptSettled.Kind.Clarify, "c-1")))
         assertNull(slot.pending)
     }
+
+    private fun cancel(method: String, reason: String?): HermesEvent.RequestCancel =
+        HermesEvent.RequestCancel(
+            id = "env-1",
+            method = method,
+            reason = reason,
+            payload = JsonObject(emptyMap()),
+        )
+
+    @Test
+    fun aWithdrawnApprovalLeavesANoteInItsSlot() {
+        val slot = HostPromptSlot()
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Approval,
+                """{"prompt_id":"p-1","description":"Write a file"}""",
+            ),
+        )
+
+        val note = requireNotNull(slot.withdraw(cancel("approval", "timeout")))
+
+        assertNull(slot.pending)
+        assertEquals(RequestWithdrawal.Family.Approval, note.family)
+        assertEquals(RequestWithdrawal.Reason.Timeout, note.reason)
+        assertEquals(note, slot.withdrawal)
+    }
+
+    @Test
+    fun aCancelForAnotherKindLeavesTheCardAlone() {
+        val slot = HostPromptSlot()
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Approval,
+                """{"prompt_id":"p-1","description":"Write a file"}""",
+            ),
+        )
+
+        assertNull(slot.withdraw(cancel("clarify", "timeout")))
+        assertEquals("p-1", slot.pending?.promptId)
+        assertNull(slot.withdrawal)
+    }
+
+    @Test
+    fun aCancelWithNoCardOnScreenStaysSilent() {
+        val slot = HostPromptSlot()
+
+        assertNull(slot.withdraw(cancel("approval", "timeout")))
+        assertNull(slot.withdrawal)
+    }
+
+    @Test
+    fun aStopOfOurOwnLeavesNoNote() {
+        val slot = HostPromptSlot()
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Clarify,
+                """{"prompt_id":"c-1","question":"Which branch?"}""",
+            ),
+        )
+
+        assertNull(slot.withdraw(cancel("clarify", "interrupted"), isStoppingHere = true))
+        assertNull(slot.pending)
+        assertNull(slot.withdrawal)
+    }
+
+    @Test
+    fun aResolvedCancelOrALiveRequestClearsTheNote() {
+        val slot = HostPromptSlot()
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Approval,
+                """{"prompt_id":"p-1","description":"Write a file"}""",
+            ),
+        )
+        slot.withdraw(cancel("approval", "timeout"))
+        assertEquals(RequestWithdrawal.Reason.Timeout, slot.withdrawal?.reason)
+
+        // A resolved cancel is the answer arriving elsewhere: silence, and the note stays.
+        assertNull(slot.withdraw(cancel("approval", "resolved")))
+        assertEquals(RequestWithdrawal.Reason.Timeout, slot.withdrawal?.reason)
+
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Approval,
+                """{"prompt_id":"p-2","description":"Write another file"}""",
+            ),
+        )
+        assertNull(slot.withdrawal)
+    }
+
+    @Test
+    fun theHostAcceptingAPromptRetiresTheNote() {
+        val slot = HostPromptSlot()
+        slot.receive(
+            request(
+                HermesEvent.PromptRequest.Kind.Approval,
+                """{"prompt_id":"p-1","description":"Write a file"}""",
+            ),
+        )
+        slot.withdraw(cancel("approval", "timeout"))
+
+        slot.promptAccepted()
+
+        assertNull(slot.withdrawal)
+    }
 }

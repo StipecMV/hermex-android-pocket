@@ -314,6 +314,8 @@ data class ChatUiState(
     val sessionModelProvider: String? = null,
     val pendingExplicitModelPick: Boolean = false,
     val sessionTitle: String? = null,
+    /** The "Forked from" row's origin, when this chat is a fork (iOS `forkOrigin`). */
+    val forkOrigin: ForkOrigin? = null,
     val sessionWorkspacePath: String? = null,
     val sessionProfile: String? = null,
     val contextWindowSnapshot: ContextWindowSnapshot? = null,
@@ -322,6 +324,11 @@ data class ChatUiState(
     val pendingApprovalCount: Int = 0,
     /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
     val hostPrompt: HostPrompt? = null,
+    /**
+     * The note the host's withdrawn request left at the transcript's end (iOS
+     * `BotRequestWithdrawalNote`). Nil while no card was withdrawn.
+     */
+    val requestWithdrawal: RequestWithdrawal? = null,
     val isSessionApprovalBypassEnabled: Boolean = false,
     val pendingClarification: PendingClarification? = null,
     val pendingClarificationCount: Int = 0,
@@ -392,6 +399,12 @@ class ChatViewModel internal constructor(
     /** True once a socket open was started, so the profile resolved later does not open twice. */
     private var hostSessionAttempted = false
 
+    /**
+     * True while this phone's own Stop is in flight. The host withdraws the prompt on
+     * `session.interrupt`, and that note would tell the person what they just did, so a
+     * `stopped` withdrawal stays silent meanwhile (iOS `HermesChatRequests.isStoppingHere`).
+     */
+    private var isStoppingHere = false
     /**
      * True when the host socket was the chosen transport but would not open. The chat then
      * keeps the SSE stream, which is the fallback every non-dashboard host already uses.
@@ -509,8 +522,20 @@ class ChatViewModel internal constructor(
         when (event) {
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
+            is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
             else -> Unit
         }
+    }
+
+    /**
+     * The host withdrew the prompt on screen (`request.cancel`, iOS
+     * `HermesChatRequests.cancel(_:)`): the card leaves and the note takes its slot. A
+     * cancel this phone never showed changes nothing.
+     */
+    private fun applyHostRequestCancel(event: HermesEvent.RequestCancel) {
+        val withdrawal = hostPrompts.withdraw(event, isStoppingHere = isStoppingHere) ?: return
+        applyHostPrompt(null)
+        _state.update { it.copy(requestWithdrawal = withdrawal) }
     }
 
     /**
@@ -533,6 +558,8 @@ class ChatViewModel internal constructor(
                 pendingClarificationCount = if (prompt?.kind == HostPromptKind.Clarify) prompt.pendingCount else 0,
                 clarificationDraft = if (prompt?.kind == HostPromptKind.Clarify) current.clarificationDraft else "",
                 isRespondingToPendingPrompt = false,
+                // A live request takes the withdrawn card's slot, so its note goes.
+                requestWithdrawal = if (prompt != null) null else current.requestWithdrawal,
             )
         }
     }
@@ -548,6 +575,8 @@ class ChatViewModel internal constructor(
         sender.send(method, params)
         hostPrompts.clear()
         applyHostPrompt(null)
+        // The host accepted a prompt: the withdrawn card's note has served its turn.
+        _state.update { it.copy(requestWithdrawal = null) }
     }
 
     private fun applyHostTranscriptChange(change: HostTranscriptChange) {
@@ -719,12 +748,13 @@ class ChatViewModel internal constructor(
                     } else {
                         result.value.messages
                     }
+                    val loadedForkOrigin = forkOriginForLoadedChat(result.value)
                     applySessionSnapshot(
                         result.value,
                         fromCache = result.fromCache,
                         messagesOverride = reloadedMessages,
                     ) {
-                        it.copy(isLoading = false)
+                        it.copy(isLoading = false, forkOrigin = loadedForkOrigin)
                     }
                     recoveryCoordinator.fenceUnlessStream(result.value.activeStreamId)
                     refreshReasoningForModel(_state.value.selectedModel, reportError = false)
@@ -801,6 +831,20 @@ class ChatViewModel internal constructor(
                 ),
             )
         }
+    }
+
+    /**
+     * The "Forked from" row's origin for a loaded snapshot, or nil when the chat is not a
+     * fork. The parent's title comes from the session list's cache; a parent it never
+     * held still gets a row, whose tap fetches it (iOS `ChatView.updateForkOrigin`).
+     */
+    private suspend fun forkOriginForLoadedChat(snapshot: ChatSessionSnapshot): ForkOrigin? {
+        val parentId = ForkOrigin.parentSessionIdOf(snapshot.sessionSource, snapshot.parentSessionId) ?: return null
+        val cachedParent = repository.cachedSession(parentId)
+        return ForkOrigin(
+            parentSessionId = parentId,
+            parent = cachedParent?.let { ForkOrigin.Parent(it.title) },
+        )
     }
 
     private fun reconnectLoadedActiveStream(snapshot: ChatSessionSnapshot, fromCache: Boolean) {
@@ -2455,15 +2499,21 @@ class ChatViewModel internal constructor(
         }
         if (streamId != null) {
             var completedBeforeCancellation = false
-            val cancelError = runSuspendCatching { repository.cancel(streamId) }
-                .fold(
-                    onSuccess = { response ->
-                        completedBeforeCancellation = response.isConfirmedMutation() && response.cancelled == false
-                        response.error?.takeIf { it.isNotBlank() }
-                            ?: if (!response.isConfirmedMutation()) "The server could not cancel this response." else null
-                    },
-                    onFailure = { it.message ?: "Could not cancel the response." },
-                )
+            isStoppingHere = true
+            val cancelError = try {
+                runSuspendCatching { repository.cancel(streamId) }
+                    .fold(
+                        onSuccess = { response ->
+                            completedBeforeCancellation = response.isConfirmedMutation() && response.cancelled == false
+                            response.error?.takeIf { it.isNotBlank() }
+                                ?: if (!response.isConfirmedMutation()) "The server could not cancel this response." else null
+                        },
+                        onFailure = { it.message ?: "Could not cancel the response." },
+                    )
+            } finally {
+                isStoppingHere = false
+            }
+
             if (cancelError != null) {
                 _state.update { it.copy(error = cancelError) }
                 return false

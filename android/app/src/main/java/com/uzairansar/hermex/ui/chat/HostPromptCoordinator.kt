@@ -153,10 +153,16 @@ class HostPromptSlot {
     var pending: HostPrompt? = null
         private set
 
+    /** The note the host's last withdrawal left, or nil while no note is shown. */
+    var withdrawal: RequestWithdrawal? = null
+        private set
+
     /** Returns the prompt now on screen, or nil for an event we cannot answer. */
     fun receive(event: HermesEvent.PromptRequest): HostPrompt? {
         val prompt = HostPrompts.request(event) ?: return pending
         pending = prompt
+        // A live request takes the withdrawn card's slot, so its note goes (iOS `receive`).
+        withdrawal = null
         return prompt
     }
 
@@ -168,7 +174,40 @@ class HostPromptSlot {
         return true
     }
 
+    /**
+     * `request.cancel` withdrew the card on screen (iOS `HermesChatRequests.cancel(_:)`):
+     * only that card leaves a note, and only while it held the slot. A cancel for another
+     * kind is a request this phone never showed, so it stays silent.
+     *
+     * The slot holds one prompt, so the cancelled envelope is the one on screen exactly
+     * when its method matches that prompt's kind — the id identifies a request Android
+     * never learned at envelope level.
+     *
+     * @param isStoppingHere true while this phone's own Stop is in flight: the note a
+     *   stop causes would tell the person what they just did.
+     */
+    fun withdraw(event: HermesEvent.RequestCancel, isStoppingHere: Boolean = false): RequestWithdrawal? {
+        val prompt = pending ?: return null
+        val kind = when (event.method) {
+            "approval" -> HostPromptKind.Approval
+            "clarify" -> HostPromptKind.Clarify
+            else -> return null
+        }
+        if (kind != prompt.kind) return null
+        pending = null
+        val note = RequestWithdrawal.from(event.method, event.reason)
+            ?.takeUnless { it.reason == RequestWithdrawal.Reason.Stopped && isStoppingHere }
+        withdrawal = note
+        return note
+    }
+
+    /** The host took a prompt's answer: the withdrawn card's note has served its turn. */
+    fun promptAccepted() {
+        withdrawal = null
+    }
+
     fun clear() {
         pending = null
+        withdrawal = null
     }
 }

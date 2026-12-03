@@ -85,4 +85,27 @@ class HermesEventParserTest {
         assertTrue(parsed is HermesEvent.Other)
         assertEquals("todo.updated", (parsed as HermesEvent.Other).type)
     }
+
+    @Test
+    fun aCancelledRequestNamesItsEnvelopeAndReason() {
+        val parsed = HermesEventParser.parse(
+            event(
+                """{"method":"event","params":{"type":"request.cancel",
+                   "payload":{"id":"env-1","method":"approval","reason":"timeout"}}}""",
+            ),
+        ) as HermesEvent.RequestCancel
+
+        assertEquals("env-1", parsed.id)
+        assertEquals("approval", parsed.method)
+        assertEquals("timeout", parsed.reason)
+    }
+
+    @Test
+    fun aCancelWithoutAnEnvelopeIsNotAddressed() {
+        val parsed = HermesEventParser.parse(
+            event("""{"method":"event","params":{"type":"request.cancel","payload":{"method":"approval"}}}"""),
+        )
+
+        assertTrue(parsed is HermesEvent.Other)
+    }
 }

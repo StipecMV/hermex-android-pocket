@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld of %2$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld tools"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Always"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"Approval timed out, so it didn't run."</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Approval withdrawn because Hermes shut down."</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"Approval withdrawn because the work stopped."</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"Approval withdrawn."</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Back"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Background stream recovery could not start."</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Commit selected"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Discard"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"File changes"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"Forked from %@"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"Forked from another chat"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device."</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"In progress"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatible Kanban response"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"Name: Value"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Open"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Open diff"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"Opens the original chat."</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"Pending"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Pending prompts: %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"Plan"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"Plan, %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"Question timed out. The bot carried on without an answer."</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Question withdrawn because Hermes shut down."</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"Question withdrawn because the work stopped."</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"Question withdrawn."</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"Queue"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Recording voice note"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"Request timed out. The bot carried on without it."</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Request withdrawn because Hermes shut down."</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"Request withdrawn because the work stopped."</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"Request withdrawn."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Reset secure data"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Response"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Saving memory..."</string>

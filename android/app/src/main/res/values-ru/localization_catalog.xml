@@ -1398,6 +1398,10 @@
     <string name="l10n_7c00973da28b2cfd" formatted="false">"%1$lld из %2$lld"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld инструментов"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Всегда"</string>
+    <string name="l10n_b93de91fc4d0e3fd" formatted="false">"Время на подтверждение истекло, поэтому ничего не выполнено."</string>
+    <string name="l10n_e1154fd5b1ee6bf3" formatted="false">"Запрос на подтверждение отозван, потому что Hermes завершил работу."</string>
+    <string name="l10n_dcf6261306fcb619" formatted="false">"Запрос на подтверждение отозван, потому что работа остановлена."</string>
+    <string name="l10n_8cb4982bde3ffcc8" formatted="false">"Запрос на подтверждение отозван."</string>
     <string name="l10n_b52b36b7269fbfc5" formatted="false">"Назад"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ??????? ????????? ??????? ?????????????? ??????."</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Зафиксировать выбранное"</string>
@@ -1411,6 +1415,8 @@
     <string name="l10n_36fff63ccbcd7bf9" formatted="false">"Отбросить"</string>
     <string name="l10n_663da9347806aa18" formatted="false">"Изменения файлов"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Фильтры"</string>
+    <string name="l10n_35ee5f0359f3b29a" formatted="false">"Ответвление от %@"</string>
+    <string name="l10n_07d05b93e8010057" formatted="false">"Ответвление от другого чата"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ??????? ??????? ????????????? ?????? ??????? ??????. ????? ?????? ? ????? ?????????? ??????????? ???????, ????? cookie ????? ? ???????????????? ?????????."</string>
     <string name="l10n_b6bd42e4e7302e5e" formatted="false">"Выполняется"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Несовместимый ответ Kanban"</string>
@@ -1418,12 +1424,21 @@
     <string name="l10n_2563f2298c5e7405" formatted="false">"Имя: значение"</string>
     <string name="l10n_cf9b77061f7b3126" formatted="false">"Открыть"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Открыть различия"</string>
+    <string name="l10n_1c4e030fde99636c" formatted="false">"Открывает исходный чат."</string>
     <string name="l10n_96f608c16cef16ca" formatted="false">"Ожидает"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Ожидающие запросы: %lld"</string>
     <string name="l10n_ae2f98a099fe5855" formatted="false">"План"</string>
     <string name="l10n_af6517d604b95a50" formatted="false">"План, %@"</string>
+    <string name="l10n_1ebedbb336f5b3a7" formatted="false">"Время на ответ истекло. Бот продолжил без ответа."</string>
+    <string name="l10n_df7a3c83aa56c6fe" formatted="false">"Вопрос отозван, потому что Hermes завершил работу."</string>
+    <string name="l10n_7025aa7db8b29c62" formatted="false">"Вопрос отозван, потому что работа остановлена."</string>
+    <string name="l10n_7aa6ad9f4c31db55" formatted="false">"Вопрос отозван."</string>
     <string name="l10n_d325fcd919384f39" formatted="false">"В очередь"</string>
     <string name="l10n_409a421432653b85" formatted="false">"Запись голосовой заметки"</string>
+    <string name="l10n_92534c876ecc9af1" formatted="false">"Время запроса истекло. Бот продолжил без него."</string>
+    <string name="l10n_ad23a973442f9f6d" formatted="false">"Запрос отозван, потому что Hermes завершил работу."</string>
+    <string name="l10n_94bbc8a99bfd162c" formatted="false">"Запрос отозван, потому что работа остановлена."</string>
+    <string name="l10n_1d82b229ff361487" formatted="false">"Запрос отозван."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"???????? ?????????? ??????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Ответ"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Сохранение памяти..."</string>
