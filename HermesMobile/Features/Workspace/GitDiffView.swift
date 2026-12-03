@@ -1,188 +1,419 @@
 import SwiftUI
 
+/// Every changed file in one scroll: sticky file headers, per-file collapse and viewed
+/// state, word-level highlights, syntax colour for the rows on screen, optional line
+/// wrap (shared with the source viewer), and line selection that feeds the composer.
+/// Diffs load one file at a time (a few in flight) so the first file paints before the
+/// rest arrive; each file's rows build once, off the main thread, as its answer lands.
+/// Lockfiles, generated output, and huge changes fold once loaded (`ReviewDiffDefaultCollapse`),
+/// except the file the user tapped or a single-file review. Folds and viewed marks last as long as
+/// the chat (`ReviewProgressStore`), so a reopened review picks up where it was left; a file whose
+/// patch changed since it was marked viewed reopens unviewed and unfolded.
+/// With more than one file, a toolbar list (`GitDiffFileJumpList`) jumps to any of them.
 struct GitDiffView: View {
     let onAPIError: (Error) -> Void
+    /// Appends a comment and its quoted lines to the chat draft, leaving this sheet
+    /// open for the next one. Nil hides Comment…, for hosts with no composer to add to.
+    let onAddToPrompt: ((String) -> Void)?
+    /// Closes the Git presentation back to the chat; shown once a comment was added.
+    let onReturnToChat: (() -> Void)?
 
-    private let session: SessionSummary
-    private let file: GitFile
-    private let apiClient: APIClient
-    @State private var diff: GitDiff?
-    @State private var isLoading = false
-    @State private var errorMessage: String?
+    /// Nil for a webui session without an ID.
+    private let git: (any GitDataClient)?
+    private let files: [GitFile]
+    private let initialFile: GitFile?
+    /// The range `files` were listed in, which each diff reads (#1386).
+    private let scope: GitReviewScope
+
+    @State private var rows: [ReviewDiffRow] = []
+    @State private var rowsVersion = 0
+    @State private var loadGeneration = 0
     @State private var hasLoaded = false
-    @State private var collapsedHunks: Set<Int> = []
+    @State private var isRefreshing = false
+    /// Cancelled as the sheet leaves, so a late answer can't reach the chat's review progress.
+    @State private var refreshTask: Task<Void, Never>?
+    @State private var review: ReviewDiffProgress
+    @State private var selection = ReviewDiffSelection()
+    @State private var commentComposer = ReviewCommentComposer()
+    @State private var scrollTarget: ReviewDiffScrollTarget?
+    @State private var isShowingFileJump = false
+    @State private var highlights = ReviewDiffHighlightModel()
+    @AppStorage(CodeDisplaySettings.wrapsLinesKey) private var wrapsLines = false
+    @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
-    init(session: SessionSummary, server: URL, file: GitFile, onAPIError: @escaping (Error) -> Void) {
-        self.session = session
-        self.file = file
-        self.apiClient = APIClient(baseURL: server)
+    private static let maxConcurrentDiffLoads = 4
+
+    /// `scope` is the range `files` were listed in, and `base` the merge-base a branch's list was
+    /// read against, which keys its review progress apart (`GitDataClient.progressScope`).
+    init(
+        git: (any GitDataClient)?,
+        files: [GitFile],
+        initialFile: GitFile? = nil,
+        scope: GitReviewScope = .uncommitted,
+        base: String? = nil,
+        progress: ReviewProgressStore,
+        onAPIError: @escaping (Error) -> Void,
+        onAddToPrompt: ((String) -> Void)? = nil,
+        onReturnToChat: (() -> Void)? = nil
+    ) {
+        self.git = git
+        self.files = files
+        self.initialFile = initialFile
+        self.scope = scope
         self.onAPIError = onAPIError
+        self.onAddToPrompt = onAddToPrompt
+        self.onReturnToChat = onReturnToChat
+        _scrollTarget = State(initialValue: initialFile.map { ReviewDiffScrollTarget(fileID: $0.id, token: UUID()) })
+        let progressScope = git?.progressScope(scope, base: base)
+        _review = State(initialValue: ReviewDiffProgress(files: files, initialFile: initialFile, store: progress, scope: progressScope))
+    }
+
+    private var title: String {
+        if files.count == 1, let file = files.first { return file.displayPath }
+        return String(localized: "\(files.count) files changed")
+    }
+
+    private var selectedRowIDs: Set<String> { selection.selectedRowIDs(in: rows) }
+
+    private var highlightAppearance: ReviewDiffHighlightModel.Appearance {
+        ReviewDiffHighlightModel.Appearance(isDark: colorScheme == .dark, increasedContrast: colorSchemeContrast == .increased)
     }
 
     var body: some View {
         NavigationStack {
             content
-                .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.workspace)
-                .navigationTitle(file.displayPath)
+                .themedPageBackground()
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+                    if files.count > 1 {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Changed files", systemImage: "list.bullet") { isShowingFileJump = true }
+                        }
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        diffActionsMenu
+                        Button("Done") { dismiss() }
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    let selected = selectedRowIDs
+                    if !selected.isEmpty {
+                        selectionBar(count: selected.count)
+                    } else if commentComposer.addedCount > 0 {
+                        ReviewCommentStatusBar(addedCount: commentComposer.addedCount, onReturnToChat: onReturnToChat)
+                    }
+                }
+                .sheet(item: $commentComposer.context) { context in
+                    ReviewCommentSheet(context: context, onAdd: addComment)
                 }
                 .task {
                     guard !hasLoaded else { return }
                     hasLoaded = true
                     await load()
                 }
+                .sheet(isPresented: $isShowingFileJump) {
+                    GitDiffFileJumpList(files: files, viewedFileIDs: review.viewedFileIDs) { file in
+                        isShowingFileJump = false
+                        scrollTarget = Self.jump(to: file.id, review: &review)
+                    }
+                }
+                .onChange(of: highlightAppearance, initial: true) { highlights.setAppearance(highlightAppearance) }
+                .onChange(of: review.collapsedFileIDs, initial: true) { highlights.setCollapsedFileIDs(review.collapsedFileIDs) }
         }
+        // On the sheet's root, so only dismissal (not a pushed screen) stops colour.
+        .onDisappear {
+            refreshTask?.cancel()
+            highlights.cancel()
+        }
+        .themedPageBackground()
         .presentationDetents([.medium, .large])
         .adaptivePagePresentation()
     }
 
     @ViewBuilder
     private var content: some View {
-        if isLoading && diff == nil {
-            ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if errorMessage != nil && diff == nil {
-            ContentUnavailableView {
-                Label("Could Not Load Changes", systemImage: "exclamationmark.triangle")
-            } description: {
-                if let errorMessage { Text(errorMessage) }
-            } actions: {
-                Button("Try Again") { Task { await load() } }
-            }
-        } else if let diff {
-            diffBody(diff)
+        if files.isEmpty {
+            ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder
-    private func diffBody(_ diff: GitDiff) -> some View {
-        if diff.binary == true {
-            ContentUnavailableView("Binary file changed", systemImage: "doc.badge.gearshape")
-        } else if diff.tooLarge == true {
-            ContentUnavailableView("Diff too large to show.", systemImage: "doc.badge.exclamationmark")
-        } else {
-            let hunks = DiffHunk.parse(diff.diff ?? "")
-            if hunks.isEmpty {
-                ContentUnavailableView("No Changes", systemImage: "checkmark.circle")
-            } else {
-                VStack(spacing: 0) {
-                    summary(diff: diff, hunks: hunks)
-                    GeometryReader { proxy in
-                        ScrollView([.horizontal, .vertical]) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(hunks) { hunk in
-                                    hunkHeader(hunk)
-                                    if !collapsedHunks.contains(hunk.id) {
-                                        ForEach(hunk.lines) { DiffLineRow(line: $0) }
-                                    }
-                                }
-                            }
-                            // Pin the content to at least the viewport width so short lines
-                            // still get full-width row backgrounds; longer lines scroll.
-                            .frame(minWidth: proxy.size.width, alignment: .leading)
-                            .textSelection(.enabled)
-                        }
-                        .environment(\.layoutDirection, .leftToRight)
-                    }
+            ReviewDiffSurface(
+                rows: rows,
+                rowsVersion: rowsVersion,
+                collapsedFileIDs: review.collapsedFileIDs,
+                viewedFileIDs: review.viewedFileIDs,
+                selectedRowIDs: selectedRowIDs,
+                isRefreshing: isRefreshing,
+                scrollTarget: scrollTarget,
+                wrapsLines: wrapsLines,
+                tokensByRowID: highlights.tokensByRowID,
+                tokensVersion: highlights.tokensVersion,
+                onVisibleRowRangeChange: { highlights.visibleRowRangeChanged($0) },
+                onToggleFile: toggleFile,
+                onToggleViewed: toggleViewed,
+                onLinePress: handleLinePress,
+                onRefresh: {
+                    refreshTask?.cancel()
+                    refreshTask = Task { await refresh() }
                 }
-            }
-        }
-    }
-
-    private func summary(diff: GitDiff, hunks: [DiffHunk]) -> some View {
-        HStack(spacing: 10) {
-            Text("1 file changed").font(AppFont.subheadline(weight: .semibold))
-            DiffCountsLabel(
-                additions: diff.additions ?? hunks.reduce(0) { $0 + $1.additions },
-                deletions: diff.deletions ?? hunks.reduce(0) { $0 + $1.deletions }
             )
-            Spacer()
-            Button(collapsedHunks.count == hunks.count ? "Expand All" : "Collapse All") {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    if collapsedHunks.count == hunks.count {
-                        collapsedHunks.removeAll()
-                    } else {
-                        collapsedHunks = Set(hunks.map(\.id))
-                    }
-                }
-            }
-            .font(AppFont.mono(style: .caption))
-            .foregroundStyle(.blue)
         }
-        .padding(12)
-        .background(Color(.systemBackground))
     }
 
-    private func hunkHeader(_ hunk: DiffHunk) -> some View {
-        let collapsed = collapsedHunks.contains(hunk.id)
-        return Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
-                if collapsed { collapsedHunks.remove(hunk.id) } else { collapsedHunks.insert(hunk.id) }
-            }
+    /// Presentation options for the whole sheet, matching the source viewer's menu.
+    private var diffActionsMenu: some View {
+        Menu {
+            Toggle("Wrap Lines", systemImage: "text.justify.leading", isOn: $wrapsLines)
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                Text(hunk.displayLabel)
-                    .font(AppFont.mono(style: .caption))
-                DiffCountsLabel(additions: hunk.additions, deletions: hunk.deletions)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.tertiarySystemBackground))
+            Image(systemName: "ellipsis.circle")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(hunk.displayLabel))
-        .accessibilityHint(Text(collapsed ? "Expand section" : "Collapse section"))
+        .accessibilityLabel("More")
     }
 
+    private func selectionBar(count: Int) -> some View {
+        HStack(spacing: 12) {
+            Text(count == 1 ? String(localized: "1 line selected") : String(localized: "\(count) lines selected"))
+                .font(AppFont.footnote(weight: .semibold))
+                .foregroundStyle(.appSecondary)
+            Spacer(minLength: 8)
+            Button("Clear") { selection.clear() }
+                .font(AppFont.footnote())
+            if onAddToPrompt != nil {
+                Button("Comment…") { commentComposer.context = selection.commentContext(in: rows) }
+                    .font(AppFont.footnote(weight: .semibold))
+                    .buttonStyle(.appProminent)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.appMaterial(.bar))
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: - Interaction
+
+    private func toggleFile(_ fileID: String) {
+        review.toggleFile(fileID)
+        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+    }
+
+    /// Marking a file viewed also collapses it; un-viewing leaves it collapsed.
+    private func toggleViewed(_ fileID: String) {
+        review.toggleViewed(fileID)
+        ChatHaptics.disclosureToggled(isEnabled: isHapticsEnabled)
+    }
+
+    private func handleLinePress(_ press: ReviewDiffLinePress) {
+        switch press.gesture {
+        case .tap: selection.tap(rowID: press.rowID, fileID: press.fileID)
+        case .longPress: selection.longPress(rowID: press.rowID, fileID: press.fileID)
+        }
+        ChatHaptics.diffLineSelected(isEnabled: isHapticsEnabled)
+    }
+
+    private func addComment(_ comment: String) {
+        guard let markdown = commentComposer.add(comment: comment) else { return }
+        onAddToPrompt?(markdown)
+        ChatHaptics.addedToPrompt(isEnabled: isHapticsEnabled)
+        selection.clear()
+    }
+
+    // MARK: - Loading
+
+    private func refresh() async {
+        isRefreshing = true
+        selection.clear()
+        commentComposer.discard()
+        await load()
+        isRefreshing = false
+    }
+
+    @MainActor
     private func load() async {
-        guard let sessionID = session.sessionId else {
-            errorMessage = String(localized: "Session ID is missing.")
+        loadGeneration += 1
+        let generation = loadGeneration
+        // A refresh can reuse row ids for different text; colour starts over.
+        highlights.reset()
+        guard let git else {
+            let message = String(localized: "Session ID is missing.")
+            publish(files.flatMap { ReviewDiffRowBuilder.rows(for: ReviewDiffFileInput(file: $0, state: .failed(message))) }, patches: [:])
             return
         }
-        isLoading = true
-        errorMessage = nil
+        await ReviewDiffLoader.load(
+            files: files,
+            firstFile: initialFile,
+            maxConcurrent: Self.maxConcurrentDiffLoads,
+            fetch: { [scope] file in await Self.fetchDiff(for: file, in: scope, git: git) },
+            // A dismissed sheet or a newer load owns the rest.
+            isCurrent: { generation == loadGeneration },
+            publish: publish,
+            onError: onAPIError
+        )
+    }
+
+    private func publish(_ built: [ReviewDiffRow], patches: [String: Int]) {
+        rows = built
+        review.apply(built, patches: patches)
+        rowsVersion += 1
+        highlights.setRows(built)
+    }
+
+    /// Nil when the request was cancelled: not a failure to show or report.
+    private static func fetchDiff(for file: GitFile, in scope: GitReviewScope,
+                                  git: any GitDataClient) async -> ReviewDiffLoader.FileResult? {
         do {
-            diff = try await apiClient.gitDiff(
-                sessionID: sessionID,
-                path: file.displayPath,
-                kind: file.preferredDiffKind
-            ).diff
+            guard let diff = try await git.diff(for: file, in: scope) else {
+                return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(String(localized: "Could Not Load Changes")), error: nil)
+            }
+            return ReviewDiffLoader.FileResult(fileID: file.id, state: .loaded(diff), error: nil)
         } catch {
-            errorMessage = error.localizedDescription
-            onAPIError(error)
+            if isCancellation(error) { return nil }
+            return ReviewDiffLoader.FileResult(fileID: file.id, state: .failed(error.localizedDescription), error: error)
         }
-        isLoading = false
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let underlying: Error
+        if case APIError.network(let wrapped) = error {
+            underlying = wrapped
+        } else {
+            underlying = error
+        }
+        return (underlying as? URLError)?.code == .cancelled
     }
 }
 
-private struct DiffLineRow: View {
-    let line: DiffLine
+/// Fetches per-file diffs a few at a time (the first file first) and publishes the
+/// flat row list as answers land, with each loaded file's patch fingerprint
+/// (`ReviewDiffProgress.patch(for:state:)`). Each file's rows and fingerprint build once,
+/// next to its fetch and off the main actor, so a landed answer never re-parses the files
+/// before it. The first answer publishes at once; later ones coalesce to one publish per
+/// `interval` or per `batch` answers, so a large change set lays out a bounded number of times.
+enum ReviewDiffLoader {
+    struct FileResult {
+        let fileID: String
+        let state: ReviewDiffFileState
+        let error: Error?
+    }
 
-    var body: some View {
-        HStack(spacing: 0) {
-            Text(line.gutterLabel)
-                .font(AppFont.mono(style: .caption))
-                .foregroundStyle(.secondary)
-                .frame(width: 48, alignment: .trailing)
-                .padding(.trailing, 8)
-                .background(line.kind.gutterBackground)
-            Text(line.text.isEmpty ? " " : line.text)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(line.kind == .context ? .secondary : .primary)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    struct Coalescing {
+        var interval: Duration = .milliseconds(150)
+        var batch = 4
+        /// Waits out the rest of an interval before a trailing publish.
+        var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    }
+
+    private enum Event {
+        /// Nil when the fetch was cancelled.
+        case file(FileResult?, [ReviewDiffRow], patch: Int?)
+        /// Carries the token it was scheduled with; a publish in between makes it stale.
+        case flush(Int)
+    }
+
+    /// Returns when every file has landed, or early once `isCurrent` turns false or the
+    /// calling task is cancelled; nothing publishes after that.
+    @MainActor
+    static func load(
+        files: [GitFile],
+        firstFile: GitFile?,
+        maxConcurrent: Int,
+        coalescing: Coalescing = Coalescing(),
+        fetch: @escaping @Sendable (GitFile) async -> FileResult?,
+        buildRows: @escaping @Sendable (ReviewDiffFileInput) -> [ReviewDiffRow] = { ReviewDiffRowBuilder.rows(for: $0) },
+        isCurrent: () -> Bool,
+        publish: (_ rows: [ReviewDiffRow], _ patches: [String: Int]) -> Void,
+        onError: (Error) -> Void
+    ) async {
+        var rowsByFileID: [String: [ReviewDiffRow]] = [:]
+        for file in files {
+            rowsByFileID[file.id] = ReviewDiffRowBuilder.rows(for: ReviewDiffFileInput(file: file, state: .loading))
         }
-        .frame(minHeight: 19)
-        .background(line.kind.rowBackground)
+        var patchesByFileID: [String: Int] = [:]
+        let clock = ContinuousClock()
+        var lastPublish: ContinuousClock.Instant?
+        var pending = 0
+        var scheduledFlush: Int?
+        var flushCount = 0
+        func publishRows() {
+            publish(files.flatMap { rowsByFileID[$0.id] ?? [] }, patchesByFileID)
+            pending = 0
+            // Answers after this publish get a fresh interval, not the rest of an old one.
+            scheduledFlush = nil
+        }
+        publishRows()
+
+        var ordered = files
+        if let firstFile, let index = ordered.firstIndex(of: firstFile) {
+            ordered.remove(at: index)
+            ordered.insert(firstFile, at: 0)
+        }
+        var inFlight = 0
+        var reportedError = false
+        await withTaskGroup(of: Event.self) { group in
+            var queue = ordered.makeIterator()
+            func enqueueNext() {
+                guard let file = queue.next() else { return }
+                inFlight += 1
+                group.addTask {
+                    guard let result = await fetch(file) else { return .file(nil, [], patch: nil) }
+                    let rows = buildRows(ReviewDiffFileInput(file: file, state: result.state))
+                    return .file(result, rows, patch: ReviewDiffProgress.patch(for: file, state: result.state))
+                }
+            }
+            for _ in 0..<maxConcurrent { enqueueNext() }
+            for await event in group {
+                guard !Task.isCancelled, isCurrent() else {
+                    group.cancelAll()
+                    return
+                }
+                switch event {
+                case .flush(let token):
+                    guard token == scheduledFlush else { continue }
+                    scheduledFlush = nil
+                    if pending > 0 {
+                        publishRows()
+                        lastPublish = clock.now
+                    }
+                case .file(let result, let rows, let patch):
+                    inFlight -= 1
+                    guard let result else { continue }
+                    rowsByFileID[result.fileID] = rows
+                    patchesByFileID[result.fileID] = patch
+                    pending += 1
+                    if let error = result.error, !reportedError {
+                        reportedError = true
+                        onError(error)
+                    }
+                    enqueueNext()
+                    if inFlight == 0 {
+                        // Everything landed: paint it now and drop a waiting flush.
+                        publishRows()
+                        group.cancelAll()
+                        continue
+                    }
+                    let now = clock.now
+                    let elapsed = lastPublish.map { $0.duration(to: now) }
+                    if let elapsed, elapsed < coalescing.interval, pending < coalescing.batch {
+                        guard scheduledFlush == nil else { continue }
+                        flushCount += 1
+                        let token = flushCount
+                        scheduledFlush = token
+                        let delay = coalescing.interval - elapsed
+                        let sleep = coalescing.sleep
+                        group.addTask {
+                            try? await sleep(delay)
+                            return .flush(token)
+                        }
+                    } else {
+                        publishRows()
+                        lastPublish = now
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -318,22 +549,6 @@ struct DiffLine: Identifiable, Equatable {
             default: self = .context
             }
         }
-
-        var rowBackground: Color {
-            switch self {
-            case .addition: return Color(red: 0.20, green: 0.78, blue: 0.35).opacity(0.16)
-            case .deletion: return Color(red: 0.95, green: 0.25, blue: 0.25).opacity(0.16)
-            case .context: return Color(.systemBackground)
-            }
-        }
-
-        var gutterBackground: Color {
-            switch self {
-            case .addition: return Color(red: 0.20, green: 0.68, blue: 0.32).opacity(0.24)
-            case .deletion: return Color(red: 0.86, green: 0.20, blue: 0.20).opacity(0.24)
-            case .context: return Color(.secondarySystemBackground)
-            }
-        }
     }
 
     let id: Int
@@ -341,9 +556,4 @@ struct DiffLine: Identifiable, Equatable {
     let text: String
     let oldLineNumber: Int?
     let newLineNumber: Int?
-
-    var gutterLabel: String {
-        let value = kind == .deletion ? oldLineNumber : newLineNumber
-        return value.map(String.init) ?? ""
-    }
 }

@@ -18,7 +18,8 @@ struct GitInlineCommitButton: View {
 
     /// Non-nil while a commit pipeline is running anywhere in the chat.
     let runningPhase: GitCommitPhase?
-    /// Disabled while streaming or viewing cached data (writes are unavailable then).
+    /// Disabled while streaming or viewing cached data (writes are unavailable then), or while
+    /// the commit sheet writes to a Hermes repository.
     let isDisabled: Bool
     let action: () -> Void
 
@@ -47,7 +48,7 @@ struct GitInlineCommitButton: View {
                     .font(AppFont.mono(style: .subheadline))
                     .lineLimit(1)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.appSecondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .adaptiveGlass(.regular, isInteractive: true, fallbackMaterial: .ultraThinMaterial, in: shape)

@@ -43,6 +43,8 @@ final class ProvidersViewModel {
             // down) mid-request — don't surface "cancelled" as a load error.
         } catch let error as URLError where error.code == .cancelled {
             // Same cancellation, surfaced through URLSession.
+        } catch APIError.network(let underlying) where (underlying as? URLError)?.code == .cancelled {
+            // Same cancellation, as `APIClient` wraps it.
         } catch {
             guard generation == loadGeneration else { return }
             errorMessage = error.localizedDescription
@@ -127,6 +129,18 @@ final class ProvidersViewModel {
     /// prefer it whenever it is larger than the visible list.
     static func modelCount(for provider: ProviderSummary) -> Int {
         max(provider.modelsTotal ?? 0, provider.models?.count ?? 0)
+    }
+
+    /// Compact catalog count for a provider's disclosure, following the model
+    /// picker's convention: `shown / total` when the server trimmed the list,
+    /// the plain count otherwise. `nil` when the provider reports no models.
+    static func modelCountLabel(for provider: ProviderSummary) -> String? {
+        if let info = truncatedModelInfo(for: provider) {
+            return "\(info.shown.formatted()) / \(info.total.formatted())"
+        }
+
+        let count = modelCount(for: provider)
+        return count > 0 ? count.formatted() : nil
     }
 
     /// Non-nil only when the server trimmed the model list (`models_total` exceeds
