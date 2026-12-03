@@ -79,11 +79,11 @@ class HermesEventParserTest {
     @Test
     fun anUnknownEventIsKeptRatherThanDropped() {
         val parsed = HermesEventParser.parse(
-            event("""{"method":"event","params":{"type":"todo.updated","payload":{"items":[]}}}"""),
+            event("""{"method":"event","params":{"type":"todo.archived","payload":{"items":[]}}}"""),
         )
 
         assertTrue(parsed is HermesEvent.Other)
-        assertEquals("todo.updated", (parsed as HermesEvent.Other).type)
+        assertEquals("todo.archived", (parsed as HermesEvent.Other).type)
     }
 
     @Test
