@@ -220,6 +220,66 @@ class BotPendingRequestTest {
         assertEquals("""["Archive","Unsubscribe"]""", answer.text)
     }
 
+    /**
+     * iOS `BotPendingRequest.Kind.title(_:)` (#1141, #260): a bot's chat names the bot. The
+     * Swift test only asserts the two subjects differ; the port pins both, because the copy
+     * is what the user reads.
+     */
+    @Test
+    fun aDesktopTaskInABotsChatNamesTheBot() {
+        val expected = mapOf(
+            BotDesktopTaskRequest.Kind.Tour to "This bot is running a tour in Hermes Desktop.",
+            BotDesktopTaskRequest.Kind.TerminalRead to "This bot is reading a terminal on the Mac.",
+            BotDesktopTaskRequest.Kind.WindowRead to "This bot is reading a window on the Mac.",
+            BotDesktopTaskRequest.Kind.PreviewRead to "This bot is reading the preview pane on the Mac.",
+            BotDesktopTaskRequest.Kind.PreviewAct to "This bot is using the preview pane on the Mac.",
+        )
+
+        expected.forEach { (kind, title) ->
+            assertEquals(kind.wire, title, kind.title(BotDesktopTaskRequest.Subject.Bot))
+        }
+    }
+
+    /** The same kinds in a regular Hermes chat name Hermes, where the host itself is acting. */
+    @Test
+    fun aDesktopTaskInAHermesChatNamesHermes() {
+        val expected = mapOf(
+            BotDesktopTaskRequest.Kind.Tour to "Hermes is running a tour in Hermes Desktop.",
+            BotDesktopTaskRequest.Kind.TerminalRead to "Hermes is reading a terminal on the Mac.",
+            BotDesktopTaskRequest.Kind.WindowRead to "Hermes is reading a window on the Mac.",
+            BotDesktopTaskRequest.Kind.PreviewRead to "Hermes is reading the preview pane on the Mac.",
+            BotDesktopTaskRequest.Kind.PreviewAct to "Hermes is using the preview pane on the Mac.",
+        )
+
+        expected.forEach { (kind, title) ->
+            assertEquals(kind.wire, title, kind.title(BotDesktopTaskRequest.Subject.Hermes))
+        }
+    }
+
+    /** The detail line names whoever carries on, the same subject the title does. */
+    @Test
+    fun aDesktopTaskDetailFollowsTheSubject() {
+        assertEquals(
+            "Hermes Desktop answers this by itself, and the bot carries on without it if it " +
+                "cannot. There is nothing to do here or at the Mac.",
+            BotDesktopTaskRequest.Kind.Tour.detail(BotDesktopTaskRequest.Subject.Bot),
+        )
+        assertEquals(
+            "Hermes Desktop answers this by itself, and Hermes carries on without it if it " +
+                "cannot. There is nothing to do here or at the Mac.",
+            BotDesktopTaskRequest.Kind.Tour.detail(BotDesktopTaskRequest.Subject.Hermes),
+        )
+    }
+
+    /** A surface that names no subject reads as `.bot`, the Swift card's own default. */
+    @Test
+    fun aDesktopTaskWithoutASubjectNamesTheBot() {
+        assertEquals(
+            BotDesktopTaskRequest.Subject.Bot,
+            BotDesktopTaskRequest(kind = BotDesktopTaskRequest.Kind.Tour, requestId = "srq-1").subject,
+        )
+    }
+
     @Test
     fun aResolutionScopesItsVerdictToTheRequestItDescribes() {
         val answered = BotRequestResolution("req-1", BotRequestResolution.Outcome.Answered)

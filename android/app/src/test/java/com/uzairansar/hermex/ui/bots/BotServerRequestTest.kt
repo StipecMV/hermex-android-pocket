@@ -69,6 +69,8 @@ class BotServerRequestTest {
             val task = (pending as BotPendingRequest.DesktopTask).task
             assertEquals(BotDesktopTaskRequest.Kind.fromWire(method), task.kind)
             assertEquals("task-1", task.requestId)
+            // The wire names no subject: a card read without a surface reads as `.bot`.
+            assertEquals(BotDesktopTaskRequest.Subject.Bot, task.subject)
             assertFalse(pending.isAnswerable)
         }
     }

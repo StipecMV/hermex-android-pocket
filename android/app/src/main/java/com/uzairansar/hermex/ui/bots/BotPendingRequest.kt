@@ -443,11 +443,21 @@ data class BotCredentialRequest(
  * empty answer and the bot carries on. So the phone reports the wait rather than sending
  * anyone to a desk they are not sitting at. MCP work is not one of these: it is a
  * `manage_connections` operation, an event plus an RPC (iOS `BotConnectionOperation`).
+ *
+ * The copy names who is waiting: the bot in a bot's chat, Hermes in any other chat, where
+ * the host itself is acting (iOS `HermesRequestSubject`, `BotPendingRequest.swift:320-342`;
+ * #1141). [subject] reads as [Subject.Bot] when the surface names neither, the same default
+ * the Swift card declares (`BotPendingRequestCard.subject`).
  */
 data class BotDesktopTaskRequest(
     val kind: Kind,
     val requestId: String,
+    /** Which chat is showing the card: a bot's, or a regular Hermes chat's. */
+    val subject: Subject = Subject.Bot,
 ) {
+    /** Who the card says is waiting (iOS `HermesRequestSubject`). */
+    enum class Subject { Bot, Hermes }
+
     /** The server request's method. */
     enum class Kind(val wire: String) {
         Tour("tour"),
@@ -458,18 +468,41 @@ data class BotDesktopTaskRequest(
         ;
 
         /** What is happening, in the user's words rather than the wire name. */
-        val title: String
-            get() = when (this) {
-                TerminalRead -> "This bot is reading a terminal on the Mac."
-                WindowRead -> "This bot is reading a window on the Mac."
-                PreviewRead -> "This bot is reading the preview pane on the Mac."
-                PreviewAct -> "This bot is using the preview pane on the Mac."
-                Tour -> "This bot is running a tour in Hermes Desktop."
+        fun title(subject: Subject): String = when (this) {
+            TerminalRead -> when (subject) {
+                Subject.Bot -> "This bot is reading a terminal on the Mac."
+                Subject.Hermes -> "Hermes is reading a terminal on the Mac."
             }
 
-        val detail: String
-            get() = "Hermes Desktop answers this by itself, and the bot carries on without it " +
-                "if it cannot. There is nothing to do here or at the Mac."
+            WindowRead -> when (subject) {
+                Subject.Bot -> "This bot is reading a window on the Mac."
+                Subject.Hermes -> "Hermes is reading a window on the Mac."
+            }
+
+            PreviewRead -> when (subject) {
+                Subject.Bot -> "This bot is reading the preview pane on the Mac."
+                Subject.Hermes -> "Hermes is reading the preview pane on the Mac."
+            }
+
+            PreviewAct -> when (subject) {
+                Subject.Bot -> "This bot is using the preview pane on the Mac."
+                Subject.Hermes -> "Hermes is using the preview pane on the Mac."
+            }
+
+            Tour -> when (subject) {
+                Subject.Bot -> "This bot is running a tour in Hermes Desktop."
+                Subject.Hermes -> "Hermes is running a tour in Hermes Desktop."
+            }
+        }
+
+        /** What happens next, naming the same subject the title does. */
+        fun detail(subject: Subject): String = when (subject) {
+            Subject.Bot -> "Hermes Desktop answers this by itself, and the bot carries on " +
+                "without it if it cannot. There is nothing to do here or at the Mac."
+
+            Subject.Hermes -> "Hermes Desktop answers this by itself, and Hermes carries on " +
+                "without it if it cannot. There is nothing to do here or at the Mac."
+        }
 
         companion object {
             fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }

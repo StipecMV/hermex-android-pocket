@@ -56,6 +56,7 @@ import com.uzairansar.hermex.transport.HermesFence
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotQuestionRequest
@@ -773,11 +774,17 @@ class ChatViewModel internal constructor(
         // request (iOS `BotServerRequest` never classifies a frame into one either).
         val pending = when (val card = request.pending) {
             is BotPendingRequest.Connection, null -> return
+            // This route is a regular Hermes chat: its Desktop-task copy names Hermes, the
+            // subject iOS passes at the chat's request inset (`ClarificationRequestCard`
+            // `subject: .hermes`); a bot's chat keeps the card's `.bot` default (#1141, #260).
+            is BotPendingRequest.DesktopTask -> card.copy(
+                task = card.task.copy(subject = BotDesktopTaskRequest.Subject.Hermes),
+            )
             else -> card
         }
         _state.update {
             it.copy(
-                pendingServerRequest = request,
+                pendingServerRequest = request.copy(pending = pending),
                 answeringServerRequestId = null,
                 // A verdict belongs to the request it describes: one for another id says
                 // nothing about this card (iOS `BotRequestResolution`'s scoping).
