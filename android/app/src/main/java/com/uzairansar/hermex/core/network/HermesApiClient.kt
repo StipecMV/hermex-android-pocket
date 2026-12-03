@@ -289,6 +289,13 @@ class HermesApiClient(
     suspend fun moveSession(sessionId: String, projectId: String?): SessionMutationResponse = post(Endpoint.MoveSession, MoveSessionRequest(sessionId, projectId))
     suspend fun branchSession(sessionId: String, keepCount: Int? = null, title: String? = null): SessionBranchResponse =
         post(Endpoint.BranchSession, BranchSessionRequest(sessionId, keepCount, title))
+
+    /**
+     * Copies a session. Answers with the whole duplicated session, so no follow-up fetch is
+     * needed (iOS `APIClient.duplicateSession`, `APIClient+Sessions.swift:127-133`).
+     */
+    suspend fun duplicateSession(sessionId: String): SessionResponse =
+        post(Endpoint.DuplicateSession, SessionIdRequest(sessionId))
     suspend fun sessionYolo(sessionId: String): SessionYoloResponse = get(Endpoint.SessionYolo(sessionId))
     suspend fun setSessionYolo(sessionId: String, enabled: Boolean): SessionYoloResponse =
         post(Endpoint.SessionYolo(null), SessionYoloRequest(sessionId, enabled))

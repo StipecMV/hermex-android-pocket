@@ -86,6 +86,7 @@ sealed class Endpoint(
     data object PinSession : Endpoint("/api/session/pin")
     data object ArchiveSession : Endpoint("/api/session/archive")
     data object BranchSession : Endpoint("/api/session/branch")
+    data object DuplicateSession : Endpoint("/api/session/duplicate")
     data object CompressSession : Endpoint("/api/session/compress")
     data object UndoSession : Endpoint("/api/session/undo")
     data object RetrySession : Endpoint("/api/session/retry")
