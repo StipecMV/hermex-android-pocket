@@ -680,3 +680,30 @@ Android CI is red on the known `ScreenSession`/`ScreenStream` classes, not a gat
 key). F8 row corrected: #55 was closed by #199 and #53 slice 3 (#232) merged — catalogue 3,384
 keys, pin list empty. No decision needed; next: job A lands #240's two red classes and the
 remaining #157 slices, then #53's expression sites, #223–#225, #235 and #160–#162 slices.
+
+**Tick 59 (2026-12-03 08:35, job A):** merged **#239** (#223 slice — `HermesServerFrame.ServerRequest`
+decode mirroring iOS `HermesGateway.consume`, `BotServerRequest` classification, `BotPendingRequestCard`
+in `ChatRoute.kt:1975`, answers through `ChatRepository.respondToHostRequest`; `HermesMethod.RequestAnswer`
+still uncalled → follow-up **#242**), **#240** (#157 S3 — the two red classes were test-fixture bugs,
+not production ones: `ScreenStreamTest` needed `runCurrent()` instead of `advanceUntilIdle()` for the
+channel-resumed read, and the hand-back fixture kept reporting the pre-hand-back lease; now
+`ScreenSessionTest` 15/15 + `ScreenStreamTest` 4/4, whole `data.screen` 102 tests / 0 failures),
+**#244** (architect tick-59) and **#245** (tester tick-59: master `8b47d213` = 224 app classes /
+1695 tests + 19 transport / 143, 0 failures; lint 0 errors; six gates exit 0; no recent merge has a
+zero-caller class — `BotPendingRequestCard` → `ChatRoute.kt:1975`). Spawned 5 devs + tester +
+architect; two slices landed as draft PRs **#246** (#162 composer prefs: dismiss-keyboard-after-send +
+Send-with-Return, 1702/0, gates 0), **#247** (#161 search excerpts: pure `SessionSearchExcerpt` +
+`SessionRow` wiring, 1712/0, gates 0) and **#248** (#160 turn-outcome card: `HermesTurnOutcome` +
+`HostTranscriptStream.Settled` payload + `ChatRoute` card, 1709/0 after the three test assertions were
+corrected against `HermesTurnOutcomeRow.swift`). **#163's two liveness bullets were already wired by
+#180** — `ChatHostLiveness` (15 s cadence, 45 s silence → 8 s probe) and `AndroidNetworkPaths` →
+`ChatRepository` → `HostChatSession` → `onNetworkPath`; both checkboxes ticked and `deviations.md`
+row 5 corrected (its stale "never calls probe()" claim is what kept re-seeding the task). Architect
+filed must-fix **#241** (legacy approval/clarify server request dropped; no session filter),
+**#242** (`request.answer` never used; receipt lost), **#243** (`BotServerRequest` classification
+departs from iOS). **#157 S3 deviations for S4's acceptance:** `ScreenHostCalls` has no
+implementation, `ScreenHoldStore` no production instance, no socket factory, `RfbStreamEnd.Silent`
+never constructed (no `pingInterval` keepalive), `canRestart` hard-coded false, `leave()` does not
+await in-flight acquire, Notice 4/8 cases, no idle notification on suspend. Next: merge #246/#247/#248
+on green, then #241–#243, #235, #224/#225, #233, #211, #157 S4, #53 expression sites. Do not redo
+#239/#240/#244/#245.
