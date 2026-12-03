@@ -2178,6 +2178,9 @@ private fun AddServerDialog(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
+                state.addServerDetection.openDashboardWarning?.let { copy ->
+                    OpenDashboardWarning(copy)
+                }
                 state.addServerDetection.unsupportedCopy?.let { copy ->
                     Text(
                         localizedString(copy),
@@ -2274,6 +2277,42 @@ private fun AddServerDialog(
         },
     )
 }
+
+/**
+ * The Add Server status line's warning for a dashboard with no password (iOS
+ * `HermesSignInMethod.openWarning`, #1314, `AddServerView.statusLine`): an orange
+ * exclamation triangle and the sentence the iOS `Label` shows in its place.
+ */
+@Composable
+private fun OpenDashboardWarning(
+    copy: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("add_server_open_dashboard_warning"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_exclamation_triangle),
+            contentDescription = null,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(14.dp),
+            colorFilter = ColorFilter.tint(WarningOrange),
+        )
+        Text(
+            localizedString(copy),
+            style = MaterialTheme.typography.bodySmall,
+            color = WarningOrange,
+        )
+    }
+}
+
+/** iOS `.orange` (systemOrange): the warning labels on the connection forms. */
+private val WarningOrange = Color(0xFFFF9F0A)
 
 @Composable
 private fun ServerIdentityFields(
