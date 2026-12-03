@@ -152,9 +152,11 @@ Not #162: the epic's rows cover auth/onboarding/appearance/dashboard pages; no u
 
 | Finding | Issue | Labels | Milestone |
 |---|---|---|---|
-| F1 | #208 — fix(sessions): Duplicate must copy through `/api/session/duplicate`, not fork through `/api/session/branch` | status:todo, role:dev, area:sessions, phase:F8 | F8 · Android parity and adaptations |
-| F2 | #209 — fix(sessions): moving a streaming session must show the host's 503 refusal | status:todo, role:dev, area:sessions, phase:F8 | F8 · Android parity and adaptations |
-| F3 | #210 — port(settings): host update flow — `/api/hermes/update` check/apply/receipt, rollback and held builds | status:todo, role:dev, area:platform, phase:F8 | F8 · Android parity and adaptations |
+| F1 | **#209** — fix(sessions): Duplicate must copy through `/api/session/duplicate`, not fork through `/api/session/branch` | status:todo, role:dev, area:sessions, phase:F8 | F8 · Android parity and adaptations |
+| F2 | **#210** — fix(sessions): moving a streaming session must show the host's 503 refusal, not the generic error | status:todo, role:dev, area:sessions, phase:F8 | F8 · Android parity and adaptations |
+| F3 | **#211** — port(settings): host update flow — `/api/hermes/update` check, apply, receipt, rollback and held builds | status:todo, role:dev, area:platform, phase:F8 | F8 · Android parity and adaptations |
+
+Opened on 2026-12-03 by this review; this document is PR #208 (draft).
 
 ## 4. Duplicate checks performed
 
