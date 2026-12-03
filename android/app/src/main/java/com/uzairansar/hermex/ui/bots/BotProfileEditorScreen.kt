@@ -42,7 +42,8 @@ import kotlinx.coroutines.launch
  * rather than a control that would do nothing.
  *
  * The roster opens it with `rememberBotProfileEditorState(BotProfileSeed.from(row)!!, wire)`;
- * [wire] is `HermesSocketProfileCalls(transport)` against the same host socket the chat uses.
+ * [wire] is the editor's own `HostProfileSession` — a `HermesSocketProfileCalls` over a host
+ * socket `SessionListRoute` opens for the sheet and closes when it goes away.
  */
 @Composable
 fun rememberBotProfileEditorState(
