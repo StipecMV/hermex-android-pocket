@@ -2722,13 +2722,15 @@ private fun SettingsMoveToHermes(servers: List<ServerAccount>, onOpen: (String) 
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = localizedString("Bring your chats to Hermes."),
+                    // The screen applies metadata only (no copy step; see #204), so the row says
+                    // what travels instead of promising the chats.
+                    text = localizedString("Titles, pins and folders"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
             Text(
-                text = localizedString("Move"),
+                text = localizedString("Apply"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,

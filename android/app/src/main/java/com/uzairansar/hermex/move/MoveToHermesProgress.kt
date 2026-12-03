@@ -11,9 +11,10 @@ import com.uzairansar.hermex.move.MoveToHermesReconcile.Target
  * A Move's report (#1216): what became of the metadata writes it planned, by what it could confirm.
  *
  * Being in Hermes and having been changed by this move are separate facts, and each write lands in
- * exactly one of the lists below. Android has no copy or draft step yet, so the chat-side fields
- * iOS reports (`copied`, `alreadyThere`, `keptOnWebui`, the drafts) are not here: the runner that
- * would fill them is not ported (see `docs/porting/decisions.md` § F8).
+ * exactly one of the lists below. Android has no copy or draft step yet, so the chats the source
+ * has and Hermes doesn't are reported as [notCopied] rather than `copied`/`alreadyThere`, and the
+ * drafts aren't here: the runner that would fill them is not ported (see
+ * `docs/porting/decisions.md` § F8).
  */
 data class MoveToHermesReport(
     /** The user chose Finish with What's Done while work was left. */
@@ -36,6 +37,11 @@ data class MoveToHermesReport(
     val changesRejected: List<RejectedChange> = emptyList(),
     /** Chats in Hermes whose row couldn't be read, so nothing was planned for them. */
     val notReconciled: List<String> = emptyList(),
+    /**
+     * Chats the source listed that Hermes doesn't hold. This move has no copy step, so they stay on
+     * the source: iOS imports them (`WebuiSessionTransfer.swift:307`), Android never does.
+     */
+    val notCopied: List<String> = emptyList(),
     /** The source titles of the chats named above, so the report reads without the journal. */
     val titles: Map<String, String> = emptyMap(),
 ) {
@@ -186,8 +192,13 @@ class MoveToHermesProgress(
             }
         }
         val notReconciled = unplannedTargets.map { it.chat.id }
+        // A chat the scan found only on the source is never written here: Android has no import
+        // step, so it is reported as staying where it is instead of silently dropped.
+        val notCopied = review.entries
+            .filter { it.location == MoveToHermesLocation.Missing && review.destination(it.chat) != null }
+            .map { it.chat.id }
         val named = (notApplied + unconfirmed + leftAlone + foldersMissing + rejected.map { it.operation } + applied)
-            .map { it.id } + notReconciled
+            .map { it.id } + notReconciled + notCopied
         val titles = LinkedHashMap<String, String>()
         for (entry in review.entries) {
             if (entry.chat.id in named) entry.chat.title?.let { titles[entry.chat.id] = it }
@@ -203,6 +214,7 @@ class MoveToHermesProgress(
             foldersMissing = foldersMissing,
             changesRejected = rejected,
             notReconciled = notReconciled,
+            notCopied = notCopied,
             titles = titles,
         )
     }

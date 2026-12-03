@@ -114,7 +114,7 @@ object MoveJournalCodec {
                 is StoredEvent.Finished -> event.report.rejected.map { it.operation.id } +
                     (event.report.changesNotApplied + event.report.changesUnconfirmed +
                         event.report.changesLeftAlone + event.report.foldersMissing).map { it.id } +
-                    event.report.notReconciled
+                    event.report.notReconciled + event.report.notCopied
             }
             if (!ids.containsAll(named)) throw MoveJournalDamage("A journal line names a chat the Review doesn't hold.")
             events += domain(stored.event, chats)
@@ -293,6 +293,7 @@ object MoveJournalCodec {
         val foldersMissing: List<StoredOperation> = emptyList(),
         val rejected: List<StoredRejection> = emptyList(),
         val notReconciled: List<String> = emptyList(),
+        val notCopied: List<String> = emptyList(),
         val titles: Map<String, String> = emptyMap(),
     )
 
@@ -374,6 +375,7 @@ object MoveJournalCodec {
         foldersMissing = report.foldersMissing.map(::stored),
         rejected = report.changesRejected.map { StoredRejection(stored(it.operation), it.reason) },
         notReconciled = report.notReconciled,
+        notCopied = report.notCopied,
         titles = report.titles,
     )
 
@@ -429,6 +431,7 @@ object MoveJournalCodec {
         foldersMissing = stored.foldersMissing.map(::operation),
         changesRejected = stored.rejected.map { RejectedChange(operation(it.operation), it.reason) },
         notReconciled = stored.notReconciled,
+        notCopied = stored.notCopied,
         titles = stored.titles,
     )
 }
