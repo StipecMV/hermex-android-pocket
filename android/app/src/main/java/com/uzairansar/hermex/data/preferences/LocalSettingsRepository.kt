@@ -473,6 +473,24 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         }
     }
 
+    /**
+     * Session row seen watermarks, session id to the newest server timestamp this device has
+     * shown (iOS `SessionUnreadStore`, `SessionListViewModel.swift:271,790`). Keyed by server
+     * like the other per-host preferences, so two hosts' rows never share a mark.
+     */
+    fun sessionSeen(serverId: String): Flow<Map<String, Double>> =
+        dataStore.data.map { preferences -> decodeBotSeen(preferences[sessionSeenKey(serverId)]) }
+
+    suspend fun saveSessionSeen(serverId: String, watermarks: Map<String, Double>) {
+        dataStore.edit { preferences ->
+            if (watermarks.isEmpty()) {
+                preferences.remove(sessionSeenKey(serverId))
+            } else {
+                preferences[sessionSeenKey(serverId)] = MODEL_KEY_JSON.encodeToString(watermarks)
+            }
+        }
+    }
+
     private suspend fun setBoolean(key: androidx.datastore.preferences.core.Preferences.Key<Boolean>, enabled: Boolean) {
         dataStore.edit { preferences -> preferences[key] = enabled }
     }
@@ -523,6 +541,8 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         fun kanbanBoardKey(serverId: String) = stringPreferencesKey("kanban.selectedBoard::$serverId")
 
         fun botSeenKey(serverId: String) = stringPreferencesKey("bots.seen::$serverId")
+
+        fun sessionSeenKey(serverId: String) = stringPreferencesKey("sessions.seen::$serverId")
 
         fun decodeBotSeen(value: String?): Map<String, Double> =
             value

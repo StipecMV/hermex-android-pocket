@@ -9,12 +9,50 @@ struct SessionsResponse: Decodable {
     let archivedCount: Int?
     let serverTime: Double?
     let serverTz: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessions, cliCount, archivedCount, serverTime, serverTz
+    }
+
+    init(
+        sessions: [SessionSummary]? = nil,
+        cliCount: Int? = nil,
+        archivedCount: Int? = nil,
+        serverTime: Double? = nil,
+        serverTz: String? = nil
+    ) {
+        self.sessions = sessions
+        self.cliCount = cliCount
+        self.archivedCount = archivedCount
+        self.serverTime = serverTime
+        self.serverTz = serverTz
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
+        cliCount = container.decodeLossyIntIfPresent(forKey: .cliCount)
+        archivedCount = container.decodeLossyIntIfPresent(forKey: .archivedCount)
+        serverTime = container.decodeLossyDoubleIfPresent(forKey: .serverTime)
+        serverTz = container.decodeLossyStringIfPresent(forKey: .serverTz)
+    }
 }
 
 struct SessionSearchResponse: Decodable, Equatable {
     let sessions: [SessionSummary]?
     let query: String?
     let count: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case sessions, query, count
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessions = SessionSummary.decodingRowsIndependently(from: container, forKey: .sessions)
+        query = container.decodeLossyStringIfPresent(forKey: .query)
+        count = container.decodeLossyIntIfPresent(forKey: .count)
+    }
 }
 
 struct SessionResponse: Decodable {
@@ -25,25 +63,6 @@ struct SessionMutationResponse: Decodable {
     let ok: Bool?
     let session: SessionSummary?
     let error: String?
-}
-
-struct SessionClearResponse: Decodable, Equatable {
-    let ok: Bool?
-    let session: SessionDetail?
-    let error: String?
-
-    enum CodingKeys: String, CodingKey {
-        case ok
-        case session
-        case error
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        ok = container.decodeLossyBoolIfPresent(forKey: .ok)
-        session = try? container.decodeIfPresent(SessionDetail.self, forKey: .session)
-        error = container.decodeLossyStringIfPresent(forKey: .error)
-    }
 }
 
 struct ProjectsResponse: Decodable, Equatable {
@@ -79,12 +98,28 @@ struct ProjectMutationResponse: Decodable, Equatable {
 }
 
 struct ProjectSummary: Decodable, Equatable, Hashable, Identifiable {
+    /// What a Hermes project lane (#1052) carries beyond a webui project. Never decoded: only
+    /// `HermesProjectTree` makes it.
+    struct Hermes: Hashable {
+        /// The primary folder, where Move to Project sends a session; nil when it has none.
+        let folder: String?
+        /// A per-repository project the host derives from sessions' folders. It has no record,
+        /// so it can't be renamed, deleted or moved into.
+        let isAutomatic: Bool
+        /// The host's count of its sessions, as Desktop shows it.
+        let sessionCount: Int
+        /// How many listed sessions the host named as its own, so a lane knows when it has them all.
+        let claimedCount: Int
+    }
+
     var id: String { projectId ?? name ?? UUID().uuidString }
 
     let projectId: String?
     let name: String?
     let color: String?
     let createdAt: Double?
+    /// Set only on a Hermes server's project.
+    let hermes: Hermes?
 
     enum CodingKeys: String, CodingKey {
         case projectId
@@ -93,12 +128,21 @@ struct ProjectSummary: Decodable, Equatable, Hashable, Identifiable {
         case createdAt
     }
 
+    init(projectId: String?, name: String?, color: String?, createdAt: Double? = nil, hermes: Hermes? = nil) {
+        self.projectId = projectId
+        self.name = name
+        self.color = color
+        self.createdAt = createdAt
+        self.hermes = hermes
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         projectId = container.decodeLossyStringIfPresent(forKey: .projectId)
         name = container.decodeLossyStringIfPresent(forKey: .name)
         color = container.decodeLossyStringIfPresent(forKey: .color)
         createdAt = container.decodeLossyDoubleIfPresent(forKey: .createdAt)
+        hermes = nil
     }
 }
 
@@ -160,36 +204,24 @@ struct SessionStatusResponse: Decodable, Equatable {
     let error: String?
 }
 
-struct SessionUsageResponse: Decodable, Equatable {
-    let inputTokens: Int?
-    let outputTokens: Int?
-    let totalTokens: Int?
-    let estimatedCost: Double?
-    let model: String?
-    let error: String?
-
-    enum CodingKeys: String, CodingKey {
-        case inputTokens
-        case outputTokens
-        case totalTokens
-        case estimatedCost
-        case model
-        case error
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        inputTokens = container.decodeLossyIntIfPresent(forKey: .inputTokens)
-        outputTokens = container.decodeLossyIntIfPresent(forKey: .outputTokens)
-        totalTokens = container.decodeLossyIntIfPresent(forKey: .totalTokens)
-        estimatedCost = container.decodeLossyDoubleIfPresent(forKey: .estimatedCost)
-        model = container.decodeLossyStringIfPresent(forKey: .model)
-        error = container.decodeLossyStringIfPresent(forKey: .error)
-    }
-}
-
 struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
+    /// What a Hermes server's row (#1046) carries beyond a webui one. Never decoded: only
+    /// `HermesSessionRow` makes it.
+    struct Hermes: Hashable {
+        /// The row's identity across a legacy compression chain, whose tip `sessionId` names.
+        let lineageRoot: String
+        /// The host's read mark, which every client shares.
+        let unread: Bool
+        /// The first prompt, cut at 60 characters, as an untitled row shows it.
+        let preview: String?
+        /// A bot's canonical Bot Chat, which the Sessions list opens in that bot (#1053).
+        var isBotChat = false
+        /// The Bot Chat root this row's chat caches under, falling back to its bot's copy (#1144).
+        var botChatRoot: String? = nil
+    }
+
     var id: String {
+        if let hermes { return hermes.lineageRoot }
         if let sessionId, !sessionId.isEmpty {
             return sessionId
         }
@@ -231,6 +263,13 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
     let readOnly: Bool?
     let isReadOnly: Bool?
     let matchType: String?
+    /// Server-built excerpt of the matched message text on a content-search row
+    /// (`match_preview`, upstream `_session_search_preview`, <=124 chars and
+    /// redacted like the title). Absent on title matches, on every non-search
+    /// response, and on servers older than the commit that added it.
+    let matchPreview: String?
+    /// Set only on a Hermes server's row.
+    let hermes: Hermes?
 
     init(
         sessionId: String? = nil,
@@ -264,7 +303,9 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         relationshipType: String? = nil,
         readOnly: Bool? = nil,
         isReadOnly: Bool? = nil,
-        matchType: String? = nil
+        matchType: String? = nil,
+        matchPreview: String? = nil,
+        hermes: Hermes? = nil
     ) {
         self.sessionId = sessionId
         self.title = title
@@ -298,6 +339,89 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         self.readOnly = readOnly
         self.isReadOnly = isReadOnly
         self.matchType = matchType
+        self.matchPreview = matchPreview
+        self.hermes = hermes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId, title, workspace, model, modelProvider
+        case messageCount, createdAt, updatedAt, lastMessageAt
+        case pinned, archived, projectId, profile
+        case inputTokens, outputTokens, estimatedCost
+        case activeStreamId, isStreaming, isCliSession
+        case userMessageCount, hasPendingUserMessage, pendingStartedAt, worktreePath
+        case sourceTag, rawSource, sessionSource, sourceLabel
+        case parentSessionId, relationshipType, readOnly, isReadOnly, matchType, matchPreview
+    }
+
+    /// Lossy field by field, like `SessionDetail` and `ProjectSummary` already are.
+    ///
+    /// The synthesized `Decodable` this replaces failed the whole value on one
+    /// mistyped field, and `SessionsResponse` decoded the array as a unit — so a
+    /// single malformed row emptied the entire session list, with pull-to-refresh
+    /// unable to recover it. The rows come from three different sources (sidecar
+    /// JSON, the state.db overlay, `get_cli_sessions()`), and upstream coerces
+    /// these same fields with `_numeric_count` / `_safe_first` on its way out,
+    /// which is the server conceding the inputs are not uniform.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = container.decodeLossyStringIfPresent(forKey: .sessionId)
+        title = container.decodeLossyStringIfPresent(forKey: .title)
+        workspace = container.decodeLossyStringIfPresent(forKey: .workspace)
+        model = container.decodeLossyStringIfPresent(forKey: .model)
+        modelProvider = container.decodeLossyStringIfPresent(forKey: .modelProvider)
+        messageCount = container.decodeLossyIntIfPresent(forKey: .messageCount)
+        createdAt = container.decodeLossyDoubleIfPresent(forKey: .createdAt)
+        updatedAt = container.decodeLossyDoubleIfPresent(forKey: .updatedAt)
+        lastMessageAt = container.decodeLossyDoubleIfPresent(forKey: .lastMessageAt)
+        pinned = container.decodeLossyBoolIfPresent(forKey: .pinned)
+        archived = container.decodeLossyBoolIfPresent(forKey: .archived)
+        projectId = container.decodeLossyStringIfPresent(forKey: .projectId)
+        profile = container.decodeLossyStringIfPresent(forKey: .profile)
+        inputTokens = container.decodeLossyIntIfPresent(forKey: .inputTokens)
+        outputTokens = container.decodeLossyIntIfPresent(forKey: .outputTokens)
+        estimatedCost = container.decodeLossyDoubleIfPresent(forKey: .estimatedCost)
+        activeStreamId = container.decodeLossyStringIfPresent(forKey: .activeStreamId)
+        isStreaming = container.decodeLossyBoolIfPresent(forKey: .isStreaming)
+        isCliSession = container.decodeLossyBoolIfPresent(forKey: .isCliSession)
+        userMessageCount = container.decodeLossyIntIfPresent(forKey: .userMessageCount)
+        hasPendingUserMessage = container.decodeLossyBoolIfPresent(forKey: .hasPendingUserMessage)
+        pendingStartedAt = container.decodeLossyDoubleIfPresent(forKey: .pendingStartedAt)
+        worktreePath = container.decodeLossyStringIfPresent(forKey: .worktreePath)
+        sourceTag = container.decodeLossyStringIfPresent(forKey: .sourceTag)
+        rawSource = container.decodeLossyStringIfPresent(forKey: .rawSource)
+        sessionSource = container.decodeLossyStringIfPresent(forKey: .sessionSource)
+        sourceLabel = container.decodeLossyStringIfPresent(forKey: .sourceLabel)
+        parentSessionId = container.decodeLossyStringIfPresent(forKey: .parentSessionId)
+        relationshipType = container.decodeLossyStringIfPresent(forKey: .relationshipType)
+        readOnly = container.decodeLossyBoolIfPresent(forKey: .readOnly)
+        isReadOnly = container.decodeLossyBoolIfPresent(forKey: .isReadOnly)
+        matchType = container.decodeLossyStringIfPresent(forKey: .matchType)
+        matchPreview = container.decodeLossyStringIfPresent(forKey: .matchPreview)
+        hermes = nil
+    }
+
+    /// Decodes a session array a row at a time, so one unreadable row costs that
+    /// row instead of the whole list. Returns nil only when the key is absent
+    /// or is not an array at all.
+    static func decodingRowsIndependently<Key: CodingKey>(
+        from container: KeyedDecodingContainer<Key>,
+        forKey key: Key
+    ) -> [SessionSummary]? {
+        if let rows = try? container.decodeIfPresent([SessionSummary].self, forKey: key) {
+            return rows
+        }
+
+        guard let values = try? container.decodeIfPresent([JSONValue].self, forKey: key) else {
+            return nil
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return values.compactMap { value in
+            guard let data = try? JSONEncoder().encode(value) else { return nil }
+            return try? decoder.decode(SessionSummary.self, from: data)
+        }
     }
 
     init(from detail: SessionDetail) {
@@ -337,6 +461,50 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
         readOnly = detail.readOnly
         isReadOnly = detail.isReadOnly
         matchType = nil
+        matchPreview = nil
+        hermes = nil
+    }
+
+    /// Applies the import response without dropping list metadata that the
+    /// detail endpoint does not consistently return.
+    func mergingImportedDetail(_ detail: SessionDetail) -> SessionSummary {
+        let imported = SessionSummary(from: detail)
+        return SessionSummary(
+            sessionId: imported.sessionId ?? sessionId,
+            title: imported.title ?? title,
+            workspace: imported.workspace ?? workspace,
+            model: imported.model ?? model,
+            modelProvider: imported.modelProvider ?? modelProvider,
+            messageCount: imported.messageCount ?? messageCount,
+            createdAt: imported.createdAt ?? createdAt,
+            updatedAt: imported.updatedAt ?? updatedAt,
+            lastMessageAt: imported.lastMessageAt ?? lastMessageAt,
+            pinned: imported.pinned ?? pinned,
+            archived: imported.archived ?? archived,
+            projectId: imported.projectId ?? projectId,
+            profile: imported.profile ?? profile,
+            inputTokens: imported.inputTokens ?? inputTokens,
+            outputTokens: imported.outputTokens ?? outputTokens,
+            estimatedCost: imported.estimatedCost ?? estimatedCost,
+            activeStreamId: imported.activeStreamId ?? activeStreamId,
+            isStreaming: imported.isStreaming ?? isStreaming,
+            isCliSession: imported.isCliSession ?? isCliSession,
+            userMessageCount: imported.userMessageCount ?? userMessageCount,
+            hasPendingUserMessage: imported.hasPendingUserMessage ?? hasPendingUserMessage,
+            pendingStartedAt: imported.pendingStartedAt ?? pendingStartedAt,
+            worktreePath: imported.worktreePath ?? worktreePath,
+            sourceTag: imported.sourceTag ?? sourceTag,
+            rawSource: imported.rawSource ?? rawSource,
+            sessionSource: imported.sessionSource ?? sessionSource,
+            sourceLabel: imported.sourceLabel ?? sourceLabel,
+            parentSessionId: imported.parentSessionId ?? parentSessionId,
+            relationshipType: imported.relationshipType ?? relationshipType,
+            readOnly: imported.readOnly ?? readOnly,
+            isReadOnly: imported.isReadOnly ?? isReadOnly,
+            matchType: imported.matchType ?? matchType,
+            matchPreview: imported.matchPreview ?? matchPreview,
+            hermes: hermes
+        )
     }
 
     /// Mirrors all stored fields so local title patches preserve session-list metadata.
@@ -374,12 +542,19 @@ struct SessionSummary: Decodable, Equatable, Hashable, Identifiable {
             relationshipType: relationshipType,
             readOnly: readOnly,
             isReadOnly: isReadOnly,
-            matchType: matchType
+            matchType: matchType,
+            matchPreview: matchPreview,
+            hermes: hermes
         )
     }
 }
 
 extension SessionSummary {
+    private static let messagingSourceMarkers: Set<String> = [
+        "discord", "email", "matrix", "slack", "telegram", "wecom", "wecom_callback", "weixin"
+    ]
+    private static let cliSourceMarkers: Set<String> = ["acp", "cli", "desktop", "tui"]
+
     /// Delegated children are identified only by an explicit source marker.
     /// Parent linkage is shared by ordinary forks and compression continuations,
     /// so it must never classify a row as a subagent on its own.
@@ -403,6 +578,78 @@ extension SessionSummary {
     /// true value preserves that safety for other imported sessions.
     var isSessionReadOnly: Bool {
         isDelegatedSubagentSession || readOnly == true || isReadOnly == true
+    }
+
+    /// External sessions need the same import step hermes-webui performs before
+    /// opening them. An explicit WebUI source wins over stale CLI flags left on
+    /// an already-imported sidecar.
+    var requiresExternalImport: Bool {
+        if Self.normalizedSourceMarker(sessionSource) == "webui" { return false }
+        if Self.normalizedSourceMarker(sessionSource) == "messaging" { return true }
+
+        let markers = [rawSource, sourceTag, sourceLabel]
+            .compactMap(Self.normalizedSourceMarker)
+        return isCliSession == true
+            || markers.contains(where: Self.messagingSourceMarkers.contains)
+            || markers.contains(where: Self.cliSourceMarkers.contains)
+    }
+
+    /// The source chip shown by hermes-webui, preferring the server's label and
+    /// falling back to stable brand/acronym casing for older servers. A Hermes row's
+    /// chip names its creator instead (`hermesSourceLabel`).
+    var sourceDisplayLabel: String? {
+        if hermes != nil { return hermesSourceLabel }
+        guard requiresExternalImport else { return nil }
+
+        if let label = Self.nonEmpty(sourceLabel), label.lowercased() != "webui" {
+            return label
+        }
+
+        let marker = [rawSource, sourceTag, sessionSource]
+            .compactMap(Self.normalizedSourceMarker)
+            .first { $0 != "messaging" && $0 != "webui" }
+
+        guard let marker else { return isCliSession == true ? "CLI" : "Messaging" }
+        return Self.sourceChipLabel(marker)
+    }
+
+    /// Hermex's own chats on a Hermes host, current (`gui`, stored as `desktop`) and older
+    /// (`hermex`, #1279), and rows no client made. They show no chip (#1674).
+    private static let hermesUnchippedSources: Set<String> = ["cron", "desktop", "fork", "gui", "hermex", "local", "unknown"]
+
+    /// A Hermes row's chip (#1674): the client or platform that made it (`sessionSource`,
+    /// set by `HermesSessionRow.summary`), unless that was Hermex or nobody.
+    private var hermesSourceLabel: String? {
+        guard let marker = Self.normalizedSourceMarker(sessionSource),
+              !Self.hermesUnchippedSources.contains(marker) else { return nil }
+        return Self.sourceChipLabel(marker)
+    }
+
+    /// A lowercased source marker as a chip shows it: brand and acronym casing where plain
+    /// capitalizing gets it wrong, else its words capitalized.
+    private static func sourceChipLabel(_ marker: String) -> String {
+        switch marker {
+        case "cli": return "CLI"
+        case "tui": return "TUI"
+        case "acp": return "ACP"
+        case "api_server": return "API"
+        case "webui": return "WebUI"
+        case "weixin": return "WeChat"
+        case "wecom": return "WeCom"
+        case "wecom_callback": return "WeCom Callback"
+        case "whatsapp": return "WhatsApp"
+        case "whatsapp_cloud": return "WhatsApp Cloud"
+        case "dingtalk": return "DingTalk"
+        case "bluebubbles": return "BlueBubbles"
+        case "qqbot": return "QQ Bot"
+        case "sms": return "SMS"
+        case "msgraph_webhook": return "Microsoft Graph"
+        default:
+            return marker
+                .replacingOccurrences(of: "_", with: " ")
+                .replacingOccurrences(of: "-", with: " ")
+                .capitalized
+        }
     }
 
     var shouldAppearInSessionList: Bool {
@@ -505,11 +752,13 @@ struct AutomatedSessionVisibility: Equatable {
     ///
     /// `isCliSession` is server-computed (`is_cli_session_row`, re-stamped onto
     /// every row by `_normalize_sidebar_source_flags` in `api/routes.py`); cron
-    /// detection is client-side (`SessionSummary.isCronSession`).
+    /// detection is client-side (`SessionSummary.isCronSession`). On a Hermes server
+    /// `showsCli` is CLI and Messaging Sessions: it hides every row with a source chip (#1674).
     func shows(_ session: SessionSummary) -> Bool {
         if session.isDelegatedSubagentSession, !showsSubagents { return false }
         if session.isCronSession, !showsCron { return false }
         if session.isCliSession == true, !showsCli { return false }
+        if !showsCli, session.hermes != nil, session.sourceDisplayLabel != nil { return false }
         if session.isClaudeCodeSession, !showsClaudeCode { return false }
         return true
     }

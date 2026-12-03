@@ -31,6 +31,16 @@ data class AddServerDetection(
     val showsDashboardPassword: Boolean get() = showsUsername
 
     /**
+     * True when the host has no sign-in at all (iOS `HermesSignInMethod.open`, #1314): anyone who
+     * reaches the address can use the agent, so iOS writes the warning in place of the release
+     * line (`AddServerView.statusLine`).
+     */
+    val hasNoCredentials: Boolean get() = isDashboard && signInMethod == SignInMethod.Open
+
+    /** iOS `HermesSignInMethod.openWarning`, the sentence that takes the status line for [hasNoCredentials]. */
+    val openDashboardWarning: String? get() = if (hasNoCredentials) SignInCopy.OpenDashboard else null
+
+    /**
      * The status line under the address, "Hermes <version>", for a dashboard that can sign in
      * (iOS shows the product name and its release verbatim, so nothing here is translated). Null
      * for an open dashboard, whose warning takes the line instead.
@@ -43,20 +53,22 @@ data class AddServerDetection(
         }
 
     /**
-     * Why this build cannot connect to the host at all: its only sign-in is the browser's
-     * (iOS #708) or it has none (iOS #1314). Both need PKCE, a loopback listener and bearer
-     * storage Android does not have yet, so they are #152's and the sheet says so instead of
-     * offering a button that fails. Null whenever a password sign-in is on offer.
+     * Why this build cannot sign in to the host: its only sign-in is the browser's (iOS #708).
+     * That needs PKCE, a loopback listener and bearer storage Android does not have yet, so it
+     * is #152's and the sheet says so instead of offering a button that fails. Null whenever a
+     * password sign-in is on offer, and for the open dashboard, whose warning is
+     * [openDashboardWarning] (iOS `AddServerView.statusLine` shows the two differently).
      */
     val unsupportedCopy: String?
         get() = when {
             !isDashboard -> null
             SignInMethod.Password in signInMethods -> null
             SignInMethod.Browser in signInMethods -> SignInCopy.BrowserOnly
-            else -> SignInCopy.OpenDashboard
+            else -> null
         }
 
-    val isUnsupported: Boolean get() = unsupportedCopy != null
+    /** True when the sheet cannot connect to the host: no password sign-in, or no sign-in at all. */
+    val isUnsupported: Boolean get() = unsupportedCopy != null || hasNoCredentials
 }
 
 /**

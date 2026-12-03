@@ -1,415 +1,428 @@
 import SwiftUI
 
-struct ComposerModelPickerSheet: View {
-    let modelGroups: [ModelCatalogGroup]
-    let selectedModelID: String?
-    let selectedModelProviderID: String?
-    let favoriteModelKeys: [ModelFavoriteKey]
-    let recentModelKeys: [ModelFavoriteKey]
-    let onSelect: (ModelCatalogOption) -> Void
-    let onToggleFavorite: (ModelCatalogOption) -> Void
-    let onDeleteSavedCustom: (ModelCatalogOption) -> Void
+/// Workspace, Profile and context for one chat, opened from the chat header. The
+/// composer supplies the pickers so they keep the gates they have in the new-chat row.
+struct ChatSettingsSheet<WorkspacePicker: View, ProfileControl: View>: View {
+    let workspaceTitle: String
+    let isWorkspaceDisabled: Bool
+    /// What choosing another Profile does, where that differs from changing this chat.
+    let profileNote: String?
+    let contextSnapshot: ContextWindowSnapshot?
+    @ViewBuilder let workspacePicker: () -> WorkspacePicker
+    @ViewBuilder let profileControl: () -> ProfileControl
 
     @Environment(\.dismiss) private var dismiss
-    @State private var searchText = ""
-    @State private var customModelID = ""
-    @State private var customProviderID = ""
-    @State private var sectionExpansion = ComposerModelPickerSectionExpansionState()
-
-    private let currentCustomGroupID = "current-custom-model"
-    private let savedCustomGroupID = "saved-custom-models"
+    @State private var showsWorkspacePicker = false
 
     var body: some View {
         NavigationStack {
-            List {
-                customModelEntry
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 12))
-                    .listRowSeparator(.hidden)
+            AppList {
+                Button { showsWorkspacePicker = true } label: {
+                    LabeledContent {
+                        Text(workspaceTitle).lineLimit(1).truncationMode(.middle)
+                    } label: {
+                        Label("Workspace", systemImage: "folder")
+                    }
+                }
+                .disabled(isWorkspaceDisabled)
 
-                ForEach(filteredModelGroups) { group in
-                    modelGroupDisclosure(group)
-                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 12))
-                        .listRowSeparator(.hidden)
+                LabeledContent {
+                    profileControl()
+                } label: {
+                    Label {
+                        Text("Profile")
+                        if let profileNote { Text(profileNote) }
+                    } icon: {
+                        Image(systemName: "person.crop.circle")
+                    }
                 }
 
-                if filteredModelGroups.isEmpty && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                        .listRowSeparator(.hidden)
+                LabeledContent {
+                    ContextWindowIndicatorView(snapshot: contextSnapshot)
+                } label: {
+                    Label {
+                        Text("Context")
+                        if let contextSnapshot { Text(ContextWindowFormatter.tokensLabel(from: contextSnapshot)) }
+                    } icon: {
+                        Image(systemName: "gauge.with.dots.needle.33percent")
+                    }
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .navigationTitle("Choose Model")
+            .themedPageBackground()
+            .navigationTitle("Chat settings")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(
-                text: $searchText,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Search models"
-            )
-            .onAppear {
-                initializeCustomProviderIfNeeded()
-                sectionExpansion.updateSearchText(searchText)
-            }
-            .onChange(of: searchText) { _, newValue in
-                sectionExpansion.updateSearchText(newValue)
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
+                    Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showsWorkspacePicker) { workspacePicker() }
         }
-        .adaptiveFormPresentation()
-    }
-
-    private var customModelEntry: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Custom Model")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            VStack(spacing: 7) {
-                TextField("Exact model ID", text: $customModelID)
-                    .font(.system(size: 14, weight: .regular))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                HStack(spacing: 8) {
-                    TextField("Provider ID", text: $customProviderID)
-                        .font(.system(size: 14, weight: .regular))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                    if !providerChoices.isEmpty {
-                        Menu {
-                            ForEach(providerChoices) { provider in
-                                Button(provider.name) {
-                                    customProviderID = provider.id
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "chevron.down.circle")
-                                .font(.system(size: 18, weight: .regular))
-                                .frame(width: 34, height: 34)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Choose provider ID")
-                    }
-                }
-            }
-
-            HStack(spacing: 8) {
-                Button {
-                    guard let customOption else { return }
-                    onSelect(customOption)
-                    dismiss()
-                } label: {
-                    Label("Use Custom", systemImage: "plus.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(customOption == nil)
-
-                Button {
-                    guard let customOption else { return }
-                    onToggleFavorite(customOption)
-                } label: {
-                    Image(systemName: isCustomOptionFavorite ? "star.fill" : "star")
-                        .font(.system(size: 15, weight: .regular))
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(isCustomOptionFavorite ? Color.yellow : Color(.tertiaryLabel))
-                .disabled(customOption == nil)
-                .accessibilityLabel(isCustomOptionFavorite ? "Remove custom model from favorites" : "Add custom model to favorites")
-
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-
-    private func modelGroupDisclosure(_ group: ModelCatalogGroup) -> some View {
-        DisclosureGroup(
-            isExpanded: Binding(
-                get: { sectionExpansion.isExpanded(groupID: group.id) },
-                set: { isExpanded in
-                    sectionExpansion.setExpanded(isExpanded, groupID: group.id)
-                }
-            )
-        ) {
-            VStack(spacing: 1) {
-                Divider()
-                    .padding(.leading, 10)
-
-                LazyVStack(spacing: 1) {
-                    ForEach(group.models, id: \.self) { option in
-                        modelOptionRow(option, allowsDelete: group.id == savedCustomGroupID)
-                    }
-                }
-            }
-            .padding(.top, 4)
-        } label: {
-            HStack(spacing: 8) {
-                Text(group.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Text("\(group.models.count)")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .tint(Color(.secondaryLabel))
-    }
-
-    private func modelOptionRow(_ option: ModelCatalogOption, allowsDelete: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                onSelect(option)
-                dismiss()
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: isSelected(option) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(isSelected(option) ? Color.accentColor : Color(.tertiaryLabel))
-                        .frame(width: 18)
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(option.displayName)
-                            .font(.system(size: 14, weight: .regular))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if option.id != option.displayName {
-                            Text(option.id)
-                                .font(.system(size: 11, weight: .regular))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-
-                        if let providerID = option.providerID, !providerID.isEmpty {
-                            Text(providerID)
-                                .font(.system(size: 11, weight: .regular))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                onToggleFavorite(option)
-            } label: {
-                Image(systemName: isFavorite(option) ? "star.fill" : "star")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(isFavorite(option) ? Color.yellow : Color(.tertiaryLabel))
-                    .frame(width: 30, height: 30)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isFavorite(option) ? "Remove \(option.displayName) from favorites" : "Add \(option.displayName) to favorites")
-
-            if allowsDelete {
-                Button {
-                    onDeleteSavedCustom(option)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(Color.red)
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Delete saved custom model \(option.displayName)")
-            }
-        }
-        .padding(.leading, 2)
-        .padding(.vertical, 3)
-    }
-
-    private func isFavorite(_ option: ModelCatalogOption) -> Bool {
-        favoriteModelKeys.contains(option.favoriteKey)
-    }
-
-    private var isCustomOptionFavorite: Bool {
-        customOption.map(isFavorite) ?? false
-    }
-
-    private func isSelected(_ option: ModelCatalogOption) -> Bool {
-        option.matchesSelection(modelID: selectedModelID, providerID: selectedModelProviderID)
-    }
-
-    private var filteredModelGroups: [ModelCatalogGroup] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseGroups: [ModelCatalogGroup]
-
-        if query.isEmpty {
-            baseGroups = modelGroups
-        } else {
-            baseGroups = modelGroups.compactMap { group in
-                let filteredModels = group.models.filter { option in
-                    matches(option, query: query)
-                }
-
-                guard !filteredModels.isEmpty else { return nil }
-
-                return ModelCatalogGroup(
-                    id: group.id,
-                    name: group.name,
-                    providerID: group.providerID,
-                    models: filteredModels
-                )
-            }
-        }
-
-        return customModelGroups + baseGroups
-    }
-
-    private var customModelGroups: [ModelCatalogGroup] {
-        var groups: [ModelCatalogGroup] = []
-
-        if let selectedCustomOption,
-           !storedCustomOptions.contains(where: { $0.favoriteKey == selectedCustomOption.favoriteKey }) {
-            groups.append(
-                ModelCatalogGroup(
-                    id: currentCustomGroupID,
-                    name: String(localized: "Current Custom"),
-                    providerID: nil,
-                    models: [selectedCustomOption]
-                )
-            )
-        }
-
-        if !storedCustomOptions.isEmpty {
-            groups.append(
-                ModelCatalogGroup(
-                    id: savedCustomGroupID,
-                    name: String(localized: "Saved Custom"),
-                    providerID: nil,
-                    models: storedCustomOptions
-                )
-            )
-        }
-
-        return groups
-    }
-
-    private var storedCustomOptions: [ModelCatalogOption] {
-        let catalogKeys = Set(modelGroups.flatMap(\.models).map(\.favoriteKey))
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        var seen = Set<ModelFavoriteKey>()
-        var result: [ModelCatalogOption] = []
-
-        func append(_ option: ModelCatalogOption?) {
-            guard let option,
-                  !catalogKeys.contains(option.favoriteKey),
-                  seen.insert(option.favoriteKey).inserted,
-                  query.isEmpty || matches(option, query: query) else { return }
-            result.append(option)
-        }
-
-        for option in ModelFavoritesStore.visibleFavoriteOptions(in: modelGroups, favoriteKeys: favoriteModelKeys) {
-            append(option)
-        }
-        for option in ModelRecentsStore.visibleRecentOptions(
-            in: modelGroups,
-            recentKeys: recentModelKeys,
-            favoriteKeys: favoriteModelKeys
-        ) {
-            append(option)
-        }
-
-        return result
-    }
-
-    private var customOption: ModelCatalogOption? {
-        let modelID = customModelID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let providerID = customProviderID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !modelID.isEmpty, !providerID.isEmpty else { return nil }
-        return ModelCatalogOption(id: modelID, displayName: modelID, providerID: providerID)
-    }
-
-    private var selectedCustomOption: ModelCatalogOption? {
-        guard let selectedModelID, !selectedModelID.isEmpty else { return nil }
-        let catalogOptions = modelGroups.flatMap(\.models)
-        if catalogOptions.firstMatchingSelection(
-            modelID: selectedModelID,
-            providerID: selectedModelProviderID
-        ) != nil {
-            return nil
-        }
-
-        let option = ModelCatalogOption(
-            id: selectedModelID,
-            displayName: selectedModelID,
-            providerID: selectedModelProviderID
-        )
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.isEmpty || matches(option, query: query) else { return nil }
-        return option
-    }
-
-    private var providerChoices: [ModelProviderChoice] {
-        var seen = Set<String>()
-        var result: [ModelProviderChoice] = []
-
-        for group in modelGroups {
-            guard let providerID = group.providerID?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !providerID.isEmpty,
-                  seen.insert(providerID.lowercased()).inserted else { continue }
-            result.append(ModelProviderChoice(id: providerID, name: group.name))
-        }
-
-        if let selectedModelProviderID = selectedModelProviderID?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !selectedModelProviderID.isEmpty,
-           seen.insert(selectedModelProviderID.lowercased()).inserted {
-            result.insert(
-                ModelProviderChoice(id: selectedModelProviderID, name: selectedModelProviderID),
-                at: 0
-            )
-        }
-
-        return result
-    }
-
-    private func initializeCustomProviderIfNeeded() {
-        guard customProviderID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        customProviderID = selectedModelProviderID ?? providerChoices.first?.id ?? ""
-    }
-
-    private func matches(_ option: ModelCatalogOption, query: String) -> Bool {
-        option.displayName.localizedCaseInsensitiveContains(query)
-            || option.id.localizedCaseInsensitiveContains(query)
-            || (option.providerID?.localizedCaseInsensitiveContains(query) ?? false)
+        .themedPageBackground()
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
-private struct ModelProviderChoice: Identifiable, Hashable {
-    let id: String
-    let name: String
+/// The rows of Model settings that change a setting on the host.
+enum ModelSettingsRow: Equatable {
+    case model
+    case thinking
+    case fast
+    case approvals
+}
+
+/// What a row shows beside its value once the host has answered the user's change. Nothing
+/// shows while it is out, so the rows never shift under the finger.
+enum ModelSettingsRowStatus: Equatable {
+    case failed(String)
+    /// The host took the change and applies it later, such as after the running response.
+    case notice(String)
+
+    /// Only the row that asked hears the answer, and only since this sheet opened.
+    static func resolve(
+        row: ModelSettingsRow,
+        lastChanged: ModelSettingsRow?,
+        isUpdating: Bool,
+        errorMessage: String?,
+        notice: String?
+    ) -> Self? {
+        guard row == lastChanged, !isUpdating else { return nil }
+        if let errorMessage { return .failed(errorMessage) }
+        if let notice { return .notice(notice) }
+        return nil
+    }
+}
+
+/// The chat's model and how it runs, opened from the composer's model label. Each change
+/// applies on its own, so there is no Save. Picking a model can raise the host's
+/// expensive-model question, which the composer attaches over this sheet.
+struct ModelSettingsSheet<AllModels: View>: View {
+    let selection: ComposerModelEffortSelection
+    let providerName: String?
+    let favorites: [ModelCatalogOption]
+    let recents: [ModelCatalogOption]
+    let isDisabled: Bool
+    let isUpdating: Bool
+    let errorMessage: String?
+    let notice: String?
+    /// This chat's Fast mode; nil where the host reports none, which hides the row.
+    let fastMode: Bool?
+    let mayChangeFastMode: Bool
+    /// Nil hides the row, on a composer with no session.
+    let approvals: ComposerApprovals?
+    let onSelectModel: (ModelCatalogOption) -> Void
+    let onSelectEffort: (String) async -> Bool
+    let onSelectFastMode: (Bool) -> Void
+    let onSetYolo: (Bool) -> Void
+    let onSelectApprovalMode: (HermesApprovalMode) -> Void
+    /// All models, given the commit that keeps this sheet's status in step.
+    let allModelsPicker: (@escaping (ModelCatalogOption) -> Void) -> AllModels
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsAllModels = false
+    @State private var lastChanged: ModelSettingsRow?
+    @State private var levelSender = ThinkingLevelSender()
+
+    /// The chat's state, with a Thinking level still on its way already showing.
+    private var shownSelection: ComposerModelEffortSelection {
+        levelSender.pendingLevel.map(selection.replacingEffort(with:)) ?? selection
+    }
+
+    var body: some View {
+        NavigationStack {
+            AppList {
+                Section {
+                    currentModelRow
+                    if selection.showsEffortControl { thinkingRow }
+                    if let fastMode { fastRow(isOn: fastMode) }
+                    if let approvals { approvalsRow(approvals) }
+                }
+
+                if !favorites.isEmpty {
+                    Section {
+                        ForEach(favorites, id: \.self, content: modelRow)
+                    } header: {
+                        HStack {
+                            Text("Favorites")
+                            Spacer(minLength: 8)
+                            Button("All models") { showsAllModels = true }
+                                .font(AppFont.caption(weight: .semibold))
+                                .textCase(nil)
+                        }
+                    }
+                }
+
+                if !recents.isEmpty {
+                    Section("Recent") {
+                        ForEach(recents, id: \.self, content: modelRow)
+                    }
+                }
+            }
+            .themedPageBackground()
+            .navigationTitle("Model settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showsAllModels) { allModelsPicker(select) }
+        }
+        .themedPageBackground()
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var currentModelRow: some View {
+        Button { showsAllModels = true } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 10) {
+                    glyph(for: shownSelection.model)
+                    Text(verbatim: ModelDisplayNames.displayLabel(
+                        for: shownSelection.model.id,
+                        displayName: shownSelection.model.displayName
+                    ))
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward")
+                        .font(AppFont.caption(weight: .semibold))
+                        .foregroundStyle(.appTertiary)
+                }
+                // Keeps the requested level and the one the host sends apart (#1016).
+                Text(verbatim: [providerName, shownSelection.committedEffort == nil ? nil : shownSelection.effortTitle]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+                    // One line, so a level's "sent as" never moves the rows below it.
+                    .lineLimit(1)
+                statusLine(for: .model)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("All models"))
+    }
+
+    @ViewBuilder
+    private var thinkingRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let only = selection.staticEffort {
+                LabeledContent("Thinking", value: only.title)
+            } else {
+                ThinkingControl(selection: shownSelection, isDisabled: isDisabled, isCovered: showsAllModels) { level in
+                    // VoiceOver's adjustment arrives here past the hit test below.
+                    guard !isUpdating || levelSender.isSending else { return }
+                    lastChanged = .thinking
+                    levelSender.request(level, send: onSelectEffort)
+                }
+                // The host refuses a level while another kind of change is out. Its own sends
+                // stay open, since the sender keeps the newest of them.
+                .allowsHitTesting(!isUpdating || levelSender.isSending)
+            }
+            statusLine(for: .thinking)
+        }
+    }
+
+    /// Follows the chat's state, so the switch only stays moved once the host answers.
+    private func fastRow(isOn: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("Fast", isOn: Binding(get: { isOn }, set: { enabled in
+                lastChanged = .fast
+                onSelectFastMode(enabled)
+            }))
+            // While another change is out, `allowsHitTesting` holds it off without a flash of grey.
+            .disabled(isDisabled || !(mayChangeFastMode || isUpdating))
+            .allowsHitTesting(!isUpdating)
+            statusLine(for: .fast)
+        }
+    }
+
+    private func approvalsRow(_ approvals: ComposerApprovals) -> some View {
+        NavigationLink {
+            ApprovalChoicesView(
+                approvals: approvals,
+                isDisabled: isDisabled,
+                status: approvalsStatus(approvals),
+                onSetYolo: { enabled in
+                    lastChanged = .approvals
+                    onSetYolo(enabled)
+                },
+                onSelectMode: { mode in
+                    lastChanged = .approvals
+                    onSelectApprovalMode(mode)
+                }
+            )
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                LabeledContent("Approvals") {
+                    if let value = approvals.value { Text(verbatim: value) }
+                }
+                ModelSettingsStatusLine(status: approvalsStatus(approvals))
+            }
+        }
+    }
+
+    private func approvalsStatus(_ approvals: ComposerApprovals) -> ModelSettingsRowStatus? {
+        ModelSettingsRowStatus.resolve(
+            row: .approvals, lastChanged: lastChanged, isUpdating: approvals.isChanging,
+            errorMessage: approvals.errorMessage, notice: nil
+        )
+    }
+
+    private func isCurrent(_ option: ModelCatalogOption) -> Bool {
+        option.matchesSelection(modelID: selection.model.id, providerID: selection.modelProviderID)
+    }
+
+    private func modelRow(_ option: ModelCatalogOption) -> some View {
+        let isCurrent = isCurrent(option)
+        return Button { select(option) } label: {
+            HStack(spacing: 10) {
+                glyph(for: option)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: ModelDisplayNames.displayLabel(for: option.id, displayName: option.displayName))
+                        .foregroundStyle(.appPrimary)
+                        .lineLimit(1)
+                    Text(verbatim: option.id)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(AppFont.body(weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .allowsHitTesting(!isUpdating)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func glyph(for option: ModelCatalogOption) -> some View {
+        if ProviderGlyphKind.resolve(providerID: option.providerID ?? option.id.modelIDProviderPrefix) != nil {
+            ProviderGlyph(providerID: option.providerID ?? option.id.modelIDProviderPrefix)
+                .frame(width: 17, height: 17)
+        }
+    }
+
+    private func select(_ option: ModelCatalogOption) {
+        guard !isCurrent(option) else { return }
+        lastChanged = .model
+        onSelectModel(option)
+    }
+
+    private func statusLine(for row: ModelSettingsRow) -> some View {
+        ModelSettingsStatusLine(status: ModelSettingsRowStatus.resolve(
+            row: row, lastChanged: lastChanged, isUpdating: isUpdating, errorMessage: errorMessage, notice: notice
+        ))
+    }
+}
+
+/// A row's failed or later-applied line.
+private struct ModelSettingsStatusLine: View {
+    let status: ModelSettingsRowStatus?
+
+    var body: some View {
+        switch status {
+        case .failed(let message):
+            Text(verbatim: message).font(AppFont.caption()).foregroundStyle(.red)
+        case .notice(let message):
+            Text(verbatim: message).font(AppFont.caption()).foregroundStyle(.appSecondary)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+/// YOLO for this chat and, on Hermes, the mode for every chat in the Profile. The wording is
+/// Official Hermes's; the section label is ours, because copy states the real consequence: the
+/// host writes the mode to that Profile's config. Off asks first for the same reason.
+private struct ApprovalChoicesView: View {
+    let approvals: ComposerApprovals
+    let isDisabled: Bool
+    let status: ModelSettingsRowStatus?
+    let onSetYolo: (Bool) -> Void
+    let onSelectMode: (HermesApprovalMode) -> Void
+
+    @State private var confirmsOff = false
+
+    var body: some View {
+        AppList {
+            Section {
+                Toggle(isOn: Binding(get: { approvals.isYoloOn }, set: onSetYolo)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "YOLO")
+                        Text("This chat runs commands without asking")
+                            .font(AppFont.caption())
+                            .foregroundStyle(.appSecondary)
+                    }
+                }
+                .disabled((isDisabled && !approvals.canTurnOffYolo) || approvals.isChanging || approvals.isYoloLocked)
+            } appFooter: {
+                if approvals.isYoloLocked {
+                    Text("The host runs without approval prompts, so this chat can't turn YOLO off.")
+                }
+            }
+
+            if approvals.offersModes {
+                Section("All chats in this Profile") {
+                    modeRow(.smart, description: "Automatically assess actions and ask when needed")
+                    modeRow(.manual, description: "Ask before actions that require approval")
+                    modeRow(.off, description: "Run without approval prompts")
+                        .confirmationDialog("Turn off approval prompts?", isPresented: $confirmsOff, titleVisibility: .visible) {
+                            Button("Turn Off Approvals", role: .destructive) { onSelectMode(.off) }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Every chat in this Profile will run commands without asking.")
+                        }
+                }
+            }
+
+            if status != nil {
+                ModelSettingsStatusLine(status: status)
+            }
+        }
+        .themedPageBackground()
+        .navigationTitle("Approvals")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func modeRow(_ mode: HermesApprovalMode, description: LocalizedStringKey) -> some View {
+        let isCurrent = approvals.mode == mode.rawValue
+        return Button {
+            guard !isCurrent else { return }
+            if mode == .off { confirmsOff = true } else { onSelectMode(mode) }
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: ComposerApprovals.title(for: mode)).foregroundStyle(.appPrimary)
+                    Text(description).font(AppFont.caption()).foregroundStyle(.appSecondary)
+                }
+                Spacer(minLength: 8)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(AppFont.body(weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled || approvals.isChanging)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
 }
 
 struct ComposerWorkspacePickerSheet: View {
+    /// Direct-Hermes validates a typed path itself; webui uses trusted suggestions.
+    var allowsCustomPath = false
     let workspaceRoots: [WorkspaceRoot]
     let selectedWorkspacePath: String?
     let suggestions: [String]
@@ -429,13 +442,21 @@ struct ComposerWorkspacePickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            AppList {
                 Section {
                     TextField("Workspace path", text: $prefix)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                } footer: {
-                    Text("Suggestions are limited to trusted workspace roots from the server.")
+                } appFooter: {
+                    if allowsCustomPath {
+                        Text("Change the working directory for this chat. The host must accept the path before it changes.")
+                    } else {
+                        Text("Suggestions are limited to trusted workspace roots from the server.")
+                    }
+                }
+
+                if allowsCustomPath, !prefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section { workspaceButton(path: prefix.trimmingCharacters(in: .whitespacesAndNewlines), name: nil) }
                 }
 
                 if let effectiveSelectedWorkspacePath, !effectiveSelectedWorkspacePath.isEmpty {
@@ -468,6 +489,7 @@ struct ComposerWorkspacePickerSheet: View {
                     }
                 }
             }
+            .themedPageBackground()
             .navigationTitle("Choose Workspace")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -515,17 +537,17 @@ struct ComposerWorkspacePickerSheet: View {
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: path == effectiveSelectedWorkspacePath ? "checkmark.circle.fill" : "folder")
-                    .foregroundStyle(path == effectiveSelectedWorkspacePath ? Color.accentColor : Color(.secondaryLabel))
+                    .foregroundStyle(path == effectiveSelectedWorkspacePath ? Color.accentColor : Color(.appTextSecondary))
                     .padding(.top, 2)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name?.isEmpty == false ? name ?? path.lastPathComponentFallback : path.lastPathComponentFallback)
-                        .font(.body)
-                        .foregroundStyle(.primary)
+                        .font(AppFont.body())
+                        .foregroundStyle(.appPrimary)
 
                     Text(path)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
                         .lineLimit(2)
                 }
 

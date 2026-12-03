@@ -178,11 +178,7 @@ private struct ChatUIKitMenuButtonBacker: UIViewControllerRepresentable {
         let button = controller.button
 
         controller.setHitPadding(horizontal: horizontalPadding, vertical: verticalPadding)
-        button.menu = UIMenu(children: [
-            UIDeferredMenuElement.uncached { completion in
-                completion(context.coordinator.menu().children)
-            }
-        ])
+        button.menu = deferredMenu(using: context.coordinator)
         button.isEnabled = isEnabled
         button.isAccessibilityElement = false
 
@@ -212,6 +208,14 @@ private struct ChatUIKitMenuButtonBacker: UIViewControllerRepresentable {
         init(menu: @escaping () -> UIMenu) {
             self.menu = menu
         }
+    }
+
+    private func deferredMenu(using coordinator: Coordinator) -> UIMenu {
+        UIMenu(children: [
+            UIDeferredMenuElement.uncached { completion in
+                completion(coordinator.menu().children)
+            }
+        ])
     }
 }
 
@@ -317,7 +321,7 @@ struct ChatDecisionButtonStyle: ButtonStyle {
         let isPressed = isEnabled && configuration.isPressed
 
         configuration.label
-            .font(.callout.weight(.semibold))
+            .font(AppFont.callout(weight: .semibold))
             .foregroundStyle(foregroundColor)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -334,7 +338,7 @@ struct ChatDecisionButtonStyle: ButtonStyle {
 
     private var foregroundColor: Color {
         guard isEnabled else {
-            return Color(.secondaryLabel)
+            return Color(.appTextSecondary)
         }
 
         switch emphasis {
@@ -367,7 +371,7 @@ struct ChatDecisionButtonStyle: ButtonStyle {
         case .primary:
             return .clear
         case .secondary:
-            return Color(.separator).opacity(colorScheme == .dark ? 0.36 : 0.24)
+            return Color(.appSeparator).opacity(colorScheme == .dark ? 0.36 : 0.24)
         case .destructive:
             return Color.red.opacity(colorScheme == .dark ? 0.36 : 0.26)
         }

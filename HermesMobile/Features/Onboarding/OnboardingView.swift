@@ -1,130 +1,100 @@
 import SwiftUI
 
+/// First launch, and a webui server signing in again (#1540): one welcome page whose "Add your
+/// server" opens the Add Server sheet (`AddServerView`, entry `.onboarding`), with the setup
+/// prompt and private-network pages behind "I don't have one yet". Given a saved server, the
+/// sheet opens at once with its address filled in.
 struct OnboardingView: View {
+    /// Height of the fade the bottom bar paints over the pager. Pages that end in a control
+    /// pad their scroll content past it so the control can scroll clear of the fade.
+    static let bottomFadeHeight: CGFloat = 50
+
     @Bindable var authManager: AuthManager
-    @State private var viewModel: OnboardingViewModel
-    @State private var currentPage: Int
-    @State private var hasCopiedAgentPrompt = false
-    @State private var hasBypassedCopyReminder = false
+    private let savedServer: URL?
+    @State private var isAddingServer: Bool
+    @State private var isShowingSetup = false
+    @State private var currentPage = 0
+    @State private var shownSetupPrompt = OnboardingFlowPolicy.initialSetupPrompt
+    @State private var copiedSetupPrompts: Set<OnboardingSetupPrompt> = []
+    /// The prompts whose copy reminder Continue Anyway skipped.
+    @State private var bypassedSetupPrompts: Set<OnboardingSetupPrompt> = []
     @State private var isShowingCopyReminder = false
-    @FocusState private var focusedField: OnboardingConnectField?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(authManager: AuthManager, savedServer: URL? = nil) {
         self.authManager = authManager
-        // A known server means a re-login, not first-run setup: skip the
-        // intro pager and land on the connect page with the server filled in.
-        _viewModel = State(
-            initialValue: OnboardingViewModel(
-                savedServer: savedServer,
-                // Headers survive a session-expiry sign-out, so prefill them on
-                // re-login behind a proxy (empty on first run / full sign-out).
-                savedHeaders: authManager.currentCustomHeaders,
-                initialErrorMessage: savedServer == nil ? nil : authManager.lastErrorMessage
-            )
-        )
-        _currentPage = State(
-            initialValue: savedServer == nil ? 0 : OnboardingFlowPolicy.connectPageIndex
-        )
-    }
-
-    private var isEditingConnectionField: Bool {
-        currentPage == OnboardingFlowPolicy.connectPageIndex && focusedField != nil
-    }
-
-    private var canSubmitConnection: Bool {
-        !viewModel.serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        self.savedServer = savedServer
+        // A known server means a sign-in again, not first-run setup.
+        _isAddingServer = State(initialValue: savedServer != nil)
     }
 
     var body: some View {
+        NavigationStack {
+            OnboardingWelcomePage(addServer: { isAddingServer = true }, setUp: { isShowingSetup = true })
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: $isShowingSetup) { setupPages }
+        }
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $isAddingServer) {
+            AddServerView(authManager: authManager, entry: .onboarding, savedServer: savedServer)
+        }
+    }
+
+    /// "I don't have one yet": the setup prompt, then joining a private network, then the sheet.
+    private var setupPages: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 TabView(selection: $currentPage) {
-                    OnboardingWelcomePage()
-                        .tag(0)
-
-                    OnboardingFeaturesPage()
-                        .tag(1)
-
-                    OnboardingAgentPromptPage(hasCopiedAgentPrompt: $hasCopiedAgentPrompt)
-                        .tag(2)
+                    OnboardingAgentPromptPage(
+                        shownPrompt: $shownSetupPrompt,
+                        copiedPrompts: $copiedSetupPrompts
+                    )
+                    .tag(OnboardingFlowPolicy.agentPromptPageIndex)
 
                     OnboardingTailscalePage()
-                        .tag(3)
-
-                    OnboardingConnectPage(
-                        viewModel: viewModel,
-                        authManager: authManager,
-                        focusedField: $focusedField
-                    )
-                    .tag(4)
+                        .tag(OnboardingFlowPolicy.agentPromptPageIndex + 1)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
 
                 bottomBar
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if isEditingConnectionField {
-                keyboardActionBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeInOut(duration: 0.18), value: isEditingConnectionField)
-        .preferredColorScheme(.dark)
         .onChange(of: currentPage) { oldPage, newPage in
             handlePageChange(from: oldPage, to: newPage)
         }
         .alert("Copy the setup prompt first", isPresented: $isShowingCopyReminder) {
             Button("Stay Here", role: .cancel) {}
             Button("Continue Anyway") {
-                hasBypassedCopyReminder = true
-                advanceToNextPage()
+                bypassedSetupPrompts.insert(shownSetupPrompt)
+                advance()
             }
         } message: {
-            Text("Copy the agent setup prompt on your desktop before continuing so Hermes Web UI and Tailscale are configured correctly.")
+            Text(shownSetupPrompt.copyReminderMessage)
         }
     }
 
     private var bottomBar: some View {
         VStack(spacing: 16) {
             OnboardingPageIndicator(
-                pageCount: OnboardingFlowPolicy.pageCount,
+                pageCount: OnboardingFlowPolicy.setupPageCount,
                 currentPage: currentPage
             )
 
-            if currentPage == OnboardingFlowPolicy.connectPageIndex {
-                if !isEditingConnectionField {
-                    connectActionButtons
-                }
-            } else {
-                Button(action: handlePrimaryAction) {
-                    Text(OnboardingFlowPolicy.primaryButtonTitle(for: currentPage))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.black)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(
-                            Color(red: 1.0, green: 0.74, blue: 0.10),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(OnboardingFlowPolicy.primaryButtonTitle(for: currentPage))
-
-                if OnboardingFlowPolicy.showsServerShortcut(for: currentPage) {
-                    Button("Already have a server?") {
-                        jumpToConnectPage()
-                    }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Skips setup and opens the connect screen.")
-                }
+            Button(action: handlePrimaryAction) {
+                Text("Continue")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(OnboardingPrimaryButtonStyle())
+
+            Button("Already have a server?") {
+                isAddingServer = true
+            }
+            .font(AppFont.footnote(weight: .medium))
+            .foregroundStyle(.white.opacity(0.55))
+            .buttonStyle(.plain)
+            .accessibilityHint("Skips setup and opens the connect screen.")
         }
         .padding(.horizontal, 24)
         .padding(.top, 12)
@@ -135,82 +105,34 @@ struct OnboardingView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 50)
-            .offset(y: -50),
+            .frame(height: Self.bottomFadeHeight)
+            .offset(y: -Self.bottomFadeHeight)
+            // The fade overlaps the page above it; let taps reach the page's controls.
+            .allowsHitTesting(false),
             alignment: .top
         )
-    }
-
-    private var keyboardActionBar: some View {
-        VStack(spacing: 10) {
-            connectActionButtons
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-    }
-
-    private var connectActionButtons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                testConnectionButton
-                connectButton
-            }
-
-            VStack(spacing: 10) {
-                testConnectionButton
-                connectButton
-            }
-        }
-    }
-
-    private var testConnectionButton: some View {
-        Button {
-            Task { await viewModel.testConnection(authManager: authManager) }
-        } label: {
-            Label("Test Connection", systemImage: "network")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(OnboardingSecondaryButtonStyle())
-        .disabled(viewModel.isWorking || !canSubmitConnection)
-    }
-
-    private var connectButton: some View {
-        Button {
-            Task { await viewModel.connect(authManager: authManager) }
-        } label: {
-            Label("Connect", systemImage: "checkmark.circle.fill")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(OnboardingPrimaryButtonStyle())
-        .disabled(viewModel.isWorking || !canSubmitConnection)
     }
 
     private func handlePrimaryAction() {
         if OnboardingFlowPolicy.shouldShowCopyReminder(
             page: currentPage,
-            hasCopiedAgentPrompt: hasCopiedAgentPrompt,
-            hasBypassedCopyReminder: hasBypassedCopyReminder
+            shownPrompt: shownSetupPrompt,
+            copiedPrompts: copiedSetupPrompts,
+            bypassedPrompts: bypassedSetupPrompts
         ) {
             isShowingCopyReminder = true
             return
         }
-
-        if currentPage < OnboardingFlowPolicy.connectPageIndex {
-            advanceToNextPage()
-        }
+        advance()
     }
 
     private func handlePageChange(from oldPage: Int, to newPage: Int) {
-        if OnboardingFlowPolicy.shouldClearConnectFocusWhenLeavingPage(newPage) {
-            focusedField = nil
-        }
-
         guard OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
             from: oldPage,
             to: newPage,
-            hasCopiedAgentPrompt: hasCopiedAgentPrompt,
-            hasBypassedCopyReminder: hasBypassedCopyReminder
+            shownPrompt: shownSetupPrompt,
+            copiedPrompts: copiedSetupPrompts,
+            bypassedPrompts: bypassedSetupPrompts
         ) else {
             return
         }
@@ -219,16 +141,14 @@ struct OnboardingView: View {
         currentPage = oldPage
     }
 
-    private func advanceToNextPage() {
-        guard currentPage < OnboardingFlowPolicy.connectPageIndex else { return }
-        withAnimation(.easeInOut(duration: 0.3)) {
-            currentPage += 1
+    /// The next setup page, or the Add Server sheet after the last.
+    private func advance() {
+        guard let next = OnboardingFlowPolicy.page(after: currentPage) else {
+            isAddingServer = true
+            return
         }
-    }
-
-    private func jumpToConnectPage() {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            currentPage = OnboardingFlowPolicy.connectPageIndex
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            currentPage = next
         }
     }
 }

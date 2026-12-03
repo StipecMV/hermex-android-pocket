@@ -65,7 +65,6 @@
     "Toast notifications": "Toast Notifications",
     "Type the exact model ID the server expects.": "Type a model ID exactly as the server expects it.",
     "Use": "Done",
-    "Wrap": "Wrap Code Block Lines",
     "Working tree clean": "The working tree is clean."
   },
   "platform_aliases": {
@@ -87,12 +86,6 @@
         "iOS": "Android"
       }
     },
-    "Chat with your Hermes agent from Android": {
-      "source": "Chat with your Hermes agent from iPhone",
-      "replace": {
-        "iPhone": "Android"
-      }
-    },
     "Control your Hermes agent from Android.": {
       "source": "Control your Hermes agent from iPhone or iPad.",
       "replace": {
@@ -103,12 +96,6 @@
       "source": "Get Tailscale on the App Store",
       "replace": {
         "App Store": "Google Play"
-      }
-    },
-    "Your Hermes agent, reachable from Android over Tailscale.": {
-      "source": "Your Hermes agent, reachable from iPhone over Tailscale.",
-      "replace": {
-        "iPhone": "Android"
       }
     }
   }

@@ -55,7 +55,6 @@ final class ComposerVoiceNoteRecorder {
 
     var isRecording: Bool { state == .recording }
     var isRequestingPermission: Bool { state == .requestingPermission }
-    var hasReachedMaximumDuration: Bool { elapsed >= Self.maximumDuration }
 
     static let recordingSettings: [String: Any] = [
         AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
@@ -136,7 +135,7 @@ final class ComposerVoiceNoteRecorder {
 
     private func startRecording() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth])
         try session.setActive(true, options: .notifyOthersOnDeactivation)
         didActivateSession = true
 

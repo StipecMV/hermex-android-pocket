@@ -17,6 +17,16 @@ internal fun localizedString(englishText: String): String {
 }
 
 @Composable
+internal fun localizedString(englishTemplate: String, vararg arguments: Any?): String {
+    val localizedTemplate = localizedString(englishTemplate)
+    if (arguments.isEmpty()) return localizedTemplate
+    var argumentIndex = 0
+    return IOS_FORMAT_PLACEHOLDER.replace(localizedTemplate) {
+        arguments.getOrNull(argumentIndex++)?.toString().orEmpty()
+    }
+}
+
+@Composable
 internal fun localizedStringFormat(englishTemplate: String, vararg arguments: Any?): String {
     val localizedTemplate = localizedString(englishTemplate)
     var argumentIndex = 0

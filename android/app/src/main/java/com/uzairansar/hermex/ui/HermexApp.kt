@@ -52,6 +52,7 @@ import com.uzairansar.hermex.ui.kanban.KanbanLabFixtureDataSource
 import com.uzairansar.hermex.ui.kanban.KanbanLiveTiming
 import com.uzairansar.hermex.ui.kanban.supportedKanbanLabScenarios
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.move.MoveToHermesRoute
 import com.uzairansar.hermex.ui.onboarding.OnboardingRoute
 import com.uzairansar.hermex.ui.panels.PanelsRoute
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
@@ -540,12 +541,28 @@ fun HermexApp(
                         pushSessionFor = pushSessionFor,
                         onBack = { navController.popBackStack() },
                         onOpenArchivedSessions = { navController.navigateSingleTop("sessions?showArchived=true") },
+                        onOpenMoveToHermes = { sourceId ->
+                            navController.navigateSingleTop("move/${Uri.encode(sourceId)}")
+                        },
                         onSignedOut = {
                             navController.navigate("onboarding") {
                                 popUpTo(navController.graph.id) { inclusive = true }
                                 launchSingleTop = true
                             }
                         },
+                    )
+                }
+                composable(
+                    route = "move/{source}",
+                    arguments = listOf(navArgument("source") { type = NavType.StringType }),
+                ) { entry ->
+                    val sourceId = entry.arguments?.getString("source").orEmpty()
+                    val servers by container.authRepository.servers.collectAsStateWithLifecycle()
+                    MoveToHermesRoute(
+                        sourceId = sourceId,
+                        servers = servers.servers,
+                        environment = remember(sourceId) { container.moveToHermes() },
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 if (BuildConfig.DEBUG) {
