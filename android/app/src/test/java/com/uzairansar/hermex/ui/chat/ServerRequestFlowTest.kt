@@ -11,6 +11,7 @@ import com.uzairansar.hermex.data.transport.FakeChatHostTransport
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotRequestResolution
@@ -135,6 +136,29 @@ class ServerRequestFlowTest {
             assertEquals(JsonPrimitive("once"), sent.params["choice"])
             assertNull("a non-canonical prompt is not keyed by prompt_id", sent.params["prompt_id"])
             assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
+     * A Desktop task on the chat's request slot names Hermes, not a bot: the host itself is
+     * acting, and the card's copy follows the subject the surface sets (#260, #1141).
+     */
+    @Test
+    fun aDesktopTaskInAHermesChatNamesHermes() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = false)
+
+            harness.viewModel.applyHostServerRequest(desktopTask("tour", id = "task-1"))
+
+            val pending = harness.viewModel.state.value.pendingServerRequest?.pending
+            assertTrue(pending is BotPendingRequest.DesktopTask)
+            val task = (pending as BotPendingRequest.DesktopTask).task
+            assertEquals("task-1", task.requestId)
+            assertEquals(BotDesktopTaskRequest.Kind.Tour, task.kind)
+            assertEquals(BotDesktopTaskRequest.Subject.Hermes, task.subject)
         } finally {
             harness.close()
         }
@@ -399,6 +423,12 @@ class ServerRequestFlowTest {
     private fun sudo(id: String) = HermesServerFrame.ServerRequest(
         id = id,
         method = "sudo",
+        params = buildJsonObject { put("session_id", "session-1") },
+    )
+
+    private fun desktopTask(method: String, id: String) = HermesServerFrame.ServerRequest(
+        id = id,
+        method = method,
         params = buildJsonObject { put("session_id", "session-1") },
     )
 
