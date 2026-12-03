@@ -51,6 +51,7 @@ import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.transport.HermesEvent
+import com.uzairansar.hermex.transport.HermesNetworkPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -114,6 +115,11 @@ class ChatRepository(
     private val hostTransport: ChatHostTransport? = null,
     private val hostSocketsEnabled: Boolean = ChatHostSessionPolicy.ENABLED_BY_DEFAULT,
     hostSessionScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /**
+     * The device's network path (iOS `NetworkPathSnapshot`) — a handover probes the open host
+     * socket instead of waiting out the heartbeat. Empty when the platform cannot report one.
+     */
+    private val networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
 ) {
     val serverUrl: String = client.baseUrl.toString()
     private val streamEventIds = ConcurrentHashMap<String, String>()
@@ -125,7 +131,7 @@ class ChatRepository(
      */
     private val hostSession: HostChatSession? = when {
         !hostSocketsEnabled || hostTransport == null -> null
-        else -> HostChatSession(hostTransport, hostSessionScope)
+        else -> HostChatSession(hostTransport, hostSessionScope, networkPaths = networkPaths)
     }
 
     suspend fun loadCachedSessionSnapshot(sessionId: String): ChatSessionSnapshot? =
@@ -243,6 +249,14 @@ class ChatRepository(
     fun closeHostSession() {
         hostSession?.close()
     }
+
+    /**
+     * Writes one call on the attached host session's socket — an approval or clarify answer
+     * (`approval.respond`, `clarify.respond`). False when no session is attached or the socket
+     * cannot carry it, which the caller must show rather than swallow.
+     */
+    fun sendOnHostSocket(method: String, params: JsonObject): Boolean =
+        hostSession?.send(method, params) ?: false
 
     /**
      * Host events of the attached session — `message.delta`, `message.complete`, tool events,

@@ -3,6 +3,7 @@ package com.uzairansar.hermex.data.transport
 import com.uzairansar.hermex.move.MoveHostReply
 import com.uzairansar.hermex.transport.HermesCapabilities
 import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.transport.HermesProbeOutcome
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import kotlinx.coroutines.runBlocking
@@ -94,6 +95,9 @@ class HermesSocketMoveCallsTest {
         override val capabilities: HermesCapabilities = HermesCapabilities.Unknown
         override fun open(listener: ChatHostTransport.Listener) = Unit
         override fun close(reason: String) = Unit
+        override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? = null
+        override fun probe(deadlineMillis: Long): HermesProbeOutcome = HermesProbeOutcome.NOT_OPEN
+        override val lastFrameAtMillis: Long = 0L
 
         override fun send(
             method: String,

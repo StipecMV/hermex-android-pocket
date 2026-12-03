@@ -5,9 +5,10 @@ Everything below is what the PM (the cron agent) executes.
 
 ## 0. Preconditions
 
+- **Remediation plan (READ FIRST):** `docs/team/AGENT-REMEDIATION-PLAN.md` defines the mandatory P0/P1 queue (fixing agent-introduced defects and wiring dead-code seams before new features) and the iron rules (no seam-only PRs without production callers; 1 slice per PR on epics `#160–#163`).
 - Repo: `/home/hp-z6-workstation/workspace/hermex-android-pocket` (branch `master`, remote `origin`).
 - Build: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/home/hp-z6-workstation/Android/Sdk ./gradlew …` inside `android/`.
-- iOS reference: `/tmp/ios-2.2` (sparse checkout of `v2.2.0`; re-clone if missing, see PHASES.md).
+- iOS reference: `.codex-tmp/ios-2.2` and `/tmp/ios-2.2` (checkout of `v2.2.0`). The user approved re-vendoring `HermesMobile/` to `v2.2.0` (tracked in `#181`).
 - Board: GitHub Issues + `docs/team/BOARD.md` (regenerate with `python3 scripts/team_board.py`).
 - Hard limits: **at most 10 subagents per tick**; a subagent cannot delegate, ask questions, or merge.
 

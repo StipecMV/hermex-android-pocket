@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.push
 
 import com.uzairansar.hermex.data.secure.SecretStore
+import com.uzairansar.hermex.push.PushHostState
 import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingEvent
 import com.uzairansar.hermex.push.PushPairingMachine
@@ -98,6 +99,7 @@ class HermesPushNotificationsControllerTest {
     )
 
     private fun acceptedScript() = listOf(
+        PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
         PushPairingEvent.HostKeysRead(pairing),
         PushPairingEvent.DeviceTokenMinted("token-1"),
         PushPairingEvent.RelayAccepted,
@@ -124,6 +126,7 @@ class HermesPushNotificationsControllerTest {
             listOf(
                 PushPairingEvent.Begin,
                 PushPairingEvent.PermissionGranted,
+                PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
                 PushPairingEvent.HostKeysRead(pairing),
                 PushPairingEvent.DeviceTokenMinted("token-1"),
                 PushPairingEvent.RelayAccepted,
@@ -139,6 +142,7 @@ class HermesPushNotificationsControllerTest {
     fun aRefusedRelayLeavesTheSessionStoringNothing() = runTest {
         val session = FakeSession(
             script = listOf(
+                PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
                 PushPairingEvent.HostKeysRead(pairing),
                 PushPairingEvent.DeviceTokenMinted("token-1"),
                 PushPairingEvent.RelayRefused(400),
@@ -196,7 +200,7 @@ class HermesPushNotificationsControllerTest {
         }
         val session = FakeSession(
             initial = PushPairingState.Paired(pairing.withRegisteredToken("token-1")),
-            script = listOf(PushPairingEvent.RelayRevoked),
+            script = listOf(PushPairingEvent.PluginDisabled, PushPairingEvent.RelayRevoked),
             store = store,
         )
         val subject = controller(session, scope = this)
@@ -205,7 +209,11 @@ class HermesPushNotificationsControllerTest {
 
         assertEquals(listOf(HermesPushRun.Disable), session.runs)
         assertEquals(
-            listOf(PushPairingEvent.BeginDisable, PushPairingEvent.RelayRevoked),
+            listOf(
+                PushPairingEvent.BeginDisable,
+                PushPairingEvent.PluginDisabled,
+                PushPairingEvent.RelayRevoked,
+            ),
             session.dispatched,
         )
         assertNull(store.pairing(serverKey))
@@ -231,6 +239,7 @@ class HermesPushNotificationsControllerTest {
     fun aDismissedFailureClearsTheScreenWithoutARun() = runTest {
         val session = FakeSession(
             script = listOf(
+                PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
                 PushPairingEvent.HostKeysRead(pairing),
                 PushPairingEvent.DeviceTokenMinted("token-1"),
                 PushPairingEvent.RelayRefused(400),

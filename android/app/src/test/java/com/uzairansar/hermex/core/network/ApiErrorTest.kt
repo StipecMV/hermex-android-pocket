@@ -60,6 +60,17 @@ class ApiErrorTest {
     }
 
     @Test
+    fun aRefusalInFrontOfTheServerIsReportedAsSuchInsteadOfAGenericStatus() {
+        // iOS `BotFailure.blocked`: a 401 that is not this app's session comes from something such
+        // as Cloudflare Access in front of Hermes, so the copy says so (#170).
+        val message = ApiError.Http(401, "<html><body>Access denied</body></html>").message.orEmpty()
+
+        assertTrue(message.contains("in front of the server", ignoreCase = true))
+        assertTrue(message.contains("Cloudflare Access"))
+        assertFalse(message.contains("HTTP 401"))
+    }
+
+    @Test
     fun unauthorizedStatusKeepsItsOwnCopy() {
         assertEquals("Unauthorized.", ApiError.Unauthorized.message)
     }

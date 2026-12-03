@@ -32,6 +32,92 @@ internal class MemorySecrets : SecretStore {
 }
 
 /**
+ * The host side of a provisioning run as a recorder (iOS `PushProvisioningTests`' stubs).
+ *
+ * [reads] is consumed one per `readPairing` call and the last one repeats, which is how a run
+ * behaves: the first read decides the plan, and every read after a gateway restart is a new
+ * answer about the same host. [statuses] answers the writes by step name; a step that is not
+ * listed answers 202, the status a host that accepted the write sends.
+ */
+internal class RecordingPushHost(
+    reads: List<PushPairingRead> = listOf(PushPairingRead.Refused(PushHostState.UNREACHED)),
+    var pluginOnDisk: Boolean? = null,
+    private val statuses: Map<String, Int> = emptyMap(),
+    private val writes: Map<String, (RecordingPushHost) -> Unit> = emptyMap(),
+) : PushHostPreparing {
+    private val pending = reads.ifEmpty { listOf(PushPairingRead.Refused(PushHostState.UNREACHED)) }
+        .toMutableList()
+
+    /** Every call, in order, by its route name — what the run asked for and when. */
+    val calls = mutableListOf<String>()
+
+    /** The relay address the host was last written, or null when none was. */
+    var relayAddress: String? = null
+
+    /** The value [setPluginEnabled] was last called with, or null when the plugin was never touched. */
+    var pluginEnabled: Boolean? = null
+
+    /** How many times the hub was read: a plan that does not need it must not ask. */
+    var hubReads = 0
+
+    override suspend fun readPairing(): PushPairingRead {
+        calls += PAIRING
+        return if (pending.size == 1) pending.first() else pending.removeAt(0)
+    }
+
+    override suspend fun pluginOnDisk(): Boolean? {
+        calls += HUB
+        hubReads += 1
+        return pluginOnDisk
+    }
+
+    override suspend fun setRelayAddress(value: String): Int {
+        calls += RELAY
+        val status = status(RELAY)
+        if (status in 200..299) relayAddress = value
+        return status
+    }
+
+    override suspend fun installPlugin(): Int {
+        calls += INSTALL
+        writes[INSTALL]?.invoke(this)
+        return status(INSTALL)
+    }
+
+    override suspend fun setPluginEnabled(enabled: Boolean): Int {
+        calls += ENABLED
+        val status = status(ENABLED)
+        if (status in 200..299) pluginEnabled = enabled
+        return status
+    }
+
+    override suspend fun restartGateway(): Int {
+        calls += RESTART
+        writes[RESTART]?.invoke(this)
+        return status(RESTART)
+    }
+
+    private fun status(step: String): Int =
+        if (statuses[step] == PushHostState.UNREACHED) throw java.io.IOException("unreachable") else
+            statuses[step] ?: ACCEPTED
+
+    companion object {
+        const val PAIRING = "pairing"
+        const val HUB = "hub"
+        const val RELAY = "env"
+        const val INSTALL = "install"
+        const val ENABLED = "enable"
+        const val RESTART = "restart"
+
+        /** What a host answers to a write it accepted. */
+        const val ACCEPTED = 202
+
+        /** The full sequence, in the order the host needs it. */
+        val FULL_SEQUENCE = listOf(PAIRING, RELAY, INSTALL, ENABLED, RESTART)
+    }
+}
+
+/**
  * The relay contract as a host that records what it was asked (iOS `PushRegistrationTests`'
  * stubs). A device is keyed exactly the way the relay keys it — by install and token — so a
  * second registration of the same token replaces the first instead of adding one, and the
