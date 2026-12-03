@@ -33,7 +33,9 @@ import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.botChatTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -43,6 +45,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
@@ -339,6 +343,8 @@ class SessionListViewModel(
     private var profilesGeneration = 0L
     private var sessionOpenGeneration = 0L
     private var hasEnteredComposition = false
+    /** Serializes attention probe passes, so a load and a poll tick never overlap. */
+    private val attentionProbeMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -451,6 +457,9 @@ class SessionListViewModel(
                             all = result.value.sessions,
                             returnedFromIds = returnedFromIds,
                         )
+                        // The rows this load reports as running now get their state read, so a
+                        // chat waiting on an approval already lifts before the first poll tick.
+                        refreshAttentionStates()
                         scheduleRemoteSearch(
                             query = _state.value.searchQuery.normalizedSearchQuery(),
                             delayMillis = 0L,
@@ -481,6 +490,55 @@ class SessionListViewModel(
         refresh()
         refreshProfiles()
     }
+
+    /**
+     * Re-probes the rows the host still reports running and keeps
+     * [SessionListUiState.attentionStates] current (iOS `refreshAttentionStates`,
+     * `SessionListViewModel.swift:803`).
+     *
+     * Only a running row is asked, because attention means nothing for a settled one: its
+     * relative time returns. This costs one read per row, so the screen calls it after a load
+     * and every few seconds while a run is on screen, never for a cached list.
+     */
+    suspend fun refreshAttentionStates() {
+        attentionProbeMutex.withLock {
+            val snapshot = _state.value
+            if (snapshot.isViewingCachedData) return@withLock
+            val streaming = snapshot.sessions.filter { it.isActiveStreaming }
+            if (streaming.isEmpty()) {
+                _state.update { current ->
+                    if (current.attentionStates.isEmpty()) current else current.copy(attentionStates = emptyMap())
+                }
+                return@withLock
+            }
+            val probes = coroutineScope {
+                streaming.mapNotNull { session ->
+                    val sessionId = session.sessionId?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    async {
+                        AttentionProbeResult(
+                            sessionId = sessionId,
+                            hasPendingApproval = pendingProbe { repository.approvalPending(sessionId) }
+                                ?.pending?.isEmpty == false,
+                            hasPendingClarification = pendingProbe { repository.clarificationPending(sessionId) }
+                                ?.pending?.isEmpty == false,
+                        )
+                    }
+                }.awaitAll()
+            }
+            _state.update { current ->
+                val merged = mergeAttentionStates(streaming, current.attentionStates, probes)
+                if (merged == current.attentionStates) current else current.copy(attentionStates = merged)
+            }
+        }
+    }
+
+    /**
+     * One probe's answer, or `null` when the read failed. A failure is not evidence that
+     * nothing is pending, so [mergeAttentionStates] keeps the last known state.
+     */
+    private suspend inline fun <T> pendingProbe(read: suspend () -> T): T? =
+        runSuspendCatching { read() }.getOrNull()
 
     fun refreshAllOnVisible() {
         if (hasEnteredComposition) {

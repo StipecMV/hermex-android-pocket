@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.ApprovalPendingResponse
+import com.uzairansar.hermex.core.model.ClarificationPendingResponse
 import com.uzairansar.hermex.core.model.NewSessionRequest
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
 import com.uzairansar.hermex.core.model.ProjectSummary
@@ -92,6 +94,16 @@ class SessionRepository(
         client.newSession(NewSessionRequest(profile = profile?.trim()?.takeIf { it.isNotBlank() }))
 
     suspend fun usage(sessionId: String): SessionUsageResponse = client.sessionUsage(sessionId)
+
+    /**
+     * The open approval on one chat, if any (iOS `client.approvalPending`). Read-only: the
+     * sessions list only asks so its row can say "Approval".
+     */
+    suspend fun approvalPending(sessionId: String): ApprovalPendingResponse = client.approvalPending(sessionId)
+
+    /** The open question on one chat, if any (iOS `client.clarifyPending`). */
+    suspend fun clarificationPending(sessionId: String): ClarificationPendingResponse =
+        client.clarifyPending(sessionId)
 
     suspend fun rename(sessionId: String, title: String): SessionMutationResponse {
         val cacheGeneration = cacheOwnership.generation(serverUrl)
