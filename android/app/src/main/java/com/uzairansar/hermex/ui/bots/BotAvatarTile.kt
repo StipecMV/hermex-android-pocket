@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 
@@ -31,6 +32,7 @@ fun BotAvatarTile(
     bot: BotSummary,
     avatar: BotAvatarStore.Avatar?,
     modifier: Modifier = Modifier,
+    size: Dp = TileSize,
 ) {
     val image = remember(avatar) {
         avatar?.let { decodeThumbnail(it.bytes, BotAvatarStore.MaxPixelSize) }
@@ -41,21 +43,21 @@ fun BotAvatarTile(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier
-                .size(TileSize)
+                .size(size)
                 .clip(TileShape),
         )
     } else {
         val color = botColor(bot.id)
         Box(
             modifier = modifier
-                .size(TileSize)
+                .size(size)
                 .clip(TileShape)
                 .background(color.copy(alpha = 0.2f)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 bot.name.take(1),
-                style = MaterialTheme.typography.titleLarge,
+                style = if (size >= HeroTileSize) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
             )
@@ -64,6 +66,7 @@ fun BotAvatarTile(
 }
 
 private val TileSize = 48.dp
+private val HeroTileSize = 84.dp
 private val TileShape = RoundedCornerShape(16.dp)
 
 /** The inbox's palette, in iOS's order; the Profile id picks one so a bot keeps its colour. */
