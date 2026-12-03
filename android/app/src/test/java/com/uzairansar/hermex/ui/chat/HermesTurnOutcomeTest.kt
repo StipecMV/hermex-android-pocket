@@ -105,10 +105,13 @@ class HermesTurnOutcomeTest {
     }
 
     @Test
-    fun aBillingWallWithoutASurfaceStillNamesItsReason() {
+    fun aBillingFailureReasonAloneFallsBackToTheGenericTitle() {
+        // iOS `HermesTurnOutcomeRow.title` switches on `surface.code`/`failureReason`
+        // (rate_limit, context_overflow, …) and then on `surface.layer`; a bare
+        // `failure_reason: "billing"` is in neither table, so the generic title stands.
         val payload = obj("""{"error":"no credit","failure_reason":"billing"}""")
 
-        assertEquals("The model provider reports no credit left", HermesTurnOutcome.completion(payload)?.titleKey)
+        assertEquals("The turn failed", HermesTurnOutcome.completion(payload)?.titleKey)
     }
 
     @Test
@@ -143,7 +146,7 @@ class HermesTurnOutcomeTest {
         val past = obj("""{"error":"x","error_surface":{"layer":"provider","resets_at":${now.epochSecond - 600}}}""")
 
         assertEquals(
-            "12:10",
+            "12:10 PM",
             HermesTurnOutcome.failure(future)?.resetTime(now, ZoneOffset.UTC, Locale.US),
         )
         assertNull(HermesTurnOutcome.failure(past)?.resetTime(now, ZoneOffset.UTC, Locale.US))
@@ -176,11 +179,17 @@ class HermesTurnOutcomeTest {
 
     @Test
     fun blankFieldsAreNotContent() {
+        // iOS `HermesTurnOutcome.init(complete:)` keeps the outcome whenever `billing`
+        // is present (it only guards null); the blank URL and warning are then dropped
+        // by `nonEmpty`, so the card stays hidden but the value is not nil.
         val payload = obj(
             """{"status":"completed","error":null,"warning":"   ","billing":{"billing_url":"  "}}""",
         )
 
-        assertNull(HermesTurnOutcome.completion(payload))
+        val outcome = HermesTurnOutcome.completion(payload)
+        assertNotNull(outcome)
+        assertNull(outcome?.billingUrl)
+        assertNull(outcome?.warning)
         assertNull(HermesTurnOutcome.failure(obj("""{"error":"   "}"""))?.error)
     }
 
