@@ -1072,3 +1072,24 @@ service`), so the deploy + real-201 acceptance needs an attended restart (or
 issue has a milestone, only #152/#113 correctly blocked (#113 on #275); draft PR **#279** (#266 S3
 capabilities) is now green + `MERGEABLE`, job A's to merge. Nothing to unblock. No decision needed;
 2.2.0 stays gated by #275, #53's expression sites, #62's checklist and F8 reaching done.
+
+**Tick 73 (2026-12-03 13:25, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+(S2's #160 `doing`, S3's #161/#162 `doing`, S4's #157 `doing`/#163 `doing`), so no phase and no
+sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK 22.6 MB + AAB
+20.8 MB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no
+duplicate bump; every fork-created tag (`1.1.3.1`→`1.1.20`) has a release, only the 25 inherited
+pre-fork refs have none. `master` = `origin/master` = **`d9b5f383`** (#279 #266 S3 capabilities,
+merged after tick 72); Android CI on the newest completed code merge `32b25195` = **success** (run
+`47101222536`), `d9b5f383`'s run `47104064479` was still in progress at tick close. Reference
+honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq
+HermesMobile …` clean. **#275 stands the 2.2.0 gate down unchanged:** the running
+`hermes-relay.service` is still the 24 h-old process (started 2026-12-02 12:57) emitting the old
+`relay: POST -> 400` line with no path/error, and `~/.hermes/state/hermes-relay-state.json` is still
+absent — the unit restart is refused in cron, so the deploy + real-201 acceptance needs the user to
+restart it (or set `approvals.cron_mode: approve`). Board: 0 closed issues with a live `status:`
+label, all 19 open issues carry a milestone, only #152 (dependency approval) and #113 (on #275)
+correctly blocked; one open PR, draft **#286** (#280 relay progress events, job A's). Nothing to
+unblock. Decision for the user: restart `hermes-relay.service` so the gate can measure a real 201.
+
