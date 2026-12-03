@@ -78,6 +78,7 @@ class HermesSocketBotModelCalls(
                         ),
                     )
                     is HermesServerFrame.Event -> Unit
+                    is HermesServerFrame.ServerRequest -> Unit
                 }
             }
             if (sent == null) settle(BotModelHostReply.Unsent)

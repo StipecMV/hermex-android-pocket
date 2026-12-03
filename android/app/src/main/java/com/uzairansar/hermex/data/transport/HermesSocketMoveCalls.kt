@@ -43,6 +43,7 @@ class HermesSocketMoveCalls(private val transport: ChatHostTransport) : MoveHost
                         ),
                     )
                     is HermesServerFrame.Event -> Unit
+                    is HermesServerFrame.ServerRequest -> Unit
                 }
             }
             if (sent == null) settle(MoveHostReply.Unsent)

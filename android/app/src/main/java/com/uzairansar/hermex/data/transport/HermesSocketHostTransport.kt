@@ -59,6 +59,9 @@ class HermesSocketHostTransport private constructor(
     override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? =
         socket?.ping(onResponse)
 
+    override fun respond(requestId: String, result: JsonObject): Boolean =
+        socket?.respondToServerRequest(requestId, result) ?: false
+
     override fun probe(deadlineMillis: Long): HermesProbeOutcome =
         socket?.probe(deadlineMillis) ?: HermesProbeOutcome.NOT_OPEN
 

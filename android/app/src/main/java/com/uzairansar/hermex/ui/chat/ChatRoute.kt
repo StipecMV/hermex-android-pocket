@@ -220,6 +220,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
 import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
@@ -1153,6 +1154,9 @@ fun ChatRoute(
                         onClarificationDraftChange = viewModel::updateClarificationDraft,
                         onClarificationSubmit = viewModel::respondClarification,
                         onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
+                        onServerRequestCredential = viewModel::answerServerRequest,
+                        onServerRequestSkip = viewModel::skipServerRequest,
+                        onStopServerRequest = { viewModel.cancel() },
                         onRetryUploads = viewModel::retryPendingLocalUploads,
                         onDismissError = viewModel::clearError,
                         modifier = Modifier
@@ -1889,6 +1893,11 @@ private fun ChatStatusStack(
     onClarificationDraftChange: (String) -> Unit,
     onClarificationSubmit: () -> Unit,
     onClarificationChoice: (String) -> Unit,
+    /** A sudo password or secret typed for a server request; empty is the host's skip. */
+    onServerRequestCredential: (String) -> Unit,
+    onServerRequestSkip: () -> Unit,
+    /** Ends the work a Desktop task is blocking, which is all the phone owns for one. */
+    onStopServerRequest: () -> Unit,
     onRetryUploads: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1935,6 +1944,24 @@ private fun ChatStatusStack(
                 onDraftChange = onClarificationDraftChange,
                 onSubmit = onClarificationSubmit,
                 onChoice = onClarificationChoice,
+            )
+        }
+        // A host server request (sudo, secret, a Desktop task) takes the same request slot.
+        // The card's approval and question bodies are unreachable here: those prompts keep
+        // their own cards above, so this one only ever holds a credential or Desktop task.
+        state.pendingServerRequest?.let { request ->
+            BotPendingRequestCard(
+                request = request,
+                identity = localizedString("Hermes"),
+                isEnabled = !state.isAnsweringServerRequest,
+                canStop = state.isStreaming,
+                isAnswering = state.isAnsweringServerRequest,
+                resolution = null,
+                onApprove = {},
+                onAnswer = {},
+                onSkip = onServerRequestSkip,
+                onCredential = onServerRequestCredential,
+                onStop = onStopServerRequest,
             )
         }
     }

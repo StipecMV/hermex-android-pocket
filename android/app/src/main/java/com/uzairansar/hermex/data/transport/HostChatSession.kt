@@ -103,6 +103,19 @@ class HostChatSession(
     val events: SharedFlow<HermesEvent> = _events.asSharedFlow()
 
     /**
+     * Every server→client request of the held session (`sudo`, `secret`, `approval`,
+     * `clarify`, a Desktop task), in arrival order. iOS forwards them from `consume` before its
+     * call bookkeeping (`HermesGateway.swift:498-502`); here they take their own flow so an
+     * event's replay window never sees them. A request for another session still arrives: the
+     * caller classifies it (`BotServerRequest`), which is where iOS's `session_id` check lives.
+     */
+    private val _serverRequests = MutableSharedFlow<HermesServerFrame.ServerRequest>(
+        extraBufferCapacity = EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val serverRequests: SharedFlow<HermesServerFrame.ServerRequest> = _serverRequests.asSharedFlow()
+
+    /**
      * Opens the socket when it is closed and resumes `sessionId` on `profile`; returns once the
      * host answered. Re-opening the session that is already attached is a no-op.
      */
@@ -196,6 +209,16 @@ class HostChatSession(
         transport.send(method, params) != null
     }
 
+    /**
+     * Answers the host's server request [requestId] with a bare response frame (iOS
+     * `HermesGateway.respond(toRequest:)`); false when this session is not attached or the
+     * socket cannot carry it, so the card stays instead of pretending the answer went out.
+     */
+    fun respondToRequest(requestId: String, result: JsonObject): Boolean = synchronized(lock) {
+        if (closing || target == null) return false
+        transport.respond(requestId, result)
+    }
+
     override fun onState(state: HermesTransportState) {
         when (state) {
             is HermesTransportState.Ready -> {
@@ -209,6 +232,15 @@ class HostChatSession(
     }
 
     override fun onFrame(frame: HermesServerFrame) {
+        // A server request is not a transcript event: it asks this socket for an answer, and
+        // iOS forwards it before its sequenced-event bookkeeping.
+        if (frame is HermesServerFrame.ServerRequest) {
+            synchronized(lock) {
+                if (closing || target == null) return
+                _serverRequests.tryEmit(frame)
+            }
+            return
+        }
         if (frame !is HermesServerFrame.Event) return
         // The handshake and the local "socket opened" marker belong to the transport, not to
         // the transcript: iOS consumes `gateway.ready` before its reader ever delivers.
@@ -301,6 +333,7 @@ class HostChatSession(
             }
 
             is HermesServerFrame.Event -> Unit
+            is HermesServerFrame.ServerRequest -> Unit
         }
     }
 
@@ -383,6 +416,7 @@ class HostChatSession(
                         )
 
                         is HermesServerFrame.Event -> Unit
+                        is HermesServerFrame.ServerRequest -> Unit
                     }
                 } != null
             }

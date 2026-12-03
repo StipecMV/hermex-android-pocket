@@ -64,9 +64,6 @@ fun BotPendingRequestCard(
     onSkip: () -> Unit,
     /** Sends a typed sudo password or secret. Empty is the host's skip. */
     onCredential: (String) -> Unit,
-    /** Calls off a Desktop task that can be declined. Only `mcp.setup` can. */
-    canDecline: Boolean,
-    onDecline: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -112,8 +109,6 @@ fun BotPendingRequestCard(
                     task = request.task,
                     identity = identity,
                     canStop = canStop,
-                    canDecline = canDecline,
-                    onDecline = onDecline,
                     onStop = onStop,
                 )
             }
@@ -384,8 +379,6 @@ private fun BotDesktopTaskBody(
     task: BotDesktopTaskRequest,
     identity: String,
     canStop: Boolean,
-    canDecline: Boolean,
-    onDecline: () -> Unit,
     onStop: () -> Unit,
 ) {
     BotRequestHeader(
@@ -404,15 +397,8 @@ private fun BotDesktopTaskBody(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    // Declining beats stopping where it is offered: it calls off this one request and lets
-    // the bot finish its work, where Stop ends the work.
-    if (task.kind.isDeclinable) {
-        OutlinedButton(
-            onClick = onDecline,
-            enabled = canDecline,
-            modifier = Modifier.fillMaxWidth().testTag("bot_desktop_decline"),
-        ) { Text(localizedString("Skip this setup")) }
-    }
+    // Nobody types an answer to these: Desktop's own renderer holds it, or the deadline
+    // passes and the bot carries on. Stopping the work is the one thing the phone owns.
     OutlinedButton(
         onClick = onStop,
         enabled = canStop,

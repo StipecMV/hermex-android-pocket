@@ -33,6 +33,7 @@ class HermesSocketProfileCalls(private val transport: ChatHostTransport) : BotPr
                     is HermesServerFrame.Response -> settle(BotProfileReply.Answered(frame.result))
                     is HermesServerFrame.Failure -> settle(BotProfileReply.Refused(frame.error.refusal()))
                     is HermesServerFrame.Event -> Unit
+                    is HermesServerFrame.ServerRequest -> Unit
                 }
             }
             if (sent == null) settle(BotProfileReply.Refused(NOT_CONNECTED))

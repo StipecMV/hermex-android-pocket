@@ -93,6 +93,9 @@ class TicketMintingChatHostTransport(
     override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? =
         synchronized(lock) { delegate }?.ping(onResponse)
 
+    override fun respond(requestId: String, result: JsonObject): Boolean =
+        synchronized(lock) { delegate }?.respond(requestId, result) ?: false
+
     override fun probe(deadlineMillis: Long): HermesProbeOutcome =
         synchronized(lock) { delegate }?.probe(deadlineMillis) ?: HermesProbeOutcome.NOT_OPEN
 

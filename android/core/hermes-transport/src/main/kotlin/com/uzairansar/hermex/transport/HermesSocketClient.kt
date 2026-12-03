@@ -126,6 +126,20 @@ class HermesSocketClient(
     }
 
     /**
+     * Answers the host's server request [requestId] with a bare JSON-RPC response frame (iOS
+     * `HermesGateway.respond(toRequest:result:for:)`, `:280-297`). No reply comes back: the host
+     * settles the request and withdraws the card with `request.cancel`.
+     *
+     * False when nothing may be written yet: before `gateway.ready`, or on a socket that is
+     * already gone — the caller must treat that as an answer that did not go out.
+     */
+    fun respondToServerRequest(requestId: String, result: JsonObject): Boolean {
+        if (!HermesHandshakePolicy.maySend(state)) return false
+        val webSocket = socket ?: return false
+        return webSocket.send(HermesServerAnswer(requestId = requestId, result = result).encode())
+    }
+
+    /**
      * Checks the open socket after the network path changed (#1372): writes one `gateway.ping`
      * and counts any frame from this socket within `deadlineMillis` as proof of life. Silence
      * closes it as lost and tells the listener, so reconnects start from a fresh socket instead
@@ -329,6 +343,8 @@ fun HermesServerFrame.idOrNull(): Long? = when (this) {
     is HermesServerFrame.Response -> id
     is HermesServerFrame.Failure -> id
     is HermesServerFrame.Event -> null
+    /** Its id is a string that addresses the host's request, not one of our calls. */
+    is HermesServerFrame.ServerRequest -> null
 }
 
 /** Default socket timeouts the app's OkHttp client should carry for host connections. */
