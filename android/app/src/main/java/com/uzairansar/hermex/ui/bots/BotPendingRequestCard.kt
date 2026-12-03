@@ -111,6 +111,13 @@ fun BotPendingRequestCard(
                     canStop = canStop,
                     onStop = onStop,
                 )
+
+                // A connection operation is an event plus an RPC (`connection.respond`), not a
+                // server request: nothing produces one for this card today, and its rows are
+                // answered by the connection surface #225 owns (iOS
+                // `HermesConnectionRequestBody`). The model is complete so that surface can
+                // render it without reshaping the type.
+                is BotPendingRequest.Connection -> Unit
             }
             resolution?.let { verdict ->
                 Text(
