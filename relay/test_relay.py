@@ -951,6 +951,150 @@ class NotifyPathTest(RelayTestCase):
         self.assertEqual("unknown_install", response["error"])
 
 
+class ProgressNotifyTest(RelayTestCase):
+    """#280: the plugin's Live-Activity progress event on `/notify`.
+
+    The body is ``hermes_push.payload.progress_event`` (0.7.x): twelve keys, no
+    ``sealed`` and no ``collapse_id``. Android has no Live Activity, so the relay
+    validates it and answers ``no_activity`` without writing a message.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.assertEqual(201, self.register()[0])
+
+    def progress_body(self, **overrides) -> dict:
+        body = {
+            "v": 1,
+            "kind": "progress",
+            "event_id": "0123456789abcdef0123456789abcdef",
+            "thread_id": "fedcba9876543210fedcba9876543210",
+            "session_id": "session-progress",
+            "source": "bot",
+            "is_subagent": False,
+            "sent_at": 1700000005,
+            "status": "running",
+            "tool": "terminal",
+            "tool_calls": 2,
+            "started_at": 1700000000,
+        }
+        body.update(overrides)
+        return body
+
+    def notify(self, body):
+        return self.call("POST", "/installs/%s/notify" % INSTALL_KEY, body)
+
+    def test_the_plugins_progress_event_is_accepted_with_no_activity(self) -> None:
+        status, response = self.notify(self.progress_body())
+        self.assertEqual(200, status, response)
+        self.assertEqual({"result": "no_activity"}, response)
+        # Nothing reaches a device, and nothing is persisted.
+        self.assertEqual([], self.sender.sent)
+        text = self.state_text()
+        self.assertNotIn("session-progress", text)
+        self.assertNotIn("terminal", text)
+        self.assertFalse(os.path.exists(self.outbox_path))
+
+    def test_every_status_the_plugin_can_send_is_accepted(self) -> None:
+        for value in ("running", "waiting", "done", "failed"):
+            with self.subTest(status=value):
+                status, response = self.notify(self.progress_body(status=value))
+                self.assertEqual(200, status, response)
+                self.assertEqual("no_activity", response["result"])
+        self.assertEqual([], self.sender.sent)
+
+    def test_a_null_tool_is_the_plugin_shape_and_is_accepted(self) -> None:
+        status, response = self.notify(self.progress_body(tool=None, tool_calls=0))
+        self.assertEqual(200, status, response)
+        self.assertEqual("no_activity", response["result"])
+
+    def test_progress_needs_no_registered_device(self) -> None:
+        # The plugin may post before any phone pairs; there is still nothing to forward.
+        status, response = self.call(
+            "POST", "/installs/%s/notify" % ("f" * 64), self.progress_body()
+        )
+        self.assertEqual(200, status, response)
+        self.assertEqual("no_activity", response["result"])
+        self.assertEqual([], self.sender.sent)
+
+    def test_progress_writes_no_outbox_line(self) -> None:
+        """The strongest form of "forward nothing": the real file sender gets no call."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        outbox = os.path.join(directory.name, "outbox.jsonl")
+        server = hermes_relay.build_server(
+            "127.0.0.1",
+            0,
+            state_path=os.path.join(directory.name, "state.json"),
+            outbox_path=outbox,
+            device_limit=32,
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            data = json.dumps(self.progress_body()).encode("utf-8")
+            request = urllib.request.Request(
+                "http://127.0.0.1:%d/installs/%s/notify"
+                % (server.server_address[1], INSTALL_KEY),
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(200, response.status)
+                self.assertEqual({"result": "no_activity"}, json.loads(response.read()))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        self.assertFalse(os.path.exists(outbox))
+
+    def test_a_progress_body_on_push_stays_a_400(self) -> None:
+        status, response = self.call("POST", self.push_path(), self.progress_body())
+        self.assertEqual(400, status, response)
+        self.assertEqual("malformed_body", response["error"])
+        self.assertEqual([], self.sender.sent)
+
+    def test_progress_refuses_sealed_and_collapse_id(self) -> None:
+        for extra in ({"sealed": SEALED}, {"collapse_id": "c1"}):
+            with self.subTest(extra=sorted(extra)):
+                body = self.progress_body()
+                body.update(extra)
+                status, response = self.notify(body)
+                self.assertEqual(400, status, response)
+                self.assertEqual("malformed_body", response["error"])
+        self.assertEqual([], self.sender.sent)
+
+    def test_progress_refuses_plaintext_names(self) -> None:
+        body = self.progress_body()
+        body["title"] = "Secret"
+        status, response = self.notify(body)
+        self.assertEqual(400, status, response)
+        self.assertEqual("plaintext_not_accepted", response["error"])
+        self.assertEqual([], self.sender.sent)
+
+    def test_malformed_progress_bodies_are_still_400(self) -> None:
+        cases = {
+            "missing started_at": {k: v for k, v in self.progress_body().items()
+                                   if k != "started_at"},
+            "missing session_id": {k: v for k, v in self.progress_body().items()
+                                   if k != "session_id"},
+            "unknown status": self.progress_body(status="paused"),
+            "non-string status": self.progress_body(status=3),
+            "string tool_calls": self.progress_body(tool_calls="2"),
+            "boolean sent_at": self.progress_body(sent_at=True),
+            "boolean v": self.progress_body(v=True),
+            "integer tool": self.progress_body(tool=3),
+            "empty session_id": self.progress_body(session_id=" "),
+        }
+        for name, body in cases.items():
+            with self.subTest(case=name):
+                status, response = self.notify(body)
+                self.assertEqual(400, status, response)
+                self.assertEqual("malformed_body", response["error"])
+        self.assertEqual([], self.sender.sent)
+
+
 class RejectionLogTest(RelayTestCase):
     """#275: a refused request names its path, machine-readable code and peer.
 
