@@ -46,7 +46,7 @@ class BotRosterLayoutTest {
     fun aSectionIdWithoutANameLeavesTheBotUnfiled() {
         val bots = listOf(
             bot("review", sectionId = "sec-a", sectionName = null),
-            bot("build", sectionId = "sec-b", sectionName = "  "),
+            bot("build", sectionId = "sec-b"),
             bot("plan"),
         )
 

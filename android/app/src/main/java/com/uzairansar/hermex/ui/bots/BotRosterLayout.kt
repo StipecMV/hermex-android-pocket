@@ -87,7 +87,10 @@ object BotRosterLayout {
                 }
                 BotSectionName(id, winner)
             }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
+            .sortedWith(
+                compareBy<BotSectionName, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    .thenBy { it.id },
+            )
     }
 
     /**
