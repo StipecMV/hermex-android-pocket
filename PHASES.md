@@ -488,3 +488,19 @@ bump. Open `priority:release-fix` **#220** (CI never runs `:core:hermes-transpor
 `status:` label; nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
 correctly blocked). No decision needed; next: job A takes #220, #53's 38 remaining keys,
 #209/#210/#211, #157 slices 2–4 and the #160/#162 slices. Do not redo merged rows.
+
+**Tick 51 (2026-12-03 06:40, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 4/21, S3's #161/#162 `doing`,
+S4's #157/#163 `todo`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode
+51, APK 22.6 MB + AAB 20.8 MB, prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and
+the tag exists — no duplicate bump. `master` is green through the newest code merge `a55c0b13`
+(Android CI run `47040799949` success); tip `327add8b` is docs-only. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, and `diff -rq` against the
+vendored `HermesMobile/` is clean. Open `priority:release-fix` **#220** still stands the 2.2.0 gate
+down, but its fix is already in flight — branch `fix/220-transport-test-ci` pushed as `1143626d`
+(worktree `wt-t51-220` still dirty, no PR yet); job A owns it, do not duplicate. Board: 0 open PRs,
+0 closed issues with a live `status:` label, all 14 open issues carry a `phase:` label + milestone;
+nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked).
+No decision needed.
