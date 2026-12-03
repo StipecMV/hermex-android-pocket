@@ -66,8 +66,8 @@ private const val FRAME_POLL_MILLIS = 50L
  * screen and the app is in the foreground — iOS's `.onAppear`/`.onDisappear`/`scenePhase`
  * (`:52-64`) are the lifecycle events below.
  *
- * **S4 is watch-only.** Take Over, Hand Back, the keyboard and the trackpad are S5, so a live
- * screen shows the picture and who holds it and offers no control of its own.
+ * **This slice is watch-only.** Take Over, Hand Back, the keyboard and the trackpad are the next
+ * slice's, so a live screen shows the picture and who holds it and offers no control of its own.
  */
 @Composable
 internal fun ScreenRoute(
@@ -137,7 +137,11 @@ internal fun ScreenRoute(
         val body = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
-        if (picture != null) {
+        // iOS draws the canvas for connecting, live and reconnecting, and shows a notice for every
+        // settled state; a picture already on screen stays while a reconnect runs
+        // (`ScreenView.swift:115-214`).
+        val state = screenNoticeFor(phase)
+        if (state == null || (phase == ScreenSession.Phase.Connecting && picture != null)) {
             LiveScreen(
                 picture = picture,
                 phase = phase,
@@ -148,14 +152,11 @@ internal fun ScreenRoute(
                 modifier = body,
             )
         } else {
-            val state = screenNoticeFor(phase)
-            if (state != null) {
-                ScreenNoticeBody(
-                    state = state,
-                    onCheckAgain = viewModel::open,
-                    modifier = body,
-                )
-            }
+            ScreenNoticeBody(
+                state = state,
+                onCheckAgain = viewModel::open,
+                modifier = body,
+            )
         }
     }
 }

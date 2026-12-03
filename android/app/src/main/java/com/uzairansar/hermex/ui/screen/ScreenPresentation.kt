@@ -29,8 +29,9 @@ internal data class ScreenNoticeState(
  * What `phase` shows when there is no picture to draw; null while a picture is (or is about to be)
  * on screen. Port of the `switch session.phase` in iOS `ScreenView.content` (`:115-214`).
  *
- * The actions iOS offers here that start, install or restart something are S5's, so a state whose
- * only way forward is one of them says so and offers no button this build cannot honour.
+ * The actions iOS offers here that start, install or restart something are the next slice's, so a
+ * state whose only way forward is one of them says so and offers no button this build cannot
+ * honour.
  */
 internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = when (phase) {
     ScreenSession.Phase.Connecting -> ScreenNoticeState(title = "Connecting")
@@ -67,6 +68,9 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
     ScreenSession.Phase.PluginNotInstalled -> ScreenNoticeState(
         title = "Show this computer's desktop?",
         message = "Hermex installs the hermex-screen plugin on this host. Anyone with this server's login can then see and control everything on this computer.",
+        // Installing the plugin is the next slice's; reading again still helps after one installs
+        // it elsewhere.
+        canCheckAgain = true,
     )
     ScreenSession.Phase.PluginBusy -> ScreenNoticeState(
         title = "Setting up this host",

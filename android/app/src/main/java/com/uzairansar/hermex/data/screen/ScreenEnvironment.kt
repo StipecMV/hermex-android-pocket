@@ -4,7 +4,11 @@ import android.graphics.BitmapFactory
 import kotlinx.serialization.json.JsonObject
 
 /**
- * The screen's picture and what happens when the socket closes ...
+ * A Screen's dependencies: which Profile's desktop it shows, what the header calls it, the
+ * encrypted hold it saves under the server's address, the socket its stream dials, and the host
+ * calls one attach makes. Port of what iOS `ScreenView.init` hands `ScreenSession`
+ * (`ScreenView.swift:22-34`): a `BotClient` per screen, `ScreenHoldStore.shared`, and
+ * `NativeRFBSocket`.
  */
 internal class ScreenEnvironment(
     /** The Profile whose screen this is, as `display.*` names it. */

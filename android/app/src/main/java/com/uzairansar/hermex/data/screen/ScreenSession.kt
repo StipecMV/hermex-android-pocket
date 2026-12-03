@@ -30,12 +30,13 @@ import kotlin.time.Duration.Companion.seconds
  * `suspend()` delivers late; a lease reply about a hold still updates the saved hold, which is
  * the host's truth rather than this view's.
  *
- * **S3 is viewing only.** No keyboard or pointer bytes are produced, and take/hand-back control
- * is not offered: `ScreenSession.swift`'s `takeOver`, `handBack`, `forceHandBack`, input and
- * plugin install/restart/remove are S4's. What is here is the lifecycle those actions need, and
- * the four testing entry points S4 calls: [open], [suspend], [returnToForeground] and [leave].
+ * **This slice is viewing only.** No keyboard or pointer bytes are produced, and take/hand-back
+ * control is not offered: `ScreenSession.swift`'s `takeOver`, `handBack`, `forceHandBack`, input
+ * and plugin install/restart/remove are the next slice's. What is here is the lifecycle those
+ * actions need, and the four testing entry points its route calls: [open], [suspend],
+ * [returnToForeground] and [leave].
  *
- * Threading: call from the session's own dispatcher (the Screen route's main scope in S4);
+ * Threading: call from the session's own dispatcher (the Screen route's main scope);
  * [scope] carries the stream, the backoff waits and the idle timer.
  */
 internal class ScreenSession(
@@ -58,7 +59,7 @@ internal class ScreenSession(
         /** The screen isn't running, and can start. */
         data object Stopped : Phase
 
-        /** `display.start` is on its way. S4 adds the call; the state is kept for it. */
+        /** `display.start` is on its way. The call is the next slice's; the state is kept for it. */
         data object Starting : Phase
 
         /** The screen can't start, in the host's words. */

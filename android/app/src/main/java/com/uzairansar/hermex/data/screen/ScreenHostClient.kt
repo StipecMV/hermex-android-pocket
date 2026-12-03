@@ -30,9 +30,10 @@ import java.io.IOException
  * is the first thing it asks, and a socket that is still minting its ticket could otherwise
  * answer as unsent.
  *
- * **S4 is viewing only.** `display.start`/`display.stop`, the plugin's install/restart/remove
- * routes and `screen-input` (keyboard, pointer, take/hand over) are S5's; the refresh token a
- * plugin stream needs is minted here so the picture can be watched now.
+ * **This slice is viewing only.** `display.start`/`display.stop`, the plugin's
+ * install/restart/remove routes and `screen-input` (keyboard, pointer, take/hand over) are the
+ * next slice's; the refresh token a plugin stream needs is minted here so the picture can be
+ * watched now.
  */
 internal class ScreenHostClient(
     private val transport: ChatHostTransport,
@@ -46,9 +47,14 @@ internal class ScreenHostClient(
     private val callTimeoutMillis: Long = 15_000,
 ) : ScreenHostCalls {
 
-    private val ready = CompletableDeferred<Unit>()
     private val openLock = Mutex()
-    private var opened = false
+
+    /**
+     * The socket this client has open: [CompletableDeferred] completes on `gateway.ready`.
+     * @Volatile so [close] can forget it without the lock.
+     */
+    @Volatile
+    private var socket: CompletableDeferred<Unit>? = null
 
     /** The id this gateway connection minted on its last `display.observe`. */
     private var viewerId: String? = null
@@ -118,6 +124,7 @@ internal class ScreenHostClient(
     override fun jpegDecoder(): RfbJpegDecoder = jpegDecoder
 
     override fun close() {
+        socket = null
         transport.close("screen closed")
     }
 
@@ -164,64 +171,99 @@ internal class ScreenHostClient(
 
     /** One `display.*` call over the gateway socket, opened on the first one. */
     private suspend fun gateway(method: String, params: JsonObject): JsonObject {
-        awaitReady()
-        val reply = CompletableDeferred<JsonObject>()
-        val sent = transport.send(method, params) { frame ->
-            when (frame) {
-                is HermesServerFrame.Response ->
-                    reply.complete(frame.result as? JsonObject ?: JsonObject(emptyMap()))
-                is HermesServerFrame.Failure -> reply.completeExceptionally(
-                    ScreenRefusal(
-                        // A frame with no numeric code is the host refusing in a shape this build
-                        // does not know; iOS reads it as a plain rejection (`ScreenCallFailure`).
-                        ScreenCallFailure.from(frame.error)
-                            ?: ScreenCallFailure(HermesCalls.ERROR_DISPLAY, null, null),
-                    ),
-                )
-                is HermesServerFrame.Event, is HermesServerFrame.ServerRequest -> Unit
+        repeat(SEND_ATTEMPTS) {
+            awaitReady()
+            val reply = CompletableDeferred<JsonObject>()
+            val sent = transport.send(method, params) { frame -> answer(frame, reply) }
+            if (sent != null) {
+                return withTimeoutOrNull(callTimeoutMillis) { reply.await() }
+                    ?: throw IOException("the host did not answer $method")
             }
+            // Nothing could carry the call: the screen left the foreground, or the link dropped,
+            // and [close] ended that socket. iOS dials before every call (`BotClient`), so the
+            // next attempt mints a new socket rather than reading the closed one as a refusal.
+            dropSocket()
         }
-        if (sent == null) throw IOException("the host socket cannot carry $method")
-        return withTimeoutOrNull(callTimeoutMillis) { reply.await() }
-            ?: throw IOException("the host did not answer $method")
+        throw IOException("the host socket cannot carry $method")
+    }
+
+    /** One frame the host sent for this call: its answer, its refusal, or nothing to read. */
+    private fun answer(frame: HermesServerFrame, reply: CompletableDeferred<JsonObject>) {
+        when (frame) {
+            is HermesServerFrame.Response ->
+                reply.complete(frame.result as? JsonObject ?: JsonObject(emptyMap()))
+            is HermesServerFrame.Failure -> reply.completeExceptionally(
+                ScreenRefusal(
+                    // A frame with no numeric code is the host refusing in a shape this build
+                    // does not know; iOS reads it as a plain rejection (`ScreenCallFailure`).
+                    ScreenCallFailure.from(frame.error)
+                        ?: ScreenCallFailure(HermesCalls.ERROR_DISPLAY, null, null),
+                ),
+            )
+            is HermesServerFrame.Event, is HermesServerFrame.ServerRequest -> Unit
+        }
     }
 
     private suspend fun awaitReady() {
-        open()
-        val settled = withTimeoutOrNull(readyTimeoutMillis) { runCatching { ready.await() }.isSuccess }
-        if (settled != true) throw IOException("the host socket is not ready")
+        val gate = ensureSocket()
+        val settled = withTimeoutOrNull(readyTimeoutMillis) { runCatching { gate.await() }.isSuccess }
+        if (settled == true) return
+        // A mint that failed, a refused upgrade, or a socket that never reached `gateway.ready`:
+        // forget it, so the next call opens a new one instead of trusting a dead gate.
+        dropSocket()
+        throw IOException("the host socket is not ready")
     }
 
-    private suspend fun open() = openLock.withLock {
-        if (opened) return@withLock
-        opened = true
-        transport.open(object : ChatHostTransport.Listener {
-            override fun onState(state: HermesTransportState) {
-                when (state) {
-                    is HermesTransportState.Ready, is HermesTransportState.Attached -> ready.complete(Unit)
-                    else -> Unit
-                }
-            }
+    /** The open socket's gate, or a freshly dialled one: one connection per Screen, re-minted. */
+    private suspend fun ensureSocket(): CompletableDeferred<Unit> = openLock.withLock {
+        val current = socket
+        if (current != null && (!current.isCompleted || current.getCompletionExceptionOrNull() == null)) {
+            return@withLock current
+        }
+        val gate = CompletableDeferred<Unit>()
+        socket = gate
+        transport.open(listener(gate))
+        gate
+    }
 
-            override fun onFrame(frame: HermesServerFrame) {
-                if (frame !is HermesServerFrame.Event || frame.type != LEASE_EVENT) return
-                // The session reads the whole frame: `type` and `payload` are what it filters on.
-                onLeaseEvent(
-                    buildJsonObject {
-                        put("type", frame.type)
-                        put("payload", frame.payload)
-                    },
-                )
-            }
+    /**
+     * Ends this screen's socket and forgets it, so the next call dials again. A refused ticket or
+     * a dropped link must not be retried on the same connection: iOS mints a new one per attempt.
+     */
+    private fun dropSocket() {
+        socket = null
+        transport.close("screen socket replaced")
+    }
 
-            override fun onFailure(message: String) {
-                ready.completeExceptionally(IOException(message))
+    private fun listener(gate: CompletableDeferred<Unit>) = object : ChatHostTransport.Listener {
+        override fun onState(state: HermesTransportState) {
+            when (state) {
+                is HermesTransportState.Ready, is HermesTransportState.Attached -> gate.complete(Unit)
+                else -> Unit
             }
-        })
+        }
+
+        override fun onFrame(frame: HermesServerFrame) {
+            if (frame !is HermesServerFrame.Event || frame.type != LEASE_EVENT) return
+            // The session reads the whole frame: `type` and `payload` are what it filters on.
+            onLeaseEvent(
+                buildJsonObject {
+                    put("type", frame.type)
+                    put("payload", frame.payload)
+                },
+            )
+        }
+
+        override fun onFailure(message: String) {
+            gate.completeExceptionally(IOException(message))
+        }
     }
 
     private companion object {
         const val HTTP_OK = 200
+
+        /** One write, and one on a socket minted because the first had gone (`BotClient`'s dial). */
+        const val SEND_ATTEMPTS = 2
 
         /** `display.lease`: every attached screen hears who holds it (`ScreenSession.swift:1022-1060`). */
         const val LEASE_EVENT = "display.lease"
