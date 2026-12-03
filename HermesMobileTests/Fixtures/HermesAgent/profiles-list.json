@@ -1,0 +1,42 @@
+{
+  "bot_mode_protocol" : true,
+  "install_id" : "fixture-install",
+  "profiles" : [
+    {
+      "canonical_session" : {
+        "id" : "20261103_190935_7c1619",
+        "last_active" : 1793752716.667299,
+        "live_message_count" : 12,
+        "message_count" : 12,
+        "preview" : "fixture-redacted",
+        "resolved_id" : "20261103_190935_7c1619",
+        "root_title" : "fixture-redacted",
+        "started_at" : 1793750975.5739672,
+        "title" : "fixture-redacted"
+      },
+      "description" : "fixture-redacted",
+      "display_name" : "fixture-redacted",
+      "has_avatar" : true,
+      "is_default" : false,
+      "last_session" : null,
+      "model" : "fixture-redacted",
+      "name" : "hermex-fixtures",
+      "path" : "/fixture/path",
+      "previous_names" : [],
+      "provider" : "fixture-redacted",
+      "skill_count" : 143,
+      "ui_meta" : {
+        "hermes-bots" : {
+          "custom" : true,
+          "hidden" : true,
+          "pinned" : false,
+          "title" : "fixture-redacted"
+        }
+      },
+      "ui_meta_revisions" : {
+        "hermes-bots" : 1
+      },
+      "worker_session" : null
+    }
+  ]
+}

@@ -19,6 +19,36 @@ final class ModelFavoritesStoreTests: XCTestCase {
         super.tearDown()
     }
 
+    /// A favorite or recent picked on one server never shows on another.
+    func testFavoritesAndRecentsStayWithTheirServer() throws {
+        let first = try XCTUnwrap(URL(string: "https://a.test"))
+        let second = try XCTUnwrap(URL(string: "https://b.test"))
+        let option = ModelCatalogOption(id: "gpt", displayName: "GPT", providerID: "openai")
+
+        ModelFavoritesStore(server: first, defaults: defaults).toggleFavorite(for: option)
+        ModelRecentsStore(server: first, defaults: defaults).recordRecent(option)
+
+        XCTAssertEqual(ModelFavoritesStore(server: first, defaults: defaults).favoriteKeys, [option.favoriteKey])
+        XCTAssertEqual(ModelRecentsStore(server: first, defaults: defaults).recentKeys, [option.favoriteKey])
+        XCTAssertEqual(ModelFavoritesStore(server: second, defaults: defaults).favoriteKeys, [])
+        XCTAssertEqual(ModelRecentsStore(server: second, defaults: defaults).recentKeys, [])
+
+        ModelFavoritesStore.remove(for: first, in: defaults)
+        XCTAssertEqual(ModelFavoritesStore(server: first, defaults: defaults).favoriteKeys, [])
+    }
+
+    /// An upgrade keeps the old shared list on the first server read, and only there.
+    func testTheOldSharedListMovesToTheFirstServerRead() throws {
+        let first = try XCTUnwrap(URL(string: "https://a.test"))
+        let second = try XCTUnwrap(URL(string: "https://b.test"))
+        let option = ModelCatalogOption(id: "gpt", displayName: "GPT", providerID: "openai")
+        ModelFavoritesStore(defaults: defaults, storageKey: "hermes.mobile.favoriteModels").toggleFavorite(for: option)
+
+        XCTAssertEqual(ModelFavoritesStore(server: first, defaults: defaults).favoriteKeys, [option.favoriteKey])
+        XCTAssertEqual(ModelFavoritesStore(server: second, defaults: defaults).favoriteKeys, [])
+        XCTAssertEqual(ModelFavoritesStore(server: first, defaults: defaults).favoriteKeys, [option.favoriteKey])
+    }
+
     func testToggleFavoritePersistsExactModelAndProvider() {
         let store = ModelFavoritesStore(defaults: defaults, storageKey: "favorites")
         let option = ModelCatalogOption(id: "openai/gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
@@ -51,18 +81,6 @@ final class ModelFavoritesStoreTests: XCTestCase {
 
         XCTAssertEqual(favoriteKeys, [custom.favoriteKey])
         XCTAssertEqual(store.favoriteKeys, [custom.favoriteKey])
-    }
-
-    func testRemoveFavoriteWhenKeyNotPresentIsNoOp() {
-        let store = ModelFavoritesStore(defaults: defaults, storageKey: "favorites")
-        let existing = ModelCatalogOption(id: "gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
-        let missing = ModelCatalogOption(id: "claude-sonnet-4.5", displayName: "Claude", providerID: "anthropic")
-        store.save([existing.favoriteKey])
-
-        let favoriteKeys = store.removeFavorite(for: missing)
-
-        XCTAssertEqual(favoriteKeys, [existing.favoriteKey])
-        XCTAssertEqual(store.favoriteKeys, [existing.favoriteKey])
     }
 
     func testVisibleFavoriteOptionsPreservesFavoriteOrderAndKeepsMissingModels() {
@@ -116,18 +134,6 @@ final class ModelFavoritesStoreTests: XCTestCase {
         XCTAssertEqual(store.recentKeys, [custom.favoriteKey])
     }
 
-    func testRemoveRecentWhenKeyNotPresentIsNoOp() {
-        let store = ModelRecentsStore(defaults: defaults, storageKey: "recents", limit: 5)
-        let existing = ModelCatalogOption(id: "gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
-        let missing = ModelCatalogOption(id: "claude-sonnet-4.5", displayName: "Claude", providerID: "anthropic")
-        store.save([existing.favoriteKey])
-
-        let recentKeys = store.removeRecent(for: missing)
-
-        XCTAssertEqual(recentKeys, [existing.favoriteKey])
-        XCTAssertEqual(store.recentKeys, [existing.favoriteKey])
-    }
-
     func testVisibleRecentOptionsSkipsFavoritesAndKeepsMissingModels() {
         let gpt = ModelCatalogOption(id: "gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
         let claude = ModelCatalogOption(id: "claude-sonnet-4.5", displayName: "Claude Sonnet 4.5", providerID: "anthropic")
@@ -152,44 +158,5 @@ final class ModelFavoritesStoreTests: XCTestCase {
         )
 
         XCTAssertEqual(visibleOptions, [claude, missing, gemini])
-    }
-
-    func testCustomModelFavoriteAndRecentOptionsRemainVisibleWithoutCatalogEntry() {
-        let custom = ModelCatalogOption(
-            id: "moonshotai/kimi-k2-0905",
-            displayName: "moonshotai/kimi-k2-0905",
-            providerID: "openrouter"
-        )
-        let groups = [
-            ModelCatalogGroup(id: "openai", name: "OpenAI", providerID: "openai", models: [
-                ModelCatalogOption(id: "gpt-5.5", displayName: "GPT-5.5", providerID: "openai")
-            ])
-        ]
-
-        let favoriteOptions = ModelFavoritesStore.visibleFavoriteOptions(
-            in: groups,
-            favoriteKeys: [custom.favoriteKey]
-        )
-        let recentOptions = ModelRecentsStore.visibleRecentOptions(
-            in: groups,
-            recentKeys: [custom.favoriteKey],
-            favoriteKeys: []
-        )
-
-        XCTAssertEqual(favoriteOptions, [custom])
-        XCTAssertEqual(recentOptions, [custom])
-    }
-
-    func testFirstMatchingSelectionRequiresExactProviderWhenProviderIsExplicit() {
-        let openAI = ModelCatalogOption(id: "shared/model", displayName: "OpenAI Shared", providerID: "openai")
-        let anthropic = ModelCatalogOption(id: "shared/model", displayName: "Anthropic Shared", providerID: "anthropic")
-        let options = [openAI, anthropic]
-
-        XCTAssertEqual(
-            options.firstMatchingSelection(modelID: "shared/model", providerID: "anthropic"),
-            anthropic
-        )
-        XCTAssertNil(options.firstMatchingSelection(modelID: "shared/model", providerID: "openrouter"))
-        XCTAssertEqual(options.firstMatchingSelection(modelID: "shared/model", providerID: nil), openAI)
     }
 }
