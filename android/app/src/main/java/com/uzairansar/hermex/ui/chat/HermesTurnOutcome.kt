@@ -8,6 +8,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.net.URI
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -94,8 +95,8 @@ data class HermesTurnOutcome(
 
     /**
      * "Limit resets at …" without the sentence around it: the shortened time in the user's
-     * locale, with the date when the reset is not today (iOS `resetLine`). Null once the reset
-     * time has passed, so a stale limit simply drops on the next redraw.
+     * locale, with the date when the reset is not today (iOS `resetLine`). Null at or after the
+     * reset time, so a stale limit drops as soon as the card redraws against the current time.
      */
     fun resetTime(now: Instant, zone: ZoneId, locale: Locale): String? {
         val resetsAt = surface?.resetsAt?.takeIf { it.isAfter(now) } ?: return null
@@ -107,6 +108,16 @@ data class HermesTurnOutcome(
     }
 
     companion object {
+        /**
+         * How long the card must wait before [resetsAt] passes, so it can redraw then and let
+         * [resetTime] drop the line (iOS re-checks `resetsAt > Date()` on every redraw). Null
+         * when there is no reset or it has already passed: nothing left to wait for.
+         */
+        fun resetWait(now: Instant, resetsAt: Instant?): Duration? {
+            val reset = resetsAt ?: return null
+            return Duration.between(now, reset).takeIf { !it.isNegative && !it.isZero }
+        }
+
         /**
          * The failure `message.complete` reports: its `error` and `error_surface`. Nil when it
          * carries no error, as after a success or a Stop (iOS `HermesTurnOutcome(inflight:)`).
