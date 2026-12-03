@@ -22,6 +22,7 @@ import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
+import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
@@ -29,6 +30,8 @@ import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.userMessage
 import com.uzairansar.hermex.ui.bots.BOT_MISSING_CHAT_MESSAGE
 import com.uzairansar.hermex.ui.bots.BotChatOpen
+import com.uzairansar.hermex.ui.bots.BotGroupRoom
+import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary

@@ -61,8 +61,9 @@ data class BotRoomAction(
     fun call(roomId: String, choice: BotApprovalRequest.Choice? = null): HermesHostRequest? {
         val task = id.task ?: return null
         if (isRetry && choice == null) return HermesRoomCalls.retryRequest(roomId, task, attempt)
-        if (isDiscard && choice == null && attempt != null) {
-            return HermesRoomCalls.discardRequest(roomId, task, attempt)
+        if (isDiscard && choice == null) {
+            val fence = attempt ?: return null
+            return HermesRoomCalls.discardRequest(roomId, task, fence)
         }
         val approval = approval ?: return null
         val answered = choice ?: return null
@@ -126,11 +127,13 @@ data class BotRoomAction(
                     choice == HermesRoomCalls.CHOICE_ONCE || choice == HermesRoomCalls.CHOICE_DENY
                 }
 
-                else -> return body + ("request_id" to JsonPrimitive(requestId))
+                else -> return JsonObject(body + mapOf("request_id" to JsonPrimitive(requestId)))
             }
-            return body + mapOf(
-                "request_id" to JsonPrimitive(requestId),
-                "choices" to JsonArray(choices),
+            return JsonObject(
+                body + mapOf(
+                    "request_id" to JsonPrimitive(requestId),
+                    "choices" to JsonArray(choices),
+                ),
             )
         }
     }

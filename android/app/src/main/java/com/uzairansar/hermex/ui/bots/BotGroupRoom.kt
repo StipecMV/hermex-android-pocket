@@ -45,7 +45,7 @@ data class BotRoomCapabilities(
                 .toSet()
             val seatable = value["seatable_profiles"] as? JsonArray
             return BotRoomCapabilities(
-                enabled = value.flag("driver") == true && methods.containsAll(HermesRoomCalls.REQUIRED_METHODS),
+                enabled = value.literalFlag("driver") == true && methods.containsAll(HermesRoomCalls.REQUIRED_METHODS),
                 authority = value.text("authority_gateway_id"),
                 pageLimit = ((value["max_log_limit"] as? JsonPrimitive)?.intOrNull ?: 200).coerceIn(
                     minimumValue = 1,
@@ -142,8 +142,8 @@ data class BotRoomStatus(
         fun fromJson(value: JsonObject): BotRoomStatus {
             val counts = value["counts"] as? JsonObject
             return BotRoomStatus(
-                working = value.flag("working") == true,
-                blocked = value.flag("blocked") == true,
+                working = value.literalFlag("working") == true,
+                blocked = value.literalFlag("blocked") == true,
                 stopping = (counts?.int("stopping") ?: 0).coerceAtLeast(0),
                 stoppable = (counts?.int("queued") ?: 0).coerceAtLeast(0) +
                     (counts?.int("running") ?: 0).coerceAtLeast(0),
@@ -399,15 +399,12 @@ data class BotRoomFailure(
         }
 }
 
-/** Reads a string field, trimmed, null when absent, non-string or blank. */
-internal fun JsonObject.text(key: String): String? =
-    (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-
-/** Reads an int field, null when absent or not a number. */
-internal fun JsonObject.int(key: String): Int? = (get(key) as? JsonPrimitive)?.intOrNull
-
-/** `BotJSON.flag`: only a literal JSON `true` is true. */
-internal fun JsonObject.flag(key: String): Boolean? =
+/**
+ * `BotJSON.flag` (`BotProtocol.swift:34`): only a literal JSON `true` is true. The shared
+ * package helper tolerates `"true"` as a string, which the room wire never sends, so the room
+ * models read the flag exactly as iOS does.
+ */
+private fun JsonObject.literalFlag(key: String): Boolean? =
     (get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
 private fun JsonElement.textValueOrNull(): String? =
