@@ -154,6 +154,14 @@ data class SessionListUiState(
     val botSeen: Map<String, Double> = emptyMap(),
     /** The bot whose chat the user opened last; the roster marks its activity seen once on return. */
     val returnedFromBotId: String? = null,
+    /**
+     * The host's group rooms (#225 S1), as `groups.capabilities` + paged `groups.list` answered.
+     * Empty until the host names an enabled capability gate, which is also when the roster shows
+     * them; a disbanded room never appears.
+     */
+    val botRooms: List<BotGroupRoom> = emptyList(),
+    /** The host's room gate; [BotRoomCapabilities.None] until a read lands, so nothing is offered. */
+    val botRoomCapabilities: BotRoomCapabilities = BotRoomCapabilities.None,
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
@@ -387,6 +395,12 @@ class SessionListViewModel(
      */
     private val botCanonicalSessions: BotCanonicalSessions? = null,
     /**
+     * The Bots roster's group rooms (#225 S1): `groups.capabilities` + paged `groups.list` on the
+     * host socket, the reads iOS runs beside its roster (`BotInbox.refreshRooms`). Null on a
+     * server with no `/api/ws` gateway, where no room can be offered at all.
+     */
+    private val botRooms: BotRooms? = null,
+    /**
      * What the Add Server probe classified this server as (#252): a Hermes dashboard gets the
      * per-Profile `/api/sessions/search` with FTS snippets, a webui the legacy content search.
      * False for an unclassified record, which keeps the webui path it has always taken.
@@ -406,6 +420,7 @@ class SessionListViewModel(
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
     private var attentionJob: Job? = null
+    private var botRoomsJob: Job? = null
     private var archiveUndoJob: Job? = null
     /** The archive toast's Undo window; [SessionListUiState.archiveUndo] mirrors it. */
     private val archiveUndoWindow = SessionArchiveUndoWindow()
@@ -723,8 +738,12 @@ class SessionListViewModel(
                         )
                     }
                     // `canonical_session` is on the gateway rows only, so a Bots roster reads
-                    // them over the socket (iOS `BotInbox.open` → `reload`).
-                    if (_state.value.botModeEnabled) refreshBotChats()
+                    // them over the socket (iOS `BotInbox.open` → `reload`). Rooms are the
+                    // other half of that reload (`refreshRooms`).
+                    if (_state.value.botModeEnabled) {
+                        refreshBotChats()
+                        refreshBotRooms()
+                    }
                 }
                 .onFailure { error ->
                     if (error is CancellationException || generation != profilesGeneration) return@onFailure
@@ -779,6 +798,28 @@ class SessionListViewModel(
                 )
             }
             if (seen != current) persistBotSeen(seen)
+        }
+    }
+
+    /**
+     * Reads the host's group rooms (#225 S1): `groups.capabilities`, then `groups.list` on the same
+     * socket, exactly the pair iOS `BotInbox.refreshRooms` runs beside its roster. A host that
+     * disables the gate, or one with no socket, leaves the roster with no rooms.
+     *
+     * A read that never landed keeps the last rooms on screen rather than claiming the host has
+     * none: the roster is a Bots list first, and a failed room read must not blank the bots either.
+     */
+    fun refreshBotRooms() {
+        val source = botRooms ?: return
+        botRoomsJob?.cancel()
+        botRoomsJob = viewModelScope.launch {
+            val read = runSuspendCatching { source.read() }.getOrNull() ?: return@launch
+            _state.update { state ->
+                state.copy(
+                    botRooms = read.rooms,
+                    botRoomCapabilities = read.capabilities,
+                )
+            }
         }
     }
 

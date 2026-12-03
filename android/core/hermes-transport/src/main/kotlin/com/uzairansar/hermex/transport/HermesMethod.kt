@@ -75,6 +75,23 @@ object HermesMethod {
     const val CompleteSlash = "complete.slash"
     const val InsightsGet = "insights.get"
 
+    /**
+     * Group rooms (iOS `HermesCall.groups*`, `HermesCall.swift:298-317`, names at `:587-598`).
+     * Carried by [HermesRoomCalls]; `groups.capabilities` answers the gate every read runs behind.
+     */
+    const val GroupsCapabilities = "groups.capabilities"
+    const val GroupsList = "groups.list"
+    const val GroupsState = "groups.state"
+    const val GroupsLog = "groups.log"
+    const val GroupsSend = "groups.send"
+    const val GroupsStop = "groups.stop"
+    const val GroupsApprove = "groups.approve"
+    const val GroupsRetry = "groups.retry"
+    const val GroupsDiscard = "groups.discard"
+    const val GroupsCreate = "groups.create"
+    const val GroupsRename = "groups.rename"
+    const val GroupsDisband = "groups.disband"
+
     /** Frames the host sends without an id: `{"method":"event","params":{...}}`. */
     const val EventMethod = "event"
 
