@@ -5876,7 +5876,7 @@ private fun PlanStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "\u2611",
+                localizedString("\u2611"),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5936,7 +5936,7 @@ private fun PlanRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "\u2611",
+                localizedString("\u2611"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
