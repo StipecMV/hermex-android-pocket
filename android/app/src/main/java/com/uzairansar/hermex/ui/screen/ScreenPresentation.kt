@@ -143,6 +143,8 @@ internal fun screenNoticeLine(notice: ScreenSession.Notice?): String? = when (no
     ScreenSession.Notice.TakeOverFailed -> "Couldn't take over. Check the connection and try again."
     ScreenSession.Notice.HandBackFailed -> "Couldn't hand back, so the bot stays paused. You can try again from Bots."
     ScreenSession.Notice.ForceFailed -> "Couldn't hand back. Check the connection and try again."
+    ScreenSession.Notice.StopFailed -> "Couldn't stop the screen. Check the connection and try again."
+    ScreenSession.Notice.PluginActionFailed -> "That didn't work on the host. Check the connection and try again."
     null -> null
 }
 

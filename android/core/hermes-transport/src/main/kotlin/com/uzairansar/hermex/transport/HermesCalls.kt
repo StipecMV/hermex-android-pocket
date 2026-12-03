@@ -285,6 +285,18 @@ object HermesCalls {
         if (force) put("force", true)
     }
 
+    /**
+     * `plugins.manage` with `action: remove` (iOS `HermesCall.pluginsRemove`, `HermesCall.swift:102`,
+     * method at `:523`, params at `:641-642`): `{action, profile, name}`. The host deletes the
+     * plugin's folder and runs none of its code first; it answers `{ok, name, cleared_memory_provider?}`
+     * and refuses a bundled plugin with 5026.
+     */
+    fun pluginsRemove(profile: String, key: String): JsonObject = buildJsonObject {
+        put("action", "remove")
+        put("profile", profile)
+        put("name", key)
+    }
+
     /** The host's code for a method it does not have; every `display.*` call can answer it (-32601). */
     const val ERROR_METHOD_NOT_FOUND = -32601
 

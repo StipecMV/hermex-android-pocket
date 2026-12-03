@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.data.screen.RfbFrame
 import com.uzairansar.hermex.data.screen.ScreenEnvironment
 import com.uzairansar.hermex.data.screen.ScreenSession
+import com.uzairansar.hermex.data.screen.ScreenSource
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -59,15 +62,16 @@ import kotlinx.coroutines.delay
 private const val FRAME_POLL_MILLIS = 50L
 
 /**
- * A bot's Screen (#157): the picture, whose control it is, and the way out. Port of iOS
+ * A bot's Screen: the picture, whose control it is, and the way out. Port of iOS
  * `ScreenView` (`Features/Screen/ScreenView.swift`).
  *
  * It stays dumb: [ScreenSession] owns the state, and the session streams only while this is on
  * screen and the app is in the foreground — iOS's `.onAppear`/`.onDisappear`/`scenePhase`
  * (`:52-64`) are the lifecycle events below.
  *
- * Take Over, Hand Back and the force Hand Back are here; the keyboard and the trackpad are the
- * input slice's, so the picture does not take touches yet.
+ * Take Over, Hand Back and the force Hand Back are here, and so are the stop and
+ * remove-from-this-host actions (`:93-112`); the keyboard and the trackpad are the input
+ * slice's, so the picture does not take touches yet.
  */
 @Composable
 internal fun ScreenRoute(
@@ -91,6 +95,8 @@ internal fun ScreenRoute(
     val frames = viewModel.frames
     var picture by remember { mutableStateOf<RfbFrame?>(null) }
     var isConfirmingForce by remember { mutableStateOf(false) }
+    var isConfirmingStop by remember { mutableStateOf(false) }
+    var isConfirmingRemove by remember { mutableStateOf(false) }
 
     // The frames are kept outside the flows so a frame never invalidates the whole screen
     // (`ScreenSession.ScreenFrames`); this is the one place that turns a new one into state.
@@ -137,10 +143,14 @@ internal fun ScreenRoute(
         ScreenHeader(
             title = environment.title,
             source = source,
+            phase = phase,
             control = control,
             notice = notice,
+            canRemovePlugin = viewModel.canRemovePlugin,
             onClose = close,
             onHandBack = viewModel::handBack,
+            onStop = { isConfirmingStop = true },
+            onRemove = { isConfirmingRemove = true },
         )
         val body = Modifier
             .fillMaxSize()
@@ -197,16 +207,90 @@ internal fun ScreenRoute(
             },
         )
     }
+
+    if (isConfirmingStop) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingStop = false },
+            title = { Text(localizedString("Stop this screen?")) },
+            text = {
+                // iOS names who loses it, because a stop takes a person's control with it.
+                Text(
+                    localizedString(
+                        if (control == ScreenSession.Control.Other) {
+                            "Someone holds this screen. They lose it at once, and everything open on it closes."
+                        } else {
+                            "Everything open on it closes, and the bot's next action that needs it starts it again."
+                        },
+                    ),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingStop = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingStop = false
+                        // A person's takeover is the one case a stop has to force through.
+                        viewModel.stopScreen(force = control == ScreenSession.Control.Other)
+                    },
+                ) {
+                    Text(
+                        localizedString("Stop Screen"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+        )
+    }
+
+    if (isConfirmingRemove) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingRemove = false },
+            title = { Text(localizedString("Remove the plugin from this host?")) },
+            text = {
+                Text(
+                    localizedString(
+                        "This computer's screen stops being available in Hermex. You can install it again from here.",
+                    ),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingRemove = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingRemove = false
+                        viewModel.removePlugin()
+                    },
+                ) {
+                    Text(
+                        localizedString("Remove"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun ScreenHeader(
     title: String,
-    source: com.uzairansar.hermex.data.screen.ScreenSource,
+    source: ScreenSource,
+    phase: ScreenSession.Phase,
     control: ScreenSession.Control,
     notice: ScreenSession.Notice?,
+    canRemovePlugin: Boolean,
     onClose: () -> Unit,
     onHandBack: () -> Unit,
+    onStop: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -253,6 +337,40 @@ private fun ScreenHeader(
                     color = MaterialTheme.colorScheme.secondary,
                     maxLines = 1,
                 )
+            }
+        }
+        // iOS's primary action (`ScreenView.swift:93-112`): a keyboard toggle while this phone
+        // holds control, and otherwise the way to stop the screen or remove the plugin. The
+        // removal is offered only with nobody's takeover on it, since removing would strand it.
+        if (control != ScreenSession.Control.Mine &&
+            (canRemovePlugin || (phase == ScreenSession.Phase.Live && source == ScreenSource.BotDesktop))
+        ) {
+            val showsRemove = source == ScreenSource.HostDesktop
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                HermexIconButton(
+                    label = localizedString("More"),
+                    symbol = "\u22ef",
+                    onClick = { menuExpanded = true },
+                    tonalContainerColor = Color.Transparent,
+                )
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                localizedString(if (showsRemove) "Remove from This Host" else "Stop Screen"),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            if (showsRemove) onRemove() else onStop()
+                        },
+                    )
+                }
             }
         }
     }
