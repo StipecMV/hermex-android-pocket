@@ -360,3 +360,21 @@ first CI run (`36f0cfd1`, Android CI green). Board: #155 closed `status:done`; #
 xcodeproj and the parity baseline allowlist has no expiry (neither blocks the merge). Next: #53
 (320-string migration) and #62 (2.2.0 checklist), and #160–#163 one slice per run. Do not redo
 merged rows.
+
+**Tick 46 (2026-12-03 04:33, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and S2 is not closed (#153 done, #154 merged `c74a7fc4`, #155 merged `e60fc74c`,
+#160 still OPEN with its remaining epic slices), so nothing qualifies. Newest release stays
+`android-v1.1.20` (versionCode 51, APK+AAB); `build.gradle.kts` already `1.1.20`/51 and the tag
+exists — no duplicate bump. **Master CI on the newest code merge `e60fc74c` (#192, #155 per-bot
+model) = success** (run `47026907384`, 03:29Z); PR **#197** then merged as `a2871ac4` (03:33Z) and
+its push run is the next green to confirm. **Dependency/board audit:** 0 open PRs, 0 open
+`priority:release-fix`, no closed issue carries a live `status:` label; #55/#53/#62 correctly
+`status:todo` (#147 and #181 merged), #152/#63/#113 correctly blocked (dependency approval /
+hardware + live key) — nothing to unblock. All `AGENT-REMEDIATION-PLAN.md` P0 items plus the P1
+re-vendor are merged, so the remaining 2.2.0 gate is #53 (320-string re-scope to the 2,116 v2.2.0
+keys) — F9 work. **Prompt drift:** the cron prompt's CURRENT FACTS still says the newest release
+is `android-v1.1.19`/versionCode 50; disk truth is `android-v1.1.20`/51 (since tick 40) — the job
+prompts should be corrected; the repository state is right. No decision needed; next: job A picks
+#53/#62 and the #160–#163 slices.
