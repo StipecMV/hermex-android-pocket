@@ -237,7 +237,7 @@ b5900d19	2026-10-14	fix	networking	skip-platform	fix(networking): report a dropp
 c218053f	2026-10-13	chore	hermes	todo	chore(hermes): make Hermes the default and label webui servers legacy (#1239)
 cfc2e01d	2026-10-13	fix	hermes	port-1to1	fix(hermes): open Files collapsed and save files before the first message (#1233)
 ac71f641	2026-10-13	fix	hermes	port-1to1	fix(hermes): reattach when the host reclaims an idle session (#1234)
-6518fdcf	2026-10-13	fix	i18n	port-1to1	fix(i18n): count chats, not folders, in the missing-folder report line (#1231)
+6518fdcf	2026-10-13	fix	i18n	done	fix(i18n): count chats, not folders, in the missing-folder report line (#1231)
 122adb7a	2026-10-13	feat	hermes	port-topic	feat(hermes): guide users through Move to Hermes (#1225)
 477ef689	2026-10-13	fix	voice	port-1to1	fix(voice): stop the fallback test depending on the simulator's speech service (#1228)
 c9efaa97	2026-10-12	feat	hermes	port-topic	feat(hermes): resume interrupted Move to Hermes work safely (#1224)

@@ -246,10 +246,10 @@ class MoveToHermesStateTest {
     }
 
     @Test
-    fun `a missing folder counts chats and a recovered run says so`() {
+    fun `two chats sharing one missing folder count as two chats`() {
         val rows = MoveToHermesPresentation.reportRows(
             MoveToHermesReport(
-                foldersMissing = listOf(folder("a", "/work"), folder("a", "/other")),
+                foldersMissing = listOf(folder("a", "/work"), folder("b", "/work")),
                 recovered = true,
             ),
             "Hermes",
@@ -259,13 +259,34 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "1 chats open without a folder",
-                    "This host doesn't have a matching folder.",
+                    "%lld chats open without a folder",
+                    "This host doesn’t have a matching folder.",
+                    quantity = 2,
                 ),
                 MoveStepRow(
                     MoveStepState.Attention,
                     "This move started over, so earlier results are unknown.",
                     "Scan again to see what Hermes still lacks.",
+                ),
+            ),
+            rows,
+        )
+    }
+
+    @Test
+    fun `one missing-folder chat is one chat, not one folder`() {
+        val rows = MoveToHermesPresentation.reportRows(
+            MoveToHermesReport(foldersMissing = listOf(folder("a", "/work"))),
+            "Hermes",
+        )
+
+        assertEquals(
+            listOf(
+                MoveStepRow(
+                    MoveStepState.Attention,
+                    "%lld chats open without a folder",
+                    "This host doesn’t have a matching folder.",
+                    quantity = 1,
                 ),
             ),
             rows,

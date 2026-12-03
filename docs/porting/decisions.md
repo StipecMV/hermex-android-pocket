@@ -967,7 +967,9 @@ to APNs is this contract broken.
 
 ### F8 — `6518fdcf` has no Android surface: the Move to Hermes report is not ported
 
-**Decision: not ported — nothing to port into.** The commit is a two-line copy fix inside
+**Decision: not ported — nothing to port into.** *(Superseded: #144/#146/#147 have since ported the
+surface, and `6518fdcf` itself is ported in the entry "the report's missing-folder line counts chats
+and reads through the plural resource" below. This section is kept for the record.)* The commit is a two-line copy fix inside
 `MoveToHermesReportView` plus the two catalog keys it renames:
 
 | before | after |
@@ -1209,6 +1211,44 @@ rules, sequence, report round-trip) and the runner (resume, refusal, folder coun
 cancellation) are JVM-tested with fakes; the storage's SQL is Room's own generated schema. Nothing
 in the app calls the runner yet — #147 owns the screen — so no Move write can be sent from the UI
 today.
+
+### F8 — the report's missing-folder line counts chats and reads through the plural resource (`6518fdcf`)
+
+**Decision: the Android report row carries the chat count beside the catalogue key, and the
+composable resolves it with `localizedPluralString`, instead of the screen baking the number into an
+English sentence.** iOS's `String(localized: "\(report.foldersMissing.count) chats open without a
+folder")` picks the `one`/`other` variant from the string catalogue; Android has the same key in
+`values/localization_catalog.xml` as a `<plurals>` (`one` = "%d chat opens without a folder"), so the
+count must reach `pluralStringResource` rather than a concatenated literal.
+
+| iOS 2.2.0 (`MoveToHermesView.swift:601-603`) | Android |
+|---|---|
+| title `"\(report.foldersMissing.count) chats open without a folder"` | title key `"%lld chats open without a folder"` + `quantity = report.chatsMissingFolder` |
+| detail `"This host doesn’t have a matching folder."` | the same key, typographic apostrophe included |
+
+**The count is chats, and already was.** `MoveToHermesReconcile.plan` emits at most one `.folder`
+operation per chat, and `MoveToHermesProgress` appends one `foldersMissing` entry per `folderMissing`
+outcome, so `foldersMissing.size` is a chat count exactly as on iOS. `chatsMissingFolder` (distinct
+chat ids) says so in the model's own vocabulary and is what the row now passes. The parity bug on
+this side was the copy: the pre-`6518fdcf` wording ("`N` chats open without a folder" built from a
+rounded count, `doesn't` with a typewriter apostrophe) meant a single chat read "1 chats open without
+a folder", never matched the catalogue key, and so was never translated.
+
+**Platform idiom (recorded per the porting rules).** `MoveStepRow` gained `quantity: Int?`;
+`MoveStepLine` renders the title through `localizedPluralString` when it is set, and both title and
+detail through `localizedString`. A row without a count keeps its current key look-up, which returns
+the English text unchanged when the catalogue has no entry — no existing row's copy moves.
+
+**Reviewer check.**
+
+```sh
+grep -n "chats open without a folder" android/app/src/main/java/com/uzairansar/hermex/ui/move/MoveToHermesUi.kt
+grep -n "l10n_3b2da5119d7f7763" android/app/src/main/res/values/localization_catalog.xml  # one/other
+cd android && ./gradlew :app:testDebugUnitTest --rerun --tests 'com.uzairansar.hermex.ui.move.MoveToHermesStateTest'
+```
+
+**What this does not prove.** No emulator ran, so the rendered plural is asserted at the row level
+(`quantity = 1`/`2` plus the key) and by the catalogue's own `one`/`other` items, not by a screenshot.
 
 ### F7 — the messaging dependency is unconditional; only the Firebase config stays per-machine
 

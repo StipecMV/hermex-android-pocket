@@ -43,6 +43,7 @@ import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.move.MovePause
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.uzairansar.hermex.move.MoveToHermesReport
+import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -615,9 +616,10 @@ private fun MoveStepLine(row: MoveStepRow) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Column(Modifier.weight(1f)) {
-            Text(row.title, style = MaterialTheme.typography.bodyMedium)
+            val title = row.quantity?.let { localizedPluralString(row.title, it) } ?: localizedString(row.title)
+            Text(title, style = MaterialTheme.typography.bodyMedium)
             row.detail?.takeIf { it.isNotEmpty() }?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Text(localizedString(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
     }
