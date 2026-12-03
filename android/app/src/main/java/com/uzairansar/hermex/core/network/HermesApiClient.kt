@@ -274,6 +274,22 @@ class HermesApiClient(
     }
     suspend fun searchSessions(query: String, content: Boolean, depth: Int): SessionSearchResponse =
         get(Endpoint.SessionsSearch(query, content, depth))
+
+    /**
+     * One Profile's session search on a Hermes host (iOS `BotClient.searchSessions` /
+     * `searchScheduledSessions`, `BotClient.swift:206,322`): the rows it matched, each with the
+     * FTS `snippet()` of the message that matched. Never an id-only answer: the host needs a
+     * non-empty `q` and `profile`.
+     */
+    suspend fun hermesSearchSessions(
+        query: String,
+        profile: String,
+        limit: Int = HERMES_SESSION_SEARCH_LIMIT,
+        scheduled: Boolean = false,
+    ): List<HermesSessionSearchResult> =
+        get<HermesSessionSearch>(
+            Endpoint.HermesSessionsSearch(query, profile, limit, scheduled),
+        ).results
     suspend fun session(id: String, includeMessages: Boolean = true, limit: Int? = 50, before: Int? = null): SessionResponse =
         get(Endpoint.Session(id, includeMessages, limit, before))
     suspend fun sessionStatus(id: String): SessionStatusResponse = get(Endpoint.SessionStatus(id))
@@ -980,6 +996,9 @@ class HermesApiClient(
 
         /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
         private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
+
+        /** `HermesREST.sessionSearchLimit`: the page size iOS searches every Profile at. */
+        private const val HERMES_SESSION_SEARCH_LIMIT = 50
 
         /** What iOS sends for a body-less POST (`Self.send("POST", url, [:])`): a JSON object. */
         private const val EMPTY_JSON = "{}"

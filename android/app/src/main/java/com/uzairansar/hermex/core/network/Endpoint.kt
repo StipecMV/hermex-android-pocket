@@ -6,6 +6,11 @@ sealed class Endpoint(
     val path: String,
     private val queryItems: List<Pair<String, String?>> = emptyList(),
     private val pathSegments: List<String>? = null,
+    /**
+     * Rewrites a literal `+` in the query as `%2B`. The Hermes host reads a bare `+` as a space,
+     * so a typed one (a search for `c++`) must travel escaped (iOS `HermesREST.swift:586-597`).
+     */
+    private val escapesPlusInQuery: Boolean = false,
 ) {
     data object Health : Endpoint("/health")
     data object AuthStatus : Endpoint("/api/auth/status")
@@ -59,6 +64,32 @@ sealed class Endpoint(
     data class SessionsSearch(val query: String, val content: Boolean, val depth: Int) : Endpoint(
         "/api/sessions/search",
         listOf("q" to query, "content" to content.asIosQueryFlag(), "depth" to depth.toString()),
+    )
+    /**
+     * One Profile of a Hermes host's session search, `GET /api/sessions/search?q=&profile=&limit=`
+     * (iOS `HermesREST.swift:586-600`). The `sources` item is what makes the second call the
+     * Scheduled list's; `exclude_sources` leaves out the sources the list itself never shows, so
+     * a search never finds a row the list can't display.
+     */
+    data class HermesSessionsSearch(
+        val query: String,
+        val profile: String,
+        val limit: Int,
+        val scheduled: Boolean = false,
+    ) : Endpoint(
+        "/api/sessions/search",
+        listOf(
+            "q" to query,
+            "profile" to profile,
+            "limit" to limit.toString(),
+            "sources" to "cron".takeIf { scheduled },
+            "exclude_sources" to if (scheduled) {
+                "kanban,oneshot,subagent,tool"
+            } else {
+                "cron,kanban,oneshot,subagent,tool"
+            },
+        ),
+        escapesPlusInQuery = true,
     )
     data class Session(
         val id: String,
@@ -301,7 +332,10 @@ sealed class Endpoint(
         queryItems.forEach { (name, value) ->
             if (!value.isNullOrBlank()) builder.addQueryParameter(name, value)
         }
-        return builder.build()
+        val url = builder.build()
+        if (!escapesPlusInQuery) return url
+        val query = url.encodedQuery ?: return url
+        return url.newBuilder().encodedQuery(query.replace("+", "%2B")).build()
     }
 }
 

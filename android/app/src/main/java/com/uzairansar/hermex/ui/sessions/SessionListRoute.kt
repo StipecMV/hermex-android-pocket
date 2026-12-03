@@ -183,6 +183,7 @@ fun SessionListRoute(
                     localSettingsRepository = container.localSettingsRepository,
                     serverId = loggedIn.server.toString(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
+                    isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
 
@@ -195,6 +196,7 @@ fun SessionListRoute(
                     serverId = loggedIn.server.toString(),
                     savedStateHandle = extras.createSavedStateHandle(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
+                    isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
         },

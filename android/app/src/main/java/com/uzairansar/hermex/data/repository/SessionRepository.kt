@@ -2,6 +2,7 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.ApprovalPendingResponse
 import com.uzairansar.hermex.core.model.ClarificationPendingResponse
+import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.NewSessionRequest
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
 import com.uzairansar.hermex.core.model.ProjectSummary
@@ -93,6 +94,16 @@ class SessionRepository(
         val response = client.searchSessions(query, content, depth)
         return SessionPage(response.sessions.orEmpty(), response.count)
     }
+
+    /**
+     * One Profile of a Hermes host's session search (iOS `wire.searchSessions(query:profile:)`):
+     * the host's matches with the FTS `snippet()` of the message that matched.
+     */
+    suspend fun searchHermesSessions(
+        query: String,
+        profile: String,
+        scheduled: Boolean = false,
+    ): List<HermesSessionSearchResult> = client.hermesSearchSessions(query, profile, scheduled = scheduled)
 
     suspend fun loadProjects(): List<ProjectSummary> = client.projects().projects.orEmpty()
     suspend fun createProject(name: String, color: String?): ProjectMutationResponse = client.createProject(name, color)
