@@ -102,6 +102,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Brush
@@ -123,6 +124,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -948,6 +950,19 @@ fun ChatRoute(
                         if (shouldRender) IndexedValue(index, message) else null
                     }
                 }
+                val settledPlanAnchorIndex = remember(state.messages, state.settledPlan) {
+                    val settled = state.settledPlan ?: return@remember -1
+                    val byId = settled.afterMessageId?.let { id ->
+                        state.messages.indexOfLast { message -> (message.messageId ?: message.id) == id }
+                    } ?: -1
+                    if (byId >= 0) {
+                        byId
+                    } else if (settled.followsLastPrompt) {
+                        state.messages.indexOfLast { message -> message.role == "user" }
+                    } else {
+                        -1
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1054,6 +1069,11 @@ fun ChatRoute(
                                 ?.let { card ->
                                     CompressionReferenceMarkerCard(card)
                                 }
+                            state.settledPlan
+                                ?.takeIf { index == settledPlanAnchorIndex }
+                                ?.let { settled ->
+                                    PlanRow(plan = settled.plan, onCopy = copyText)
+                                }
                             if (showsTurnChangesRecap && turnChangesAnchorIndex == index) {
                                 GitTurnChangesCard(
                                     summary = turnChangesSummary,
@@ -1099,6 +1119,15 @@ fun ChatRoute(
                         item("request-withdrawal") {
                             RequestWithdrawalNote(withdrawal)
                         }
+                    }
+                    items(
+                        count = state.queuedDrafts.size,
+                        key = { index -> "queued-prompt-$index" },
+                    ) { index ->
+                        QueuedPromptRow(
+                            draft = state.queuedDrafts[index],
+                            onCopy = copyText,
+                        )
                     }
                     item("transcript-bottom-anchor") {
                         Spacer(Modifier.height(1.dp))
@@ -1167,6 +1196,16 @@ fun ChatRoute(
                                     speechJob = null
                                     listenPlaybackController.stop()
                                 },
+                            )
+                        }
+                        state.pinnedPlan?.let { plan ->
+                            PlanStrip(
+                                plan = plan,
+                                onCopy = copyText,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 6.dp)
+                                    .fillMaxWidth(),
                             )
                         }
                         ComposerSurface(
@@ -5727,6 +5766,257 @@ private fun Modifier.messageActionsGesture(
     if (!enabled) return this
     return pointerInput(onLongPress) {
         detectTapGestures(onLongPress = { onLongPress() })
+    }
+}
+
+@Composable
+private fun planCountText(plan: ChatPlan): String =
+    localizedString("%lld of %lld", plan.completedCount, plan.items.size)
+
+@Composable
+private fun planProgressText(plan: ChatPlan): String {
+    val count = planCountText(plan)
+    val current = plan.current ?: return count
+    return count + " · " + current.content
+}
+
+@Composable
+private fun planItemStateLabel(item: ChatPlan.Item): String = when (item.status) {
+    "completed" -> localizedString("Done")
+    "cancelled" -> localizedString("Cancelled")
+    "in_progress" -> localizedString("In progress")
+    else -> localizedString("Pending")
+}
+
+/** Every item of a plan with its state, as the strip and the settled row expand to. */
+@Composable
+private fun PlanItemList(
+    plan: ChatPlan,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        plan.items.forEach { item ->
+            val symbol = when (item.status) {
+                "completed" -> "\u2713"
+                "cancelled" -> "\u00d7"
+                "in_progress" -> "\u25d0"
+                else -> "\u25cb"
+            }
+            val stateLabel = planItemStateLabel(item)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "$stateLabel: ${item.content}" },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    symbol,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (item.status == "in_progress") {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    item.content,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (item.isDone) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textDecoration = if (item.isDone) TextDecoration.LineThrough else null,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A running plan pinned above the composer (iOS `HermesPlanStrip`): one line with the count,
+ * the current step and a chevron. Tap expands the list upward; long-press copies it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlanStrip(
+    plan: ChatPlan,
+    onCopy: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isExpanded by remember(plan.revision, plan.items) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier
+            .widthIn(max = 560.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape),
+    ) {
+        if (isExpanded) {
+            PlanItemList(
+                plan = plan,
+                modifier = Modifier
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { isExpanded = !isExpanded },
+                    onLongClick = { onCopy(plan.copyText) },
+                )
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                localizedString("\u2611"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                planCountText(plan),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                plan.current?.content.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (isExpanded) "\u2304" else "\u2303",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The plan in the transcript once it leaves the strip (iOS `HermesPlanRowView`): `Plan`,
+ * then its progress. Expanding lists every item; long-press copies the list.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlanRow(
+    plan: ChatPlan,
+    onCopy: (String) -> Unit,
+) {
+    var isExpanded by remember(plan.revision, plan.items) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { isExpanded = !isExpanded },
+                    onLongClick = { onCopy(plan.copyText) },
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                localizedString("\u2611"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                localizedString("Plan"),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                planProgressText(plan),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (isExpanded) "\u2304" else "\u203a",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (isExpanded) {
+            PlanItemList(
+                plan = plan,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A queued prompt at the transcript's end (iOS `ChatQueuedPromptRow`): a dimmed user bubble
+ * whose meta reads "Queued" in place of a time, with Copy its only action.
+ */
+@Composable
+private fun QueuedPromptRow(
+    draft: QueuedDraft,
+    onCopy: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (draft.text.isNotBlank()) {
+            Box(Modifier.alpha(0.62f)) {
+                UserMessageBubble(text = draft.text, onShowActions = {})
+            }
+        }
+        if (draft.attachments.isNotEmpty()) {
+            Text(
+                draft.attachments.joinToString(", ") { it.filename.orEmpty() },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                localizedString("Queued"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HermexIconButton(
+                label = localizedString("Copy"),
+                symbol = "\u29c9",
+                onClick = { onCopy(draft.text) },
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
 }
 

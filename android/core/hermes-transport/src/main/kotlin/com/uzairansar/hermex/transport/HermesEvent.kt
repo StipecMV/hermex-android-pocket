@@ -36,6 +36,9 @@ sealed interface HermesEvent {
 
     data class SessionTitle(val sessionId: String?, val title: String?, override val payload: JsonObject) : HermesEvent
 
+    /** The agent's plan (`todo.updated`): `{todos, revision}`, read by the chat's plan views. */
+    data class TodoUpdated(override val payload: JsonObject) : HermesEvent
+
     data class MessageComplete(
         val admissionId: String?,
         val hasGeneration: Boolean,
@@ -101,6 +104,8 @@ object HermesEventParser {
                 title = payload.text("title"),
                 payload = payload,
             )
+
+            "todo.updated" -> HermesEvent.TodoUpdated(payload)
 
             "message.complete" -> HermesEvent.MessageComplete(
                 admissionId = event.raw["admission_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },

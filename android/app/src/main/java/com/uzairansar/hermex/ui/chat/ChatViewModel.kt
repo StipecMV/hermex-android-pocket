@@ -79,7 +79,7 @@ private data class SessionActionResult(
 )
 
 @Serializable
-internal data class QueuedDraft(
+data class QueuedDraft(
     val text: String,
     val attachments: List<UploadResponse>,
 )
@@ -354,10 +354,38 @@ data class ChatUiState(
     val isViewingCachedData: Boolean = false,
     val liveReasoning: String = "",
     val liveToolActivity: String? = null,
+    /** The newest plan the host reported; drawn as a strip while pinned and a row once settled. */
+    val plan: ChatPlan? = null,
+    /** Prompts the user queued while a turn was running (iOS `queuedPrompts`). */
+    val queuedDrafts: List<QueuedDraft> = emptyList(),
+    /** The plan was revised in the turn the chat is showing (`HermesChatActivity.planTurn.turn == turn`). */
+    val planTurnIsCurrentTurn: Boolean = false,
+    /** The chat showed that turn's prompt itself, so its last user row is the plan's. */
+    val planTurnShowsPrompt: Boolean = false,
+    /** The host's saved row for the plan's prompt, when it is known. */
+    val planTurnMessageId: String? = null,
     val openSessionId: String? = null,
     val notice: String? = null,
     val error: String? = null,
 ) {
+    /** The running turn's open plan, pinned above the composer (iOS `pinnedPlan`). */
+    val pinnedPlan: ChatPlan?
+        get() = plan?.takeIf { isStreaming && planTurnIsCurrentTurn && !it.isFinished }
+
+    /** The plan in the transcript once it leaves the strip (iOS `settledPlan`). */
+    val settledPlan: SettledChatPlan?
+        get() {
+            val plan = plan ?: return null
+            if (pinnedPlan != null) return null
+            val followsLastPrompt = planTurnIsCurrentTurn && planTurnShowsPrompt
+            if (!followsLastPrompt && planTurnMessageId == null) return null
+            return SettledChatPlan(
+                plan = plan,
+                afterMessageId = planTurnMessageId,
+                followsLastPrompt = followsLastPrompt,
+            )
+        }
+
     val isRecoveringStream: Boolean
         get() = activeStreamRecoveryState != ActiveStreamRecoveryState.Idle
 
@@ -468,6 +496,15 @@ class ChatViewModel internal constructor(
     private var importedSharedDraftCreatedAtEpochMillis: Long? = null
     private var importedSharedDraftRemainder: List<SharedAttachment> = emptyList()
     private var isDrainingQueuedSlashMessage = false
+    /** The newest `todo.updated`/snapshot plan, revision-monotonic (iOS `planState`). */
+    private var planState = ChatPlanState()
+    /** Counts turns the chat saw start, so a plan pins only in the turn that revised it. */
+    private var planTurnNumber = 0L
+    private var planTurnIsCurrentTurn = false
+    private var planTurnShowsPrompt = false
+    private var planTurnMessageId: String? = null
+    /** The prompt the running turn showed, kept to anchor a plan revised during it. */
+    private var currentTurnPromptMessageId: String? = null
     @Volatile private var isClearing = false
 
     init {
@@ -490,6 +527,7 @@ class ChatViewModel internal constructor(
                 savedAttachments.filter { it.fileName == null }.map { it.upload },
             attachmentUploadsInFlight = pendingLocalUploads.size + restorableCount,
             pendingLocalUploadCount = pendingLocalUploads.size,
+            queuedDrafts = queuedSlashMessages.toList(),
         )
         currentBtwTask = persisted?.btwTask ?: BtwTaskRegistry.load(registryKey)
         importedSharedDraftCreatedAtEpochMillis = persisted?.importedSharedDraftCreatedAtEpochMillis
@@ -520,12 +558,50 @@ class ChatViewModel internal constructor(
     fun applyHostEvent(event: HermesEvent) {
         hostTranscript.apply(event).forEach { change -> applyHostTranscriptChange(change) }
         when (event) {
+            is HermesEvent.TodoUpdated -> applyPlanPayload(event.payload)
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
             else -> Unit
         }
     }
+
+    /**
+     * A `todo.updated` (iOS `receivePlan`): a revision-monotonic replacement, placed in
+     * whichever turn revised it. The strip and the settled row read it from [ChatUiState].
+     */
+    private fun applyPlanPayload(payload: kotlinx.serialization.json.JsonElement?) {
+        val next = planState.apply(payload) ?: return
+        planState = next
+        planTurnIsCurrentTurn = next.plan != null
+        if (next.plan != null) planTurnMessageId = currentTurnPromptMessageId
+        _state.update { it.withPlanState() }
+    }
+
+    /** A turn the chat saw start: an open plan from an earlier turn stops being pinned. */
+    private fun notePlanTurnStart(promptMessageId: String?, showsPrompt: Boolean) {
+        planTurnNumber += 1
+        currentTurnPromptMessageId = promptMessageId
+        planTurnIsCurrentTurn = false
+        planTurnShowsPrompt = showsPrompt
+    }
+
+    /**
+     * Keeps the plan's prompt anchor pointing at a saved row: an optimistic id is replaced by
+     * the transcript's own row id once the server's copy lands.
+     */
+    private fun reconcilePlanPromptId(messages: List<ChatMessage>) {
+        if (!planTurnIsCurrentTurn || planState.plan == null) return
+        val savedId = messages.lastOrNull { it.role == "user" }?.stableTranscriptId ?: return
+        planTurnMessageId = savedId
+    }
+
+    private fun ChatUiState.withPlanState(): ChatUiState = copy(
+        plan = planState.plan,
+        planTurnIsCurrentTurn = planTurnIsCurrentTurn,
+        planTurnShowsPrompt = planTurnShowsPrompt,
+        planTurnMessageId = planTurnMessageId,
+    )
 
     /**
      * The host withdrew the prompt on screen (`request.cancel`, iOS
@@ -584,6 +660,12 @@ class ChatViewModel internal constructor(
             is HostTranscriptChange.Started -> {
                 flushPendingStreamingAssistant()
                 streamPacingOwnerId = HOST_STREAM_OWNER_ID
+                if (!_state.value.isStreaming) {
+                    notePlanTurnStart(
+                        promptMessageId = _state.value.messages.lastOrNull { it.role == "user" }?.stableTranscriptId,
+                        showsPrompt = _state.value.messages.any { it.role == "user" },
+                    )
+                }
                 _state.update { current ->
                     val messages = current.messages.mapNotNull { message ->
                         when {
@@ -601,7 +683,7 @@ class ChatViewModel internal constructor(
                         liveToolActivity = null,
                         notice = null,
                         error = null,
-                    )
+                    ).withPlanState()
                 }
             }
 
@@ -790,6 +872,7 @@ class ChatViewModel internal constructor(
         messagesOverride: List<ChatMessage>? = null,
         transform: (ChatUiState) -> ChatUiState = { it },
     ) {
+        reconcilePlanPromptId(messagesOverride ?: snapshot.messages)
         _state.update { current ->
             val nextSessionModel = snapshot.model.nonBlank() ?: current.sessionModel
             val nextSessionModelProvider = snapshot.modelProvider.nonBlank() ?: current.sessionModelProvider
@@ -829,7 +912,7 @@ class ChatViewModel internal constructor(
                         ActiveStreamRecoveryState.Idle
                     },
                 ),
-            )
+            ).withPlanState()
         }
     }
 
@@ -2265,6 +2348,7 @@ class ChatViewModel internal constructor(
         val generation = ++sendStartGeneration
         sendStartJob = operationJob
         val optimisticMessageId = if (appendOptimisticUser) "optimistic-${System.nanoTime()}" else null
+        notePlanTurnStart(promptMessageId = optimisticMessageId, showsPrompt = appendOptimisticUser)
         _state.update {
             val optimisticMessages = if (appendOptimisticUser) {
                 it.messages + ChatMessage(
@@ -2291,7 +2375,7 @@ class ChatViewModel internal constructor(
                 pendingAttachments = it.pendingAttachments - snapshot.pendingAttachments.toSet(),
                 isStreaming = true,
                 error = null,
-            )
+            ).withPlanState()
         }
         persistPendingState()
         var acceptedStreamId: String? = null
@@ -2971,6 +3055,8 @@ class ChatViewModel internal constructor(
 
     private fun persistQueuedDrafts() {
         QueuedDraftRegistry.save(registryKey, queuedSlashMessages)
+        // The transcript's queued-prompt rows read the same queue the drain owns.
+        _state.update { it.copy(queuedDrafts = queuedSlashMessages.toList()) }
         persistPendingState()
     }
 
