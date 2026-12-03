@@ -57,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -106,6 +107,8 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.ui.bots.BotModeGate
+import com.uzairansar.hermex.ui.bots.BotModelCatalog
+import com.uzairansar.hermex.ui.bots.BotProfileScreen
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
 import com.uzairansar.hermex.ui.ShortcutDestination
