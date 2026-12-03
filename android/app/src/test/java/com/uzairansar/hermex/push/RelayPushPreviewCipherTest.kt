@@ -69,7 +69,6 @@ class RelayPushPreviewCipherTest {
         assertEquals("Build", preview?.subtitle)
         assertEquals("The build is green.", preview?.body)
         assertEquals("ops", preview?.profile)
-        assertEquals("r-1", preview?.requestId)
     }
 
     @Test

@@ -6,6 +6,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,11 +39,13 @@ class RelayPushContentTest {
         sealed: String? = null,
         sessionId: String? = "session-1",
         source: String? = "bot",
+        collapseId: String? = null,
     ): Map<String, String> = buildMap {
         put("install_hash", installHash)
         sealed?.let { put("sealed", it) }
         sessionId?.let { put("session_id", it) }
         source?.let { put("source", it) }
+        collapseId?.let { put("collapse_id", it) }
         put("kind", "reply")
     }
 
@@ -146,7 +149,52 @@ class RelayPushContentTest {
     }
 
     @Test
-    fun twoPushesInOneSessionReplaceEachOther() {
+    fun twoPushesThatShareACollapseIdReplaceEachOther() {
+        // iOS (#163): the plugin mints one `collapse_id` per same-session group, the relay
+        // forwards it as `android.collapse_key`, and the system replaces the banner already
+        // showing instead of stacking a second one (`PushRelayClient.swift:187-193`).
+        val first = RelayPushContent.of(
+            data(sealed = seal("""{"body":"one","request_id":"req-1"}"""), collapseId = "collapse-1"),
+            mapOf("server-1" to pairing),
+        )
+        val second = RelayPushContent.of(
+            data(sealed = seal("""{"body":"two","request_id":"req-2"}"""), collapseId = "collapse-1"),
+            mapOf("server-1" to pairing),
+        )
+
+        assertEquals(first.notificationId, second.notificationId)
+    }
+
+    @Test
+    fun theCollapseIdAloneKeysTheBannerAcrossSessionAndKind() {
+        // iOS collapses on the id itself: the session and kind the envelope also carries do
+        // not add a second banner to the same collapse group.
+        val first = RelayPushContent.of(data(collapseId = "collapse-1"), mapOf("server-1" to pairing))
+        val otherSession = RelayPushContent.of(
+            data(sessionId = "session-2", collapseId = "collapse-1"),
+            mapOf("server-1" to pairing),
+        )
+        val otherKind = RelayPushContent.of(
+            data(collapseId = "collapse-1") + mapOf("kind" to "error"),
+            mapOf("server-1" to pairing),
+        )
+
+        assertEquals(first.notificationId, otherSession.notificationId)
+        assertEquals(first.notificationId, otherKind.notificationId)
+    }
+
+    @Test
+    fun aDifferentCollapseIdIsADifferentBanner() {
+        val first = RelayPushContent.of(data(collapseId = "collapse-1"), mapOf("server-1" to pairing))
+        val second = RelayPushContent.of(data(collapseId = "collapse-2"), mapOf("server-1" to pairing))
+
+        assertNotEquals(first.notificationId, second.notificationId)
+    }
+
+    @Test
+    fun aPushWithoutACollapseIdStillReplacesItsSessionsBanner() {
+        // A plugin too old to send `collapse_id`: the session and kind keep the banner stable,
+        // as before this slice, so replies replace each other instead of piling up.
         val first = RelayPushContent.of(data(sealed = seal("""{"body":"one"}""")), mapOf("server-1" to pairing))
         val second = RelayPushContent.of(data(sealed = seal("""{"body":"two"}""")), mapOf("server-1" to pairing))
 
