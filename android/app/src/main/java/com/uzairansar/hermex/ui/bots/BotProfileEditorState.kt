@@ -78,8 +78,9 @@ data class BotProfileSeed(
  * section is saved only when the host reports it under `applied`, and only then does its baseline
  * advance — a refused section stays dirty and visible instead of looking saved.
  *
- * Deliberately out of this slice: per-bot model choice (`#155` owns it; the typed call already
- * carries the `model`/`confirm_expensive_model` seam), skills/toolsets/MCP and the avatar asset.
+ * Deliberately out of this state: per-bot model choice. The Model section's row opens
+ * `BotModelSheet` (#155), which reads and writes the pair through its own `BotModelGateway`;
+ * skills/toolsets/MCP and the avatar asset are later slices.
  */
 class BotProfileEditorState(
     private val seed: BotProfileSeed,
@@ -123,8 +124,10 @@ class BotProfileEditorState(
         val title: String = "",
         val description: String = "",
         val instructions: String = "",
-        /** The host's model for this bot, read-only here: choosing one is `#155`. */
+        /** The host's model for this bot, as `profiles.describe` named it. */
         val model: String? = null,
+        /** The provider half of that pair; both are required before the Model row names one. */
+        val modelProvider: String? = null,
         val status: Status = Status.Idle,
         val outcomes: Map<Field, Outcome> = emptyMap(),
         val isSaving: Boolean = false,
@@ -190,6 +193,7 @@ class BotProfileEditorState(
                             description = draft.description,
                             instructions = draft.instructions,
                             model = details.modelId,
+                            modelProvider = details.modelProvider,
                             status = Status.Loaded,
                             outcomes = emptyMap(),
                             isDirty = false,

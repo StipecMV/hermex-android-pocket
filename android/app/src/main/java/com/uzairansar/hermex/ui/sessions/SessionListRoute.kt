@@ -62,7 +62,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -107,6 +109,9 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.ui.bots.BotModeGate
+import com.uzairansar.hermex.ui.bots.BotModelCatalog
+import com.uzairansar.hermex.ui.bots.BotModelEditor
+import com.uzairansar.hermex.ui.bots.BotModelSheet
 import com.uzairansar.hermex.ui.bots.BotProfileEditorSheet
 import com.uzairansar.hermex.ui.bots.BotProfileSeed
 import com.uzairansar.hermex.ui.bots.BotRoster
@@ -130,6 +135,7 @@ import com.uzairansar.hermex.ui.theme.primaryActionTintApplies
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 import com.uzairansar.hermex.ui.localization.localizedString
@@ -203,8 +209,25 @@ fun SessionListRoute(
     // The bot whose persona the sheet edits, resolved to the roster row's identity at tap time
     // (iOS `BotProfileEditSelection` keeps the same pair: which bot, on which connection).
     var editingBotSeed by remember { mutableStateOf<BotProfileSeed?>(null) }
+    // Which bot's Default Model sheet is open over that editor: iOS renders the Model section in
+    // the one editor and opens `modelPicker` from its row (`BotProfileEditorView.swift:124-127`).
+    var editingBotModelId by rememberSaveable { mutableStateOf<String?>(null) }
     // A webui has no `/api/ws`, so there is no `profiles.configure` to carry a persona save.
     val canEditBots = remember(loggedIn.server) { container.canEditBotProfiles(loggedIn.server) }
+    // The `/api/models` + `/api/providers` catalog the Default Model sheet groups; a failed
+    // read leaves the shared picker's empty state, as iOS shows when `configuredModelOptions`
+    // cannot be read (`BotProfileEditor.load`).
+    val botModelCatalog: suspend () -> BotModelCatalog = remember(loggedIn.server) {
+        {
+            val panels = container.panelsRepository(loggedIn.server)
+            runCatching {
+                BotModelCatalog(
+                    models = panels.models().flattenedModels,
+                    providers = panels.providers().providers.orEmpty(),
+                )
+            }.getOrElse { BotModelCatalog() }
+        }
+    }
     val context = LocalContext.current
     val latestContext by rememberUpdatedState(context)
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
@@ -635,15 +658,57 @@ fun SessionListRoute(
                 onDispose { editorSession.close() }
             }
             val editorState = rememberBotProfileEditorState(editingSeed, editorSession)
+            // One editor carries identity, persona and model, as iOS does: the Model row's picker
+            // is the #155 sheet, and it needs the roster row (a `BotSummary`) the seed came from.
+            val editingModelBot = state.profileOptions
+                .firstOrNull { it.name == editingSeed.name }
+                ?.let(BotRoster::fromProfile)
+            val savedScope = rememberCoroutineScope()
             BotProfileEditorSheet(
                 state = editorState,
+                loadCatalog = botModelCatalog,
+                onEditModel = editingModelBot?.let { bot -> { editingBotModelId = bot.id } },
                 onDismiss = {
                     // A saved section changed what the roster shows: re-read it once the sheet
                     // is gone (iOS rebuilds the inbox from its `onSaved` revision).
                     if (editorState.savedSomething()) viewModel.refreshProfiles()
                     editingBotSeed = null
+                    editingBotModelId = null
                 },
             )
+            if (editingModelBot != null && editingBotModelId == editingModelBot.id) {
+                // The Default Model sheet (iOS `modelPicker`, `BotProfileEditorView.swift:288-301`),
+                // with its own socket: `profiles.describe` on open, `profiles.configure` on Save.
+                val modelGateway = remember(editingModelBot.id, loggedIn.server) {
+                    container.botModelRepository(loggedIn.server)
+                }
+                DisposableEffect(modelGateway) {
+                    onDispose { modelGateway.close() }
+                }
+                val modelEditor = remember(editingModelBot.id, modelGateway) {
+                    BotModelEditor(editingModelBot, modelGateway)
+                }
+                val modelCatalog by produceState(BotModelCatalog(), editingModelBot.id) {
+                    value = botModelCatalog()
+                }
+                BotModelSheet(
+                    bot = editingModelBot,
+                    editor = modelEditor,
+                    models = modelCatalog.models,
+                    providers = modelCatalog.providers,
+                    onDismiss = { editingBotModelId = null },
+                    onSaved = {
+                        // The row prints what `profiles.describe` answered, so re-read it here
+                        // instead of closing the editor the user is still editing in — but never
+                        // over unsaved persona edits, as iOS refuses to reload a dirty editor
+                        // (`BotProfileEditorView.swift:61-64`).
+                        viewModel.refreshProfiles()
+                        if (!editorState.ui.value.isDirty) {
+                            savedScope.launch { editorState.load() }
+                        }
+                    },
+                )
+            }
         }
     }
 }

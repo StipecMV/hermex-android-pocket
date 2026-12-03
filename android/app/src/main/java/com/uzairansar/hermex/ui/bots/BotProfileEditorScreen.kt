@@ -21,8 +21,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,9 +39,14 @@ import kotlinx.coroutines.launch
  * description and the instructions (the host's `soul`), loaded over `profiles.describe` and
  * written over `profiles.configure` by [BotProfileEditorState].
  *
- * The model row is read-only here — picking a bot's model is `#155` — and the avatar, skills,
- * toolsets and MCP sections are later slices, so this sheet shows what it can actually write
- * rather than a control that would do nothing.
+ * The **Model** section is iOS's `navigationRow` (`BotProfileEditorView.swift:124-127`): it names
+ * the pair the host holds and opens the Default Model sheet ([BotModelSheet], #155) — one editor
+ * carrying identity, persona and model, as iOS has. [loadCatalog] supplies the `/api/models`
+ * titles the row prints (iOS `modelGroups`); [onEditModel] is null when no socket can carry the
+ * write, which draws the row as a read-only summary.
+ *
+ * The avatar, skills, toolsets and MCP sections are later slices, so this sheet shows what it can
+ * actually write rather than a control that would do nothing.
  *
  * The roster opens it with `rememberBotProfileEditorState(BotProfileSeed.from(row)!!, wire)`;
  * [wire] is the editor's own `HostProfileSession` — a `HermesSocketProfileCalls` over a host
@@ -57,12 +64,18 @@ fun BotProfileEditorSheet(
     state: BotProfileEditorState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    loadCatalog: (suspend () -> BotModelCatalog)? = null,
+    onEditModel: (() -> Unit)? = null,
 ) {
     val ui by state.ui.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var catalog by remember(state) { mutableStateOf(BotModelCatalog()) }
 
     LaunchedEffect(state) { state.load() }
+    LaunchedEffect(state, loadCatalog) {
+        if (loadCatalog != null) catalog = loadCatalog()
+    }
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -123,14 +136,19 @@ fun BotProfileEditorSheet(
                     color = MaterialTheme.colorScheme.error,
                 )
 
-                BotProfileEditorState.Status.Loaded -> EditorFields(state, ui)
+                BotProfileEditorState.Status.Loaded -> EditorFields(state, ui, catalog, onEditModel)
             }
         }
     }
 }
 
 @Composable
-private fun EditorFields(state: BotProfileEditorState, ui: BotProfileEditorState.Ui) {
+private fun EditorFields(
+    state: BotProfileEditorState,
+    ui: BotProfileEditorState.Ui,
+    catalog: BotModelCatalog,
+    onEditModel: (() -> Unit)?,
+) {
     val enabled = !ui.isSaving
 
     SectionLabel(localizedString("Identity"))
@@ -179,21 +197,14 @@ private fun EditorFields(state: BotProfileEditorState, ui: BotProfileEditorState
     )
 
     SectionLabel(localizedString("Model"))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(localizedString("Default Model"), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                // Choosing one is #155; this row shows what the host already runs.
-                ui.model ?: "—",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    // iOS `navigationRow(..., value: editor.draft.model?.displayName ?? "—")`: the describe-read
+    // pair is authoritative, and the row is where the picker opens.
+    val model = BotDefaultModel.from(ui.model, ui.modelProvider)
+    BotDefaultModelRow(
+        subtitle = model?.provider,
+        value = BotModelLabels.modelName(model, catalog.models) ?: "\u2014",
+        onClick = onEditModel,
+    )
 }
 
 @Composable
