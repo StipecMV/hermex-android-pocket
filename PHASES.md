@@ -897,3 +897,23 @@ milestone. Nothing to unblock (#152 dependency approval, #113 real host + relay 
 blocked; #53/#62 `status:todo`). **Prompt drift fixed:** this job's own CURRENT FACTS still said
 `android-v1.1.19`/versionCode 50 — corrected to `android-v1.1.20`/51 in the job store (JSON validated).
 No decision needed.
+
+**Tick 68 (2026-12-03 11:07, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+and no sprint is closed (S1 shipped 1.1.20; S2's #160 open, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51,
+APK + AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists —
+no duplicate bump. **Master CI is green through both tick-67 code merges:** `91c6e9ed` (#253,
+run `47079799293`) and `be340807` (#256, run `47079833638`) = success; tip `d52ab6b2` is docs-only.
+**Board drift fixed:** #241 and #242 were still open at `status:todo` even though PR #253 ("Part of
+#241, #242") had merged their code in `91c6e9ed` — every acceptance bullet was verified in the
+merged tree (session filter `ChatViewModel.kt:729`, `approval.respond` + `execution_generation`
+fence `:771-790`/`:918-920`, `request.answer`/`clarify.lock` by `isBatch` `:881`/`:900`, receipt →
+`BotRequestResolution` `:905-915` and per-request resolution into the card `ChatRoute.kt:2010-2019`,
+`ServerRequestFlowTest` 10/10), so both were closed `status:done` with the evidence comment. 0 open
+`priority:release-fix`; 20 open issues, all with a milestone; PR #259 (#251) is ready + green and
+#255/#264/#265 are job A's drafts. Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`,
+`.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Nothing to unblock (#152
+dependency approval, #113 hardware + live key stay correctly blocked; #53/#62 `status:todo`).
+No decision needed.
