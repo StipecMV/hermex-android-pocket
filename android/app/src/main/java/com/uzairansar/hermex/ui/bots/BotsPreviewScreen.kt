@@ -1,7 +1,8 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,13 @@ import com.uzairansar.hermex.ui.theme.HermexIconButton
  * host's canonical root and marks the row seen before navigating, so the roster never shows
  * activity the user has just read. [returnedFrom] names the bot the user opened last; the
  * refreshed roster marks its activity seen once and the route clears the latch.
+ *
+ * A long press is the roster's other action, exactly where iOS puts its row menu: `Edit` opens
+ * that bot's persona editor (`BotsInboxView.swift:622-628`). It is offered only when
+ * [canEditBots] — a host with no gateway has no `profiles.configure` to carry the save, so the
+ * row shows no action it could not keep.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BotsPreviewScreen(
     bots: List<BotSummary>,
@@ -52,6 +59,9 @@ fun BotsPreviewScreen(
     seen: Map<String, Double> = emptyMap(),
     returnedFrom: String? = null,
     onBotReturn: (BotSummary) -> Unit = {},
+    /** True when the host carries `profiles.describe`/`configure` (a dashboard's gateway). */
+    canEditBots: Boolean = false,
+    onEditBot: (BotSummary) -> Unit = {},
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -130,6 +140,8 @@ fun BotsPreviewScreen(
                     avatar = avatars[bot.id],
                     isUnread = BotSeen.isUnread(bot, seen),
                     onOpen = { onOpenBot(bot) },
+                    canEdit = canEditBots,
+                    onEdit = { onEditBot(bot) },
                 )
             }
         }
@@ -140,19 +152,30 @@ fun BotsPreviewScreen(
  * One roster row (iOS `BotInboxRow`, `492afe81`): the Desktop avatar when the host has one,
  * otherwise a letter tile; the server name; and the description, else the Profile name. An
  * unread row carries a dot the way the inbox does, keyed on the canonical chat's last activity.
+ *
+ * A tap opens the bot's chat; a long press is `Edit` (iOS's `organizeMenu` Edit item), offered
+ * only when the host can carry the persona write.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BotRow(
     bot: BotSummary,
     avatar: BotAvatarStore.Avatar?,
     isUnread: Boolean,
     onOpen: () -> Unit,
+    canEdit: Boolean,
+    onEdit: () -> Unit,
 ) {
     val unreadLabel = localizedString("Unread")
+    val editLabel = localizedString("Edit")
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .combinedClickable(
+                onLongClickLabel = editLabel.takeIf { canEdit },
+                onLongClick = if (canEdit) onEdit else null,
+                onClick = onOpen,
+            )
             .padding(vertical = 10.dp)
             .testTag("bot_row_${bot.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),

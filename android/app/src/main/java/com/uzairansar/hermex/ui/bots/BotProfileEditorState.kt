@@ -1,0 +1,333 @@
+package com.uzairansar.hermex.ui.bots
+
+import com.uzairansar.hermex.core.model.ProfileSummary
+import com.uzairansar.hermex.transport.HermesHostRequest
+import com.uzairansar.hermex.transport.HermesProfileCalls
+import com.uzairansar.hermex.transport.HermesProfileChanges
+import com.uzairansar.hermex.transport.HermesProfileLook
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * What one gateway call came back as. A socket that never wrote the frame is a [Refused] too:
+ * the caller must not read a lost send as a save.
+ */
+sealed interface BotProfileReply {
+    /** The host answered; `result` is its JSON-RPC `result`. */
+    data class Answered(val result: JsonElement?) : BotProfileReply
+
+    /** The frame was not sent, or the host answered an error. Nothing was written. */
+    data class Refused(val message: String) : BotProfileReply
+}
+
+/**
+ * The one call the persona editor makes. The app binds it to the host's gateway socket
+ * (`ChatHostTransport.send`), so nothing here knows about sockets, retries or auth.
+ */
+fun interface BotProfileWire {
+    suspend fun call(request: HermesHostRequest): BotProfileReply
+}
+
+/** A Profile as the roster already drew it, before `profiles.describe` answered. */
+data class BotProfileSeed(
+    /** The canonical Profile name — every call addresses the bot by it. */
+    val name: String,
+    /** The title the roster showed; the look's own `title` wins once it is read. */
+    val title: String,
+    /** The roster row's `ui_meta`, whose `hermes-bots` block is Desktop's look. */
+    val uiMeta: JsonElement? = null,
+    /** `ui_meta_revisions["hermes-bots"]`; null reads as revision 0, as Desktop does. */
+    val lookRevision: Int? = null,
+) {
+    companion object {
+        /**
+         * A bot as the roster drew it (`BotSummary`, itself from `profiles.list` or `/api/profiles`).
+         * The look and its revision travel with it so a title save is written at the revision the
+         * user actually saw; a row without a name cannot seed an editor and yields null.
+         */
+        fun from(row: ProfileSummary): BotProfileSeed? {
+            val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val identity = BotIdentity.resolve(
+                name = name,
+                botTitle = row.botTitle,
+                displayName = row.displayName,
+                description = row.description,
+                uiMeta = row.uiMeta,
+            )
+            return BotProfileSeed(
+                name = name,
+                title = identity.title,
+                uiMeta = row.uiMeta,
+                lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
+            )
+        }
+    }
+}
+
+/**
+ * One bot's persona editor: loads it over `profiles.describe`, lets the user edit the display
+ * name, the description and the instructions, and writes only what changed over
+ * `profiles.configure`.
+ *
+ * iOS `BotProfileEditor` (HermesMobile/Features/Bots/BotProfileEditor.swift) is the reference: a
+ * section is saved only when the host reports it under `applied`, and only then does its baseline
+ * advance — a refused section stays dirty and visible instead of looking saved.
+ *
+ * Deliberately out of this slice: per-bot model choice (`#155` owns it; the typed call already
+ * carries the `model`/`confirm_expensive_model` seam), skills/toolsets/MCP and the avatar asset.
+ */
+class BotProfileEditorState(
+    private val seed: BotProfileSeed,
+    private val wire: BotProfileWire,
+) {
+    /** The sections this slice edits. Each has its own wire key, below. */
+    enum class Field {
+        /** Desktop's look `title`: a bot's display name lives in `ui_meta`, not in the Profile. */
+        Title,
+        Description,
+        Instructions,
+        ;
+
+        /** The key the host reports this section under in `applied`. */
+        val wireKey: String
+            get() = when (this) {
+                Title -> "ui_meta"
+                Description -> "description"
+                Instructions -> "soul"
+            }
+    }
+
+    /** What one field's last save did (iOS `BotProfileEditor.Outcome`). */
+    sealed interface Outcome {
+        data object Saved : Outcome
+
+        data class Failed(val message: String) : Outcome
+    }
+
+    /** iOS `BotProfileEditor.LoadState`. */
+    sealed interface Status {
+        data object Idle : Status
+        data object Loading : Status
+        data object Loaded : Status
+        data class Failed(val message: String) : Status
+    }
+
+    /** Everything the sheet draws; one immutable value so Compose recomposes on each change. */
+    data class Ui(
+        val profile: String = "",
+        val title: String = "",
+        val description: String = "",
+        val instructions: String = "",
+        /** The host's model for this bot, read-only here: choosing one is `#155`. */
+        val model: String? = null,
+        val status: Status = Status.Idle,
+        val outcomes: Map<Field, Outcome> = emptyMap(),
+        val isSaving: Boolean = false,
+        /** True while an edit is unsaved, so Save is enabled and closing warns. */
+        val isDirty: Boolean = false,
+    )
+
+    private data class Draft(val title: String, val description: String, val instructions: String) {
+        fun field(field: Field): String = when (field) {
+            Field.Title -> title
+            Field.Description -> description
+            Field.Instructions -> instructions
+        }
+
+        fun with(field: Field, value: String): Draft = when (field) {
+            Field.Title -> copy(title = value)
+            Field.Description -> copy(description = value)
+            Field.Instructions -> copy(instructions = value)
+        }
+    }
+
+    private var draft = Draft(title = seed.title, description = "", instructions = "")
+    private var saved = draft
+
+    /**
+     * The look as the roster read it, and the revision it was read at. Desktop's compare-and-swap
+     * takes both, so the whole block is rewritten on a title save and the revision advances to
+     * whatever the host reports.
+     */
+    private var look: HermesProfileLook =
+        (HermesProfileLook.from(seed.uiMeta) ?: HermesProfileLook(JsonObject(emptyMap()), 0))
+            .copy(revision = seed.lookRevision ?: 0)
+
+    private val _ui = MutableStateFlow(
+        Ui(profile = seed.name, title = seed.title, status = Status.Idle),
+    )
+
+    val ui: StateFlow<Ui> = _ui
+
+    /**
+     * Loads the persona (iOS `load()`): the host's `description` and `soul` replace the blank
+     * draft, and the look's own `title` replaces the roster title when it has one. A host that
+     * answers another Profile fails the load rather than seeding a draft for the wrong bot.
+     */
+    suspend fun load() {
+        _ui.update { it.copy(status = Status.Loading, outcomes = emptyMap()) }
+        when (val reply = wire.call(HermesProfileCalls.describeRequest(seed.name))) {
+            is BotProfileReply.Refused -> failLoad(reply.message)
+            is BotProfileReply.Answered -> {
+                val details = HermesProfileCalls.decodeDetails(reply.result, seed.name)
+                if (details == null) {
+                    failLoad(WRONG_IDENTITY)
+                } else {
+                    draft = Draft(
+                        title = lookTitle() ?: seed.title,
+                        description = details.description,
+                        instructions = details.instructions,
+                    )
+                    saved = draft
+                    _ui.update {
+                        it.copy(
+                            title = draft.title,
+                            description = draft.description,
+                            instructions = draft.instructions,
+                            model = details.modelId,
+                            status = Status.Loaded,
+                            outcomes = emptyMap(),
+                            isDirty = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setTitle(value: String) = edit(Field.Title, value)
+
+    fun setDescription(value: String) = edit(Field.Description, value)
+
+    fun setInstructions(value: String) = edit(Field.Instructions, value)
+
+    /** Only a loaded draft is editable: a failed load has nothing trustworthy to write back. */
+    private fun edit(field: Field, value: String) {
+        if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
+        draft = draft.with(field, value)
+        _ui.update {
+            it.copy(
+                title = draft.title,
+                description = draft.description,
+                instructions = draft.instructions,
+                outcomes = it.outcomes - field,
+                isDirty = draft != saved,
+            )
+        }
+    }
+
+    /** iOS `dirtyFields`: only the sections whose draft differs from what the host last had. */
+    fun dirtyFields(): Set<Field> = Field.entries.filter { draft.field(it) != saved.field(it) }.toSet()
+
+    /** iOS `canSave`. */
+    fun canSave(): Boolean = _ui.value.status == Status.Loaded &&
+        !_ui.value.isSaving &&
+        dirtyFields().isNotEmpty()
+
+    /**
+     * True once any section of a write was accepted by the host, so a caller can re-read the
+     * roster this editor changed (iOS `BotProfileEditor`'s `onSaved` revision).
+     */
+    fun savedSomething(): Boolean =
+        _ui.value.outcomes.values.any { outcome -> outcome is Outcome.Saved }
+
+    /**
+     * Writes only the dirty sections (iOS `save(fields:)`). Each section's outcome follows the
+     * host's own `applied` flag, and a section's baseline advances only when it was applied.
+     */
+    suspend fun save() {
+        if (!canSave()) return
+        val fields = dirtyFields()
+        _ui.update { it.copy(isSaving = true, outcomes = it.outcomes - fields) }
+        val changes = HermesProfileChanges(
+            name = seed.name,
+            description = draft.description.takeIf { Field.Description in fields },
+            soul = draft.instructions.takeIf { Field.Instructions in fields },
+            look = draft.title.takeIf { Field.Title in fields }?.let { look.withTitle(it) },
+        )
+        when (val reply = wire.call(HermesProfileCalls.configureRequest(changes))) {
+            is BotProfileReply.Refused -> markFailed(fields, reply.message)
+            is BotProfileReply.Answered -> applyReply(fields, reply.result)
+        }
+    }
+
+    /**
+     * The editor is closing mid-save: iOS `suspend()` keeps every draft and makes the uncertainty
+     * visible instead of retrying a write whose outcome the host never confirmed.
+     */
+    fun close() {
+        if (!_ui.value.isSaving) return
+        val uncertain = dirtyFields()
+            .filter { field -> _ui.value.outcomes[field] !is Outcome.Failed }
+            .associateWith { Outcome.Failed(UNCERTAIN) }
+        _ui.update { it.copy(isSaving = false, outcomes = it.outcomes + uncertain) }
+    }
+
+    private fun applyReply(fields: Set<Field>, result: JsonElement?) {
+        val applied = HermesProfileCalls.decodeApplied(result)
+        val outcomes = fields.associateWith { field ->
+            when {
+                applied.applied(field.wireKey) -> Outcome.Saved
+                // Another writer moved the look past the revision this save sent.
+                field == Field.Title && applied.lookConflict -> Outcome.Failed(CONFLICT)
+                else -> Outcome.Failed(FAILED)
+            }
+        }
+        outcomes.filterValues { it == Outcome.Saved }.keys.forEach(::advance)
+        applied.lookRevision?.let { revision -> look = look.copy(revision = revision) }
+        _ui.update {
+            it.copy(
+                title = draft.title,
+                description = draft.description,
+                instructions = draft.instructions,
+                outcomes = it.outcomes + outcomes,
+                isSaving = false,
+                // A saved section's baseline moved, so only the refused ones stay dirty.
+                isDirty = dirtyFields().isNotEmpty(),
+            )
+        }
+    }
+
+    /**
+     * Takes an applied section as the new baseline, trimmed as iOS trims it: title and
+     * description lose their surrounding whitespace, instructions are kept verbatim.
+     */
+    private fun advance(field: Field) {
+        val value = when (field) {
+            Field.Title, Field.Description -> draft.field(field).trim()
+            Field.Instructions -> draft.field(field)
+        }
+        draft = draft.with(field, value)
+        saved = saved.with(field, value)
+        if (field == Field.Title) look = look.withTitle(value)
+    }
+
+    private fun markFailed(fields: Set<Field>, message: String) {
+        _ui.update { state ->
+            state.copy(
+                outcomes = state.outcomes + fields.associateWith { Outcome.Failed(message) },
+                isSaving = false,
+            )
+        }
+    }
+
+    private fun failLoad(message: String) {
+        _ui.update { it.copy(status = Status.Failed(message), isSaving = false) }
+    }
+
+    /** The look's own `title`, or null when Desktop never stored one. */
+    private fun lookTitle(): String? =
+        (look.fields["title"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+    private companion object {
+        const val WRONG_IDENTITY = "This bot answered with a different Profile."
+        const val FAILED = "Failed"
+        const val CONFLICT = "Another device changed this bot's look. Reopen the editor to see it."
+        const val UNCERTAIN = "Outcome Uncertain"
+    }
+}

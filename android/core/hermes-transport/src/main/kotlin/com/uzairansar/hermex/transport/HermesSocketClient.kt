@@ -40,6 +40,15 @@ class HermesSocketClient(
     /** Frames this socket has received; the probe's proof of life. */
     private val activity = AtomicLong(0)
 
+    /**
+     * When this socket last heard from the host, for the heartbeat's silence rule
+     * (`HermesHeartbeatPolicy.isSilent`). A new socket starts at its `connect()` time, so the
+     * first 45 s are measured from the dial and never from a socket that preceded this one.
+     */
+    @Volatile
+    var lastFrameAtMillis: Long = 0L
+        private set
+
     @Volatile
     private var socket: WebSocket? = null
 
@@ -89,6 +98,7 @@ class HermesSocketClient(
     /** Opens the socket; the state becomes `Ready` only when `gateway.ready` arrives. */
     fun connect() {
         capabilities = HermesCapabilities.Unknown
+        lastFrameAtMillis = System.currentTimeMillis()
         updateState(HermesTransportState.Connecting)
         val request = Request.Builder()
             .url(url)
@@ -271,6 +281,7 @@ class HermesSocketClient(
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (!isCurrent()) return
             activity.incrementAndGet()
+            lastFrameAtMillis = System.currentTimeMillis()
             val frame = HermesFrameCodec.decode(text) ?: return
             if (frame is HermesServerFrame.Event) {
                 HermesHandshake.ready(frame)?.let { ready ->

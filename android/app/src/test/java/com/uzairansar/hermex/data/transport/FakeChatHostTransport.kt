@@ -2,6 +2,7 @@ package com.uzairansar.hermex.data.transport
 
 import com.uzairansar.hermex.transport.HermesCapabilities
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesProbeOutcome
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import java.util.concurrent.CopyOnWriteArrayList
@@ -29,6 +30,19 @@ internal class FakeChatHostTransport(
     var closed = 0
         private set
     var closeReason: String? = null
+        private set
+
+    /** Heartbeats the liveness driver wrote; the fake records the method like any other call. */
+    val pings = CopyOnWriteArrayList<Int>()
+
+    /** Probes asked of this transport, and what the fake answers. Read from another thread. */
+    @Volatile
+    var probes = 0
+        private set
+    var probeOutcome: HermesProbeOutcome = HermesProbeOutcome.ALIVE
+
+    /** When the fake host last "sent" a frame; a test moves it to fake silence. */
+    override var lastFrameAtMillis: Long = System.currentTimeMillis()
         private set
 
     private val ids = AtomicLong(0)
@@ -79,6 +93,21 @@ internal class FakeChatHostTransport(
         closed += 1
         closeReason = reason
         current = HermesTransportState.Disconnected
+    }
+
+    override fun ping(onResponse: ((HermesServerFrame) -> Unit)?): Long? {
+        pings += pings.size + 1
+        return send(HermesMethod.GatewayPing, JsonObject(emptyMap()), onResponse)
+    }
+
+    override fun probe(deadlineMillis: Long): HermesProbeOutcome {
+        probes += 1
+        return probeOutcome
+    }
+
+    /** Moves the fake host's last frame back in time, so the heartbeat sees a silent socket. */
+    fun goSilentFor(millis: Long) {
+        lastFrameAtMillis = System.currentTimeMillis() - millis
     }
 
     /** The host finished its handshake; a canonical host says so with `session_authority`. */

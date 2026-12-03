@@ -10,13 +10,13 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 | — | **B2 triage hint** | `docs/porting/b2-triage.tsv` groups the remaining chat rows by iOS file shape (logic-or-ui 48, ui-only 21, host 12) as a hint only — path heuristics over-flag, so statuses change only on evidence |
 
 | — | **B2 next up** | **superseded** — the B2 chat rows were folded into F4 and released in 1.1.16; do **not** redo them. New work comes from the F8/F9 backlog and the open issues only. | done |
-| — | **Next up (tick 30)** | **Release queue empty; no work until the reference decision.** Tick-29 audit (15:50): 0 open PRs, 0 `status:todo` issues, nothing to merge. `#143` (macOS suite only for iOS-tree changes) merged as `8c0f58fb`, so the inherited gate no longer starts on Android/docs/CI PRs — `docs/porting/ci-gate.md` §8 records it and the earlier "unmade" line is corrected. All five open rows are blocked for the same reasons re-verified against the code: #113 needs the relay service-account key + a real device, #63 needs hardware, #62 waits on #63 and the vendored-reference decision, #55 needs the unported Move-to-Hermes parent (`session.workspace.move` — 0 grep hits), #53 is held by the vendored-reference decision below. Release `android-v1.1.19` is still the newest (APK + AAB, prerelease). **Tick 30 (16:22, job B):** no release cut — no `done` phase lacked a release tag (F7 was the last stale row and is now `done — released android-v1.1.17–v1.1.19`); master CI green on the last code commit `6253b008` (docs-only commits sit outside `android-ci.yml`'s path filter), 0 open PRs, 0 `priority:release-fix` issues, `1.1.19` already tagged. Board: 5 open issues, all `status:blocked` (#53/#62 reference decision, #55 unported `session.workspace.move`, #63/#113 hardware + live key). Do **not** redo merged rows; seeding the next phase is gated by its predecessor's open rows and the reference decision. | blocked on the reference decision (no todo work) |
+| — | **Next up (tick 30)** | **Release queue empty; no work until the reference decision.** Tick-29 audit (15:50): 0 open PRs, 0 `status:todo` issues, nothing to merge. `#143` (macOS suite only for iOS-tree changes) merged as `8c0f58fb`, so the inherited gate no longer starts on Android/docs/CI PRs — `docs/porting/ci-gate.md` §8 records it and the earlier "unmade" line is corrected. All five open rows are blocked for the same reasons re-verified against the code: #113 needs the relay service-account key + a real device, #63 needs hardware, #62 waits on #63 and the vendored-reference decision, #55 needs the unported Move-to-Hermes parent (`session.workspace.move` — 0 grep hits), #53 is held by the vendored-reference decision below. Release `android-v1.1.19` is still the newest (APK + AAB, prerelease). **Tick 30 (16:22, job B):** no release cut — no `done` phase lacked a release tag (F7 was the last stale row and is now `done — released android-v1.1.17–v1.1.19`); master CI green on the last code commit `6253b008` (docs-only commits sit outside `android-ci.yml`'s path filter), 0 open PRs, 0 `priority:release-fix` issues, `1.1.19` already tagged. Board: 5 open issues, all `status:blocked` (#53/#62 reference decision, #55 unported `session.workspace.move`, #63/#113 hardware + live key). Do **not** redo merged rows; seeding the next phase is gated by its predecessor's open rows and the reference decision. | superseded — reference decision approved 2026-12-02; work resumed in ticks 33–40 (do not redo) |
 
-| F3 | Transport `/api/ws` | `:core:hermes-transport` — **done**: JSON-RPC 2.0 frames, `HermesMethod`, `HermesCalls` (legacy + canonical), `gateway.ready` handshake, typed host events, heartbeat policy, replay window, ws-ticket/page-token upgrade auth, `client.capabilities` announcement after ready (#775), network-change probe (`HermesProbePolicy` 8 s deadline, `HermesSocketClient.probe()` with one shared ping, `HermesNetworkPath` dedup — iOS #1372), 74 unit tests. **Next**: the app-side wiring is **#158, still open** — the module is dark until it lands (`ChatHostSessionPolicy.ENABLED_BY_DEFAULT = false`) | done (2026-12-01) — released android-v1.1.15 |
-| F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render). Socket path present but **off** — `ChatHostSessionPolicy.ENABLED_BY_DEFAULT = false`, no `hostTransport` injected, `ChatRepository.openHostSession` has no caller, so chat still runs `/api/chat/stream` (#158); stream fixes merged: #32 replay dedupe, #31 drafts, approvals/clarify (#4), attachments (#5), #33–#35 (optimistic rows, redundant-write guard, serialized recovery — PR #83); the `ConnectivityManager` callback is **not** in the tree (0 hits; `HermesNetworkPath` has no production caller) — part of #158 | done (2026-12-02) — released android-v1.1.16; socket wiring tracked in #158 |
+| F3 | Transport `/api/ws` | `:core:hermes-transport` — **done**: JSON-RPC 2.0 frames, `HermesMethod`, `HermesCalls` (legacy + canonical), `gateway.ready` handshake, typed host events, heartbeat policy, replay window, ws-ticket/page-token upgrade auth, `client.capabilities` announcement after ready (#775), network-change probe (`HermesProbePolicy` 8 s deadline, `HermesSocketClient.probe()` with one shared ping, `HermesNetworkPath` dedup — iOS #1372), 74 unit tests. **#158 wires it** (`issue/158-ws-gateway`): `ChatHostSessionPolicy.forKind` picks the dashboard's socket, `TicketMintingChatHostTransport` mints a ws-ticket per attempt, `AndroidNetworkPaths` feeds the connectivity changes, and `HermesApplication.chatRepository` injects the transport — no longer dark, awaiting the release that carries it | done (2026-12-01) — released android-v1.1.15; app-side wiring (#158) released android-v1.1.20 |
+| F4 | Chat on Hermes host | chat parity 2.0–2.2 (stream, approvals, clarify, attachments, render). Chat transport follows the Add Server probe: a dashboard opens `/api/ws` (`ChatHostSessionPolicy.ENABLED_BY_DEFAULT = true`, a `ChatHostTransport` injected by `AppContainer.chatRepository`, `ChatViewModel.openHostSessionIfSupported`), while a hermes-webui or an unclassified host keeps `/api/chat/stream` — SSE remains the webui path (#158). Approval and clarify answers go back on the socket (`sendOnHostSocket`), the heartbeat/silence/network-change driver is `ChatHostLiveness` fed by `AndroidNetworkPaths` (`ConnectivityManager`'s default-network callback), and a socket that will not open falls back to the stream. Stream fixes merged: #32 replay dedupe, #31 drafts, approvals/clarify (#4), attachments (#5), #33–#35 (optimistic rows, redundant-write guard, serialized recovery — PR #83) | done (2026-12-02) — released android-v1.1.16; socket wiring (#158) released android-v1.1.20 |
 | F5 | Bots | Bot Screen, avatars, takeover. #36 approvals/questions/credential prompts, #37 tools/reasoning/work progress, #38 Desktop avatars + Profile identity (PRs #85/#86) and #39 tested-agent pin + untested-server warning (PR #93) all merged | done (2026-12-02) — released android-v1.1.16 |
 | F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces. #44 browsed Board restored per server (PR #90) and #45/#46 one shared model picker for composer, Default Model and Default Profile (PR #91) merged | done (2026-12-02) — released android-v1.1.16 |
-| F7 | Push | client groundwork: pairing model, state machine, encrypted per-server store, host contract + tests ([`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md)); preview decryption and tap deep links ([`docs/porting/push-relay.md`](docs/porting/push-relay.md)); #48 honest relay docs, #50 device registration + Keystore credential (PR #98) merged, #51 connection-screen enablement (PR #100, merged). All five original F7 issues shipped in android-v1.1.16; delivery was then seeded as #110–#113. **2026-12-02 tick 21:** #119 merged (54054e7d) — push row seeded from the persisted pairing, notification gate applied; #118 relay intake and #115 stdlib relay are open but blocked by the inherited macOS `Build and Test` gate (cancelled after 15 min with zero steps); Firebase project `hermex-pocket` is live (`docs/porting/push-relay.md`, PR #120). Tester audit #123: the seam classes exist but **nothing constructs them** — `SettingsRoute.kt:187` still builds `HermesPushPairingSession.Unavailable()`, so the registrar has zero production call sites. **Tick 22:** #126 (CI-gate evidence) and #127 (verification report) merged; #128 constructs the registrar, the gate and the bot-turn relay site for #123; #118/#115/#108 remain blocked only by the macOS runner cancellation. #113 still needs the relay service-account key + real hardware. **Tick 24:** #141 wired — `Registrar` now takes the FCM token provider + host pairing read (`deviceRegistrationAvailable` follows both), `AppContainer.pushSession` supplies Firebase + `PushPairingHostApi` (PR #142, `2960a425`; 1193 app tests, lint 0). PR #131 rebased onto #139: `/notify` and the FCM sender both kept, 46 relay tests green, ready for review. #113 still needs the live service-account key + a real device. **Tick 25:** #142 and #131 are MERGEABLE with platform CI green, but `Build and Test` was cancelled again after 15m01s with zero steps (`not acquired by Runner of type hosted`); PR CI attempt 2 queued on both — no code fault, merge waits on a green `CI Gate`. **Tick 26:** both PR CI runs re-dispatched with `gh run rerun --failed` (13:15Z, `Build and Test` queued again); no code change. Relay suite re-measured locally on #131's branch: 46/46 OK. #142's production call site verified — `HermexApplication.pushSession` constructs the real `Registrar` (token provider + host pairing), so the hard-disabled row is gone at the composition root, not just in tests. The only remaining blocker is the gate-policy decision recorded in [`docs/porting/ci-gate.md`](docs/porting/ci-gate.md) (option (a): `macos-26` only for iOS-tree paths; **resolved tick 29** — shipped as #143, `8c0f58fb`). **Tick 27:** PR #131 merged (`ed858389`) on platform evidence, not on the inherited gate — its only red check was `Build and Test` cancelled at 15m01s with zero steps, `master` has no branch protection (so `CI Gate` is advisory), the diff is `relay/**` + docs (outside the Gradle build), and `relay.test_relay` was measured 46/46 on that exact sha. The relay now has the real FCM HTTP v1 sender (stdlib RS256 JWT + token cache, `--fcm-service-account`, legacy `--fcm-credentials` kept). #141 closed — its code shipped in android-v1.1.19 (`6253b008`), verified at `HermesPushPairingSession.kt:119` and `HermexApplication.kt:238`; its hardware bullet moved to #113. | **done** (2026-12-02) — released android-v1.1.17–v1.1.19 (intake #118, relay #115, wiring #128, `FirebaseMessagingService` + token reporting #110, push row enable #141). Gap: #113 live end-to-end still needs the service-account key + a real device |
+| F7 | Push | client groundwork: pairing model, state machine, encrypted per-server store, host contract + tests ([`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md)); preview decryption and tap deep links ([`docs/porting/push-relay.md`](docs/porting/push-relay.md)); #48 honest relay docs, #50 device registration + Keystore credential (PR #98) merged, #51 connection-screen enablement (PR #100, merged). All five original F7 issues shipped in android-v1.1.16; delivery was then seeded as #110–#113. **2026-12-02 tick 21:** #119 merged (54054e7d) — push row seeded from the persisted pairing, notification gate applied; #118 relay intake and #115 stdlib relay are open but blocked by the inherited macOS `Build and Test` gate (cancelled after 15 min with zero steps); Firebase project `hermex-pocket` is live (`docs/porting/push-relay.md`, PR #120). Tester audit #123: the seam classes exist but **nothing constructs them** — `SettingsRoute.kt:187` still builds `HermesPushPairingSession.Unavailable()`, so the registrar has zero production call sites. **Tick 22:** #126 (CI-gate evidence) and #127 (verification report) merged; #128 constructs the registrar, the gate and the bot-turn relay site for #123; #118/#115/#108 remain blocked only by the macOS runner cancellation. #113 still needs the relay service-account key + real hardware. **Tick 24:** #141 wired — `Registrar` now takes the FCM token provider + host pairing read (`deviceRegistrationAvailable` follows both), `AppContainer.pushSession` supplies Firebase + `PushPairingHostApi` (PR #142, `2960a425`; 1193 app tests, lint 0). PR #131 rebased onto #139: `/notify` and the FCM sender both kept, 46 relay tests green, ready for review. #113 still needs the live service-account key + a real device. **Tick 25:** #142 and #131 are MERGEABLE with platform CI green, but `Build and Test` was cancelled again after 15m01s with zero steps (`not acquired by Runner of type hosted`); PR CI attempt 2 queued on both — no code fault, merge waits on a green `CI Gate`. **Tick 26:** both PR CI runs re-dispatched with `gh run rerun --failed` (13:15Z, `Build and Test` queued again); no code change. Relay suite re-measured locally on #131's branch: 46/46 OK. #142's production call site verified — `HermexApplication.pushSession` constructs the real `Registrar` (token provider + host pairing), so the hard-disabled row is gone at the composition root, not just in tests. The only remaining blocker is the gate-policy decision recorded in [`docs/porting/ci-gate.md`](docs/porting/ci-gate.md) (option (a): `macos-26` only for iOS-tree paths; **resolved tick 29** — shipped as #143, `8c0f58fb`). **Tick 27:** PR #131 merged (`ed858389`) on platform evidence, not on the inherited gate — its only red check was `Build and Test` cancelled at 15m01s with zero steps, `master` has no branch protection (so `CI Gate` is advisory), the diff is `relay/**` + docs (outside the Gradle build), and `relay.test_relay` was measured 46/46 on that exact sha. The relay now has the real FCM HTTP v1 sender (stdlib RS256 JWT + token cache, `--fcm-service-account`, legacy `--fcm-credentials` kept). #141 closed — its code shipped in android-v1.1.19 (`6253b008`), verified at `HermesPushPairingSession.kt:119` and `HermexApplication.kt:238`; its hardware bullet moved to #113. | **done** (2026-12-02) — released android-v1.1.17–v1.1.19 (intake #118, relay #115, wiring #128, `FirebaseMessagingService` + token reporting #110, push row enable #141); #159 host preparation released android-v1.1.20. Gap: #113 live end-to-end still needs the service-account key + a real device |
 | F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later). #52 the UI-copy CI gate merged (PR #99, baseline 44 literals); #54 streams shared attachments from the provider instead of buffering them (PR #105), #56 toolbar + home chrome triaged already-present (PR #103). #53 the 320-string migration is **held** — its branch imports the 326 keys, but the vendored reference is nine minor versions behind (see the reference note below). #55 blocked — its Move-to-Hermes report surface is not ported, though the `session.workspace.move` call it edits now is (`HermesCalls.kt:177`, #144/`0ef09d37`; tick-37 review, `docs/porting/decisions.md` § Tick 37). #145's scan + reconcile core and #148's Add Server detection merged at `0ef09d37`/`0d608ab0`; neither has a production caller yet | in progress |
 | F9 | Hardening & release | signing, docs, parity report, F-Droid/Play. #61 parity report snapshot merged (PR #101: `docs/porting/PARITY-REPORT.md` + `scripts/parity_report.py`, counts recomputed from the ledger). **2026-12-02 tick 21:** #62 release checklist + changelog + store metadata landed as docs (`docs/release/2.2.0.md`, PR #121 — version bump and publish deliberately not done), #64 deviations consolidated into one 18-row table (`docs/porting/deviations.md`, PR #122), tick-21 test report merged (PR #124: 94 transport + 1147 app tests, lint 0 errors, 4 gates exit 0). **Tick 24:** #137 flake fix (PR #140, `dbf053e4`) proven — 30/30 class runs and a full suite at 1186/0 — and marked ready; master `a4988b35` measured locally green (1186/0, relay 29/29); #140 merged 2026-12-02T12:36Z, so the flake fix is on master. Baseline recorded in `docs/porting/verification-tick-24.md` | in progress (2.2.0 release gated by the reference decision below and #63 hardware smoke) |
 
@@ -24,20 +24,11 @@ Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded. Details in [`PORTING.md`](PORTING.md) and
 `docs/porting/`.
 
-> **Blocking reference finding (2026-12-02, tick 8).** The vendored `HermesMobile/`
-> tree is at **iOS 1.4** (last sync commit `ef7e3572 Merge upstream iOS 1.4`), not at
-> `UPSTREAM_PARITY_TAG=v2.2.0`: `Networking/Endpoints.swift` differs from the v2.2.0
-> checkout in 104 lines and `Resources/Localizable.xcstrings` holds 1223 entries
-> against 3267 at the tag. Both parity gates therefore compare the port against a
-> reference nine minor versions behind the target it claims. Options: **(a)** refresh
-> the whole vendored tree to v2.2.0 and re-baseline endpoint parity and the
-> localization catalog (honest; turns both gates red until the newly visible gaps are
-> triaged into the ledger); **(b)** keep 1.4 as the real baseline and stop claiming
-> v2.2.0 parity; **(c)** refresh per layer (endpoints now, catalog with #53, chat tree
-> with F4 follow-up). Recommendation: **(a)**, run as one dedicated phase-gate job —
-> it changes the denominator of the remaining port, so it does not belong inside a
-> sprint tick. Until one is chosen, #53 stays held and no release may call itself
-> 2.2.0 on the strength of the green parity gates.
+> **Reference decision — RESOLVED / APPROVED (2026-12-02).** The user approved option **(a)**
+> (refreshing the vendored `HermesMobile/` tree from iOS 1.4 to `UPSTREAM_PARITY_TAG=v2.2.0`
+> using `.codex-tmp/ios-2.2`, and re-baselining the parity gates). Tracked in **#181**
+> (`status:todo`, `area:arch`). Do **not** report "blocked on the reference decision" anymore;
+> execute #181 and then unblock #53 and #62.
 
 Version numbering skips `1.2.0`: that tag is inherited from the upstream repo, points
 at pre-fork code, and has no release — reusing it would publish the wrong commit. Bump
@@ -185,3 +176,116 @@ every tap falls to `BotChatTarget.Create`) and **#155** moved to `status:blocked
 is socket-only `profiles.configure`, no REST route, so it waits on #158). Next tick: merge
 #171/#172/#173 on green, resume `wt-t37-158` and `wt-t37-159` (do not rebuild from scratch),
 then #160/#161/#162/#163/#174. Do not redo merged rows (#166/#169/#153); do not start #152.
+
+**Tick 39 (2026-12-02 21:00, job A):** merged the three green PRs of tick 38 — **#171**
+(tester: master `84334acb` = 185 classes / 1302 tests / 0 failures), **#172** (`e32e2fec`,
+Move to Hermes runner + resumable journal), **#173** (`3985d1e7`, JSON-401 `/api/status`
+falls through to webui); both `Closes` issues auto-closed (**#146**, **#170**). Spawned
+4 devs + tester + architect: two resumed the uncommitted tick-37 worktrees instead of
+rebuilding — **#158** ws gateway (`481f1b91`, app 190 classes / 1331 tests / 0 failures,
+core transport + lint green, PR **#180**) and **#159** push enrollment (`72ec7739`, full
+suite 1364/0, lint 0, PR **#179**); **#161** sessions unread/attention and **#162**
+settings gaps hit their caps mid-implementation — both WIP-pushed (`46769f5a`,
+`089f3672`) on `issue/161-sessions-unread` / `issue/162-settings-gaps` with **no PR**,
+to be resumed, not restarted. Tester PR **#175** (master `3985d1e7` = 187 classes / 1329
+tests / 0 failures, transport 118/0, relay 46/46, four real gates exit 0; new gaps:
+`MoveToHermesRunner.kt:113` has no construction site, `HermesProfileCalls` still no
+caller) and architect PR **#178** (two must-fix defects filed as **#176** 403/500
+misclassified as "not a dashboard" and **#177** journal sequence race reproduced with
+two chats; five should-fix/notes in `docs/porting/architecture-tick-39.md`).
+**Next tick:** merge #175/#178/#179/#180 on green (close #158/#159 if their PRs carry the
+full acceptance), then follow **`docs/team/AGENT-REMEDIATION-PLAN.md`** strictly:
+1. Fix agent-introduced defects first: **#176** (`/api/status` 403/5xx classification),
+   **#177** (`MoveJournalDatabase` sequence race), **#174** (bot roster tap must open the
+   bot's canonical session, unblocked once #180/#158 merges).
+2. Wire stranded/dead-code features into production UI: **#154** (reopened — resume
+   `wt-t37-154` `6acd9751` and wire `BotProfileEditorScreen` into `BotsPreviewScreen`),
+   **#147** (unblocked — wire Move to Hermes Compose screen + Settings entry so the merged
+   #144/#145/#146 code has a production caller, then unblock #55), **#155** (unblock once
+   #180/#158 merges; resume `wt-t38-155` `71f1169e`).
+3. Execute **#181** (approved re-vendor of `HermesMobile/` to `v2.2.0` + gate re-baseline)
+   to unblock **#53** and **#62**.
+4. Resume WIP branches `issue/161-sessions-unread` (`wt-t39-161`) and `issue/162-settings-gaps`
+   (`wt-t39-162`) **one slice (1–2 checkboxes) at a time** — never attempt a 20-item epic in
+   a single subagent run. Do not redo merged rows; do not start #152.
+
+**Tick 40 (2026-12-03 02:20, job B):** released **`android-v1.1.20`** (versionCode 51, APK + AAB,
+prerelease) — the first release carrying the S1 sprint's user-visible work: #148 dashboard/webui
+detection + sign-in (`0d608ab0`), **#158 chat dials the `/api/ws` gateway** (`3f25ed6e`;
+`ChatHostSessionPolicy.ENABLED_BY_DEFAULT = true`, `HermexApplication.kt:193` injects the
+transport, so the F3/F4 rows' "wiring in #158" is now shipped), and #159 push enrollment prepares
+the host (`b125178d`). The first dispatch failed in `Test and build Android artifacts` on a test
+flake, not a product bug: `ChatRepositoryHostSessionTest > aNetworkPathChangeProbesTheOpenSocket`,
+1393 tests / 1 failed — its `awaitProbes` budget was 5 s against
+`HermesProbePolicy.DEADLINE_MILLIS = 8 s`. Repaired as **#186** (PR #189 `74a61f25`, merged
+`ab36c3b9`; test-only, 20/20 local class runs, JUnit `tests="5" failures="0" errors="0"`). The
+failed run created no tag (the tag is made in the publish job), so the **same** tag was
+re-dispatched. Verified from the published artifact: `aapt2 dump badging` →
+`versionCode='51' versionName='1.1.20'`, package `sk.stipecmv.hermex.pocket`; `apksigner` DN
+`CN=Hermex Pocket, O=StipecMV, C=SK`. Release queue is empty again: F8/F9 stay `in progress`;
+their remaining rows are ordinary work, not release gates. Do not redo merged rows (#148/#158/#159).
+
+**Tick 41 (2026-12-03 02:30, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+are `in progress` and **S2** (#160 + #153–#155) is not closed (#153 done, #154 PR #188 open,
+#155/#160 `status:todo`), so nothing qualifies. Newest release stays `android-v1.1.20`
+(versionCode 51, APK+AAB, verified tick 40); `build.gradle.kts` already `1.1.20`/51 — no
+duplicate bump. `master` CI green on the last code commit `ab36c3b9` (run `47009561541`);
+head `816775de` is docs-only. 0 open `priority:release-fix`. **Board drift fixed:** five
+closed issues still carried live status labels (#146/#153/#158 `status:doing`,
+#170/#186 `status:todo`) → relabelled `status:done`. Dependency audit: #147 `status:todo`
+(#146 closed) and #155 `status:todo` (#158 closed) are correctly unblocked; #55 stays
+blocked on #147, #53/#62 on #181. **Next:** rebase PR **#185** (re-vendor #181) — the only
+CONFLICTING PR and the critical path to 2.2.0; merge the six mergeable PRs
+(#182/#183/#184/#187/#188/#190). Do not redo merged rows.
+
+**Tick 41 (2026-12-03 02:05, job A):** tick 40 died on a provider balance error mid-flight, so
+its children's work was finished here instead of restarted. Committed and opened what was
+already written: **#182** (#176 — `HermesApiClient.hostStatus` body-classifies only a 401,
+403/5xx throw `ApiError.Http`; measured `AuthRepositoryTest` green, tester PASS), **#183**
+(#177 — `MoveJournalAppender` mutex; its new 3-chat regression test failed on a fixture gap —
+`Fixtures.init` registered reads for A and B only — fixed in `4f0d0c1`, `MoveToHermesRunnerTest`
+14/14), **#187** (#174 — gateway `profiles.list {include_sessions:true}` canonical chat),
+**#188** (#154 — persona editor reachable from the roster, save over `profiles.configure`),
+**#185** (#181 — re-vendor executed: 787 files, 3,267 xcstrings keys, 125 endpoints, gates
+re-baselined; merged `origin/master` into the branch and resolved `PHASES.md` so the PR is
+mergeable again), **#191** (#147 — Move screen, draft: state/VM tests still missing, full
+suite not run) and **#192** (#155 — bot model sheet, draft: four JVM test classes still
+missing). **#190** holds the tick-41 architecture briefs (Move metadata-only caveat, the
+`session.list {profile}` deep-link contract, bot-editor shapes) and **#184** the tick-41
+verification (master `3f25ed6e` = 196 classes / 1393 tests / 0 failures, lint 0, all gates
+exit 0; #158/#159 wiring verified, residual seams: `HermesSocketMoveCalls`,
+`HermesSocketHostTransport.forPageToken`). Issues #147/#154/#155/#174/#176/#177/#181 moved
+`status:todo` → `status:review`. **Next tick:** merge the green PRs (#184/#185/#187/#188/#190
+first, then #182/#183), then finish #191's and #192's tests, then #160–#163 one slice each.
+Do not redo merged rows; #55 unblocks only after #147 merges, #53/#62 after #181 (#185).
+
+**Tick 41 (2026-12-03 02:45, job A) — addendum:** merged **#182** (#176 — `/api/status`
+403/5xx are refusals), **#184** (tick-41 verification report), **#187** (#174 — canonical
+chat from `profiles.list`), **#190** (tick-41 architecture review); `origin/master` is
+`a1acbee8`. The two draft PRs #191 (#147 Move screen) and #192 (#155 bot model) failed the
+localization-copy gate on a bare chevron glyph — the object is a `symbol` parameter now
+(`f5454cdb`, `036252bc`), and #192 additionally merged `origin/master` (conflicts in
+`HermexApplication.kt` / `SessionListRoute.kt` resolved keeping both the canonical-chat read
+and the bot editor branch). #188 merged `origin/master` too, so all five open PRs are
+`MERGEABLE`; **CI was still running at tick close, so nothing else was merged — do not read
+"open PR" as "done"**. Still missing before ready: `MoveToHermesStateTest`/`ViewModelTest`
+(#191) and the four bot-model JVM test classes (#192).
+
+**Tick 42 (2026-12-03 03:00, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 are
+`in progress` and S2 is not closed (#153 done, #154 merged `c74a7fc4`, #155 PR #192 draft,
+#160 `status:todo`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode
+51, APK+AAB); `build.gradle.kts` already `1.1.20`/51 — no duplicate bump. **Master CI was red on
+both tick-41 merges** (`ae17782b` run `47012580591`, `a1acbee8` run `47012591060`):
+`ChatRepositoryHostSessionTest > aNetworkPathChangeProbesTheOpenSocket` — the #186 budget
+widening had not fixed it because the handover was replayed before the handshake and
+`HermesProbePolicy.mayProbe` dropped it, so the probe never started. Repair **#193** (`785326cc`,
+merged `817e7c3c`, test-only) emits the cellular path after `opening.await()`; 9 consecutive local
+class runs green (JUnit `tests="5" failures="0" errors="0`) and **master CI on `817e7c3c` =
+success (run `47014989195`)**. #186 was reopened with the evidence and re-closed by the PR. Board:
+closed #176/#174 relabelled `status:done`. **Next:** confirm CI on `bf7a78be`/`c74a7fc4` (merged
+#183/#188), then #191/#192 tests and #185 (#181); #55 unblocks after #147, #53/#62 after #181.
+Do not redo merged rows.

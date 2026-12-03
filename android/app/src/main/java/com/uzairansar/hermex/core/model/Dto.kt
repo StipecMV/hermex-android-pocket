@@ -46,6 +46,18 @@ data class LoginResponse(
     val error: String? = null,
 )
 
+/**
+ * `POST /api/auth/ws-ticket`: the single-use ticket an `/api/ws` upgrade presents as a
+ * subprotocol (iOS `HermesREST.gatewayUpgrade` reads `ticket`). Every field is optional and the
+ * shape tolerates extras, because an older dashboard may answer with only the ticket.
+ */
+@Serializable
+data class WsTicketResponse(
+    val ticket: String? = null,
+    @SerialName("expires_in") val expiresIn: Int? = null,
+    val error: String? = null,
+)
+
 @Serializable
 data class SessionsResponse(
     val sessions: List<SessionSummary>? = null,

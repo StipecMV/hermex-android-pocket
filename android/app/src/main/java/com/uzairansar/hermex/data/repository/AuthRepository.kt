@@ -107,30 +107,38 @@ class AuthRepository(
 
     /**
      * Reads the credential-free `GET /api/status` the way iOS's Add Server does: a dashboard
-     * answers with `auth_required`, anything else (a webui's 404, an HTML page) is no dashboard
-     * and returns null so the caller stays on the webui path. A 401/403 is classified by its body
-     * shape, as iOS `HermesConnection.publicStatus` does (#170): a body that decodes as a JSON
-     * object is the webui's own auth gate and also means no dashboard, while a body that is not
+     * answers with `auth_required`, anything that serves no such route (a 404, an HTML page) is no
+     * dashboard and returns null so the caller stays on the webui path. Only a 401 is classified by
+     * its body shape, as iOS `HermesConnection.publicStatus` does (#170): a body that decodes as a
+     * JSON object is the webui's own auth gate and also means no dashboard, while a body that is not
      * JSON comes from something in front of Hermes (an access proxy) and is rethrown as
-     * [ApiError.Http] carrying the server's reason.
+     * [ApiError.Http] carrying the server's reason. A 403, a 5xx or any other refused status is not
+     * a webui at all and reaches the caller as [ApiError.Http] (#176, `HermesConnection.swift`
+     * 655-665: `case let code: throw BotFailure.rejected(code)`).
      */
     private suspend fun probeHost(client: HermesApiClient): DetectedHost? {
         val reply = try {
             client.hostStatus()
         } catch (error: CancellationException) {
             throw error
+        } catch (error: ApiError.Http) {
+            // iOS `case 404: throw BotFailure.notDashboard`: the address serves no `/api/status`.
+            // Every other status is that server's own refusal and must not be mistaken for one.
+            if (error.statusCode == 404) return null
+            throw error
         } catch (_: Throwable) {
-            // Unreachable, timed out, a 404 or another failure: the webui path reports it.
+            // Unreachable or timed out: the webui path reports it.
             return null
         }
         val status = decodeHostStatus(reply.body)
         when (reply.statusCode) {
-            401, 403 -> {
-                status ?: throw ApiError.Http(reply.statusCode, reply.body)
+            200 -> Unit
+            401 -> {
+                status ?: throw ApiError.Http(401, reply.body)
                 return null
             }
-            200 -> Unit
-            else -> return null
+            // Unreachable: [HermesApiClient.hostStatus] already refused every other status.
+            else -> throw ApiError.Http(reply.statusCode, reply.body)
         }
         status ?: return null
         val methods = SignInMethods.offeredBy(status) ?: return null
@@ -202,6 +210,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = host.version,
+                        // The probe said dashboard, so chat may open the `/api/ws` gateway (#158).
+                        kind = ServerKind.Dashboard,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
@@ -247,6 +257,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = probe.version,
+                        // `/api/health` + `/api/auth/status`: the hermes-webui, which is SSE-only.
+                        kind = ServerKind.Webui,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account!!)
@@ -300,6 +312,8 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = probe.version,
+                        // `/api/health` + `/api/auth/status`: the hermes-webui, which is SSE-only.
+                        kind = ServerKind.Webui,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)

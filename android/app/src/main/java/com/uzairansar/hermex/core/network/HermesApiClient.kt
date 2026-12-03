@@ -33,10 +33,11 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * One answer from the public `GET /api/status`, its status code kept beside the body so the Add
- * Server probe can tell a 401/403 by the body's shape (iOS `HermesConnection.publicStatus`: a JSON
- * object is the webui's auth gate, anything else is something in front of Hermes). Every other
- * read hands its body to the typed decoder and hides a same-origin 401 behind
- * [ApiError.Unauthorized] (#170).
+ * Server probe can tell the webui's auth gate (a 401 whose body is a JSON object) from something
+ * in front of Hermes (iOS `HermesConnection.publicStatus`). Only a 401 travels this way: a 403,
+ * a 5xx and every other failed status is a refusal and surfaces as [ApiError.Http], never as the
+ * webui path. Every other read hands its body to the typed decoder and hides a same-origin 401
+ * behind [ApiError.Unauthorized] (#170).
  */
 data class HostStatusReply(val statusCode: Int, val body: String)
 
@@ -79,10 +80,13 @@ class HermesApiClient(
      * `HermesREST.status`). The path is a constant here, not an [Endpoint], because the vendored
      * `Endpoints.swift` keeps it in `HermesREST.swift` and endpoint parity compares path sets.
      *
-     * The status code travels with the body: a 401/403 from this public route is classified by
-     * its body shape (iOS `HermesConnection.publicStatus`), and the client-wide rule that turns a
-     * same-origin 401 into [ApiError.Unauthorized] before its body is read would hide it (#170).
-     * Every other failed status is still an [ApiError.Http] carrying the server's answer.
+     * The status code travels with the body for a 401 only: that is the one status
+     * `HermesConnection.publicStatus` classifies by its body shape (a JSON object is the webui's
+     * auth gate, anything else comes from something in front of Hermes), and the client-wide rule
+     * that turns a same-origin 401 into [ApiError.Unauthorized] before its body is read would hide
+     * it (#170). A 403, a 5xx and every other failed status is a refusal and stays an
+     * [ApiError.Http] carrying the server's answer, as `case let code: throw
+     * BotFailure.rejected(code)` does (#176).
      */
     suspend fun hostStatus(): HostStatusReply {
         val request = Request.Builder()
@@ -103,8 +107,9 @@ class HermesApiClient(
                     response.body.readLimited(MAX_ERROR_RESPONSE_BYTES, failOnOverflow = false)
                 }
                 val bytes = body.bytes
-                val refused = (response.code == 401 || response.code == 403) &&
-                    response.request.url.isSameOriginAs(baseUrl)
+                // Only a 401 is body-classified (iOS `HermesConnection.publicStatus`); a 403, a
+                // 5xx and every other failed status is a refusal, not a candidate webui (#176).
+                val refused = response.code == 401 && response.request.url.isSameOriginAs(baseUrl)
                 if (refused) {
                     HostStatusReply(response.code, bytes.decodeToString())
                 } else if (!response.isSuccessful) {
@@ -135,6 +140,17 @@ class HermesApiClient(
 
     /** `GET /api/auth/me`: the account a dashboard session cookie belongs to. */
     suspend fun authIdentity(): AuthIdentityResponse = requestPath(AUTH_IDENTITY_PATH, "GET", null)
+
+    /**
+     * `POST /api/auth/ws-ticket`: mints one single-use ticket for the `/api/ws` upgrade, the
+     * same call iOS `HermesConnection.gatewayUpgrade` makes before every socket (#158). The
+     * response's `ticket` is presented as the `hermes-gateway-ticket.<ticket>` subprotocol.
+     *
+     * A hermes-webui host has no such route and answers 404, which surfaces as
+     * [ApiError.Http]; callers treat any failure as "no socket on this host".
+     */
+    suspend fun wsTicket(): WsTicketResponse =
+        requestPath(WS_TICKET_PATH, "POST", EMPTY_JSON.toRequestBody(jsonMediaType))
 
     /** Client that never follows a redirect on its own, so credentials stay on one origin. */
     private val noRedirectClient: OkHttpClient = client.newBuilder()
@@ -839,12 +855,19 @@ class HermesApiClient(
     companion object {
         /**
          * Paths the vendored `Endpoints.swift` does not enumerate: `/api/status` lives in
-         * `HermesREST.swift` there, and `/auth/password-login` + `/api/auth/me` beside it. They
-         * stay constants so `ci/endpoint_parity.py`'s path-set equality still holds.
+         * `HermesREST.swift` there, and `/auth/password-login` + `/api/auth/me` + the ws-ticket
+         * beside it. They stay constants so `ci/endpoint_parity.py`'s path-set equality still
+         * holds — an `Endpoint` entry for any of them fails the gate.
          */
         private const val HOST_STATUS_PATH = "/api/status"
         private const val DASHBOARD_LOGIN_PATH = "/auth/password-login"
         private const val AUTH_IDENTITY_PATH = "/api/auth/me"
+
+        /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
+        private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
+
+        /** What iOS sends for a body-less POST (`Self.send("POST", url, [:])`): a JSON object. */
+        private const val EMPTY_JSON = "{}"
 
         private const val MAX_JSON_RESPONSE_BYTES = 16L * 1024L * 1024L
         private const val MAX_PREVIEW_RESPONSE_BYTES = 16L * 1024L * 1024L

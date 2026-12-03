@@ -26,7 +26,7 @@ class PushPairingStateTest {
         var state: PushPairingState = PushPairingState.Unpaired
         state = next(state, PushPairingEvent.Begin)
         state = next(state, PushPairingEvent.PermissionGranted)
-        state = next(state, PushPairingEvent.HostKeysRead(pairing))
+        state = next(state, PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)))
         return next(state, PushPairingEvent.DeviceTokenMinted("token-1"))
     }
 
@@ -36,14 +36,126 @@ class PushPairingStateTest {
         state = next(state, PushPairingEvent.Begin)
         assertEquals(PushPairingState.CheckingPermission, state)
         state = next(state, PushPairingEvent.PermissionGranted)
-        assertEquals(PushPairingState.ReadingHostKeys, state)
-        state = next(state, PushPairingEvent.HostKeysRead(pairing))
+        assertEquals(PushPairingState.ReadingHostState, state)
+        state = next(state, PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)))
         assertEquals(PushPairingState.AwaitingDeviceToken(pairing), state)
         state = next(state, PushPairingEvent.DeviceTokenMinted("token-1"))
         assertEquals(PushPairingState.Registering(pairing, "token-1"), state)
         state = next(state, PushPairingEvent.RelayAccepted)
         assertEquals(PushPairingState.Paired(pairing.withRegisteredToken("token-1")), state)
         assertTrue(PushPairingMachine.isStillPaired(state))
+    }
+
+    @Test
+    fun aHostThatOnlyLacksItsRelayAddressGetsNoInstallAndNoRestart() {
+        var state = next(PushPairingState.ReadingHostState, PushPairingEvent.HostStateRead(PushHostState.RelayUnset))
+        assertEquals(PushPairingState.PreparingHost(PushHostStep.RelayAddress, PushHostPlan.RelayOnly), state)
+        state = next(state, PushPairingEvent.RelayAddressSet)
+        assertEquals(
+            "the plugin re-reads the value, so the run goes straight back to the keys",
+            PushPairingState.ReadingHostKeys,
+            state,
+        )
+    }
+
+    @Test
+    fun aHostWithNoPluginWalksItsStepsInTheOnlyOrderItAccepts() {
+        var state = next(PushPairingState.ReadingHostState, PushPairingEvent.HostStateRead(PushHostState.NotInstalled))
+        assertEquals(PushPairingState.PreparingHost(PushHostStep.RelayAddress, PushHostPlan.Full), state)
+        state = next(state, PushPairingEvent.RelayAddressSet)
+        assertEquals(PushPairingState.PreparingHost(PushHostStep.Install, PushHostPlan.Full), state)
+        state = next(state, PushPairingEvent.PluginInstalled)
+        assertEquals(PushPairingState.PreparingHost(PushHostStep.Enable, PushHostPlan.Full), state)
+        state = next(state, PushPairingEvent.PluginEnabled)
+        assertEquals(PushPairingState.PreparingHost(PushHostStep.Restart, PushHostPlan.Full), state)
+        state = next(state, PushPairingEvent.GatewayRestarted)
+        assertEquals(PushPairingState.ReadingHostKeys, state)
+        assertEquals(
+            PushPairingState.AwaitingDeviceToken(pairing),
+            next(state, PushPairingEvent.HostKeysRead(pairing)),
+        )
+    }
+
+    @Test
+    fun aHostWriteThatRefusesEndsTheRunAtItsOwnStep() {
+        val preparing = next(
+            next(PushPairingState.ReadingHostState, PushPairingEvent.HostStateRead(PushHostState.NotInstalled)),
+            PushPairingEvent.RelayAddressSet,
+        )
+        assertEquals(
+            PushPairingState.Failed(
+                stage = PushPairingStage.Host,
+                failure = PushPairingFailure.HostRefused(500),
+                hostStep = PushHostStep.Install,
+            ),
+            next(preparing, PushPairingEvent.HostStepFailed(PushHostStep.Install, 500)),
+        )
+        assertEquals(
+            "a late failure for a step this run already finished cannot undo it",
+            preparing,
+            next(preparing, PushPairingEvent.HostStepFailed(PushHostStep.RelayAddress, 500)),
+        )
+        assertEquals(
+            "retrying a host failure asks the host what it needs now",
+            PushPairingState.ReadingHostState,
+            next(
+                next(preparing, PushPairingEvent.HostStepFailed(PushHostStep.Install, 500)),
+                PushPairingEvent.Retry,
+            ),
+        )
+    }
+
+    @Test
+    fun aPluginOnDiskButNotMountedNeedsTheDashboardRestarted() {
+        assertEquals(
+            PushPairingState.Failed(
+                stage = PushPairingStage.Host,
+                failure = PushPairingFailure.HostNotReady(PushRouteMissing.NotMounted),
+            ),
+            next(
+                PushPairingState.ReadingHostState,
+                PushPairingEvent.HostStateRead(PushHostState.NeedsDashboardRestart),
+            ),
+        )
+    }
+
+    @Test
+    fun aSharedPairingTurnsTheRelayOffWithoutThePluginWrite() {
+        val paired = next(registered(), PushPairingEvent.RelayAccepted)
+        var state = next(paired, PushPairingEvent.BeginDisable)
+        assertEquals(
+            PushPairingState.Disabling(pairing.withRegisteredToken("token-1"), PushDisableStep.Plugin),
+            state,
+        )
+        state = next(state, PushPairingEvent.PluginDisableSkipped)
+        assertEquals(
+            PushPairingState.Disabling(pairing.withRegisteredToken("token-1"), PushDisableStep.Relay),
+            state,
+        )
+        assertEquals(PushPairingState.Unpaired, next(state, PushPairingEvent.RelayRevoked))
+    }
+
+    @Test
+    fun aRefusedPluginDisableKeepsThePhonePaired() {
+        val paired = next(registered(), PushPairingEvent.RelayAccepted)
+        val refusing = next(
+            next(paired, PushPairingEvent.BeginDisable),
+            PushPairingEvent.HostStepFailed(step = null, status = 500),
+        )
+        assertEquals(
+            PushPairingState.Failed(
+                stage = PushPairingStage.DisablePlugin,
+                failure = PushPairingFailure.HostRefused(500),
+                candidate = pairing.withRegisteredToken("token-1"),
+            ),
+            refusing,
+        )
+        assertTrue(PushPairingMachine.isStillPaired(refusing))
+        assertEquals(
+            "the retry goes back to the plugin write that stopped",
+            PushPairingState.Disabling(pairing.withRegisteredToken("token-1"), PushDisableStep.Plugin),
+            next(refusing, PushPairingEvent.Retry),
+        )
     }
 
     @Test
@@ -185,20 +297,31 @@ class PushPairingStateTest {
         val disabling = next(paired, PushPairingEvent.BeginDisable)
         assertTrue(disabling is PushPairingState.Disabling)
         assertNull("keys are still recoverable while the relay call runs", PushPairingMachine.persistable(disabling))
-        assertEquals(PushPairingState.Unpaired, next(disabling, PushPairingEvent.RelayRevoked))
+        assertEquals(
+            "the relay cannot be told before the host stops sending",
+            disabling,
+            next(disabling, PushPairingEvent.RelayRevoked),
+        )
+        assertEquals(
+            PushPairingState.Unpaired,
+            next(next(disabling, PushPairingEvent.PluginDisabled), PushPairingEvent.RelayRevoked),
+        )
     }
 
     @Test
     fun aRefusedDisableChangesNothing() {
         val paired = next(registered(), PushPairingEvent.RelayAccepted)
-        val refused = next(next(paired, PushPairingEvent.BeginDisable), PushPairingEvent.RelayRevokeRefused(503))
+        val refused = next(
+            next(next(paired, PushPairingEvent.BeginDisable), PushPairingEvent.PluginDisabled),
+            PushPairingEvent.RelayRevokeRefused(503),
+        )
         assertEquals(
-            PushPairingState.Failed(PushPairingStage.Disable, PushPairingFailure.RelayRefused(503), pairing.withRegisteredToken("token-1")),
+            PushPairingState.Failed(PushPairingStage.DisableRelay, PushPairingFailure.RelayRefused(503), pairing.withRegisteredToken("token-1")),
             refused,
         )
         assertTrue("the host is still sending for this server", PushPairingMachine.isStillPaired(refused))
         assertEquals(
-            PushPairingState.Disabling(pairing.withRegisteredToken("token-1")),
+            PushPairingState.Disabling(pairing.withRegisteredToken("token-1"), PushDisableStep.Relay),
             next(refused, PushPairingEvent.Retry),
         )
     }
