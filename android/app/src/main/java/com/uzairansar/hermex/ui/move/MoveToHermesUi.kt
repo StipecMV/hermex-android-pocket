@@ -119,6 +119,11 @@ data class MoveStepRow(
     val detail: String? = null,
     /** The number iOS draws inside a current step's glyph. */
     val number: Int? = null,
+    /**
+     * The count a plural [title]'s `%lld` reads, resolved through the catalogue's plural resource
+     * (iOS resolves the same key with `String(localized:)`). Null for a title with no count.
+     */
+    val quantity: Int? = null,
 )
 
 /**
@@ -258,8 +263,10 @@ object MoveToHermesPresentation {
         if (report.foldersMissing.isNotEmpty()) {
             rows += MoveStepRow(
                 MoveStepState.Attention,
-                "${report.chatsMissingFolder} chats open without a folder",
-                "This host doesn't have a matching folder.",
+                // One folder write per chat, so the count is chats, not folders (iOS 6518fdcf).
+                "%lld chats open without a folder",
+                "This host doesn’t have a matching folder.",
+                quantity = report.chatsMissingFolder,
             )
         }
         if (report.recovered) {
