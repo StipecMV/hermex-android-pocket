@@ -369,7 +369,8 @@ F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.1
 `android-v1.1.20` (versionCode 51, APK+AAB); `build.gradle.kts` already `1.1.20`/51 and the tag
 exists — no duplicate bump. **Master CI on the newest code merge `e60fc74c` (#192, #155 per-bot
 model) = success** (run `47026907384`, 03:29Z); PR **#197** then merged as `a2871ac4` (03:33Z) and
-its push run is the next green to confirm. **Dependency/board audit:** 0 open PRs, 0 open
+its push run `47027248709` also **success** (03:38Z), so `master` is green through the newest code
+merge. **Dependency/board audit:** 0 open PRs, 0 open
 `priority:release-fix`, no closed issue carries a live `status:` label; #55/#53/#62 correctly
 `status:todo` (#147 and #181 merged), #152/#63/#113 correctly blocked (dependency approval /
 hardware + live key) — nothing to unblock. All `AGENT-REMEDIATION-PLAN.md` P0 items plus the P1
