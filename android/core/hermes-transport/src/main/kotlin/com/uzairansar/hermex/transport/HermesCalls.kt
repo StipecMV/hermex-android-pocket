@@ -222,6 +222,92 @@ object HermesCalls {
     }
 
     /**
+     * `display.status` (iOS `HermesCall.displayStatus`, `HermesCall.swift:46`, params at
+     * `:670`): `{profile}`. The answer is the app's `ScreenStatus`; `display.observe` carries the
+     * same fields plus a ticket and a viewer id.
+     */
+    fun displayStatus(profile: String): JsonObject = buildJsonObject {
+        put("profile", profile)
+    }
+
+    /**
+     * `display.observe` (iOS `HermesCall.displayObserve`, `HermesCall.swift:49`, params at
+     * `:674-677`): `{profile}`, plus `viewer_id` only when this connection already minted one —
+     * an id it minted comes back unchanged, any other gets a new one. The answer carries a
+     * single-use 30 s `ticket` and a `viewer_id`; a host with no screen running answers 5300.
+     */
+    fun displayObserve(profile: String, viewerId: String? = null): JsonObject = buildJsonObject {
+        put("profile", profile)
+        if (viewerId != null) put("viewer_id", viewerId)
+    }
+
+    /**
+     * `display.lease.acquire` (iOS `HermesCall.displayLeaseAcquire`, `HermesCall.swift:51`,
+     * params at `:678-679`): `{profile, viewer_id}`, both always present. The host refuses an id
+     * this connection did not mint, `viewer_mismatch`.
+     */
+    fun displayLeaseAcquire(profile: String, viewerId: String): JsonObject = buildJsonObject {
+        put("profile", profile)
+        put("viewer_id", viewerId)
+    }
+
+    /**
+     * `display.lease.release` (iOS `HermesCall.displayLeaseRelease`, `HermesCall.swift:55`,
+     * params at `:680-684`): `{profile, force: true}`, plus `viewer_id` when one is named.
+     * `force` is not conditional in iOS — it always rides the call, so a release from a
+     * connection that did not mint the id still lands (`ScreenSession.swift:938-939`). With no
+     * id the host clears any holder: the force Hand Back. Success is not proof: the caller reads
+     * the `lease` the reply carries.
+     */
+    fun displayLeaseRelease(profile: String, viewerId: String? = null): JsonObject = buildJsonObject {
+        put("profile", profile)
+        put("force", true)
+        if (viewerId != null) put("viewer_id", viewerId)
+    }
+
+    /**
+     * `display.start` (iOS `HermesCall.displayStart`, `HermesCall.swift:58`, params at `:670`):
+     * `{profile}`. Answers the status fields once the desktop is up, which can take 15 s or more;
+     * a refusal such as too little memory is 5300 with the host's own message.
+     */
+    fun displayStart(profile: String): JsonObject = buildJsonObject {
+        put("profile", profile)
+    }
+
+    /**
+     * `display.stop` (iOS `HermesCall.displayStop`, `HermesCall.swift:61`, params at
+     * `:672-673`): `{profile}`, and `force: true` only when forcing — unlike a release, iOS omits
+     * the key otherwise. The host refuses with `viewer_mismatch` while a person holds it, unless
+     * forced. Answers the status fields plus `stopped`.
+     */
+    fun displayStop(profile: String, force: Boolean = false): JsonObject = buildJsonObject {
+        put("profile", profile)
+        if (force) put("force", true)
+    }
+
+    /** The host's code for a method it does not have; every `display.*` call can answer it (-32601). */
+    const val ERROR_METHOD_NOT_FOUND = -32601
+
+    /** Every `display.*` failure is this code; a refusal adds `data.code` (`ScreenSession.swift:20-22`). */
+    const val ERROR_DISPLAY = 5300
+
+    /**
+     * iOS `HermesCall.isValid` for the `display.*` calls (`HermesCall.swift:917-924`): no empty
+     * profile, and a viewer id that is neither blank nor the empty string when the call carries
+     * one. Null is a different thing from empty to the host — [displayObserve] and
+     * [displayLeaseRelease] leave the key out entirely.
+     */
+    fun isDisplayCallAdmissible(method: String, profile: String, viewerId: String? = null): Boolean {
+        if (profile.isEmpty()) return false
+        return when (method) {
+            HermesMethod.DisplayLeaseAcquire -> !viewerId.isNullOrEmpty()
+            HermesMethod.DisplayObserve, HermesMethod.DisplayLeaseRelease -> viewerId == null || viewerId.isNotEmpty()
+            HermesMethod.DisplayStatus, HermesMethod.DisplayStart, HermesMethod.DisplayStop -> true
+            else -> false
+        }
+    }
+
+    /**
      * `session.mutate` (iOS `HermesCall.SessionMutation.params`): the one fenced edit a canonical
      * host takes in place of the dashboard's rename, delete and branch calls. `expected_revision`
      * comes from the session's own snapshot; every edit but a rename carries the snapshot's
