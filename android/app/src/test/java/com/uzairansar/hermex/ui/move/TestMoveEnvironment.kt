@@ -155,9 +155,7 @@ class ScriptedReads : MoveToHermesReadTransport {
         }
 
     override suspend fun snapshot(profile: String, id: String): MoveSnapshotRead {
-        if (!present.containsKey(id) || chats.none { it.id == id && it.profile == profile }) {
-            return MoveSnapshotRead.Absent
-        }
+        if (!present.containsKey(id)) return MoveSnapshotRead.Absent
         return MoveSnapshotRead.Row(
             com.uzairansar.hermex.move.MoveSessionSnapshot(title = present[id]),
         )

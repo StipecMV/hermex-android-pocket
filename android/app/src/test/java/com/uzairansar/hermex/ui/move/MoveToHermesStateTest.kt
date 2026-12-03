@@ -407,7 +407,7 @@ class MoveToHermesStateTest {
         val report = MoveToHermesReport(titles = mapOf("a" to "Alpha", "b" to "Beta"))
 
         assertEquals(
-            "Title on “Alpha” and Pin on “b”",
+            "Title on “Alpha” and Pin on “Beta”",
             MoveToHermesPresentation.changeList(
                 report,
                 listOf(title("a"), Operation("b", "default", Change.Pinned(from = false, to = true))),

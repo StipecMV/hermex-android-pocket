@@ -15,7 +15,7 @@ import com.uzairansar.hermex.move.MoveToHermesScan
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,7 +54,7 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         val state = model.state.value
         assertEquals(MoveToHermesScreen.ChooseHost, state.screen)
@@ -70,7 +70,7 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(other, model.state.value.destination)
         assertEquals(MoveToHermesScreen.Paused(MovePause.WorkLeft), model.state.value.screen)
@@ -81,10 +81,10 @@ class MoveToHermesViewModelTest {
         val environment = TestMoveEnvironment(source)
         val model = startMove(environment)
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         model.choose(source)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.ChooseHost, model.state.value.screen)
         assertNull(model.state.value.destination)
@@ -100,9 +100,9 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Checking, model.state.value.screen)
         assertEquals("Check the address.", model.state.value.checking.hostError)
@@ -110,7 +110,7 @@ class MoveToHermesViewModelTest {
 
         environment.profilesError = null
         model.retryScan()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Review, model.state.value.screen)
         assertTrue(model.state.value.checking.signedIn)
@@ -124,9 +124,9 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Checking, model.state.value.screen)
         assertEquals("Couldn't read Hermes's Profiles. Try again.", model.state.value.checking.hostError)
@@ -139,9 +139,9 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Checking, model.state.value.screen)
         assertTrue(model.state.value.checking.sourceFailed)
@@ -153,8 +153,8 @@ class MoveToHermesViewModelTest {
     fun `review counts where the chats are and preselects a same-named or default Profile`() = runTest {
         val environment = TestMoveEnvironment(source)
         environment.destinationProfiles = listOf(
-            com.uzairansar.hermex.move.MoveDestinationProfile("default", isDefault = true),
-            com.uzairansar.hermex.move.MoveDestinationProfile("work"),
+            MoveDestinationProfile("default", isDefault = true),
+            MoveDestinationProfile("personal"),
         )
         environment.reads.chats = listOf(
             sourceChat("a", "default", "Alpha"),
@@ -164,9 +164,9 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         val state = model.state.value
         val review = state.review!!
@@ -193,15 +193,15 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("default", model.unchosenProfile())
         assertEquals(MoveReviewCountsUi(), model.state.value.review!!.counts)
 
         model.move()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Review, model.state.value.screen)
         assertTrue(environment.runners.isEmpty())
@@ -224,15 +224,15 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
         model.move()
 
         // iOS marks the pass running before its first request (A3).
         assertEquals(MoveToHermesScreen.Progress(null), model.state.value.screen)
 
-        advanceUntilIdle()
+        runCurrent()
 
         val screen = model.state.value.screen as MoveToHermesScreen.Finished
         assertEquals(1, screen.report.changesApplied)
@@ -253,7 +253,7 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Paused(MovePause.WorkLeft), model.state.value.screen)
         val snapshot = model.state.value.snapshot!!
@@ -262,7 +262,7 @@ class MoveToHermesViewModelTest {
         assertEquals(1, snapshot.unplanned)
 
         model.resume()
-        advanceUntilIdle()
+        runCurrent()
 
         val report = (model.state.value.screen as MoveToHermesScreen.Finished).report
         assertEquals(1, report.changesApplied)
@@ -276,9 +276,9 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.finishEarly()
-        advanceUntilIdle()
+        runCurrent()
 
         val report = (model.state.value.screen as MoveToHermesScreen.Finished).report
         assertTrue(report.finishedEarly)
@@ -296,7 +296,7 @@ class MoveToHermesViewModelTest {
 
         val model = startMove(environment)
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Finished(saved), model.state.value.screen)
     }
@@ -311,13 +311,13 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Paused(MovePause.Damaged), model.state.value.screen)
         assertEquals(destination, model.state.value.destination)
 
         model.startOver()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Review, model.state.value.screen)
         assertFalse(environment.storage.damaged)
@@ -331,7 +331,7 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Paused(MovePause.Unreadable), model.state.value.screen)
         assertTrue(environment.writes.calls.isEmpty())
@@ -346,13 +346,13 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         environment.running = setOf("a")
         model.move()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Refused(MoveRefusal.Running(1)), model.state.value.screen)
         assertTrue(environment.writes.calls.isEmpty())
@@ -365,13 +365,13 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         environment.running = null
         model.move()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Refused(MoveRefusal.SourceUnreadable), model.state.value.screen)
         assertTrue(environment.writes.calls.isEmpty())
@@ -386,14 +386,14 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
 
         val key = environment.key(destination)
         assertTrue(MoveJournalClaims.claim(key))
         model.move()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(
             MoveToHermesScreen.CouldNotStart(MoveStartFailure.ALREADY_STARTED),
@@ -411,11 +411,11 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
         model.move()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(
             MoveToHermesScreen.CouldNotStart(MoveStartFailure.JOURNAL),
@@ -433,7 +433,7 @@ class MoveToHermesViewModelTest {
 
         model.open()
         model.close()
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(MoveToHermesScreen.Loading, model.state.value.screen)
         assertEquals(1, environment.releases)
@@ -447,7 +447,7 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.close()
 
         assertTrue(environment.storage.reviews.containsKey(key.id))
@@ -463,11 +463,11 @@ class MoveToHermesViewModelTest {
         val model = startMove(environment)
 
         model.open()
-        advanceUntilIdle()
+        runCurrent()
         model.choose(destination)
-        advanceUntilIdle()
+        runCurrent()
         model.move()
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(model.state.value.screen is MoveToHermesScreen.Finished)
 
         model.done()
