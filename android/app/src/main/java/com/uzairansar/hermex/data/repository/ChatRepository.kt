@@ -51,6 +51,7 @@ import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionSnapshot
 import com.uzairansar.hermex.data.transport.HostSessionState
+import com.uzairansar.hermex.data.transport.ServerRequestReply
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesNetworkPath
 import com.uzairansar.hermex.transport.HermesServerFrame
@@ -310,6 +311,15 @@ class ChatRepository(
      */
     fun respondToHostRequest(requestId: String, result: JsonObject): Boolean =
         hostSession?.respondToRequest(requestId, result) ?: false
+
+    /**
+     * Writes a server-request answer that expects a receipt (`request.answer`,
+     * `approval.respond`, a batch's `clarify.lock`) and returns the host's reply (iOS
+     * `HermesGateway.send`). [ServerRequestReply.Uncertain] when no session is attached or the
+     * socket cannot carry it, so the card warns instead of claiming the answer landed.
+     */
+    suspend fun answerHostServerRequest(method: String, params: JsonObject): ServerRequestReply =
+        hostSession?.answerRequest(method, params) ?: ServerRequestReply.Uncertain
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)

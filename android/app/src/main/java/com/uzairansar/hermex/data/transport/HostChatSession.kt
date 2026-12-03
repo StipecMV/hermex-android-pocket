@@ -116,7 +116,8 @@ class HostChatSession(
      * `clarify`, a Desktop task), in arrival order. iOS forwards them from `consume` before its
      * call bookkeeping (`HermesGateway.swift:498-502`); here they take their own flow so an
      * event's replay window never sees them. A request for another session still arrives: the
-     * caller classifies it (`BotServerRequest`), which is where iOS's `session_id` check lives.
+     * chat classifies it (`BotServerRequest`) and drops the mismatch, which is where iOS's
+     * `session_id` check lives (`ChatViewModel.applyHostServerRequest`).
      */
     private val _serverRequests = MutableSharedFlow<HermesServerFrame.ServerRequest>(
         extraBufferCapacity = EVENT_BUFFER,
@@ -227,6 +228,37 @@ class HostChatSession(
     fun respondToRequest(requestId: String, result: JsonObject): Boolean = synchronized(lock) {
         if (closing || target == null) return false
         transport.respond(requestId, result)
+    }
+
+    /**
+     * Writes one server-request answer that expects a receipt and waits for the host's reply
+     * (iOS `HermesConversation.answer`'s `send`, `HermesGateway.send`): `request.answer`,
+     * `approval.respond` and a batch's `clarify.lock` all answer this way. A socket that cannot
+     * carry the write, or a host that refuses it, is [ServerRequestReply.Uncertain] — the phone
+     * never resends on a guess.
+     */
+    suspend fun answerRequest(method: String, params: JsonObject): ServerRequestReply {
+        val settled = AtomicBoolean(false)
+        return suspendCancellableCoroutine { continuation ->
+            fun settle(reply: ServerRequestReply) {
+                if (settled.compareAndSet(false, true)) continuation.resume(reply)
+            }
+            val writable = synchronized(lock) {
+                if (closing || target == null) return@synchronized false
+                transport.send(method, params) { frame ->
+                    when (frame) {
+                        is HermesServerFrame.Response -> settle(
+                            ServerRequestReply.Replied(frame.result as? JsonObject ?: JsonObject(emptyMap())),
+                        )
+
+                        is HermesServerFrame.Failure -> settle(ServerRequestReply.Uncertain)
+                        is HermesServerFrame.Event -> Unit
+                        is HermesServerFrame.ServerRequest -> Unit
+                    }
+                } != null
+            }
+            if (!writable) settle(ServerRequestReply.Uncertain)
+        }
     }
 
     override fun onState(state: HermesTransportState) {

@@ -22,6 +22,11 @@ import com.uzairansar.hermex.data.repository.KanbanRepository
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
+import com.uzairansar.hermex.data.screen.BitmapRfbJpegDecoder
+import com.uzairansar.hermex.data.screen.OkHttpRfbSocket
+import com.uzairansar.hermex.data.screen.ScreenEnvironment
+import com.uzairansar.hermex.data.screen.ScreenHoldStore
+import com.uzairansar.hermex.data.screen.ScreenHostClient
 import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
@@ -311,6 +316,39 @@ class AppContainer(private val application: Application) {
     private fun moveServerUrl(server: com.uzairansar.hermex.data.secure.ServerAccount): HttpUrl =
         server.urlString.toHttpUrlOrNull()
             ?: throw IllegalArgumentException("${server.id} is not a server URL.")
+
+    /**
+     * The Screen route's dependencies for one Profile on [baseUrl] (#157): the host socket iOS's
+     * `BotClient` gives `ScreenSession`, the dashboard's own screen routes, the platform JPEG
+     * decoder, the encrypted holds and the stream's socket. One instance per screen, so the
+     * screen it opens closes only its own socket.
+     *
+     * [title] is what the header calls the desktop: the Profile's name, as `PluginsView` passes
+     * `profile.name` to iOS `ScreenView` (`PluginsView.swift:75`).
+     */
+    internal fun screenEnvironment(baseUrl: HttpUrl, profile: String, title: String): ScreenEnvironment {
+        val client = apiClient(baseUrl)
+        return ScreenEnvironment(
+            profile = profile,
+            title = title,
+            serverKey = ServerRegistry.normalizedId(baseUrl),
+            holds = screenHolds,
+            socketFactory = { url -> OkHttpRfbSocket.open(okHttpClient, url) },
+            callsFactory = { onLeaseEvent ->
+                ScreenHostClient(
+                    transport = hostSocketTransport(client, baseUrl),
+                    api = client,
+                    baseUrl = baseUrl.toString(),
+                    profile = profile,
+                    jpegDecoder = BitmapRfbJpegDecoder,
+                    onLeaseEvent = onLeaseEvent,
+                )
+            },
+        )
+    }
+
+    /** One hold store for the app, as iOS `ScreenHoldStore.shared` (`ScreenControl.swift:49`). */
+    private val screenHolds by lazy { ScreenHoldStore(secretStore) }
 
     /** The Move journal's own database: a cache prune must never discard a resume journal. */
     private val moveJournalDatabase by lazy { MoveJournalDatabase.create(application) }

@@ -49,10 +49,17 @@ import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.data.transport.HostSessionState
+import com.uzairansar.hermex.data.transport.ServerRequestReply
+import com.uzairansar.hermex.transport.HermesCalls
 import com.uzairansar.hermex.transport.HermesEvent
+import com.uzairansar.hermex.transport.HermesFence
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
+import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
+import com.uzairansar.hermex.ui.bots.BotQuestionRequest
+import com.uzairansar.hermex.ui.bots.BotRequestResolution
 import com.uzairansar.hermex.ui.bots.BotServerRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -71,8 +78,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.io.InputStream
@@ -333,13 +344,22 @@ data class ChatUiState(
     /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
     val hostPrompt: HostPrompt? = null,
     /**
-     * A server→client request the host is blocked on — `sudo`, `secret`, a Desktop task
-     * (iOS `BotPendingRequest`, issue #223). It takes the transcript's request slot beside
-     * the approval and clarification cards.
+     * A server→client request the host is blocked on — `sudo`, `secret`, an `approval`, a
+     * `clarify`, a Desktop task (iOS `BotServerRequest`, issue #241). It takes the
+     * transcript's request slot beside the approval and clarification cards, keyed by the
+     * envelope the host named so `request.cancel` can withdraw exactly it.
      */
-    val pendingServerRequest: BotPendingRequest? = null,
-    /** True while a server request's answer is being written, so its card stops acting. */
-    val isAnsweringServerRequest: Boolean = false,
+    val pendingServerRequest: BotServerRequest? = null,
+    /** The request whose answer is in flight, so its card stops acting (iOS `answeringRequestID`). */
+    val answeringServerRequestId: String? = null,
+    /** The verdict the request's card shows, scoped to the request it describes. */
+    val serverRequestResolution: BotRequestResolution? = null,
+    /** True when the attached host speaks the canonical protocol (iOS `wire.speaksCanonicalProtocol`). */
+    val isHostSessionCanonical: Boolean = false,
+    /** The session the host attached, which a request's `session_id` must name to be this chat's. */
+    val hostSessionId: String? = null,
+    /** The profile the host session resumed on, which a prompt's fence names (iOS `target.profile`). */
+    val hostSessionProfile: String? = null,
     /**
      * The note the host's withdrawn request left at the transcript's end (iOS
      * `BotRequestWithdrawalNote`). Nil while no card was withdrawn.
@@ -699,7 +719,7 @@ class ChatViewModel internal constructor(
      * cancel this phone never showed changes nothing.
      */
     private fun applyHostRequestCancel(event: HermesEvent.RequestCancel) {
-        clearServerRequest(event.id)
+        clearServerRequest(event)
         val withdrawal = hostPrompts.withdraw(event, isStoppingHere = isStoppingHere) ?: return
         applyHostPrompt(null)
         _state.update { it.copy(requestWithdrawal = withdrawal) }
@@ -732,70 +752,242 @@ class ChatViewModel internal constructor(
     }
 
     /**
-     * A server→client request the host is blocked on (`sudo`, `secret`, a Desktop task):
-     * issue #223, iOS `BotServerRequest`. The card takes the transcript's request slot.
+     * A server→client request the host is blocked on (`sudo`, `secret`, `approval`,
+     * `clarify`, a Desktop task): issue #241, iOS `HermesChatRequests.receive`
+     * (`Features/Chat/HermesChatRequests.swift:497-507`).
      *
-     * A method this build has no card for — `connector`, `mcp`, a password vault — is
-     * dropped without a reply, as iOS keeps `pending` nil and never answers it: a write from
-     * the phone would pre-empt the Desktop window that can.
+     * The request is this chat's only when its `session_id` names the attached session: a
+     * request another session of the same socket raised is dropped silently, before any state
+     * is touched (iOS `request.sessionID == engine.runtime`). A method this build has no card
+     * for — `connector`, `mcp`, a password vault — is dropped without a reply, as iOS keeps
+     * `pending` nil and never answers it: a write from the phone would pre-empt the Desktop
+     * window that can.
      */
     fun applyHostServerRequest(frame: HermesServerFrame.ServerRequest) {
         val request = BotServerRequest.from(frame) ?: return
+        if (request.sessionId != activeHostSessionId) return
+        // All four card kinds arrive this way: iOS `HermesCanonicalPrompts.envelope` projects a
+        // canonical `approval.request` / `clarify.request` into exactly this server-request
+        // shape, so `HermesChatRequests.open` has one list and one card path for every prompt,
+        // legacy or canonical. A connection operation is an event plus an RPC, never a server
+        // request (iOS `BotServerRequest` never classifies a frame into one either).
         val pending = when (val card = request.pending) {
-            // Approvals and questions keep their own prompt slot (`HostPromptCoordinator`),
-            // which owns the answer shape `approval.respond` / `clarify.respond` expects.
-            // Rendering them here as well would be the second implementation this slice
-            // retires, not a new feature.
-            is BotPendingRequest.Credential, is BotPendingRequest.DesktopTask -> card
-            is BotPendingRequest.Approval, is BotPendingRequest.Question -> return
-            // A connection operation is an event plus an RPC, never a server request: iOS
-            // `BotServerRequest` never classifies a frame into it either.
-            is BotPendingRequest.Connection -> return
-            null -> return
+            is BotPendingRequest.Connection, null -> return
+            else -> card
         }
         _state.update {
             it.copy(
-                pendingServerRequest = pending,
-                isAnsweringServerRequest = false,
-                // A new request is not the verdict on the last one.
+                pendingServerRequest = request,
+                answeringServerRequestId = null,
+                // A verdict belongs to the request it describes: one for another id says
+                // nothing about this card (iOS `BotRequestResolution`'s scoping).
+                serverRequestResolution = it.serverRequestResolution
+                    ?.takeIf { resolution -> resolution.requestId == pending.requestId },
                 error = null,
             )
         }
     }
 
     /**
-     * Answers the credential prompt on screen with `request.answer`'s `{value}` result
-     * (iOS `HermesConversation.answer(.value)`); an empty value is the host's skip.
+     * Answers the credential prompt on screen with the host's expected result — `{value}` for
+     * a sudo password or secret (iOS `HermesConversation.answer(.value)`); an empty value is
+     * the host's skip.
      */
     fun answerServerRequest(value: String) {
-        val credential = _state.value.pendingServerRequest as? BotPendingRequest.Credential ?: return
-        writeServerRequestAnswer(credential.requestId, buildJsonObject { put("value", value) })
-    }
-
-    /** The credential card's Skip: the host's documented empty answer. */
-    fun skipServerRequest() = answerServerRequest("")
-
-    /**
-     * Writes the bare response frame and lets the card go; no reply comes back, so the
-     * write is the answer (iOS `HermesGateway.respond(toRequest:)`).
-     */
-    private fun writeServerRequestAnswer(requestId: String, result: JsonObject) {
-        if (_state.value.isAnsweringServerRequest) return
-        _state.update { it.copy(isAnsweringServerRequest = true, error = null) }
-        if (!repository.respondToHostRequest(requestId, result)) {
-            _state.update { it.copy(isAnsweringServerRequest = false, error = HOST_PROMPT_UNWIRED) }
-            return
+        val request = _state.value.pendingServerRequest ?: return
+        if (request.pending !is BotPendingRequest.Credential) return
+        answerServerRequestCard(request) {
+            proxyServerRequestAnswer(request.id, buildJsonObject { put("value", value) }).outcome()
         }
-        _state.update { it.copy(pendingServerRequest = null, isAnsweringServerRequest = false) }
     }
 
     /**
-     * The host withdrew a request (`request.cancel`): a server-request card addressed by
-     * that envelope id leaves without an answer.
+     * Answers the approval card on screen (iOS `HermesConversation.answer(.approval)`):
+     * `approval.respond` by the queue id the approval carries, with the envelope's fence when
+     * the host sent one. The reply's `resolved` count is the verdict — zero means the queue no
+     * longer held it, and a missing or negative count is no verdict at all.
      */
-    private fun clearServerRequest(id: String) {
-        if (_state.value.pendingServerRequest?.requestId != id) return
-        _state.update { it.copy(pendingServerRequest = null, isAnsweringServerRequest = false) }
+    fun approveServerRequest(choice: BotApprovalRequest.Choice) {
+        val request = _state.value.pendingServerRequest ?: return
+        val approval = (request.pending as? BotPendingRequest.Approval)?.approval ?: return
+        answerServerRequestCard(request) {
+            val reply = repository.answerHostServerRequest(
+                HermesMethod.ApprovalRespond,
+                HermesCalls.approvalRespond(
+                    sessionId = sessionId,
+                    requestId = approval.requestId,
+                    choice = choice.wire,
+                    fence = serverRequestFence(request),
+                ),
+            )
+            val resolved = reply.resultOrNull()?.int("resolved")
+            when {
+                resolved == null || resolved < 0 -> BotRequestResolution.Outcome.Uncertain
+                resolved > 0 -> BotRequestResolution.Outcome.Answered
+                else -> BotRequestResolution.Outcome.AlreadyResolved
+            }
+        }
+    }
+
+    /**
+     * Answers the question card on screen (iOS `HermesChatRequests.answerQuestion`): a batch
+     * sends one answer per outstanding `qid`, the unkeyed single question one answer.
+     */
+    fun answerServerRequestQuestions(answers: List<BotQuestionAnswer>) {
+        val request = _state.value.pendingServerRequest ?: return
+        val question = (request.pending as? BotPendingRequest.Question)?.question ?: return
+        if (!question.accepts(answers)) return
+        answerServerRequestCard(request) { deliverQuestionAnswers(question, answers) }
+    }
+
+    /**
+     * The card's Skip: a credential prompt's empty value, or a question's empty answers.
+     *
+     * iOS `skipQuestion` locks one empty answer per outstanding batch question — a bare empty
+     * answer would cancel the whole batch — and sends one empty `request.answer` for a single
+     * question.
+     */
+    fun skipServerRequest() {
+        val request = _state.value.pendingServerRequest ?: return
+        when (val pending = request.pending) {
+            is BotPendingRequest.Credential -> answerServerRequest("")
+            is BotPendingRequest.Question -> {
+                val question = pending.question
+                val answers = if (question.isBatch) {
+                    question.questions.filter { !it.isAnswered }
+                        .mapNotNull { item -> item.wireId?.let { BotQuestionAnswer(it, "") } }
+                } else {
+                    listOf(BotQuestionAnswer(null, ""))
+                }
+                if (answers.isEmpty()) return
+                answerServerRequestCard(request) { deliverQuestionAnswers(question, answers) }
+            }
+
+            else -> Unit
+        }
+    }
+
+    /** The session a request must name to be this chat's: the attached one, else the chat's own. */
+    private val activeHostSessionId: String
+        get() = _state.value.hostSessionId ?: sessionId
+
+    /**
+     * Writes one server-request answer and applies the host's verdict (iOS
+     * `HermesChatRequests.deliver`): the card stays where it is, showing the outcome keyed by
+     * its request id, and an uncertain verdict leaves it answerable — the phone never resends.
+     * A nil outcome is a batch the host still holds questions of: no verdict, card unchanged.
+     */
+    private fun answerServerRequestCard(
+        request: BotServerRequest,
+        answer: suspend () -> BotRequestResolution.Outcome?,
+    ) {
+        val pending = request.pending ?: return
+        val state = _state.value
+        if (state.pendingServerRequest?.id != request.id) return
+        if (state.answeringServerRequestId != null) return
+        if (state.serverRequestResolution?.blocksFurtherAnswers == true) return
+        _state.update { it.copy(answeringServerRequestId = pending.requestId, error = null) }
+        viewModelScope.launch {
+            val outcome = runSuspendCatching { answer() }
+                .getOrElse { BotRequestResolution.Outcome.Uncertain }
+            _state.update { current ->
+                current.copy(
+                    answeringServerRequestId = null,
+                    serverRequestResolution = outcome
+                        ?.takeIf { current.pendingServerRequest?.pending?.requestId == pending.requestId }
+                        ?.let { BotRequestResolution(pending.requestId, it) },
+                )
+            }
+        }
+    }
+
+    /**
+     * One answer through the dialect the attached host speaks (iOS `HermesConversation.answer`'s
+     * `proxy`): the bare response frame on a canonical host, whose write is the answer, and
+     * `request.answer` on a dashboard that reads a call — the only shape that replies `ok` or
+     * `expired`.
+     */
+    private suspend fun proxyServerRequestAnswer(requestId: String, result: JsonObject): ServerRequestReply =
+        if (_state.value.isHostSessionCanonical) {
+            if (repository.respondToHostRequest(requestId, result)) {
+                ServerRequestReply.Replied(buildJsonObject { put("status", "ok") })
+            } else {
+                ServerRequestReply.Uncertain
+            }
+        } else {
+            repository.answerHostServerRequest(
+                HermesMethod.RequestAnswer,
+                HermesCalls.requestAnswer(requestId, result),
+            )
+        }
+
+    /**
+     * One batch's answers, in order (iOS `HermesConversation.answer`'s `.questions`): a keyed
+     * answer locks its question with `clarify.lock`, the unkeyed single question goes through
+     * the `request.answer` proxy. An `expired` receipt ends the batch as already resolved; a
+     * batch the host still holds questions of returns no verdict.
+     */
+    private suspend fun deliverQuestionAnswers(
+        question: BotQuestionRequest,
+        answers: List<BotQuestionAnswer>,
+    ): BotRequestResolution.Outcome? {
+        for (answer in answers) {
+            val questionId = answer.questionId
+            val reply = if (questionId != null) {
+                repository.answerHostServerRequest(
+                    HermesMethod.ClarifyLock,
+                    HermesCalls.clarifyLock(question.requestId, questionId, answer.text),
+                )
+            } else {
+                proxyServerRequestAnswer(question.requestId, buildJsonObject { put("answer", answer.text) })
+            }
+            val result = reply.resultOrNull() ?: return BotRequestResolution.Outcome.Uncertain
+            // A late answer to a prompt the host already dropped: nothing was locked.
+            if (result.status() == "expired") return BotRequestResolution.Outcome.AlreadyResolved
+            if (questionId != null) {
+                val remaining = result.remaining() ?: return BotRequestResolution.Outcome.Uncertain
+                if (remaining.isEmpty()) return BotRequestResolution.Outcome.Answered
+                // Another client may have locked the tail already; the owner reconciles.
+                if (answer == answers.last()) return null
+            }
+        }
+        return BotRequestResolution.Outcome.Answered
+    }
+
+    /** The fence an answer echoes when the envelope carried an `execution_generation`. */
+    private fun serverRequestFence(request: BotServerRequest): HermesFence? {
+        val generation = request.executionGeneration ?: return null
+        val profile = _state.value.hostSessionProfile ?: return null
+        return HermesFence(profile = profile, generation = generation)
+    }
+
+    /** The host's reply object, or null when the write never got one. */
+    private fun ServerRequestReply.resultOrNull(): JsonObject? =
+        (this as? ServerRequestReply.Replied)?.result
+
+    /** iOS `answer(.value)`'s proxy: `ok` and `expired` are verdicts, anything else is not. */
+    private fun ServerRequestReply.outcome(): BotRequestResolution.Outcome =
+        BotRequestResolution.Outcome.fromReceipt(resultOrNull()?.status())
+
+    /** A reply's `status`, trimmed: the host's own word for what happened. */
+    private fun JsonObject.status(): String? =
+        (this["status"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** A batch `clarify.lock` reply's `remaining` qids, or null when it sent none. */
+    private fun JsonObject.remaining(): JsonArray? = this["remaining"] as? JsonArray
+
+    /** An integer the host answered, or null for anything that is not one. */
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+
+    /**
+     * The host withdrew a request (`request.cancel`): a server-request card leaves only when
+     * both the envelope id and method name it, exactly as iOS `HermesChatRequests.cancel`
+     * matches the row.
+     */
+    private fun clearServerRequest(event: HermesEvent.RequestCancel) {
+        val request = _state.value.pendingServerRequest ?: return
+        if (request.id != event.id || request.method != event.method) return
+        _state.update { it.copy(pendingServerRequest = null, answeringServerRequestId = null, serverRequestResolution = null) }
     }
 
     /** Sends one answer on the host socket and lets the card go; `clarify.settled` confirms it. */
@@ -1210,10 +1402,19 @@ class ChatViewModel internal constructor(
                     _state.update { it.withRetainedFailure(snapshot.result) }
                 }
             },
+            // The dialect and identity the host attached with: a request's `session_id` must name
+            // the session, and an answer's shape depends on the protocol it speaks (#242).
             viewModelScope.launch {
-                repository.hostSessionState.collect { sessionState ->
-                    val attached = sessionState is HostSessionState.Attached
-                    _state.update { if (it.hostAttached == attached) it else it.copy(hostAttached = attached) }
+                repository.hostSessionState.collect { hostState ->
+                    val attached = hostState as? HostSessionState.Attached
+                    _state.update {
+                        it.copy(
+                            hostAttached = attached != null,
+                            isHostSessionCanonical = attached?.canonical == true,
+                            hostSessionId = attached?.sessionId,
+                            hostSessionProfile = attached?.profile,
+                        )
+                    }
                 }
             },
         )

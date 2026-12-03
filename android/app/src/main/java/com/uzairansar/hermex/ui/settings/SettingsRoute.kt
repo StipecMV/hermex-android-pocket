@@ -140,6 +140,8 @@ fun SettingsRoute(
     onOpenArchivedSessions: () -> Unit = {},
     /** Opens the Move to Hermes screen for one webui server (#147). */
     onOpenMoveToHermes: (String) -> Unit = {},
+    /** Opens the Screen for one Profile (#157), as iOS's Plugins page manages hermex-screen. */
+    onOpenScreen: (String) -> Unit = {},
     onSignedOut: () -> Unit,
     /**
      * How this screen gets its push session for one server. `AppContainer` supplies the
@@ -619,6 +621,15 @@ fun SettingsRoute(
             item {
                 SettingsSection(title = MOVE_TO_HERMES_SECTION) {
                     SettingsMoveToHermes(servers = state.serverSnapshot.servers, onOpen = onOpenMoveToHermes)
+                }
+            }
+            item {
+                SettingsSection(title = SCREEN_SECTION) {
+                    SettingsScreens(
+                        profiles = state.profiles,
+                        activeProfile = state.activeProfile,
+                        onOpen = onOpenScreen,
+                    )
                 }
             }
             item {
@@ -2705,6 +2716,59 @@ private fun openAndroidAppSettings(context: Context) {
 }
 
 private const val MOVE_TO_HERMES_SECTION = "Move to Hermes"
+
+private const val SCREEN_SECTION = "Screen"
+
+/**
+ * The Screen entry (#157): one row for each Profile, the way iOS's Plugins page opens the managed
+ * hermex-screen plugin's screen for the Profile it is showing (`PluginsView.swift:74-76,186-188`).
+ * The row is iOS's "Manage" button; the screen it opens reads the host itself and settles on a
+ * notice when there is no desktop to show.
+ */
+@Composable
+private fun SettingsScreens(
+    profiles: List<com.uzairansar.hermex.core.model.ProfileSummary>,
+    activeProfile: String?,
+    onOpen: (String) -> Unit,
+) {
+    val rows = remember(profiles, activeProfile) {
+        profiles.mapNotNull { profile ->
+            profile.normalizedProfileName()?.let { profile.settingsDisplayName() to it }
+        }.ifEmpty {
+            val fallback = activeProfile?.trim()?.takeIf { it.isNotBlank() } ?: "default"
+            listOf(fallback to fallback)
+        }
+    }
+    rows.forEach { (name, profile) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpen(profile) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                // The Profile's own name, which is data rather than copy.
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = localizedString("Screen"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            Text(
+                text = localizedString("Manage"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
 
 /**
  * The Move to Hermes entry (#147): one row for each webui server, as iOS's Settings card lists the
