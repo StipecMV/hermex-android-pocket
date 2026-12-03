@@ -707,3 +707,20 @@ never constructed (no `pingInterval` keepalive), `canRestart` hard-coded false, 
 await in-flight acquire, Notice 4/8 cases, no idle notification on suspend. Next: merge #246/#247/#248
 on green, then #241–#243, #235, #224/#225, #233, #211, #157 S4, #53 expression sites. Do not redo
 #239/#240/#244/#245.
+
+**Tick 60 (2026-12-03 09:10, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+stay `in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160, S3's #161/#162
+`doing`, S4's #157 `doing`/#163 `todo`), so no phase and no sprint qualifies. Newest release
+stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` is **green through the
+newest code merge `e31b2932`** (#240, #157 S3 — the push run `47062547073` tick 59 left in
+progress completed **success**); tip `9fe45a70` is docs-only. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile
+…` clean (exit 0). Board: 3 open PRs, all draft and `MERGEABLE` (#246 #162 composer prefs,
+#247 #161 search excerpts, #248 #160 turn outcome — job A's to merge); 0 open
+`priority:release-fix`; no closed issue carries a live `status:` label; all 19 open issues
+carry a milestone. Nothing to unblock (#158/#146/#147/#181 closed; #53/#62 `status:todo`;
+#152/#63/#113 stay correctly blocked — dependency approval / hardware + live key). No
+decision needed.
