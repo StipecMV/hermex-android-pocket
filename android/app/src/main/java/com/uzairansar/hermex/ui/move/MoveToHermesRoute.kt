@@ -456,7 +456,7 @@ private fun PausedContent(
             ),
             actions = {
                 HermexPillButton(
-                    label = localizedString("Scan Again"),
+                    label = localizedString("Copy Missing Chats Again…"),
                     onClick = onStartOver,
                     filled = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -502,7 +502,7 @@ private fun ReportContent(report: MoveToHermesReport, destinationName: String) {
     val rows = MoveToHermesPresentation.reportRows(report, destinationName)
     MoveCard {
         if (rows.isEmpty()) {
-            MoveBodyText(localizedString("No chats were changed."))
+            MoveBodyText(localizedString("Nothing was changed."))
         } else {
             rows.forEach { MoveStepLine(it) }
         }

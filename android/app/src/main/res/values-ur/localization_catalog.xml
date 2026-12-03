@@ -3756,6 +3756,7 @@
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"Android اطلاعات غیر فعال ہیں۔"</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"اپنے iPhone یا iPad سے اپنے Hermes ایجنٹ کو کنٹرول کریں۔"</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"Google Play سے Tailscale حاصل کریں"</string>
+    <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ کو اس ڈیوائس سے ہٹا دیا گیا، اس لیے اس کی باقی چیٹس کاپی نہیں ہو سکتیں۔"</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld محفوظ شدہ سیشن"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld محفوظ شدہ سیشنز"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"ہمیشہ"</string>
@@ -3767,10 +3768,13 @@
     <string name="l10n_96e578211aa29531" formatted="false">"فلٹرز"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ????? ?????? ???? ???? ???? ???? ?? ??? ???? ?? ?? ??? ?? ????? ???? ?????? ???? ??? ????? ??? ??? ????? ????? ?? ????? ???"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"غیر موافق Kanban جواب"</string>
+    <string name="l10n_3524e7b91af60749" formatted="false">"اس کی چیٹس منتقل نہیں کی جا سکتیں کیونکہ یہ اب کنفیگر نہیں ہے۔"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"ریموٹ تصویر لوڈ کریں"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"نام: قدر"</string>
+    <string name="l10n_f3b7b5beb16e52e2" formatted="false">"کوئی Hermes سرور کنفیگر نہیں ہے۔ ترتیبات میں ایک شامل کریں، پھر واپس آئیں۔"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"فرق کھولیں"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"زیر التوا درخواستیں: %lld"</string>
+    <string name="l10n_a3af28ff1f80b9f4" formatted="false">"وہ Hermes ہوسٹ منتخب کریں جو %@ کی چیٹس لے۔"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ???? ?? ??? ????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"جواب"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"یادداشت محفوظ کی جا رہی ہے..."</string>
@@ -3779,7 +3783,9 @@
     <string name="l10n_09ca55ca52d207f2" formatted="false">"شیئر کریں"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"جواب کے اقتباسات دکھائیں"</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"???? ??? ????? ?? ????"</string>
+    <string name="l10n_eac6de9d559c1148" formatted="false">"اسٹریم شدہ متن کی اینیمیشن"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبدیل کریں"</string>
+    <string name="l10n_21b36a5019de06d9" formatted="false">"یہ سرور ہٹا دیا گیا"</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"غیر آزمودہ Hermes ورژن %@۔ Hermex کا %@ کے ساتھ تجربہ کیا گیا ہے؛ کچھ خصوصیات کام نہیں کر سکتیں۔"</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"صوتی املا۔ صوتی نوٹ ریکارڈ کرنے کے لیے دیر تک دبائیں۔"</string>
 </resources>
