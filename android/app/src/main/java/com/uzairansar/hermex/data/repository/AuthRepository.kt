@@ -364,6 +364,19 @@ class AuthRepository(
         return updated
     }
 
+    /**
+     * Records the release an update installed, so the server's saved version follows it (iOS
+     * `AuthManager.hermesServerUpdated(server:to:)`). Null when [version] names nothing, or the
+     * registry refused the write.
+     */
+    suspend fun updateServerVersion(account: ServerAccount, version: String): ServerAccount? {
+        val recorded = version.trim().takeIf { it.isNotEmpty() } ?: return null
+        if (account.serverVersion == recorded) return account
+        val updated = withSecureStorage { registry.update(account.copy(serverVersion = recorded)) } ?: return null
+        _state.value = withSecureStorage(::restoreState)
+        return updated
+    }
+
     suspend fun logout() {
         val server = (_state.value as? AuthState.LoggedIn)?.server ?: return
         val generation = advanceAuthGeneration(server)

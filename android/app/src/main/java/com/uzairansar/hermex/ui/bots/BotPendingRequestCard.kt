@@ -402,9 +402,9 @@ private fun BotDesktopTaskBody(
         title = localizedString("Hermes Desktop is handling this"),
         identity = identity,
     )
-    Text(localizedString(task.kind.title), style = MaterialTheme.typography.bodyMedium)
+    Text(localizedString(task.kind.title(task.subject)), style = MaterialTheme.typography.bodyMedium)
     Text(
-        localizedString(task.kind.detail),
+        localizedString(task.kind.detail(task.subject)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

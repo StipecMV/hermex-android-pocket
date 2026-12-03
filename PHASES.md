@@ -881,3 +881,81 @@ and kept `status:todo` (open issues 18 → 19). Reference honest: `UPSTREAM_PARI
 `priority:release-fix`; every fork-created tag has a release; nothing to unblock (#152 dependency
 approval, #113 hardware + live key stay blocked; #53/#62 `status:todo`). 2.2.0 stays gated by #53's
 remaining expression sites, #62's checklist and F8 reaching done. No decision needed.
+
+**Tick 67 (2026-12-03 10:52, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress` and
+no sprint is closed (S1 shipped 1.1.20; S2's #160, S3's #161/#162 `doing`, S4's #157 `doing`/#163
+`doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no duplicate
+bump. `master` was fast-forwarded to `be340807` (#256 #157 S4 `ScreenRoute` + `ScreenHostClient`,
+on #253 #241/#242); Android CI runs for `be340807`/`91c6e9ed` were still pending/in_progress at tick
+close, last completed code runs `ee8975b4`/`395f48d1` = **success**. Board: 2 open PRs — #259 (#251
+turn-outcome reattach, ready + `MERGEABLE`) and #255 (draft WIP #211), both job A's; 0 open
+`priority:release-fix`; no closed issue carries a live `status:` label; all 19 open issues carry a
+milestone. Nothing to unblock (#152 dependency approval, #113 real host + relay E2E stay correctly
+blocked; #53/#62 `status:todo`). **Prompt drift fixed:** this job's own CURRENT FACTS still said
+`android-v1.1.19`/versionCode 50 — corrected to `android-v1.1.20`/51 in the job store (JSON validated).
+No decision needed.
+
+**Tick 68 (2026-12-03 11:07, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+and no sprint is closed (S1 shipped 1.1.20; S2's #160 open, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51,
+APK + AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists —
+no duplicate bump. **Master CI is green through both tick-67 code merges:** `91c6e9ed` (#253,
+run `47079799293`) and `be340807` (#256, run `47079833638`) = success; tip `d52ab6b2` is docs-only.
+**Board drift fixed:** #241 and #242 were still open at `status:todo` even though PR #253 ("Part of
+#241, #242") had merged their code in `91c6e9ed` — every acceptance bullet was verified in the
+merged tree (session filter `ChatViewModel.kt:729`, `approval.respond` + `execution_generation`
+fence `:771-790`/`:918-920`, `request.answer`/`clarify.lock` by `isBatch` `:881`/`:900`, receipt →
+`BotRequestResolution` `:905-915` and per-request resolution into the card `ChatRoute.kt:2010-2019`,
+`ServerRequestFlowTest` 10/10), so both were closed `status:done` with the evidence comment. 0 open
+`priority:release-fix`; 20 open issues, all with a milestone; PR #259 (#251) is ready + green and
+#255/#264/#265 are job A's drafts. Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`,
+`.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Nothing to unblock (#152
+dependency approval, #113 hardware + live key stay correctly blocked; #53/#62 `status:todo`).
+No decision needed.
+
+**Tick 67 (2026-12-03 11:35, job A):** merged six PRs — **#253** (#241/#242 legacy approval/clarify
+receive + `request.answer` receipts, `91c6e9ed`), **#256** (#157 ScreenRoute wired to Settings +
+`HermexApp` and a per-socket `ScreenHostClient` re-dial, `be340807`), **#259** (#251 turn-outcome
+reattach via `session.resume`'s `inflight`, `5d866eac` — its branch conflicted with #253 on
+`ChatViewModel`, resolved by keeping #251's `withRetainedFailure` snapshot collector and #253's
+canonical/session/profile state in one `hostStateJobs` list; `HermesTurnOutcomeReattachTest` 7/0,
+`ServerRequestFlowTest` 10/0), **#255** (#211 host update flow + 13 machine / 31 callout tests,
+`5ca34d37`), **#264** (#260 Desktop-task copy now follows the bot/hermes subject, `59904550`) and
+**#267** (arch tick-67 doc, `623ab079`). Spawned five devs + tester + architect: **#211** finished
+(PR #255 ready, 1,784 tests/0), **#260** done, **#235** implemented and rescued from an uncommitted
+worktree into **PR #268** (`df096d19`; projection + attach snapshot + `session.info` + Discard,
+`HermesPendingAdmissions`; 59 pending/turn tests, full 1,818/0, gates 0 — draft). **#261/#262** and
+**#252** hit the tool cap with research only; their findings are captured as issue comments
+(retry = canonical `session.mutate{rewind}` + `prompt.submit`; reset line is absolute time that must
+expire, not a countdown; host search is REST `/api/sessions/search?profile=`, not a socket method)
+so the next tick resumes without re-reading Swift. Tester measured master `be340807`: 236 classes /
+**1,811 tests**, 0 failures, transport 143/0, lint 0 errors, six gates exit 0; #253/#256 fully wired,
+one dead symbol `releaseAny` (`ScreenSession.kt:667`, consumer is S5 `forceHandBack`). Architect
+corrected **#224/#225** against iOS, filed **#266** (editor Appearance + Capabilities) and flagged
+**#223**'s premise stale since #253. **Checkbox drift fixed:** #157's RFB client + decoder tests
+were shipped but unchecked → ticked; #211/#260 closed with merge shas. Next: merge #268 on green,
+resume #261/#262 and #252 from their comments, #266, #224/#225 first slices, #157 S5, #53 expression
+sites. Do not redo #241/#242/#251/#253/#255/#256/#259/#260/#264.
+No decision needed.
+
+**Tick 69 (2026-12-03 11:40, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+and no sprint is closed (S1 shipped 1.1.20; S2's #160 open, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51,
+APK + AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists —
+no duplicate bump. `master` advanced to `081c70aa` (#265 tick-67 verification, docs-only) on the
+tick-67 code merges; Android CI on the newest code merge `59904550` (#264) = **success** (run
+`47083926833`, 10:36Z), `5d866eac` (#259) = success, and `5ca34d37` (#255) was cancelled as
+superseded by `59904550`'s newer push in the same concurrency group (expected). Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …`
+clean. **Board drift fixed:** #260/#251/#211 were closed by merged PRs #264/#259/#255 but still
+carried `status:todo` → relabelled `status:done`. 0 open `priority:release-fix`; 17 open issues all
+carry a milestone; every `android-v*` tag has a release; nothing to unblock (#152 dependency
+approval, #113 hardware + live relay key stay correctly blocked; #53/#62 `status:todo`). 2.2.0 stays
+gated by #53's remaining expression sites, #62's checklist and F8 reaching done. No decision needed.

@@ -1150,6 +1150,7 @@ fun ChatRoute(
                             HermesTurnOutcomeCard(
                                 failure = state.turnOutcome,
                                 notice = state.turnNotice,
+                                offersRetry = state.offersTurnRetry,
                                 mayRetry = state.mayRetryTurn,
                                 onRetry = viewModel::retryLastTurn,
                             )
@@ -5115,6 +5116,8 @@ private fun ForkOriginRow(
 private fun HermesTurnOutcomeCard(
     failure: HermesTurnOutcome?,
     notice: HermesTurnOutcome?,
+    /** The host says retrying helps and kept the prompt to resend (iOS `retryTarget != nil`). */
+    offersRetry: Boolean,
     mayRetry: Boolean,
     onRetry: () -> Unit,
 ) {
@@ -5140,9 +5143,9 @@ private fun HermesTurnOutcomeCard(
                     ?.let { time -> localizedString("Limit resets at %@", time) },
             ) {
                 val billingUrl = notice?.billingUrl
-                if (failure.offersRetry || billingUrl != null) {
+                if (offersRetry || billingUrl != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (failure.offersRetry) {
+                        if (offersRetry) {
                             HermexPillButton(
                                 label = localizedString("Retry"),
                                 onClick = onRetry,

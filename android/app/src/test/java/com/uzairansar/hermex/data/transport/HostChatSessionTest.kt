@@ -8,10 +8,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -250,5 +252,55 @@ class HostChatSessionTest {
         assertEquals(HostSessionOpenResult.Attached, host.result)
         assertEquals(written, host.transport.sent.size)
         assertEquals(1, host.transport.opened)
+    }
+
+    /**
+     * The resume reply is the chat's snapshot of live state, so its `inflight` — the failure the
+     * host still retains — reaches the chat instead of being dropped with the rest of the reply
+     * (iOS `HermesChatActivity.readSnapshot`, `:268-281`). A reconnect writes it again, and a
+     * close clears it so a later session never reads a stale one.
+     */
+    @Test
+    fun theResumeReplysInflightIsKeptAsTheSessionsSnapshot() {
+        val host = harness()
+        val reply = buildJsonObject {
+            put("session_id", "session-1")
+            put("subscription_id", "sub-1")
+            put("running", false)
+            putJsonObject("inflight") {
+                put("user", "run the tests")
+                put("started_at", 1_772_530_000.5)
+                put("error", "429 from provider")
+                putJsonObject("error_surface") {
+                    put("layer", "provider")
+                    put("code", "rate_limit")
+                    put("retryable", true)
+                }
+            }
+        }
+        host.transport.answer = { method, id ->
+            if (method == HermesMethod.SessionResume) HermesServerFrame.Response(id, reply) else null
+        }
+
+        host.attach()
+
+        val snapshot = host.session.snapshot.value
+        assertEquals("session-1", snapshot?.sessionId)
+        assertEquals(reply, snapshot?.result)
+        assertEquals(
+            "429 from provider",
+            (snapshot?.result?.get("inflight") as? JsonObject)
+                ?.get("error")
+                ?.jsonPrimitive
+                ?.contentOrNull,
+        )
+
+        // A reconnect re-reads the snapshot: the chat rebuilds the row from the same reply.
+        host.transport.drop("socket failure")
+        host.transport.ready(epoch = "epoch-2")
+        assertEquals(reply, host.session.snapshot.value?.result)
+
+        host.session.close()
+        assertNull(host.session.snapshot.value)
     }
 }
