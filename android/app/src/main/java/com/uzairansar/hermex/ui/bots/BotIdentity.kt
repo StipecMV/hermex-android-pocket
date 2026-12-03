@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.bots
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -57,6 +58,19 @@ object BotIdentity {
      */
     fun lookBlock(uiMeta: JsonElement?): JsonObject? =
         (uiMeta as? JsonObject)?.get(BotsMetaKey) as? JsonObject
+
+    /**
+     * A look flag (`pinned`, `hidden`), true only for a literal JSON `true`. iOS reads the same
+     * keys with `BotJSON.flag` (`BotConnection.swift:247-248`), which matches only `.bool`, so a
+     * host that sends `"true"` as text reads as unset rather than risking a wrong pin.
+     */
+    fun flag(look: JsonObject?, key: String): Boolean {
+        val element = look?.get(key) as? JsonPrimitive ?: return false
+        return !element.isString && element.booleanOrNull == true
+    }
+
+    /** A trimmed text field of the look block (`sectionId`, `sectionName`); null when absent. */
+    fun text(look: JsonObject?, key: String): String? = elementText(look?.get(key))
 
     /**
      * `ui_meta_revisions["hermes-bots"]` — Desktop's compare-and-swap revision for a bot's look.
