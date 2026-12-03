@@ -3692,6 +3692,7 @@
     <string name="l10n_f46b8f150f458d94" formatted="false">"גרסת webui"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"“%@” יוסר משרת Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
+    <string name="l10n_36b703f887baf98c" formatted="false">"‏%@ לא השיב לגביהם, או שהם נמצאים בשניים מהפרופילים שלו. ההעברה הזו לא תעתיק אותם; „העתקת הצ׳אטים החסרים שוב” תבדוק אותם מאוחר יותר."</string>
     <string name="l10n_6a69cf17b2f98b45" formatted="false">"הקובץ הבינארי השתנה"</string>
     <string name="l10n_9a1fe8f55876f3a8" formatted="false">"שם"</string>
     <string name="l10n_a37182bf8dd849db" formatted="false">"סניף"</string>
@@ -3725,6 +3726,7 @@
     <string name="l10n_cb9cd6d77dda65f8" formatted="false">"אין שינויים"</string>
     <string name="l10n_9b1fcbda693f085c" formatted="false">"אין שינויים"</string>
     <string name="l10n_7c6da285396b3226" formatted="false">"אין שינויים"</string>
+    <string name="l10n_697416d1e65e8e5d" formatted="false">"אין מפתח"</string>
     <string name="l10n_7913af03a2507bb8" formatted="false">"אין מודלים תואמים"</string>
     <string name="l10n_9d23926e0535655b" formatted="false">"אין פרופילים תואמים"</string>
     <string name="l10n_4d94105879cce1b7" formatted="false">"אין מודלים בקטלוג"</string>
@@ -3732,6 +3734,7 @@
     <string name="l10n_c855448f4f9ff679" formatted="false">"אין תוצאות"</string>
     <string name="l10n_ca2048139d1d285b" formatted="false">"ניהול שרתים"</string>
     <string name="l10n_fb3232178f46c72f" formatted="false">"אין מפגשים תואמים"</string>
+    <string name="l10n_ed025e727152c634" formatted="false">"ללא"</string>
     <string name="l10n_0c6c4102d4dfec3b" formatted="false">"לא מוגדר"</string>
     <string name="l10n_e9d68aa934fb4e2d" formatted="false">"כותרת המפגש"</string>
     <string name="l10n_511e6ecc73ebef37" formatted="false">"לדחוף התחייבויות מקומיות?"</string>
@@ -3743,6 +3746,7 @@
     <string name="l10n_14497031fe047c09" formatted="false">"Stash &amp; Switch"</string>
     <string name="l10n_9878c31da4f313b2" formatted="false">"לדחוף את הענף הנוכחי לשלט המוגדר שלו במעלה הזרם?"</string>
     <string name="l10n_d9b9f0fbd50ebe01" formatted="false">"זהות"</string>
+    <string name="l10n_1d5d1effa999db57" formatted="false">"URL"</string>
     <string name="l10n_f7f1997c6cd1aa05" formatted="false">"מפגשים"</string>
     <string name="l10n_bd8d3d03c9e555ba" formatted="false">"מתנתק מהשרת הפעיל וחוזר אל התחלת השימוש."</string>
     <string name="l10n_2dacf65959849884" formatted="false">"שלח"</string>
@@ -3761,17 +3765,20 @@
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld הפעלות בארכיון"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"תמיד"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ????? ??? ????."</string>
+    <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"בצע Commit לנבחרים"</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"חלון הקשר"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?? ???? ??? ???? ?? ??????? ???????? ?????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ???? ???? ?? ?????? ???????."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"מסננים"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ????? ????? ?? ????? ?????? ????????. ?????? ???? ??????? ????? ??????, ????? Cookie ?????? ??????? ??????? ?????."</string>
+    <string name="l10n_d9b5bd39bf29908c" formatted="false">"מסתיר את כפתור Git, פקדי הביצוע וסיכום שינויי הקבצים בצ׳אט."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"תגובת Kanban לא תואמת"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"אי אפשר להעביר את הצ׳אטים שלו כי הוא כבר לא מוגדר."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"טען תמונה מרוחקת"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"שם: ערך"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"לא הוגדר שרת Hermes. הוסיפו אחד בהגדרות וחזרו."</string>
+    <string name="l10n_913fe5dcb6c48f8a" formatted="false">"לא הוגדר שרת webui להעברה."</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"פתח הבדלים"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"בקשות ממתינות: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"יש לבחור את מארח Hermes שיקבל את הצ׳אטים של %@."</string>
@@ -3779,13 +3786,18 @@
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"תשובה"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"שומר זיכרון..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?????? ??????? ???? ?????"</string>
+    <string name="l10n_0941a63e7c7134bf" formatted="false">"באירוח עצמי"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"כתובות URL של שרתים, כותרות מותאמות אישית וקובצי Cookie נשמרים באחסון המוצפן של Android."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"שתף"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"הצג קטעי תשובה"</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?????? ?????."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"אנימציית טקסט בזרימה"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"החלף"</string>
+    <string name="l10n_1dac75315ddc559d" formatted="false">"אי אפשר לסמוך על הרישום של מה שנשלח, ולכן לא יישלח ממנו דבר נוסף. סרוק שוב כדי לראות מה עדיין חסר ב־%@."</string>
+    <string name="l10n_db86588be3cc24c8" formatted="false">"המכשיר הזה לא יכול לקרוא כרגע את התקדמות ההעברה, מה שעלול לקרות לפני שהאחסון שלו נפתח בפעם הראשונה. לא יישלח דבר נוסף עד שניתן יהיה לקרוא אותה."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"השרת הזה הוסר"</string>
+    <string name="l10n_b00103737df22a4b" formatted="false">"כותרות, הצמדות ותיקיות עוברות משרת webui למארח Hermes. שום דבר לא נמחק."</string>
+    <string name="l10n_696dd6311952a353" formatted="false">"נסה לרענן את הגדרות השרת הפעיל."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"גרסת Hermes לא נבדקת %@. Hermex נבדקה עם %@; ייתכן שחלק מהתכונות לא יעבדו."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"הכתבה קולית. לחץ לחיצה ארוכה כדי להקליט הערה קולית."</string>
 </resources>

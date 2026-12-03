@@ -1,5 +1,6 @@
 {
   "aliases": {
+    "%@ didn’t answer for them, or two of its Profiles have them. This move won’t copy them.": "%@ didn’t answer for them, or two of its Profiles have them. This move won’t copy them; Copy Missing Chats Again checks them later.",
     "Apply": "Save",
     "Allow once": "Approve",
     "Binary file changed.": "Binary file changed",
@@ -37,6 +38,7 @@
     "No changed files in this session workspace.": "No Changes",
     "No changes.": "No Changes",
     "No diff selected.": "No Changes",
+    "No key configured": "No key",
     "No matching models.": "No Matching Models",
     "No matching profiles.": "No Matching Profiles",
     "No models returned by the server.": "No catalog models",
@@ -44,6 +46,7 @@
     "No scheduled tasks.": "No Results",
     "No servers configured.": "Manage Servers",
     "No sessions match this view.": "No matching sessions",
+    "None reported": "None",
     "Optional": "Not set",
     "Optional title": "Session title",
     "Push after commit": "Push Local Commits?",
@@ -57,6 +60,7 @@
     "Save and switch": "Stash & Switch",
     "Send the new commit to the upstream remote.": "Push the current branch to its configured upstream remote?",
     "Server Identity": "Identity",
+    "Server URL": "URL",
     "Session": "Sessions",
     "Sign out clears this server's session cookies. The server registry remains available so you can reconnect quickly.": "Signs out of the active server and returns to onboarding.",
     "Switch branch?": "Branch",
