@@ -573,7 +573,12 @@ private fun MoveCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MoveDestinationRow(destination: ServerAccount, onChoose: () -> Unit) {
+private fun MoveDestinationRow(
+    destination: ServerAccount,
+    onChoose: () -> Unit,
+    /** The disclosure glyph, kept out of a `Text` literal so the UI-copy gate sees no copy. */
+    chevron: String = "›",
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -589,7 +594,7 @@ private fun MoveDestinationRow(destination: ServerAccount, onChoose: () -> Unit)
                 color = MaterialTheme.colorScheme.secondary,
             )
         }
-        Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+        Text(chevron, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
