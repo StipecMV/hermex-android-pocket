@@ -384,6 +384,21 @@ fun SettingsRoute(
                         },
                     )
                     SettingsDivider()
+                    SettingsToggleRow(
+                        label = localizedString("Dismiss keyboard after sending"),
+                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_chevron_down,
+                        value = state.composerPreferences.dismissKeyboardAfterSend,
+                        onValueChange = viewModel::setDismissKeyboardAfterSend,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        label = localizedString("Send with Return"),
+                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_arrow_up,
+                        value = state.composerPreferences.returnSends,
+                        onValueChange = viewModel::setReturnSends,
+                    )
+                    SettingsFootnote(localizedString("On a hardware keyboard. Shift-Return adds a new line."))
+                    SettingsDivider()
                     SettingsPickerRow(
                         label = localizedString("Dictation Provider"),
                         value = localizedString(state.dictationProviderPreference.settingsDescription),
