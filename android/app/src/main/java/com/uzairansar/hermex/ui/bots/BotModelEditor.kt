@@ -130,6 +130,9 @@ class BotModelEditor(
 
     private suspend fun write(confirmed: Boolean) {
         val model = _state.value.model ?: return
+        // iOS `save(fields:confirmedModel:)` returns unless a field is dirty (`:337`): an
+        // unchanged pair never reaches the host, however the sheet got here.
+        if (!_state.value.isDirty) return
         if (!model.isWritable || _state.value.isSaving) return
         _state.update { it.copy(isSaving = true, error = null) }
         when (val write = gateway.configure(BotDefaultModelPolicy.changes(bot.id, model, confirmed))) {
