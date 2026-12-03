@@ -234,6 +234,19 @@ data class BotQuestionRequest(
     val isBatch: Boolean get() = questions.firstOrNull()?.wireId != null
     val unansweredCount: Int get() = questions.count { !it.isAnswered }
 
+    /**
+     * True when `answers` is exactly what this request expects (iOS
+     * `HermesChatRequests.answerQuestion`): one keyed answer per outstanding batch question,
+     * or the single unkeyed answer.
+     */
+    fun accepts(answers: List<BotQuestionAnswer>): Boolean = if (isBatch) {
+        val outstanding = questions.filter { !it.isAnswered }.mapNotNull { it.wireId }
+        answers.size == outstanding.size &&
+            answers.mapNotNull { it.questionId }.toSet() == outstanding.toSet()
+    } else {
+        answers.size == 1 && answers.single().questionId == null
+    }
+
     companion object {
         /**
          * Null when the payload has no request id or no readable question, which is how a
@@ -447,6 +460,21 @@ data class BotRequestResolution(
 
         /** Delivery failed in a way that cannot distinguish sent from not sent. */
         Uncertain,
+        ;
+
+        companion object {
+            /**
+             * The verdict a `request.answer` receipt names: `ok` was accepted, `expired` was
+             * already gone (answered elsewhere or past its deadline), and any other status is
+             * no verdict at all (iOS `HermesConversation.answer`'s `proxy`, which treats a
+             * missing `ok`/`expired` as an unsupported reply).
+             */
+            fun fromReceipt(status: String?): Outcome = when (status) {
+                "ok" -> Answered
+                "expired" -> AlreadyResolved
+                else -> Uncertain
+            }
+        }
     }
 
     /**

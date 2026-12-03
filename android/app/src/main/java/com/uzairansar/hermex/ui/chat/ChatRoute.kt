@@ -230,7 +230,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
+import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
 import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
@@ -1190,6 +1192,8 @@ fun ChatRoute(
                         onClarificationSubmit = viewModel::respondClarification,
                         onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
                         onServerRequestCredential = viewModel::answerServerRequest,
+                        onServerRequestApprove = viewModel::approveServerRequest,
+                        onServerRequestAnswer = viewModel::answerServerRequestQuestions,
                         onServerRequestSkip = viewModel::skipServerRequest,
                         onStopServerRequest = { viewModel.cancel() },
                         onRetryUploads = viewModel::retryPendingLocalUploads,
@@ -1931,6 +1935,10 @@ private fun ChatStatusStack(
     onClarificationChoice: (String) -> Unit,
     /** A sudo password or secret typed for a server request; empty is the host's skip. */
     onServerRequestCredential: (String) -> Unit,
+    /** One of the approval's own choices, exactly as the host offered them. */
+    onServerRequestApprove: (BotApprovalRequest.Choice) -> Unit,
+    /** One question's answers: keyed by `qid` for a batch, unkeyed for a single question. */
+    onServerRequestAnswer: (List<BotQuestionAnswer>) -> Unit,
     onServerRequestSkip: () -> Unit,
     /** Ends the work a Desktop task is blocking, which is all the phone owns for one. */
     onStopServerRequest: () -> Unit,
@@ -1982,19 +1990,23 @@ private fun ChatStatusStack(
                 onChoice = onClarificationChoice,
             )
         }
-        // A host server request (sudo, secret, a Desktop task) takes the same request slot.
-        // The card's approval and question bodies are unreachable here: those prompts keep
-        // their own cards above, so this one only ever holds a credential or Desktop task.
-        state.pendingServerRequest?.let { request ->
+        // A host server request (an approval, a question, sudo, secret, a Desktop task) takes
+        // the same request slot (iOS `ChatView.hermesRequestInset` → `BotPendingRequestCard`).
+        // The card renders exactly the choices the host offered, which the webui approval card
+        // cannot: its four buttons are that protocol's, not this prompt's.
+        state.pendingServerRequest?.pending?.let { request ->
+            val resolution = state.serverRequestResolution
+                ?.takeIf { it.requestId == request.requestId }
             BotPendingRequestCard(
                 request = request,
                 identity = localizedString("Hermes"),
-                isEnabled = !state.isAnsweringServerRequest,
+                isEnabled = state.answeringServerRequestId == null &&
+                    resolution?.blocksFurtherAnswers != true,
                 canStop = state.isStreaming,
-                isAnswering = state.isAnsweringServerRequest,
-                resolution = null,
-                onApprove = {},
-                onAnswer = {},
+                isAnswering = state.answeringServerRequestId != null,
+                resolution = resolution,
+                onApprove = onServerRequestApprove,
+                onAnswer = onServerRequestAnswer,
                 onSkip = onServerRequestSkip,
                 onCredential = onServerRequestCredential,
                 onStop = onStopServerRequest,
