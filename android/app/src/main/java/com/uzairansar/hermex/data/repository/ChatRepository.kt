@@ -49,6 +49,7 @@ import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.FileAttachReply
 import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
+import com.uzairansar.hermex.data.transport.HostSessionSnapshot
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
 import com.uzairansar.hermex.transport.HermesEvent
@@ -72,6 +73,10 @@ private const val MESSAGE_PAGE_LIMIT = 50
 /** The answer while the flag is off: no session exists to report on. */
 private val IDLE_HOST_SESSION_STATE: StateFlow<HostSessionState> =
     MutableStateFlow<HostSessionState>(HostSessionState.Idle).asStateFlow()
+
+/** No resume has been read: the flag is off, nothing attached, or the session closed. */
+private val NO_HOST_SESSION_SNAPSHOT: StateFlow<HostSessionSnapshot?> =
+    MutableStateFlow<HostSessionSnapshot?>(null).asStateFlow()
 
 data class ChatSessionSnapshot(
     val messages: List<ChatMessage>,
@@ -242,6 +247,14 @@ class ChatRepository(
     /** The host session's state; `Idle` while the flag is off or nothing is attached. */
     val hostSessionState: StateFlow<HostSessionState>
         get() = hostSession?.state ?: IDLE_HOST_SESSION_STATE
+
+    /**
+     * The last `session.resume` reply's snapshot, `inflight` included: what the chat rebuilds a
+     * failed turn's outcome row from after a reattach (iOS `HermesChatActivity.readSnapshot`).
+     * Null while the flag is off, before the first reply, and once the session closes.
+     */
+    val hostSessionSnapshot: StateFlow<HostSessionSnapshot?>
+        get() = hostSession?.snapshot ?: NO_HOST_SESSION_SNAPSHOT
 
     /**
      * Opens the host socket and attaches [sessionId] on [profile] (iOS `BotClient.connect()`:

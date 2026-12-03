@@ -415,7 +415,9 @@ data class ChatUiState(
     val error: String? = null,
     /**
      * How the last host turn failed (iOS `HermesChatActivity.failure`): from its
-     * `message.complete`, and gone once the next turn starts. Nil after a success or a Stop.
+     * `message.complete`, and from every `session.resume`'s `inflight`, so a reattach rebuilds
+     * the row instead of losing it. Gone once the next turn starts. Nil after a success or a
+     * Stop, and when the host's snapshot no longer retains one.
      */
     val turnOutcome: HermesTurnOutcome? = null,
     /**
@@ -423,6 +425,14 @@ data class ChatUiState(
      * provider's billing page and the host's own warning. It can arrive on a successful turn.
      */
     val turnNotice: HermesTurnOutcome? = null,
+    /**
+     * The failed turn's prompt as the host kept it (`inflight.user`), which Retry resends
+     * (iOS `HermesChatActivity.failedPrompt`). Null without a failure, and once the next turn
+     * starts; a snapshot that keeps no error clears it.
+     */
+    val retryPrompt: String? = null,
+    /** The host socket is attached, so a Retry can reach the host (iOS `connectionState == .connected`). */
+    val hostAttached: Boolean = false,
 ) {
     /**
      * Whether the outcome row draws at all (iOS `hermesTurnOutcome`): a failure, or the live
@@ -432,11 +442,33 @@ data class ChatUiState(
         get() = turnOutcome != null || turnNotice?.warning != null
 
     /**
-     * Whether the row's Retry acts now (iOS `mayRetryHermesTurn`): idle, not on the cached copy,
-     * and not already running a session action.
+     * Whether the card offers Retry (iOS `HermesChatActivity.retryTarget != nil`, `:189-196`):
+     * the host says retrying can help **and** it kept the prompt to resend. Without both, the
+     * card shows the failure alone rather than a button that would fail on tap.
+     */
+    val offersTurnRetry: Boolean
+        get() = turnOutcome?.offersRetry == true && retryPrompt != null
+
+    /**
+     * Whether the row's Retry acts now (iOS `mayRetryHermesTurn`): offered, the host socket
+     * attached, idle, not on the cached copy, and not already running a session action.
      */
     val mayRetryTurn: Boolean
-        get() = !isStreaming && !isViewingCachedData && !isRunningSessionAction
+        get() = offersTurnRetry && hostAttached && !isStreaming && !isViewingCachedData && !isRunningSessionAction
+
+    /**
+     * The failure half of a `session.resume` reply (iOS `HermesChatActivity.readSnapshot`,
+     * `:268-281`): the retained failure from `inflight`, its raw prompt, and a clear when the
+     * host kept none — as after a success, a Stop, or a turn it has since dropped. `turnNotice`
+     * is left alone: only a live or replayed `message.complete` carries it.
+     */
+    fun withRetainedFailure(snapshot: JsonObject?): ChatUiState {
+        val inflight = snapshot?.get("inflight") as? JsonObject
+        val outcome = HermesTurnOutcome.failure(inflight)
+        val prompt = if (outcome == null) null else HermesTurnOutcome.retainedPrompt(inflight)
+        if (outcome == turnOutcome && prompt == retryPrompt) return this
+        return copy(turnOutcome = outcome, retryPrompt = prompt)
+    }
 
     /** The running turn's open plan, pinned above the composer (iOS `pinnedPlan`). */
     val pinnedPlan: ChatPlan?
@@ -493,6 +525,13 @@ class ChatViewModel internal constructor(
 
     /** The collector of the host socket's events; null while the chat is on the SSE path. */
     private var hostEventsJob: Job? = null
+
+    /**
+     * The collectors of the host session's own state: its resume snapshot (the `inflight`
+     * failure a reattach rebuilds the outcome row from) and whether the socket is attached
+     * (iOS `connectionState`), which Retry needs before it can act.
+     */
+    private var hostStateJobs: List<Job> = emptyList()
 
     /** True once a socket open was started, so the profile resolved later does not open twice. */
     private var hostSessionAttempted = false
@@ -997,6 +1036,7 @@ class ChatViewModel internal constructor(
                         // A turn started: the last turn's outcome goes (iOS `turnDidStart`).
                         turnOutcome = null,
                         turnNotice = null,
+                        retryPrompt = null,
                     ).withPlanState()
                 }
             }
@@ -1051,6 +1091,14 @@ class ChatViewModel internal constructor(
                 error = if (failed && failure == null) reply ?: HOST_TURN_FAILED_MESSAGE else null,
                 turnOutcome = failure,
                 turnNotice = notice,
+                // Retry's prompt is the one this chat showed for the turn. iOS learns the same
+                // text from the host with `readFailedTurn` (`:1667-1683`), a resume this chat's
+                // REST retry stands in for: it re-sends the host's own `last_user_text`.
+                retryPrompt = if (!failed) null else current.messages
+                    .lastOrNull { it.role == "user" }
+                    ?.displayText
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
             )
         }
     }
@@ -1076,6 +1124,8 @@ class ChatViewModel internal constructor(
         // background/leave and reconnects with a fresh ticket on the next open).
         hostEventsJob?.cancel()
         hostEventsJob = null
+        hostStateJobs.forEach { it.cancel() }
+        hostStateJobs = emptyList()
         runCatching { repository.closeHostSession() }
         streamJob?.cancel()
         streamPacingJob?.cancel()
@@ -1341,20 +1391,33 @@ class ChatViewModel internal constructor(
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.hostServerRequests().collect { frame -> applyHostServerRequest(frame) }
         }
-        // The dialect and identity the host attached with: a request's `session_id` must name
-        // the session, and an answer's shape depends on the protocol it speaks (#242).
-        viewModelScope.launch {
-            repository.hostSessionState.collect { hostState ->
-                val attached = hostState as? HostSessionState.Attached
-                _state.update {
-                    it.copy(
-                        isHostSessionCanonical = attached?.canonical == true,
-                        hostSessionId = attached?.sessionId,
-                        hostSessionProfile = attached?.profile,
-                    )
+        // The resume reply is the chat's snapshot of live state: its `inflight` is the failure
+        // the host still retains, so the outcome row and its Retry come back with the reattach
+        // instead of vanishing (iOS `HermesChatActivity.readSnapshot`). It is read for the
+        // session asked for, so another chat's attach can never fill this one's row.
+        hostStateJobs = listOf(
+            viewModelScope.launch {
+                repository.hostSessionSnapshot.collect { snapshot ->
+                    if (snapshot == null || snapshot.sessionId != sessionId) return@collect
+                    _state.update { it.withRetainedFailure(snapshot.result) }
                 }
-            }
-        }
+            },
+            // The dialect and identity the host attached with: a request's `session_id` must name
+            // the session, and an answer's shape depends on the protocol it speaks (#242).
+            viewModelScope.launch {
+                repository.hostSessionState.collect { hostState ->
+                    val attached = hostState as? HostSessionState.Attached
+                    _state.update {
+                        it.copy(
+                            hostAttached = attached != null,
+                            isHostSessionCanonical = attached?.canonical == true,
+                            hostSessionId = attached?.sessionId,
+                            hostSessionProfile = attached?.profile,
+                        )
+                    }
+                }
+            },
+        )
         viewModelScope.launch {
             val result = repository.openHostSession(
                 sessionId = sessionId,
