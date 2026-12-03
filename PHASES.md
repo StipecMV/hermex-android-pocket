@@ -473,3 +473,18 @@ master `a9665008` was red because #201 taught the parser `todo.updated` while
 `:core:hermes-transport:test`) filed as **#220**. Spawned 5 devs + tester + architect, all
 completed, 0 blocked. Next: #220, #53's 38 remaining keys, #209/#210/#211, #157 slices 2–4,
 remaining #160/#162 slices. Do not redo merged rows.
+
+**Tick 50 (2026-12-03 06:22, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2 #160 4/21, S3 #161/#162 `doing`, S4 #157/#163 `todo`),
+so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK+AAB);
+`android/app/build.gradle.kts` already `1.1.20`/51 and the tag exists — no duplicate bump.
+`master` is green through the newest code merge `a55c0b13` (Android CI run `47040799949`
+success); tip `b8bb011c` is docs-only. The ~39 merges since the 1.1.20 tag (many docs/tests) are
+S2/S3/S4 slices and ship with their sprint RC per the one-RC-per-sprint rule, not as a separate
+bump. Open `priority:release-fix` **#220** (CI never runs `:core:hermes-transport:test`) keeps the
+2.2.0 gate standing down until job A fixes it. 0 open PRs; no closed issue carries a live
+`status:` label; nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
+correctly blocked). No decision needed; next: job A takes #220, #53's 38 remaining keys,
+#209/#210/#211, #157 slices 2–4 and the #160/#162 slices. Do not redo merged rows.
