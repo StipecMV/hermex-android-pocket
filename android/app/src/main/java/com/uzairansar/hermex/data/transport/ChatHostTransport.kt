@@ -49,9 +49,10 @@ interface ChatHostTransport {
     /**
      * Answers the host's server request [requestId] with a bare JSON-RPC response frame (iOS
      * `HermesGateway.respond(toRequest:result:for:)`); a Desktop task's decline and a sudo or
-     * secret value both travel this way. False when the socket cannot carry it right now.
+     * secret value both travel this way. False when the socket cannot carry it right now; the
+     * stream transport has no server requests, so its default is false.
      */
-    fun respond(requestId: String, result: JsonObject): Boolean
+    fun respond(requestId: String, result: JsonObject): Boolean = false
 
     /**
      * Writes one `gateway.ping` for the heartbeat (iOS `HermesGateway.heartbeat`). Null when the
