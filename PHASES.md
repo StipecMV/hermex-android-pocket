@@ -917,3 +917,28 @@ fence `:771-790`/`:918-920`, `request.answer`/`clarify.lock` by `isBatch` `:881`
 `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Nothing to unblock (#152
 dependency approval, #113 hardware + live key stay correctly blocked; #53/#62 `status:todo`).
 No decision needed.
+
+**Tick 67 (2026-12-03 11:35, job A):** merged six PRs — **#253** (#241/#242 legacy approval/clarify
+receive + `request.answer` receipts, `91c6e9ed`), **#256** (#157 ScreenRoute wired to Settings +
+`HermexApp` and a per-socket `ScreenHostClient` re-dial, `be340807`), **#259** (#251 turn-outcome
+reattach via `session.resume`'s `inflight`, `5d866eac` — its branch conflicted with #253 on
+`ChatViewModel`, resolved by keeping #251's `withRetainedFailure` snapshot collector and #253's
+canonical/session/profile state in one `hostStateJobs` list; `HermesTurnOutcomeReattachTest` 7/0,
+`ServerRequestFlowTest` 10/0), **#255** (#211 host update flow + 13 machine / 31 callout tests,
+`5ca34d37`), **#264** (#260 Desktop-task copy now follows the bot/hermes subject, `59904550`) and
+**#267** (arch tick-67 doc, `623ab079`). Spawned five devs + tester + architect: **#211** finished
+(PR #255 ready, 1,784 tests/0), **#260** done, **#235** implemented and rescued from an uncommitted
+worktree into **PR #268** (`df096d19`; projection + attach snapshot + `session.info` + Discard,
+`HermesPendingAdmissions`; 59 pending/turn tests, full 1,818/0, gates 0 — draft). **#261/#262** and
+**#252** hit the tool cap with research only; their findings are captured as issue comments
+(retry = canonical `session.mutate{rewind}` + `prompt.submit`; reset line is absolute time that must
+expire, not a countdown; host search is REST `/api/sessions/search?profile=`, not a socket method)
+so the next tick resumes without re-reading Swift. Tester measured master `be340807`: 236 classes /
+**1,811 tests**, 0 failures, transport 143/0, lint 0 errors, six gates exit 0; #253/#256 fully wired,
+one dead symbol `releaseAny` (`ScreenSession.kt:667`, consumer is S5 `forceHandBack`). Architect
+corrected **#224/#225** against iOS, filed **#266** (editor Appearance + Capabilities) and flagged
+**#223**'s premise stale since #253. **Checkbox drift fixed:** #157's RFB client + decoder tests
+were shipped but unchecked → ticked; #211/#260 closed with merge shas. Next: merge #268 on green,
+resume #261/#262 and #252 from their comments, #266, #224/#225 first slices, #157 S5, #53 expression
+sites. Do not redo #241/#242/#251/#253/#255/#256/#259/#260/#264.
+No decision needed.
