@@ -84,6 +84,11 @@ interface MoveToHermesJournal {
     /**
      * Appends [event] and returns once it is stored. Throws [MoveJournalFailure] when it isn't;
      * the event is then not in [events] and must not be acted on.
+     *
+     * Concurrent appends are the caller's normal case — `MoveToHermesReconcile.apply` logs each
+     * session's write from its own coroutine — so an implementation numbers and stores one line at
+     * a time: iOS gets that from the journal's `@MainActor`, Android from
+     * [MoveJournalAppender]'s lock.
      */
     suspend fun append(event: MoveJournalEvent)
 

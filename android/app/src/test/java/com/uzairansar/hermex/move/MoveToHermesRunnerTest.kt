@@ -6,6 +6,7 @@ import com.uzairansar.hermex.move.MoveToHermesReconcile.Outcome
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,6 +37,28 @@ class MoveToHermesRunnerTest {
         assertEquals(emptyList<Operation>(), report.changesNotApplied)
         assertTrue(fixtures.storage.lines.getValue(KEY.id).first() is MoveJournalEvent.Plans)
     }
+
+    @Test
+    fun `appends that suspend before they store take contiguous sequences and send each write once`() =
+        runTest {
+            val fixtures = Fixtures()
+            // Every append is numbered and then suspends before it stores the line, as Room's
+            // insert does. Three sessions log their Changing at once, so a journal that numbers
+            // outside a lock hands out 1, 1, 1 and the second insert aborts (#177).
+            fixtures.storage.suspendsAppends = true
+            val third = fixtures.third
+
+            val state = fixtures.runner().start(fixtures.review(fixtures.first, fixtures.second, third))
+
+            val report = (state as MoveToHermesState.Finished).report
+            assertEquals(3, report.changesApplied)
+            // Each chat's title write went out exactly once.
+            assertEquals(listOf("title:Chat A", "title:Chat B", "title:Chat C"), fixtures.writes.calls.sorted())
+            val sequences = fixtures.storage.sequences.getValue(KEY.id)
+            assertEquals((1..sequences.size).toList(), sequences)
+            assertEquals(fixtures.storage.lines.getValue(KEY.id).size, sequences.size)
+            assertEquals(0, fixtures.storage.duplicateSeqAborts)
+        }
 
     @Test
     fun `a resume after a partial run performs only the missing writes`() = runTest {
@@ -244,10 +267,12 @@ class MoveToHermesRunnerTest {
         val writes = FakeWrites()
         val first = MoveToHermesSourceChat(id = A, profile = "default", title = "Chat A")
         val second = MoveToHermesSourceChat(id = B, profile = "default", title = "Chat B")
+        val third = MoveToHermesSourceChat(id = C, profile = "default", title = "Chat C")
 
         init {
             reads.snapshots["default" to A] = MoveSessionSnapshot()
             reads.snapshots["default" to B] = MoveSessionSnapshot()
+            reads.snapshots["default" to C] = MoveSessionSnapshot()
         }
 
         fun runner() = MoveToHermesRunner(KEY, storage, reads, writes)
@@ -264,6 +289,18 @@ class MoveToHermesRunnerTest {
         val reviews = LinkedHashMap<String, MoveToHermesReview>()
         val lines = LinkedHashMap<String, MutableList<MoveJournalEvent>>()
 
+        /** Every line number actually stored, per journal, in the order it was stored. */
+        val sequences = LinkedHashMap<String, MutableList<Int>>()
+
+        /**
+         * Suspends an append between numbering it and storing it, which is what Room's `insert`
+         * does: the journal's line number is handed out before the insert suspends.
+         */
+        var suspendsAppends = false
+
+        /** Appends that found their number taken: what `OnConflictStrategy.ABORT` rejects. */
+        var duplicateSeqAborts = 0
+
         /** Fails the journal's write of an event, as a full disk or a dead database would. */
         var failsOn: (MoveJournalEvent) -> Boolean = { false }
         var createFails = false
@@ -274,6 +311,7 @@ class MoveToHermesRunnerTest {
             if (createFails) throw MoveJournalFailure("The move's plan could not be written.")
             reviews[key.id] = review
             lines[key.id] = mutableListOf()
+            sequences[key.id] = mutableListOf()
             return FakeJournal(key)
         }
 
@@ -287,20 +325,33 @@ class MoveToHermesRunnerTest {
         override suspend fun discard(key: MoveJournalKey) {
             reviews.remove(key.id)
             lines.remove(key.id)
+            sequences.remove(key.id)
         }
 
         private inner class FakeJournal(private val key: MoveJournalKey) : MoveToHermesJournal {
             override val review: MoveToHermesReview get() = reviews.getValue(key.id)
-            override val events: List<MoveJournalEvent> get() = lines.getValue(key.id).toList()
 
-            override suspend fun append(event: MoveJournalEvent) {
+            // The journal numbers its lines under the same lock the Room journal uses; only the
+            // row write below is this fake's.
+            private val appender = MoveJournalAppender(lines.getValue(key.id).toList()) { seq, event ->
+                if (suspendsAppends) yield()
                 if (failsOn(event)) throw MoveJournalFailure("The journal is full.")
+                if (seq != lines.getValue(key.id).size + 1) {
+                    duplicateSeqAborts += 1
+                    throw MoveJournalFailure("A line numbered $seq is already stored.")
+                }
                 lines.getValue(key.id) += event
+                sequences.getValue(key.id) += seq
             }
+
+            override val events: List<MoveJournalEvent> get() = appender.events
+
+            override suspend fun append(event: MoveJournalEvent) = appender.append(event)
 
             override suspend fun discard() {
                 reviews.remove(key.id)
                 lines.remove(key.id)
+                sequences.remove(key.id)
             }
         }
     }
@@ -344,6 +395,7 @@ class MoveToHermesRunnerTest {
     private companion object {
         const val A = "a1b2c3d4"
         const val B = "b2c3d4e5"
+        const val C = "c3d4e5f6"
         val KEY = MoveJournalKey(source = "https://webui.example", destination = "https://hermes.example")
     }
 }
