@@ -1860,7 +1860,9 @@ private fun StatusStack(state: SessionListUiState) {
         if (state.isViewingCachedData) StatusLine("Offline cache", MaterialTheme.colorScheme.tertiary)
         state.notice?.let { StatusLine(it, MaterialTheme.colorScheme.tertiary) }
         state.searchError?.let { StatusLine(it, MaterialTheme.colorScheme.error) }
-        state.error?.let { StatusLine(it, MaterialTheme.colorScheme.error) }
+        // Error copy reaches this state as English catalogue keys (the host refusals, the
+        // streaming 503 sentence): localize it here, as Panels/Git/Workspace routes do.
+        state.error?.let { StatusLine(localizedString(it), MaterialTheme.colorScheme.error) }
     }
 }
 
