@@ -73,18 +73,35 @@ No user-facing feature class other than `RfbDecoder` has zero production callers
 
 ## PR audit
 
-`gh pr list --repo StipecMV/hermex-android-pocket --state open` returned **no open PRs** at
-measurement time (05:35 UTC). No PR was awaiting ready/merge review, and therefore no PR
-diff could carry a dead-code violation.
+At measurement time (05:35 UTC) `gh pr list --state open` returned **no open PRs**; one PR
+was opened while this tick was running and one unpushed-to-PR branch exists. Both are
+covered below. No PR was awaiting ready/merge review.
 
-- Last five merges are all wired as audited above: #215 RfbDecoder (slice 1, test-only by
-  design), #216 bot canonical refusal, #217 archive Undo toast, #218 transport fixture,
-  #219 transport fixture follow-up.
-- One remote branch has no PR: `fix/220-transport-test-ci` (`1143626d`) — CI/workflow +
-  RUNBOOK only (`.github/workflows/{android-ci,android-named-release}.yml`,
-  `docs/team/RUNBOOK.md`). It adds no classes, so it cannot trip the caller rule; it is
-  either still in flight or waiting to be opened.
-- This report's own PR is docs-only and uses `[skip ci]`.
+| PR | Title | State | New classes / production caller | Verdict |
+|---|---|---|---|---|
+| #221 | `fix(sessions): Duplicate copies via /api/session/duplicate [#209]` | **draft**, CI **red** | none — it rewrites an existing wired path: `Endpoint.DuplicateSession` (`core/network/Endpoint.kt:89`) → `HermesApiClient.duplicateSession` (`HermesApiClient.kt:293`) → `SessionRepository.duplicate` (`SessionRepository.kt:203`) → `SessionListViewModel.duplicate` (`:1151`, call rewritten at `:1164`) → UI `SessionListRoute.kt:344` → menu item `:2079` | **caller rule satisfied** (no dead code); PR is **blocked on a gate**, see below |
+| #222 | `tests(tick-51): verification report` (this report) | docs-only, `[skip ci]` | n/a | — |
+
+#221 CI failure is not a code defect in the caller chain: `Kotlin, Lint, Build And Parity`
+exits 1 in *Verify endpoint parity* because the PR adds `POST /api/session/duplicate` without
+pruning the matching entry from the `ios_pending_port` baseline. `ci/endpoint_parity.py:77`
+treats `ios_pending_port ∩ android` as stale and `:83-84` then reports the path as missing in
+both directions. Fix is to remove `/api/session/duplicate` from the baseline JSON in the same
+PR (`Accepted Android-only` stays `/api/session/usage`; iOS pending drops to 2:
+`/api/crons/recent`, `/api/provider/quota`). Also unverified by CI yet: the "Build and Test"
+job is `skipping`, so the new `SessionDuplicateRepositoryTest` has not run on GitHub —
+locally its inputs (`SessionIdRequest`, `SessionResponse.session`) exist on master, but the
+compile was not exercised here.
+
+Branches without a PR:
+
+- `fix/220-transport-test-ci` (`1143626d`) — CI/workflow + RUNBOOK only
+  (`.github/workflows/{android-ci,android-named-release}.yml`, `docs/team/RUNBOOK.md`).
+  It adds no classes, so it cannot trip the caller rule; it is still in flight.
+
+Last five merges are all wired as audited above: #215 RfbDecoder (slice 1, test-only by
+design), #216 bot canonical refusal, #217 archive Undo toast, #218 and #219 transport
+fixture fixes.
 
 ## Verdict
 
@@ -92,4 +109,6 @@ diff could carry a dead-code violation.
   all four parity gates green.
 - Every user-facing feature merged through #219 has a production caller; `RfbDecoder` is the
   single intentionally unwired slice, tracked by the still-open #157.
-- No dead-code PR is open at this tick.
+- No dead-code PR is open at this tick. The one open feature PR, #221, keeps its caller chain
+  intact but is red on `endpoint_parity.py` until its `ios_pending_port` baseline entry is
+  pruned; its new repository test has not run in CI (`Build and Test` = skipping).
