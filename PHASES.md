@@ -823,7 +823,8 @@ as a comment on the issue. Tester measured master (`b7399afa` + the merges): 233
 **#260** (Desktop-task card hardcodes the bot subject), **#261** (turn-outcome Retry posts the
 webui route instead of rewinding) and **#262** (reset line's memoised clock never expires),
 narrowed **#223** to real remaining work, and wrote `docs/porting/architecture-tick-64.md`.
-Next: merge #253/#256/#258/#259 + the arch doc on green CI, finish #255's tests, redo #252
+Next: merge #253/#256/#259 on green CI (#258 and the arch doc merged as `c1c31ea4`/`a64df16f`),
+finish #255's tests, redo #252
 from its issue comment, then #235, #224/#225, #261/#262, #53 expression sites (135), #157 S5.
 Do not redo #246/#247/#249/#254.
 
