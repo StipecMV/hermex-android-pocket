@@ -6,9 +6,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Issue #53, slice 1: every `localizedString("…")` site in the Move and Settings screens must resolve
- * to a key in the generated catalogue (`AndroidLocalizationCatalog`). A site whose English text is not
- * a catalogue key silently falls back to English in all 17 non-English locales — the gap measured in
+ * Issue #53: every `localizedString("…")` site in the touched screens must resolve to a key in the
+ * generated catalogue (`AndroidLocalizationCatalog`). A site whose English text is not a catalogue
+ * key silently falls back to English in all 17 non-English locales — the gap measured in
  * `docs/porting/verification-tick-47.md`.
  *
  * Concatenated literals are joined before the lookup, exactly as `localizedString(template, args)`
@@ -21,25 +21,26 @@ class ComposeLocalizedStringCatalogTest {
     private val touchedFiles = listOf(
         "src/main/java/com/uzairansar/hermex/ui/move/MoveToHermesRoute.kt",
         "src/main/java/com/uzairansar/hermex/ui/settings/SettingsRoute.kt",
+        "src/main/java/com/uzairansar/hermex/ui/onboarding/OnboardingRoute.kt",
+        "src/main/java/com/uzairansar/hermex/ui/workspace/WorkspaceManagerDialog.kt",
     )
 
     /** Keys still absent from the catalogue; each one is a later #53 slice. */
     private val knownMissing = mapOf(
-        "MoveToHermesRoute.kt" to setOf(
-            "%@ didn’t answer for them, or two of its Profiles have them. This move won’t copy them.",
-            "The record of what was sent can’t be trusted, so nothing more will be sent from it. Scan again to see what %@ still lacks.",
-            "This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. Nothing more is sent until it can be read.",
+        "MoveToHermesRoute.kt" to emptySet(),
+        "SettingsRoute.kt" to emptySet(),
+        "OnboardingRoute.kt" to setOf(
+            "Connect to your self-hosted Web UI over Tailscale.",
+            "What you get",
+            "Your Hermes agent, reachable from Android over Tailscale.",
+            "Advanced",
+            "Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`.",
+            "Checking server...",
+            "Test Connection",
         ),
-        "SettingsRoute.kt" to setOf(
-            "Cloudflare Access",
-            "Hides the git button, the commit controls, and the file changes recap in chat.",
-            "No key configured",
-            "No webui server is configured to move.",
-            "None reported",
-            "Self-hosted",
-            "Server URL",
-            "Titles, pins and folders move from the webui server to the Hermes host. Nothing is deleted.",
-            "Try refreshing the Active Server settings.",
+        "WorkspaceManagerDialog.kt" to setOf(
+            "Move Up",
+            "Move Down",
         ),
     )
 
@@ -61,6 +62,28 @@ class ComposeLocalizedStringCatalogTest {
     fun sliceOneKeysAreInTheCatalogue() {
         val unresolved = sliceOneKeys.filter { AndroidLocalizationCatalog.resourceId(it) == null }
         assertTrue("Keys from #53 slice 1 missing from the catalogue: $unresolved", unresolved.isEmpty())
+    }
+
+    /** The twelve keys #53 slice 2 fixed; each must resolve for every locale. */
+    private val sliceTwoKeys = listOf(
+        "%@ didn’t answer for them, or two of its Profiles have them. This move won’t copy them.",
+        "The record of what was sent can’t be trusted, so nothing more will be sent from it. Scan again to see what %@ still lacks.",
+        "This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. Nothing more is sent until it can be read.",
+        "Cloudflare Access",
+        "Hides the git button, the commit controls, and the file changes recap in chat.",
+        "No key configured",
+        "No webui server is configured to move.",
+        "None reported",
+        "Self-hosted",
+        "Server URL",
+        "Titles, pins and folders move from the webui server to the Hermes host. Nothing is deleted.",
+        "Try refreshing the Active Server settings.",
+    )
+
+    @Test
+    fun sliceTwoKeysAreInTheCatalogue() {
+        val unresolved = sliceTwoKeys.filter { AndroidLocalizationCatalog.resourceId(it) == null }
+        assertTrue("Keys from #53 slice 2 missing from the catalogue: $unresolved", unresolved.isEmpty())
     }
 
     @Test

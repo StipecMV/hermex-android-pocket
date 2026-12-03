@@ -3692,6 +3692,7 @@
     <string name="l10n_f46b8f150f458d94" formatted="false">"Version de webui"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"« %@ » sera supprimée du serveur Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
+    <string name="l10n_36b703f887baf98c" formatted="false">"%@ n’a pas répondu pour elles, ou deux de ses profils les contiennent. Ce transfert ne les copiera pas ; « Recopier les discussions manquantes » les vérifiera plus tard."</string>
     <string name="l10n_6a69cf17b2f98b45" formatted="false">"Fichier binaire modifié"</string>
     <string name="l10n_9a1fe8f55876f3a8" formatted="false">"Nom"</string>
     <string name="l10n_a37182bf8dd849db" formatted="false">"Branche"</string>
@@ -3725,6 +3726,7 @@
     <string name="l10n_cb9cd6d77dda65f8" formatted="false">"Aucun changement"</string>
     <string name="l10n_9b1fcbda693f085c" formatted="false">"Aucun changement"</string>
     <string name="l10n_7c6da285396b3226" formatted="false">"Aucun changement"</string>
+    <string name="l10n_697416d1e65e8e5d" formatted="false">"Aucune clé"</string>
     <string name="l10n_7913af03a2507bb8" formatted="false">"Aucun modèle correspondant"</string>
     <string name="l10n_9d23926e0535655b" formatted="false">"Aucun profil correspondant"</string>
     <string name="l10n_4d94105879cce1b7" formatted="false">"Aucun modèle dans le catalogue"</string>
@@ -3732,6 +3734,7 @@
     <string name="l10n_c855448f4f9ff679" formatted="false">"Aucun résultat"</string>
     <string name="l10n_ca2048139d1d285b" formatted="false">"Gérer les serveurs"</string>
     <string name="l10n_fb3232178f46c72f" formatted="false">"Aucune session correspondante"</string>
+    <string name="l10n_ed025e727152c634" formatted="false">"Aucun"</string>
     <string name="l10n_0c6c4102d4dfec3b" formatted="false">"Non défini"</string>
     <string name="l10n_e9d68aa934fb4e2d" formatted="false">"Titre de la session"</string>
     <string name="l10n_511e6ecc73ebef37" formatted="false">"Pousser les commits locaux ?"</string>
@@ -3743,6 +3746,7 @@
     <string name="l10n_14497031fe047c09" formatted="false">"Cachette et changement"</string>
     <string name="l10n_9878c31da4f313b2" formatted="false">"Pousser la branche actuelle vers sa télécommande en amont configurée ?"</string>
     <string name="l10n_d9b9f0fbd50ebe01" formatted="false">"Identité"</string>
+    <string name="l10n_1d5d1effa999db57" formatted="false">"URL"</string>
     <string name="l10n_f7f1997c6cd1aa05" formatted="false">"Sessions"</string>
     <string name="l10n_bd8d3d03c9e555ba" formatted="false">"Se déconnecte du serveur actif et revient à la présentation."</string>
     <string name="l10n_2dacf65959849884" formatted="false">"Envoyer"</string>
@@ -3761,17 +3765,20 @@
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld sessions archivées"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Toujours"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"La r?cup?ration du flux en arri?re-plan n?a pas pu d?marrer."</string>
+    <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Valider la sélection"</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Fenêtre de contexte"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Impossible d?analyser les en-t?tes personnalis?s."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Impossible de r?initialiser le stockage s?curis?."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtres"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex n?a pas pu ouvrir les donn?es chiffr?es du compte. La r?initialisation supprimera de cet appareil les serveurs enregistr?s, les cookies de connexion et les en-t?tes personnalis?s."</string>
+    <string name="l10n_d9b5bd39bf29908c" formatted="false">"Masque le bouton Git, les commandes de commit et le récapitulatif des modifications de fichiers dans la discussion."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Réponse Kanban incompatible"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Ses discussions ne peuvent pas être déplacées car il n’est plus configuré."</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Charger l’image distante"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Nom : valeur"</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Aucun serveur Hermes n’est configuré. Ajoutez-en un dans Réglages, puis revenez."</string>
+    <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Aucun serveur webui n’est configuré pour être déplacé."</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Ouvrir le diff"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Demandes en attente : %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Choisissez l’hôte Hermes qui doit recevoir les discussions de %@."</string>
@@ -3779,13 +3786,18 @@
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Réponse"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Enregistrement de la mémoire..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"Le stockage s?curis? doit ?tre r?par?"</string>
+    <string name="l10n_0941a63e7c7134bf" formatted="false">"Auto-hébergé"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Les URL de serveur, les en-têtes personnalisés et les cookies sont stockés dans le stockage chiffré d’Android."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Partager"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Afficher les extraits de réponse"</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?chec de la connexion."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Animation du texte en streaming"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Changer"</string>
+    <string name="l10n_1dac75315ddc559d" formatted="false">"Le registre de ce qui a été envoyé n’est pas fiable, donc rien de plus ne sera envoyé à partir de celui-ci. Relancez le scan pour voir ce qui manque encore à %@."</string>
+    <string name="l10n_db86588be3cc24c8" formatted="false">"Cet appareil ne peut pas lire la progression du transfert pour le moment, ce qui peut arriver avant le premier déverrouillage de son stockage. Rien de plus n’est envoyé tant qu’elle n’est pas lisible."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Ce serveur a été supprimé"</string>
+    <string name="l10n_b00103737df22a4b" formatted="false">"Les titres, épinglages et dossiers passent du serveur webui à l’hôte Hermes. Rien n’est supprimé."</string>
+    <string name="l10n_696dd6311952a353" formatted="false">"Essayez d’actualiser les réglages du serveur actif."</string>
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Version de Hermes non testée %@. Hermex a été testé avec %@ ; certaines fonctions peuvent ne pas fonctionner."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Dictée vocale. Appuyez longuement pour enregistrer une note vocale."</string>
 </resources>
