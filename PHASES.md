@@ -439,3 +439,21 @@ milestone. Dependency audit: nothing to unblock — #53/#62 are `status:todo` (#
 #55 closed by #199, #152/#63/#113 stay blocked (dependency approval / hardware + live key).
 Next: job A takes #53 key slices, #204/#205 and the #160–#163 slices. Do not redo merged
 rows; 2.2.0 stays gated by F8/F9 reaching `done`.
+
+**Tick 49 (2026-12-03 06:07, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+stay `in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 still
+open), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK+AAB);
+`android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no duplicate bump.
+**Gate coverage defect found and filed as #220:** the merge gate and the release workflow run
+only `testDebugUnitTest` from `android/`, so the Kotlin-JVM `:core:hermes-transport` module's
+120 tests (`:core:hermes-transport:test`) never run in CI — proved by #218: master `a9665008`
+failed `HermesEventParserTest` while Android CI run `47037375686` on the same sha was green.
+#220 carries `priority:release-fix` + `phase:F9` + the F9 milestone (#219 fixed the fixture;
+the coverage hole stays). Board: closed #55 and #218 still carried `status:todo` and #218 also
+`priority:release-fix` → relabelled `status:done` (priority label removed). Master advanced
+under job A's merge wave to `b4991558` (#216); its push run is pending. Dependency audit:
+nothing to unblock — #53/#62 `status:todo`, #55 closed, #152/#63/#113 correctly blocked. No
+decision needed; next: job A merges the rest, takes #220 and #53 key slices; 2.2.0 stays gated
+by F8/F9 and #63.
