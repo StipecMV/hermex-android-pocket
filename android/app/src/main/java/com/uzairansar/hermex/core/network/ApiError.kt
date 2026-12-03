@@ -5,7 +5,14 @@ import kotlinx.serialization.Serializable
 
 sealed class ApiError(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class Network(cause: Throwable) : ApiError(cause.message ?: "Network request failed.", cause)
-    class Http(val statusCode: Int, val body: String?) : ApiError(httpErrorMessage(statusCode, body))
+    class Http(val statusCode: Int, val body: String?) : ApiError(httpErrorMessage(statusCode, body)) {
+        /**
+         * The host's own words from its JSON error payload (`error`, then `message`, then
+         * `detail`), trimmed; null when the body is absent, not JSON, or names nothing.
+         * Mirrors iOS `APIError.serverMessage` (`Networking/APIError.swift:85-88`).
+         */
+        val serverMessage: String? = serverErrorMessage(body)
+    }
     data object Unauthorized : ApiError("Unauthorized.")
     class Decoding(cause: Throwable) : ApiError(cause.message ?: "Failed to decode response.", cause)
     class InvalidResponse(message: String) : ApiError(message)
@@ -14,19 +21,7 @@ sealed class ApiError(message: String, cause: Throwable? = null) : Exception(mes
 }
 
 private fun httpErrorMessage(statusCode: Int, body: String?): String {
-    val serverMessage = body
-        ?.let { runCatching { HermesJson.decodeFromString<HttpErrorPayload>(it) }.getOrNull() }
-        ?.let { it.error ?: it.message ?: it.detail }
-        ?.replace(Regex("\\s+"), " ")
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?.let { message ->
-            if (message.length > DISPLAYED_SERVER_MESSAGE_CHARACTERS) {
-                message.take(DISPLAYED_SERVER_MESSAGE_CHARACTERS) + "…"
-            } else {
-                message
-            }
-        }
+    val serverMessage = displayableServerMessage(body)
     return when (statusCode) {
         400 -> serverMessage?.let { "The server rejected the request: $it" } ?: "The server rejected the request."
         // A 401 that reaches here is not this app's session (that is ApiError.Unauthorized): it is
@@ -80,6 +75,26 @@ private data class HttpErrorPayload(
     val message: String? = null,
     val detail: String? = null,
 )
+
+/** The structured server message, untruncated, or null when the body names none. */
+private fun serverErrorMessage(body: String?): String? =
+    body
+        ?.let { runCatching { HermesJson.decodeFromString<HttpErrorPayload>(it) }.getOrNull() }
+        ?.let { it.error ?: it.message ?: it.detail }
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+/** The same message collapsed to one line and bounded, as interpolated into UI copy. */
+private fun displayableServerMessage(body: String?): String? =
+    serverErrorMessage(body)
+        ?.replace(Regex("\\s+"), " ")
+        ?.let { message ->
+            if (message.length > DISPLAYED_SERVER_MESSAGE_CHARACTERS) {
+                message.take(DISPLAYED_SERVER_MESSAGE_CHARACTERS) + "…"
+            } else {
+                message
+            }
+        }
 
 // Longest server-provided message interpolated into user-facing copy (iOS limit: 200).
 private const val DISPLAYED_SERVER_MESSAGE_CHARACTERS = 200

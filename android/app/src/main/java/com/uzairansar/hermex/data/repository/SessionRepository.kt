@@ -32,6 +32,16 @@ data class SessionDuplicateResult(
     val errorMessage: String? = null,
 )
 
+/**
+ * `/api/session/move` answered 503 carrying the host's JSON error payload: the session is
+ * still streaming and the host holds its per-session agent lock. Mirrors iOS
+ * `SessionMoveWhileStreamingError` (`SessionMutator.swift:8-15`). The message is the iOS
+ * sentence, which is also the localization catalogue key, so the list localizes it on display.
+ */
+class SessionMoveWhileStreaming : Exception(
+    "This session is still responding, so it can't be moved yet. Try again when it finishes.",
+)
+
 class SessionRepository(
     private val client: HermesApiClient,
     private val cacheDao: CacheDao,
@@ -160,7 +170,15 @@ class SessionRepository(
 
     suspend fun move(sessionId: String, projectId: String?): SessionMutationResponse {
         val cacheGeneration = cacheOwnership.generation(serverUrl)
-        val response = client.moveSession(sessionId, projectId)
+        val response = try {
+            client.moveSession(sessionId, projectId)
+        } catch (error: ApiError.Http) {
+            // iOS `SessionMutator.move` (`SessionMutator.swift:71-85`): only a 503 carrying the
+            // host's JSON error payload is the documented "session is busy (streaming)" refusal;
+            // a proxy or tunnel 503 has no JSON body and keeps the generic connectivity copy.
+            if (error.statusCode == 503 && error.serverMessage != null) throw SessionMoveWhileStreaming()
+            throw error
+        }
         if (response.isConfirmedMutation()) {
             cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
                 cacheDao.updateSessionProject(serverUrl, sessionId, projectId)
