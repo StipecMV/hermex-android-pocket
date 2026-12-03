@@ -54,6 +54,18 @@ object HermesMethod {
     const val RequestAnswer = "request.answer"
     const val ConnectionRespond = "connection.respond"
 
+    /**
+     * The bot's screen (iOS `HermesCall.display*`, `HermesCall.swift:44-61`). Every failure is
+     * 5300, a refusal adding `data.code`; -32601 means the host has no such method
+     * (`ScreenSession.swift:20-28`).
+     */
+    const val DisplayStatus = "display.status"
+    const val DisplayObserve = "display.observe"
+    const val DisplayLeaseAcquire = "display.lease.acquire"
+    const val DisplayLeaseRelease = "display.lease.release"
+    const val DisplayStart = "display.start"
+    const val DisplayStop = "display.stop"
+
     const val ModelOptions = "model.options"
     const val ConfigSet = "config.set"
     const val CommandsCatalog = "commands.catalog"

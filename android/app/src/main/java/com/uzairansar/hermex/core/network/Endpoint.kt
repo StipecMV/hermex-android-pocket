@@ -275,6 +275,16 @@ sealed class Endpoint(
     data object Upload : Endpoint("/api/upload")
     data object Transcribe : Endpoint("/api/transcribe")
     data object Tts : Endpoint("/api/tts")
+    /**
+     * hermex-screen's mounted routes (#157), as iOS `HermesREST.screenRoute`
+     * (`HermesREST.swift:884-886`): `GET /capabilities` classifies the plugin, the rest read and
+     * move the lease. A 404's body says why it's missing (`ScreenPlugin.State`).
+     */
+    data object ScreenCapabilities : Endpoint("/api/plugins/hermex-screen/capabilities")
+    data object ScreenStatus : Endpoint("/api/plugins/hermex-screen/status")
+    data object ScreenObserve : Endpoint("/api/plugins/hermex-screen/observe")
+    data object ScreenLeaseAcquire : Endpoint("/api/plugins/hermex-screen/lease/acquire")
+    data object ScreenLeaseRelease : Endpoint("/api/plugins/hermex-screen/lease/release")
 
     fun url(relativeTo: HttpUrl): HttpUrl {
         val basePath = relativeTo.encodedPath.trimEnd('/')
