@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import os
 import base64
+import contextlib
+import io
 import shutil
 import subprocess
 import sys
@@ -97,13 +99,21 @@ class RelayTestCase(unittest.TestCase):
 
     # -- helpers ---------------------------------------------------------------
 
-    def call(self, method: str, path: str, body: dict | str | None = None):
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: dict | str | None = None,
+        headers: dict | None = None,
+    ):
         data = None
-        headers = {}
+        outgoing = dict(headers or {})
         if body is not None:
             data = body.encode("utf-8") if isinstance(body, str) else json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
-        request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
+            outgoing["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self.base + path, data=data, headers=outgoing, method=method
+        )
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
                 raw = response.read()
@@ -939,6 +949,91 @@ class NotifyPathTest(RelayTestCase):
         )
         self.assertEqual(404, status, response)
         self.assertEqual("unknown_install", response["error"])
+
+
+class RejectionLogTest(RelayTestCase):
+    """#275: a refused request names its path, machine-readable code and peer.
+
+    The log line is the only way to attribute the live 400s, so these tests pin what it
+    must carry and what it must never carry: the raw install key, a query string or any
+    part of the body.
+    """
+
+    def request_with_log(self, method, path, body=None, headers=None):
+        stream = io.StringIO()
+        with contextlib.redirect_stderr(stream):
+            status, payload = self.call(method, path, body, headers=headers)
+        return status, payload, stream.getvalue()
+
+    def push_body(self) -> dict:
+        return {
+            "v": 1,
+            "event_id": "evt-log-1",
+            "session_id": "session-log-1",
+            "source": "bot",
+            "kind": "reply",
+            "sealed": SEALED,
+        }
+
+    def test_a_refused_push_logs_path_error_code_and_peer(self) -> None:
+        body = self.push_body()
+        body.update({"title": "Secret title", "body": "Secret body"})
+        status, payload, log = self.request_with_log("POST", self.push_path(), body)
+        self.assertEqual(400, status)
+        self.assertEqual(
+            {
+                "error": "plaintext_not_accepted",
+                "detail": "the relay forwards sealed previews only; refused: body, title",
+            },
+            payload,
+        )
+        expected = "relay: POST /installs/install:%s/push" % hermes_relay.install_hash(INSTALL_KEY)
+        self.assertIn(expected + " -> 400 plaintext_not_accepted peer=127.0.0.1", log)
+        self.assertEqual(1, len(log.splitlines()))
+        self.assertNotIn("Secret", log)
+        self.assertNotIn(INSTALL_KEY, log)
+
+    def test_the_forwarded_for_header_is_the_logged_peer(self) -> None:
+        body = self.push_body()
+        body["title"] = "x"
+        _, _, log = self.request_with_log(
+            "POST",
+            self.push_path(),
+            body,
+            headers={"X-Forwarded-For": "203.0.113.9, 10.1.1.1"},
+        )
+        self.assertIn("peer=203.0.113.9\n", log)
+        self.assertNotIn("10.1.1.1", log)
+
+    def test_an_invalid_install_key_is_hashed_before_it_is_logged(self) -> None:
+        status, payload, log = self.request_with_log(
+            "POST", "/installs/not-a-key/notify?token=leak", self.push_body()
+        )
+        self.assertEqual(400, status)
+        self.assertEqual("invalid_install_key", payload["error"])
+        self.assertIn(
+            "relay: POST /installs/install:%s/notify -> 400 invalid_install_key peer=127.0.0.1"
+            % hermes_relay.install_hash("not-a-key"),
+            log,
+        )
+        self.assertNotIn("not-a-key", log)
+        self.assertNotIn("token=leak", log)
+
+    def test_an_unknown_install_is_named_with_its_code(self) -> None:
+        status, payload, log = self.request_with_log(
+            "POST", "/installs/%s/notify" % ("f" * 64), self.push_body()
+        )
+        self.assertEqual(404, status)
+        self.assertEqual("unknown_install", payload["error"])
+        self.assertIn("-> 404 unknown_install peer=127.0.0.1", log)
+
+    def test_an_accepted_request_keeps_the_existing_line(self) -> None:
+        status, _, log = self.request_with_log(
+            "POST", self.devices_path(), registration_body()
+        )
+        self.assertEqual(201, status)
+        self.assertEqual(["relay: POST -> 201"], log.splitlines())
+        self.assertNotIn(INSTALL_KEY, log)
 
 
 if __name__ == "__main__":

@@ -168,7 +168,11 @@ HTTP 404
 ```
 
 The raw install key appears nowhere in the state file or the outbox (`grep -c` returned 0
-for both). Server logging prints only `<METHOD> -> <status>` and never the path.
+for both). Server logging never prints the raw path: an accepted request logs
+`<METHOD> -> <status>`, and a refused one adds the path with its install segment replaced by
+`install:<sha256>`, the machine-readable `error` code and the peer (`X-Forwarded-For` when
+present, else the TCP address) — one line, no body, no query string. That line is what
+attributes a rejected caller (#275).
 
 ## Files
 
