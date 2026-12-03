@@ -272,3 +272,20 @@ and the bot editor branch). #188 merged `origin/master` too, so all five open PR
 `MERGEABLE`; **CI was still running at tick close, so nothing else was merged — do not read
 "open PR" as "done"**. Still missing before ready: `MoveToHermesStateTest`/`ViewModelTest`
 (#191) and the four bot-model JVM test classes (#192).
+
+**Tick 42 (2026-12-03 03:00, job B):** release gate — **queue empty, no release cut**. Every
+`done` row already carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 are
+`in progress` and S2 is not closed (#153 done, #154 merged `c74a7fc4`, #155 PR #192 draft,
+#160 `status:todo`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode
+51, APK+AAB); `build.gradle.kts` already `1.1.20`/51 — no duplicate bump. **Master CI was red on
+both tick-41 merges** (`ae17782b` run `47012580591`, `a1acbee8` run `47012591060`):
+`ChatRepositoryHostSessionTest > aNetworkPathChangeProbesTheOpenSocket` — the #186 budget
+widening had not fixed it because the handover was replayed before the handshake and
+`HermesProbePolicy.mayProbe` dropped it, so the probe never started. Repair **#193** (`785326cc`,
+merged `817e7c3c`, test-only) emits the cellular path after `opening.await()`; 9 consecutive local
+class runs green (JUnit `tests="5" failures="0" errors="0`) and **master CI on `817e7c3c` =
+success (run `47014989195`)**. #186 was reopened with the evidence and re-closed by the PR. Board:
+closed #176/#174 relabelled `status:done`. **Next:** confirm CI on `bf7a78be`/`c74a7fc4` (merged
+#183/#188), then #191/#192 tests and #185 (#181); #55 unblocks after #147, #53/#62 after #181.
+Do not redo merged rows.
