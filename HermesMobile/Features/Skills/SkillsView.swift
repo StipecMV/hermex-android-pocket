@@ -1,23 +1,31 @@
 import SwiftUI
 
+/// The Skills list: a webui server's, or on a Hermes host (#1069) one Profile's.
 struct SkillsView: View {
-    let server: URL
     let onAPIError: (Error) -> Void
+    private let profile: String?
 
     @State private var viewModel: SkillsViewModel
-    @State private var selectedSkill: SkillSummary?
     @State private var searchText = ""
+    /// A failed toggle's notice (#1410).
+    @State private var toast = ActionToastState()
 
     init(server: URL, onAPIError: @escaping (Error) -> Void) {
-        self.server = server
+        self.init(client: APIClient(baseURL: server), onAPIError: onAPIError)
+    }
+
+    /// The skills `client` reads. On a Hermes host that is `profile`'s, which the title names.
+    init(client: any SkillsDataClient, profile: String? = nil, onAPIError: @escaping (Error) -> Void) {
         self.onAPIError = onAPIError
-        _viewModel = State(initialValue: SkillsViewModel(server: server))
+        self.profile = profile
+        _viewModel = State(initialValue: SkillsViewModel(client: client))
     }
 
     var body: some View {
         content
             .adaptiveReadableScrollContent(maxWidth: AdaptiveReadableContentWidth.secondaryDestination)
-            .navigationTitle("Skills")
+            .modifier(SkillsTitle(profile: profile))
+            .onAppear { UsageReports.shared.record(.skills) }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -36,6 +44,18 @@ struct SkillsView: View {
                 await loadSkills()
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search skills...")
+            .overlay(alignment: .bottom) {
+                ActionToastView(state: toast)
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 22)
+            }
+            .onChange(of: viewModel.toggleErrorMessage) { _, message in
+                guard let message else { return }
+                toast.show(.failure(message))
+                viewModel.clearToggleError()
+            }
+            .onDisappear { toast.dismiss() }
     }
 
     private var filteredGroups: [(category: String, skills: [SkillSummary])] {
@@ -75,7 +95,7 @@ struct SkillsView: View {
                         SkillCategorySection(
                             category: group.category,
                             skills: group.skills,
-                            server: server,
+                            client: viewModel.client,
                             togglingSkillNames: viewModel.togglingSkillNames,
                             onToggleSkill: { skill, enabled in
                                 await toggle(skill: skill, enabled: enabled)
@@ -92,7 +112,7 @@ struct SkillsView: View {
             .refreshable {
                 await loadSkills()
             }
-            .background(Color(.systemBackground))
+            .background(Color(.appCanvas))
         }
     }
 
@@ -114,7 +134,7 @@ struct SkillsView: View {
 private struct SkillCategorySection: View {
     let category: String
     let skills: [SkillSummary]
-    let server: URL
+    let client: any SkillsDataClient
     let togglingSkillNames: Set<String>
     let onToggleSkill: (SkillSummary, Bool) async -> Void
     let onAPIError: (Error) -> Void
@@ -123,16 +143,16 @@ private struct SkillCategorySection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(category)
                 .textCase(.uppercase)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(AppFont.caption(weight: .semibold))
+                .foregroundStyle(.appSecondary)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
-                ForEach(Array(skills.enumerated()), id: \.offset) { index, skill in
+                ForEach(Array(skills.enumerated()), id: \.offset) { _, skill in
                     NavigationLink {
                         SkillDetailView(
                             skill: skill,
-                            server: server,
+                            client: client,
                             onAPIError: onAPIError
                         )
                     } label: {
@@ -156,10 +176,6 @@ private struct SkillCategorySection: View {
                             }
                             .disabled(isToggling(skill))
                         }
-                    }
-
-                    if index < skills.count - 1 {
-                        Divider()
                     }
                 }
             }
@@ -187,14 +203,14 @@ private struct SkillRow: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .font(AppFont.body(weight: .semibold))
+                    .foregroundStyle(.appPrimary)
                     .lineLimit(2)
 
                 if let description {
                     Text(description)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(AppFont.subheadline())
+                        .foregroundStyle(.appSecondary)
                         .lineLimit(3)
                 }
 
@@ -202,20 +218,20 @@ private struct SkillRow: View {
                     HStack(spacing: 6) {
                         if skill.disabled == true {
                             Text("Disabled")
-                                .font(.caption2.weight(.semibold))
+                                .font(AppFont.caption2(weight: .semibold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .foregroundStyle(.secondary)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
+                                .foregroundStyle(.appSecondary)
+                                .background(Color(.appFillTertiary), in: Capsule())
                         }
 
                         ForEach(tags, id: \.self) { tag in
                             Text(tag)
-                                .font(.caption2.weight(.medium))
+                                .font(AppFont.caption2(weight: .medium))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .foregroundStyle(.secondary)
-                                .background(Color(.secondarySystemFill).opacity(0.8), in: Capsule())
+                                .foregroundStyle(.appSecondary)
+                                .background(Color(.appFillSecondary).opacity(0.8), in: Capsule())
                         }
                     }
                 }
@@ -236,8 +252,8 @@ private struct SkillRow: View {
             }
 
             Image(systemName: "chevron.forward")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .font(AppFont.caption(weight: .semibold))
+                .foregroundStyle(.appTertiary)
                 .padding(.top, 12)
         }
         .padding(.vertical, 10)
@@ -273,20 +289,23 @@ private struct SkillRow: View {
     }
 }
 
+/// One skill's SKILL.md, and its linked files where the server lists them (`skillsFeatures`).
 struct SkillDetailView: View {
     let skill: SkillSummary
-    let server: URL
+    let client: any SkillsDataClient
     let onAPIError: (Error) -> Void
 
     @State private var detail: SkillDetailResponse?
-    @State private var isLoading = false
+    /// True from the start, so the page shows progress, not "No Content", until its load runs.
+    @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedFile: String?
-    @State private var fileContent: String?
+    @State private var openedFile: SkillDetailResponse?
     @State private var isLoadingFile = false
 
     var body: some View {
         content
+            .themedPageBackground()
             .navigationTitle(skill.name ?? String(localized: "Skill"))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -309,12 +328,15 @@ struct SkillDetailView: View {
                 NavigationStack {
                     SkillLinkedFileView(
                         fileName: fileName,
-                        content: fileContent,
-                        isLoading: isLoadingFile
+                        content: openedFile?.content,
+                        isLoading: isLoadingFile,
+                        isBinary: openedFile?.isBinary == true,
+                        isTruncated: openedFile?.isTruncated == true
                     )
                 }
                 .adaptivePagePresentation()
             }
+            .transcriptLinks()
     }
 
     @ViewBuilder
@@ -339,7 +361,7 @@ struct SkillDetailView: View {
                             .padding(.horizontal)
                     }
 
-                    if let linkedFiles = detail.linkedFiles, !linkedFiles.isEmpty {
+                    if client.skillsFeatures.hasLinkedFiles, let linkedFiles = detail.linkedFiles, !linkedFiles.isEmpty {
                         SkillLinkedFilesSection(
                             fileNames: linkedFiles,
                             onSelect: { fileName in
@@ -360,13 +382,13 @@ struct SkillDetailView: View {
     }
 
     private func loadDetail() async {
-        guard let name = skill.name else { return }
+        guard let name = skill.name else { isLoading = false; return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            let response = try await APIClient(baseURL: server).skillContent(name: name)
+            let response = try await client.skillContent(name: name, file: nil)
             detail = response
         } catch {
             errorMessage = error.localizedDescription
@@ -378,13 +400,36 @@ struct SkillDetailView: View {
         guard let name = skill.name else { return }
         isLoadingFile = true
         selectedFile = fileName
-        defer { isLoadingFile = false }
+        openedFile = nil
 
+        let loaded: SkillDetailResponse
         do {
-            let response = try await APIClient(baseURL: server).skillContent(name: name, file: fileName)
-            fileContent = response.content
+            loaded = try await client.skillContent(name: name, file: fileName)
         } catch {
-            fileContent = String(localized: "Could not load file: \(error.localizedDescription)")
+            loaded = SkillDetailResponse(name: name, content: String(localized: "Could not load file: \(error.localizedDescription)"),
+                                         linkedFiles: nil)
+        }
+        // A slow read for a file the sheet has left must not land under another file's title.
+        guard selectedFile == fileName else { return }
+        openedFile = loaded
+        isLoadingFile = false
+    }
+}
+
+/// Titles the Skills list. On a Hermes host it also names the Profile the list is for: under
+/// the title on iOS 26, and in the title before that.
+private struct SkillsTitle: ViewModifier {
+    let profile: String?
+
+    func body(content: Content) -> some View {
+        if let profile {
+            if #available(iOS 26, *) {
+                content.themedPageBackground().navigationTitle("Skills").navigationSubtitle(profile)
+            } else {
+                content.themedPageBackground().navigationTitle(Text("Skills · \(profile)"))
+            }
+        } else {
+            content.themedPageBackground().navigationTitle("Skills")
         }
     }
 }
@@ -396,42 +441,37 @@ private struct SkillLinkedFilesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Linked Files")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(AppFont.caption(weight: .semibold))
+                .foregroundStyle(.appSecondary)
                 .padding(.horizontal, 20)
 
             VStack(spacing: 0) {
-                ForEach(Array(fileNames.enumerated()), id: \.element) { index, fileName in
+                ForEach(fileNames, id: \.self) { fileName in
                     Button {
                         onSelect(fileName)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "doc.text")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
+                                .font(AppFont.subheadline(weight: .medium))
+                                .foregroundStyle(.appPrimary)
                                 .frame(width: 34, height: 34)
-                                .background(Color(.tertiarySystemFill).opacity(0.7), in: Circle())
+                                .background(Color(.appFillTertiary).opacity(0.7), in: Circle())
 
                             Text(fileName)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
+                                .font(AppFont.subheadline())
+                                .foregroundStyle(.appPrimary)
                                 .lineLimit(1)
 
                             Spacer(minLength: 8)
 
                             Image(systemName: "chevron.forward")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                                .font(AppFont.caption(weight: .semibold))
+                                .foregroundStyle(.appTertiary)
                         }
                         .padding(.vertical, 9)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-
-                    if index < fileNames.count - 1 {
-                        Divider()
-                            .padding(.leading, 54)
-                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -439,10 +479,14 @@ private struct SkillLinkedFilesSection: View {
     }
 }
 
+/// One linked file's text. A Hermes host (#1070) also says when the file is not text, which has
+/// no preview, and when the text is only the start of the file.
 struct SkillLinkedFileView: View {
     let fileName: String
     let content: String?
     let isLoading: Bool
+    var isBinary = false
+    var isTruncated = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -450,10 +494,23 @@ struct SkillLinkedFileView: View {
         Group {
             if isLoading {
                 ProgressView("Loading file...")
+            } else if isBinary {
+                ContentUnavailableView {
+                    Label("No Preview", systemImage: "doc.questionmark")
+                } description: {
+                    Text("Preview is not available for this file type.")
+                }
             } else if let content, !content.isEmpty {
                 ScrollView {
-                    MarkdownRenderer(content: content)
-                        .padding()
+                    VStack(alignment: .leading, spacing: 12) {
+                        if isTruncated {
+                            Label("Preview truncated", systemImage: "scissors")
+                                .font(AppFont.caption())
+                                .foregroundStyle(.appSecondary)
+                        }
+                        MarkdownRenderer(content: content)
+                    }
+                    .padding()
                 }
             } else {
                 ContentUnavailableView {
@@ -463,6 +520,7 @@ struct SkillLinkedFileView: View {
                 }
             }
         }
+        .themedPageBackground()
         .navigationTitle(fileName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -472,6 +530,7 @@ struct SkillLinkedFileView: View {
                 }
             }
         }
+        .transcriptLinks()
     }
 }
 

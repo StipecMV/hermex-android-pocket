@@ -44,6 +44,13 @@ final class ChatPendingActionCoordinator {
     private(set) var isRespondingToApproval = false
     private(set) var approvalErrorMessage: String?
     private(set) var isSessionApprovalBypassEnabled = false
+    /// A write from Model settings' YOLO switch in flight.
+    private(set) var isChangingApprovalBypass = false
+    /// Why that switch's last write failed. Cleared by the next one.
+    private(set) var approvalBypassErrorMessage: String?
+    /// Bumped as each bypass write starts and as it answers, so a read sent before the answer
+    /// can't overwrite it.
+    private var approvalBypassWrites = 0
 
     private(set) var clarificationPrompt: ClarificationPromptState?
     private(set) var isRespondingToClarification = false
@@ -58,7 +65,9 @@ final class ChatPendingActionCoordinator {
 
     private var approvalPendingBySession: [String: ApprovalPromptState] = [:]
     private var approvalMonitoringSessionID: String?
+    private var approvalHadPendingWhileMonitoring = false
     @ObservationIgnored private var approvalPollingTask: Task<Void, Never>?
+    private var approvalStateGeneration = 0
 
     private var clarificationPendingBySession: [String: ClarificationPromptState] = [:]
     private var clarificationMonitoringSessionID: String?
@@ -87,11 +96,16 @@ final class ChatPendingActionCoordinator {
 
     func refreshApprovalBypassState() async {
         guard let sessionID = delegate?.pendingActionSessionID else { return }
+        let writesBefore = approvalBypassWrites
 
         do {
             let response = try await client.sessionYolo(sessionID: sessionID)
+            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID,
+                  approvalBypassWrites == writesBefore else { return }
             isSessionApprovalBypassEnabled = response.yoloEnabled == true
             if isSessionApprovalBypassEnabled {
+                approvalStateGeneration &+= 1
+                approvalPendingBySession[sessionID] = nil
                 approvalPrompt = nil
             } else {
                 renderApprovalPromptForCurrentSession()
@@ -99,6 +113,10 @@ final class ChatPendingActionCoordinator {
         } catch {
             // Approval bypass state is advisory UI; failures should not block chat.
         }
+
+        // A pending approval can outlive the chat stream, including across navigation.
+        guard !Task.isCancelled, !isSessionApprovalBypassEnabled else { return }
+        await refreshApprovalPending(sessionID: sessionID)
     }
 
     @discardableResult
@@ -113,11 +131,29 @@ final class ChatPendingActionCoordinator {
         defer { isRespondingToApproval = false }
 
         do {
-            _ = try await client.respondApproval(
+            let response = try await client.respondApproval(
                 sessionID: prompt.sessionID,
                 choice: choice,
                 approvalID: prompt.pending.approvalId
             )
+
+            // The protective refusals answer HTTP 200 with `{"ok": false}`
+            // (`_handle_approval_respond` → `j(handler, {"ok": ok, …})`,
+            // `api/routes.py:24549` @ 399cd7ab, and `j()` defaults to 200), so
+            // only a non-2xx status threw and a deliberate refusal read as
+            // success: the card was cleared, the user was told nothing, and the
+            // agent stayed blocked. `stale_cleared` is the one false that still
+            // means "this card is finished".
+            //
+            // Only an explicit success may clear a live card. A missing `ok`
+            // is unknown and must fail closed.
+            guard response.ok == true || response.staleCleared == true else {
+                approvalErrorMessage = String(localized: "The server did not accept that response. The request is still waiting.")
+                await refreshApprovalPending(sessionID: prompt.sessionID)
+                return false
+            }
+
+            approvalStateGeneration &+= 1
             approvalPendingBySession[prompt.sessionID] = nil
             approvalPrompt = nil
             await refreshApprovalPending(sessionID: prompt.sessionID)
@@ -126,6 +162,7 @@ final class ChatPendingActionCoordinator {
             if (error as? APIError)?.indicatesExpiredPendingPrompt == true {
                 // The prompt already expired server-side: dismiss the stale card and
                 // explain, instead of leaving a stuck card behind a generic failure.
+                approvalStateGeneration &+= 1
                 approvalPendingBySession[prompt.sessionID] = nil
                 approvalPrompt = nil
                 delegate?.pendingActionCoordinatorDidFailAction(PendingPromptExpiredError(prompt: .approval))
@@ -151,8 +188,11 @@ final class ChatPendingActionCoordinator {
         defer { isRespondingToApproval = false }
 
         do {
+            approvalBypassWrites &+= 1
             let response = try await client.setSessionYolo(sessionID: prompt.sessionID, enabled: true)
+            approvalBypassWrites &+= 1
             isSessionApprovalBypassEnabled = response.yoloEnabled ?? true
+            approvalStateGeneration &+= 1
             approvalPendingBySession[prompt.sessionID] = nil
             approvalPrompt = nil
             return true
@@ -160,6 +200,36 @@ final class ChatPendingActionCoordinator {
             approvalErrorMessage = error.localizedDescription
             delegate?.pendingActionCoordinatorDidFailAction(error)
             return false
+        }
+    }
+
+    /// Model settings' YOLO switch. Turning it on releases a waiting approval on the server.
+    /// Turning it off asks again for any approval the server holds and resumes watching, since
+    /// the empty update that released one also ended the monitoring.
+    func setApprovalBypass(_ enabled: Bool) async {
+        guard let sessionID = delegate?.pendingActionSessionID, !isChangingApprovalBypass,
+              enabled != isSessionApprovalBypassEnabled else { return }
+        isChangingApprovalBypass = true
+        approvalBypassWrites &+= 1
+        approvalBypassErrorMessage = nil
+        defer { isChangingApprovalBypass = false }
+
+        do {
+            let response = try await client.setSessionYolo(sessionID: sessionID, enabled: enabled)
+            approvalBypassWrites &+= 1
+            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID else { return }
+            isSessionApprovalBypassEnabled = response.yoloEnabled ?? enabled
+            if isSessionApprovalBypassEnabled {
+                approvalStateGeneration &+= 1
+                approvalPendingBySession[sessionID] = nil
+                approvalPrompt = nil
+            } else {
+                await refreshApprovalPending(sessionID: sessionID)
+                startApprovalMonitoring()
+            }
+        } catch {
+            guard !Task.isCancelled, delegate?.pendingActionSessionID == sessionID else { return }
+            approvalBypassErrorMessage = error.localizedDescription
         }
     }
 
@@ -173,6 +243,15 @@ final class ChatPendingActionCoordinator {
         stopClarificationMonitoring(clearPrompt: clearPrompt)
     }
 
+    func stopMonitoringForStreamTransition(clearClarification: Bool) {
+        // A pending approval belongs to the server, not to the chat transport.
+        // The approval event can arrive after chat completion on its own SSE stream.
+        if delegate?.pendingActionIsStreamConnectionSuspended == true {
+            stopApprovalMonitoring(clearPrompt: false)
+        }
+        stopClarificationMonitoring(clearPrompt: clearClarification)
+    }
+
     func applyApprovalUpdate(_ update: ApprovalPendingResponse, sessionID: String) {
         if let pending = update.pending, !pending.isEmpty {
             let prompt = ApprovalPromptState(
@@ -181,11 +260,24 @@ final class ChatPendingActionCoordinator {
                 pendingCount: max(update.pendingCount ?? 1, 1)
             )
             approvalPendingBySession[sessionID] = prompt
-        } else {
+        } else if update.pendingCount == 0 {
             approvalPendingBySession[sessionID] = nil
+        } else {
+            // An unrecognized SSE payload is not a server-confirmed clear.
+            return
         }
 
+        guard sessionID == delegate?.pendingActionSessionID else { return }
+        approvalStateGeneration &+= 1
         renderApprovalPromptForCurrentSession()
+        if approvalPendingBySession[sessionID] != nil {
+            approvalHadPendingWhileMonitoring = true
+            startApprovalMonitoring()
+        } else if delegate?.pendingActionHasActiveStream != true,
+                  approvalMonitoringSessionID == sessionID,
+                  approvalHadPendingWhileMonitoring {
+            stopApprovalMonitoring(clearPrompt: false)
+        }
     }
 
     @discardableResult
@@ -249,12 +341,13 @@ final class ChatPendingActionCoordinator {
 
     private func startApprovalMonitoring() {
         guard let sessionID = delegate?.pendingActionSessionID,
-              delegate?.pendingActionHasActiveStream == true,
+              delegate?.pendingActionHasActiveStream == true || approvalPendingBySession[sessionID] != nil,
               approvalMonitoringSessionID != sessionID
         else { return }
 
         stopApprovalMonitoring(clearPrompt: false)
         approvalMonitoringSessionID = sessionID
+        approvalHadPendingWhileMonitoring = approvalPendingBySession[sessionID] != nil
         approvalStreamClient.start(url: client.approvalStreamURL(sessionID: sessionID)) { [weak self] event in
             self?.handleApprovalMonitorEvent(event, sessionID: sessionID)
         }
@@ -268,8 +361,10 @@ final class ChatPendingActionCoordinator {
             approvalStreamClient.stop()
         }
         approvalMonitoringSessionID = nil
+        approvalHadPendingWhileMonitoring = false
 
         guard clearPrompt else { return }
+        approvalStateGeneration &+= 1
         if let sessionID = delegate?.pendingActionSessionID {
             approvalPendingBySession[sessionID] = nil
         }
@@ -278,6 +373,7 @@ final class ChatPendingActionCoordinator {
     }
 
     private func handleApprovalMonitorEvent(_ event: SSEEvent, sessionID: String) {
+        guard approvalMonitoringSessionID == sessionID else { return }
         switch event {
         case .approvalPending(let update):
             applyApprovalUpdate(update, sessionID: sessionID)
@@ -294,30 +390,36 @@ final class ChatPendingActionCoordinator {
 
         approvalStreamClient.stop()
         approvalPollingTask?.cancel()
-        let pollingInterval = pollingIntervals.approvalNanoseconds
+        let pollingInterval = pollingIntervals.approvalNanoseconds, waitInterval = pollingIntervals.sleep
         approvalPollingTask = Task { @MainActor [weak self] in
             pollingLoop: while !Task.isCancelled {
                 do {
                     guard let self,
                           self.delegate?.pendingActionSessionID == sessionID,
-                          self.delegate?.pendingActionHasActiveStream == true,
                           self.delegate?.pendingActionIsStreamConnectionSuspended != true
                     else { break pollingLoop }
 
                     await self.refreshApprovalPending(sessionID: sessionID)
+                    // An empty snapshot cannot rule out a later approval. Keep
+                    // polling while this chat is open if its SSE connection failed.
                 }
 
                 guard !Task.isCancelled else { break }
-                try? await Task.sleep(nanoseconds: pollingInterval)
+                await waitInterval(pollingInterval)
             }
         }
     }
 
     private func refreshApprovalPending(sessionID: String) async {
-        guard delegate?.pendingActionHasActiveStream == true else { return }
+        guard delegate?.pendingActionSessionID == sessionID else { return }
+        approvalStateGeneration &+= 1
+        let generation = approvalStateGeneration
 
         do {
             let response = try await client.approvalPending(sessionID: sessionID)
+            guard !Task.isCancelled,
+                  delegate?.pendingActionSessionID == sessionID,
+                  approvalStateGeneration == generation else { return }
             applyApprovalUpdate(response, sessionID: sessionID)
         } catch {
             // The web UI also ignores degraded-mode polling failures.
@@ -333,8 +435,7 @@ final class ChatPendingActionCoordinator {
             return
         }
 
-        guard delegate?.pendingActionHasActiveStream == true,
-              !isSessionApprovalBypassEnabled,
+        guard !isSessionApprovalBypassEnabled,
               let prompt = approvalPendingBySession[sessionID]
         else {
             if approvalPrompt?.sessionID == sessionID {
@@ -400,7 +501,7 @@ final class ChatPendingActionCoordinator {
 
         clarifyStreamClient.stop()
         clarificationPollingTask?.cancel()
-        let pollingInterval = pollingIntervals.clarificationNanoseconds
+        let pollingInterval = pollingIntervals.clarificationNanoseconds, waitInterval = pollingIntervals.sleep
         clarificationPollingTask = Task { @MainActor [weak self] in
             pollingLoop: while !Task.isCancelled {
                 do {
@@ -414,7 +515,7 @@ final class ChatPendingActionCoordinator {
                 }
 
                 guard !Task.isCancelled else { break }
-                try? await Task.sleep(nanoseconds: pollingInterval)
+                await waitInterval(pollingInterval)
             }
         }
     }

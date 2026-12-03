@@ -9,18 +9,18 @@ struct OnboardingTailscalePage: View {
                 OnboardingStepHeader(
                     stepNumber: 2,
                     icon: "iphone.and.arrow.forward",
-                    title: String(localized: "Install Tailscale on iPhone"),
-                    description: String(localized: "Install Tailscale on your iPhone and sign into the same tailnet as your server. Your agent will reply with the exact URL to use on the next screen.")
+                    title: String(localized: "Join your private network"),
+                    description: String(localized: "Put your iPhone on the same private network as your server, such as Tailscale or NetBird. Your agent will reply with the exact URL to use on the next screen.")
                 )
 
                 VStack(alignment: .leading, spacing: 14) {
-                    tailscaleStep(number: "1", text: String(localized: "Install Tailscale from the App Store."))
+                    tailscaleStep(number: "1", text: String(localized: "Install your network’s app, such as Tailscale or NetBird, from the App Store."))
                     tailscaleStep(number: "2", text: String(localized: "Sign in with the same account you used on your server."))
-                    tailscaleStep(number: "3", text: String(localized: "Keep Tailscale connected while using Hermex."))
+                    tailscaleStep(number: "3", text: String(localized: "Keep it connected while using Hermex."))
 
                     Button(action: openTailscaleInAppStore) {
                         Label("Get Tailscale on the App Store", systemImage: "arrow.up.forward.square")
-                            .font(.subheadline.weight(.semibold))
+                            .font(AppFont.subheadline(weight: .semibold))
                             .foregroundStyle(Color(red: 1.0, green: 0.74, blue: 0.10))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 14)
@@ -52,13 +52,13 @@ struct OnboardingTailscalePage: View {
     private func tailscaleStep(number: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(number)
-                .font(.caption.weight(.bold))
+                .font(AppFont.caption(weight: .bold))
                 .foregroundStyle(.black)
                 .frame(width: 23, height: 23)
                 .background(Color(red: 1.0, green: 0.74, blue: 0.10), in: Circle())
 
             Text(text)
-                .font(.subheadline)
+                .font(AppFont.subheadline())
                 .foregroundStyle(.white.opacity(0.72))
                 .fixedSize(horizontal: false, vertical: true)
         }

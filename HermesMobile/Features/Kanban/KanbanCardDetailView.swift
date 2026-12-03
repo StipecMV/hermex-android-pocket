@@ -3,9 +3,12 @@ import SwiftUI
 struct KanbanCardDetailView: View {
     let featureModel: KanbanFeatureState
     @State private var state: KanbanCardDetailState?
+    /// The card's title as the board showed it, which titles the screen until its detail loads.
+    private let boardTitle: String?
 
     init(featureModel: KanbanFeatureState, cardID: String) {
         self.featureModel = featureModel
+        boardTitle = featureModel.allCards.first { $0.cardID == cardID }?.title
         _state = State(initialValue: featureModel.makeCardDetailState(cardID: cardID))
     }
 
@@ -17,8 +20,10 @@ struct KanbanCardDetailView: View {
                 ContentUnavailableView("Unavailable", systemImage: "exclamationmark.triangle")
             }
         }
-        .navigationTitle(state?.detail?.card?.title ?? String(localized: "Loading"))
+        .themedPageBackground()
+        .navigationTitle(state?.detail?.card?.title ?? boardTitle ?? String(localized: "Loading"))
         .navigationBarTitleDisplayMode(.inline)
+        .transcriptLinks()
     }
 }
 
@@ -28,6 +33,7 @@ private struct KanbanCardDetailContent: View {
     @State private var showsOperationalHistory = false
     @State private var cardEditor: KanbanCardEditorState?
     @State private var pendingRunningAction: KanbanPendingCardAction?
+    @State private var pendingCompletion: KanbanCard?
     @State private var selectedPrerequisiteID: String?
     @FocusState private var commentFieldIsFocused: Bool
 
@@ -85,7 +91,7 @@ private struct KanbanCardDetailContent: View {
                 state: editor,
                 allowsMutation: featureModel.canEditCards,
                 onSaved: {
-                    await featureModel.reconcileAfterCardMutation()
+                    await featureModel.reconcileAfterCardMutation(notice: editor.notice)
                     await state.refresh()
                 }
             )
@@ -106,10 +112,13 @@ private struct KanbanCardDetailContent: View {
         } message: { _ in
             Text("Leaving Running may clear the Card's claim and worker state.")
         }
+        .kanbanCompletionPrompt(card: $pendingCompletion) { card, note in
+            perform(.complete(result: note), for: card, confirmingRunningExit: true)
+        }
     }
 
     private var detailList: some View {
-        List {
+        AppList {
             if featureModel.isOffline || featureModel.loadedDetailIsStale {
                 Label("Offline—showing previously loaded data", systemImage: "wifi.slash")
                     .foregroundStyle(.orange)
@@ -128,6 +137,8 @@ private struct KanbanCardDetailContent: View {
         }
         .refreshable { await state.refresh() }
         .listStyle(.insetGrouped)
+        // Wide tables fade into the grouped row they sit on.
+        .environment(\.markdownTableEdgeFadeColor, Color(.appGroupedSurface))
     }
 
     @ViewBuilder
@@ -138,7 +149,7 @@ private struct KanbanCardDetailContent: View {
                     .textSelection(.enabled)
             } else {
                 Text("No Content")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.appSecondary)
             }
         }
     }
@@ -183,7 +194,7 @@ private struct KanbanCardDetailContent: View {
             let comments = state.detail?.comments ?? []
             if comments.isEmpty {
                 Text("No Content")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.appSecondary)
             } else {
                 ForEach(comments, id: \.presentationID) { comment in
                     VStack(alignment: .leading) {
@@ -195,8 +206,8 @@ private struct KanbanCardDetailContent: View {
                             HStack { commentMetadata(comment) }
                             VStack(alignment: .leading) { commentMetadata(comment) }
                         }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AppFont.caption())
+                        .foregroundStyle(.appSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -225,7 +236,7 @@ private struct KanbanCardDetailContent: View {
             commentSubmissionMessage
         } header: {
             Text(KanbanCountFormatter.comments(state.detail?.comments?.count ?? 0))
-        } footer: {
+        } appFooter: {
             if !featureModel.canAddComments, featureModel.isOffline {
                 Text("Offline Data")
             } else if featureModel.unavailableWriteCapabilities.contains(.comments) {
@@ -252,14 +263,20 @@ private struct KanbanCardDetailContent: View {
             Label("Added", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         case .failed:
-            Label("Failed", systemImage: "exclamationmark.circle")
-                .foregroundStyle(.red)
+            VStack(alignment: .leading) {
+                Label("Failed", systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                if let message = state.commentFailureMessage {
+                    Text(verbatim: message)
+                        .font(AppFont.footnote())
+                }
+            }
         case .outcomeUncertain:
             VStack(alignment: .leading) {
                 Label("Outcome Uncertain", systemImage: "questionmark.circle")
                     .foregroundStyle(.orange)
                 Text("Refresh to check the Card before trying again.")
-                    .font(.footnote)
+                    .font(AppFont.footnote())
                 Button("Refresh") { Task { await state.refresh() } }
             }
         }
@@ -284,7 +301,7 @@ private struct KanbanCardDetailContent: View {
         if let card, let cardID = card.cardID {
             let ids = featureModel.displayedPrerequisites(for: cardID, canonical: canonicalIDs)
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.headline)
+                Text(title).font(AppFont.headline())
                 ForEach(ids, id: \.self) { prerequisiteID in
                     HStack {
                         Text(verbatim: prerequisiteID)
@@ -348,6 +365,11 @@ private struct KanbanCardDetailContent: View {
                 case .failed:
                     Label("The server refused or did not apply this update.", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.red)
+                    if let message = mutation.message {
+                        Text(verbatim: message)
+                            .font(AppFont.footnote())
+                            .textSelection(.enabled)
+                    }
                     if case .undoArchive = mutation.kind {
                         EmptyView()
                     } else {
@@ -357,7 +379,7 @@ private struct KanbanCardDetailContent: View {
                     Label("Outcome Uncertain", systemImage: "questionmark.circle")
                         .foregroundStyle(.orange)
                     Text("Refresh the Card to check the server result before trying again.")
-                        .font(.footnote)
+                        .font(AppFont.footnote())
                     if case .undoArchive = mutation.kind {
                         EmptyView()
                     } else {
@@ -395,11 +417,11 @@ private struct KanbanCardDetailContent: View {
             }
             if card.status?.rawValue == "blocked" {
                 Button("Unblock") { request(.unblock, for: card) }
-            } else if card.status?.rawValue != "archived" {
+            } else if featureModel.canBlock(card) {
                 Button("Block") { request(.block, for: card) }
             }
-            if card.status?.rawValue != "done", card.status?.rawValue != "archived" {
-                Button("Complete") { request(.complete, for: card) }
+            if featureModel.canComplete(card) {
+                Button("Complete") { request(.complete(result: nil), for: card) }
             }
             if card.status?.rawValue != "archived" {
                 Button("Archive", role: .destructive) { request(.archive, for: card) }
@@ -412,7 +434,9 @@ private struct KanbanCardDetailContent: View {
     }
 
     private func request(_ action: KanbanCardAction, for card: KanbanCard) {
-        if card.status?.rawValue == "running" {
+        if action == .complete(result: nil), featureModel.completionNeedsResult(card) {
+            pendingCompletion = card
+        } else if card.status?.rawValue == "running" {
             pendingRunningAction = KanbanPendingCardAction(card: card, action: action)
         } else {
             perform(action, for: card)
@@ -431,8 +455,8 @@ private struct KanbanCardDetailContent: View {
             case .block:
                 await featureModel.blockCard(card, reason: nil, confirmingRunningExit: confirmingRunningExit)
             case .unblock: await featureModel.unblockCard(card)
-            case .complete:
-                await featureModel.completeCard(card, confirmingRunningExit: confirmingRunningExit)
+            case let .complete(result):
+                await featureModel.completeCard(card, result: result, confirmingRunningExit: confirmingRunningExit)
             case .archive:
                 await featureModel.archiveCard(card, confirmingRunningExit: confirmingRunningExit)
             }
@@ -447,7 +471,8 @@ private struct KanbanCardDetailContent: View {
             return
         }
         switch mutation.kind {
-        case let .status(status): request(status == "done" ? .complete : .move(status), for: card)
+        case let .status(status): request(.move(status), for: card)
+        case let .complete(result): request(.complete(result: result), for: card)
         case .block: request(.block, for: card)
         case .archive: request(.archive, for: card)
         default: Task { await featureModel.retryMutation(for: card) }
@@ -457,7 +482,7 @@ private struct KanbanCardDetailContent: View {
     @ViewBuilder
     private func dependencyGroup(title: String, ids: [String]) -> some View {
         VStack(alignment: .leading) {
-            Text(title).font(.headline)
+            Text(title).font(AppFont.headline())
             if !ids.isEmpty {
                 ForEach(ids, id: \.self) { id in
                     Text(verbatim: id)
@@ -489,7 +514,7 @@ private struct KanbanCardDetailContent: View {
         DisclosureGroup("Events") {
             let events = state.detail?.events ?? []
             if events.isEmpty {
-                Text("No Content").foregroundStyle(.secondary)
+                Text("No Content").foregroundStyle(.appSecondary)
             } else {
                 ForEach(events, id: \.presentationID) { event in
                     VStack(alignment: .leading) {
@@ -497,8 +522,8 @@ private struct KanbanCardDetailContent: View {
                             .textSelection(.enabled)
                         if let date = KanbanDetailDateFormatter.format(event.createdAt) {
                             Text(verbatim: date)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(AppFont.caption())
+                                .foregroundStyle(.appSecondary)
                         }
                     }
                 }
@@ -510,12 +535,12 @@ private struct KanbanCardDetailContent: View {
         DisclosureGroup("Dispatch Runs") {
             let runs = state.detail?.runs ?? []
             if runs.isEmpty {
-                Text("No Content").foregroundStyle(.secondary)
+                Text("No Content").foregroundStyle(.appSecondary)
             } else {
                 ForEach(runs, id: \.presentationID) { run in
                     VStack(alignment: .leading) {
                         Text(verbatim: [run.status, run.outcome].compactMap { $0 }.joined(separator: " · "))
-                            .font(.headline)
+                            .font(AppFont.headline())
                         if let summary = nonEmpty(run.summary) {
                             Text(verbatim: summary).textSelection(.enabled)
                         }
@@ -526,8 +551,8 @@ private struct KanbanCardDetailContent: View {
                         }
                         if let range = runDateRange(run) {
                             Text(verbatim: range)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(AppFont.caption())
+                                .foregroundStyle(.appSecondary)
                         }
                         if let runID = nonEmpty(run.runID) {
                             LabeledContent("Run ID") { selectable(runID) }
@@ -583,11 +608,11 @@ private struct KanbanCardDetailContent: View {
                 ProgressView("Loading")
             case .absent:
                 Text("No Content")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.appSecondary)
             case let .loaded(log):
                 if log.truncated == true {
                     Label("Only the last part of this log is shown.", systemImage: "scissors")
-                        .font(.footnote)
+                        .font(AppFont.footnote())
                         .foregroundStyle(.orange)
                 }
                 Text(verbatim: log.content ?? "")

@@ -4,9 +4,6 @@ import UIKit
 struct ComposerWorkspaceSelectorButton: View {
     let title: String
     let isDisabled: Bool
-    let lineLimit: Int
-    let verticalPadding: CGFloat
-    let horizontalPadding: CGFloat
     let color: Color
     let controlFont: Font
     let chevronFont: Font
@@ -14,18 +11,15 @@ struct ComposerWorkspaceSelectorButton: View {
 
     var body: some View {
         Button(action: onTap) {
-            ComposerSecondaryBarLabel(
+            ComposerInlineControlLabel(
                 title: title,
                 systemImage: "folder",
-                lineLimit: lineLimit,
-                verticalPadding: verticalPadding,
-                horizontalPadding: horizontalPadding,
                 color: color,
                 controlFont: controlFont,
                 chevronFont: chevronFont
             )
         }
-        .buttonStyle(.chatTactile(.capsule))
+        .buttonStyle(.chatTactile(.compactControl))
         .disabled(isDisabled)
         .accessibilityLabel("Choose workspace path")
     }
@@ -35,307 +29,242 @@ struct ComposerProfileSelectorMenu: View {
     let profileOptions: [ProfileSummary]
     let selectedProfileName: String?
     let selectedProfileTitle: String
+    /// Single-profile servers reject switches (#24), so the control is a plain
+    /// label: no chevron, no menu, no button trait.
+    let isStatic: Bool
     let isDisabled: Bool
-    let lineLimit: Int
-    let verticalPadding: CGFloat
-    let horizontalPadding: CGFloat
     let color: Color
     let controlFont: Font
     let chevronFont: Font
     let onSelectProfile: (ProfileSummary) -> Void
 
     var body: some View {
-        Menu {
-            if profileOptions.isEmpty {
-                Text("No profiles available")
-            } else {
-                Section("Profile") {
-                    ForEach(profileOptions, id: \.self) { profile in
-                        Button {
-                            onSelectProfile(profile)
-                        } label: {
-                            if profile.name == selectedProfileName {
-                                Label(profile.displayName, systemImage: "checkmark")
-                            } else {
-                                Text(profile.displayName)
-                            }
-                        }
-                    }
-                }
-            }
-        } label: {
-            ComposerSecondaryBarLabel(
+        if isStatic {
+            ComposerInlineControlLabel(
                 title: selectedProfileTitle,
                 systemImage: "person.crop.circle",
-                lineLimit: lineLimit,
-                verticalPadding: verticalPadding,
-                horizontalPadding: horizontalPadding,
+                showsChevron: false,
                 color: color,
                 controlFont: controlFont,
                 chevronFont: chevronFont
             )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Profile: \(selectedProfileTitle)"))
+        } else {
+            profileMenu
         }
-        .buttonStyle(.chatTactile(.capsule))
+    }
+
+    private var profileMenu: some View {
+        ChatUIKitMenuButton {
+            ComposerInlineControlLabel(
+                title: selectedProfileTitle,
+                systemImage: "person.crop.circle",
+                color: color,
+                controlFont: controlFont,
+                chevronFont: chevronFont
+            )
+        } menu: {
+            makeMenu()
+        }
         .tint(color)
         .disabled(isDisabled)
         .accessibilityLabel("Choose profile")
     }
-}
 
-struct ComposerModelMenu: View {
-    let modelGroups: [ModelCatalogGroup]
-    let selectedModelID: String?
-    let selectedModelProviderID: String?
-    let selectedModelTitle: String
-    let isLoadingModels: Bool
-    let favoriteModelKeys: [ModelFavoriteKey]
-    let recentModelKeys: [ModelFavoriteKey]
-    let isDisabled: Bool
-    let maxWidth: CGFloat
-    let color: Color
-    let controlFont: Font
-    let chevronFont: Font
-    let onSelectModel: (ModelCatalogOption) -> Void
-    let onShowAllModels: () -> Void
-
-    var body: some View {
-        ChatUIKitMenuButton(horizontalPadding: 0, verticalPadding: 14) {
-            ComposerMetaControlLabel(
-                title: selectedModelTitle,
-                systemImage: nil,
-                maxWidth: maxWidth,
-                color: color,
-                controlFont: controlFont,
-                chevronFont: chevronFont
-            )
-        } menu: {
-            makeModelMenu()
-        }
-        .tint(color)
-        .disabled(isDisabled)
-        .accessibilityLabel("Select model")
-    }
-
-    private func makeModelMenu() -> UIMenu {
-        if isLoadingModels {
-            return UIMenu(children: [disabledMenuAction(title: String(localized: "Loading models..."))])
+    func makeMenu() -> UIMenu {
+        guard !profileOptions.isEmpty else {
+            return UIMenu(children: [
+                UIAction(
+                    title: String(localized: "No profiles available"),
+                    attributes: .disabled
+                ) { _ in }
+            ])
         }
 
-        var children: [UIMenuElement] = []
-        if modelGroups.isEmpty && favoriteOptions.isEmpty && recentOptions.isEmpty && compactOptions.isEmpty {
-            children.append(disabledMenuAction(title: String(localized: "No catalog models")))
-        }
-
-        if !favoriteOptions.isEmpty {
-            children.append(modelSection(title: String(localized: "Favorites"), options: favoriteOptions))
-        }
-
-        if !recentOptions.isEmpty {
-            children.append(modelSection(title: String(localized: "Recent"), options: recentOptions))
-        }
-
-        children.append(UIMenu(
-            title: String(localized: "Model"),
-            options: [.displayInline],
-            children: compactOptions.map(modelAction)
-                + [
-                    UIAction(title: String(localized: "All Models...")) { _ in
+        return UIMenu(children: [
+            UIMenu(
+                title: String(localized: "Profile"),
+                options: [.displayInline],
+                children: profileOptions.map { profile in
+                    UIAction(
+                        title: profile.displayName,
+                        state: profile.name == selectedProfileName ? .on : .off
+                    ) { _ in
                         Task { @MainActor in
-                            await Task.yield()
-                            onShowAllModels()
+                            onSelectProfile(profile)
                         }
                     }
-                ]
-        ))
-
-        return UIMenu(children: children)
-    }
-
-    private func modelSection(title: String, options: [ModelCatalogOption]) -> UIMenu {
-        UIMenu(
-            title: title,
-            options: [.displayInline],
-            children: options.map(modelAction)
-        )
-    }
-
-    private func modelAction(_ option: ModelCatalogOption) -> UIAction {
-        UIAction(
-            title: option.displayName,
-            state: isSelected(option) ? .on : .off
-        ) { _ in
-            Task { @MainActor in
-                onSelectModel(option)
-            }
-        }
-    }
-
-    private func disabledMenuAction(title: String) -> UIAction {
-        let action = UIAction(title: title) { _ in }
-        action.attributes.insert(.disabled)
-        return action
-    }
-
-    private var compactOptions: [ModelCatalogOption] {
-        let allModels = modelGroups.flatMap(\.models)
-        let favoriteKeys = Set(favoriteOptions.map(\.favoriteKey))
-        let recentKeys = Set(recentOptions.map(\.favoriteKey))
-        var seen = Set<ModelFavoriteKey>()
-        var result: [ModelCatalogOption] = []
-
-        func append(_ option: ModelCatalogOption?) {
-            guard let option,
-                  !favoriteKeys.contains(option.favoriteKey),
-                  !recentKeys.contains(option.favoriteKey),
-                  seen.insert(option.favoriteKey).inserted else { return }
-            result.append(option)
-        }
-
-        append(selectedModelOption(in: allModels))
-
-        return result
-    }
-
-    private var favoriteOptions: [ModelCatalogOption] {
-        ModelFavoritesStore.visibleFavoriteOptions(
-            in: modelGroups,
-            favoriteKeys: favoriteModelKeys
-        )
-    }
-
-    private var recentOptions: [ModelCatalogOption] {
-        ModelRecentsStore.visibleRecentOptions(
-            in: modelGroups,
-            recentKeys: recentModelKeys,
-            favoriteKeys: favoriteModelKeys
-        )
-    }
-
-    private func selectedModelOption(in options: [ModelCatalogOption]) -> ModelCatalogOption? {
-        guard let selectedModelID, !selectedModelID.isEmpty else { return nil }
-
-        if let selectedModelProviderID {
-            return options.firstMatchingSelection(
-                modelID: selectedModelID,
-                providerID: selectedModelProviderID
-            )
-            ?? ModelCatalogOption(
-                id: selectedModelID,
-                displayName: selectedModelID,
-                providerID: selectedModelProviderID
-            )
-        }
-
-        return options.firstMatchingSelection(modelID: selectedModelID, providerID: nil)
-            ?? ModelCatalogOption(
-                id: selectedModelID,
-                displayName: selectedModelID,
-                providerID: nil
-            )
-    }
-
-    private func isSelected(_ option: ModelCatalogOption) -> Bool {
-        option.matchesSelection(modelID: selectedModelID, providerID: selectedModelProviderID)
-    }
-}
-
-struct ComposerReasoningMenu: View {
-    let selectedReasoningEffort: String?
-    /// Server-provided effort vocabulary for the current model; `nil` falls
-    /// back to the full static list (older servers, issue #18).
-    let supportedEfforts: [String]?
-    let reasoningTitle: String
-    let isDisabled: Bool
-    let width: CGFloat
-    let color: Color
-    let controlFont: Font
-    let chevronFont: Font
-    let onSelectReasoningEffort: (String) -> Void
-
-    var body: some View {
-        ChatUIKitMenuButton(horizontalPadding: 0, verticalPadding: 14) {
-            ComposerMetaControlLabel(
-                title: reasoningTitle,
-                systemImage: "lucide.brain",
-                minWidth: width,
-                maxWidth: width,
-                color: color,
-                controlFont: controlFont,
-                chevronFont: chevronFont
-            )
-        } menu: {
-            makeReasoningMenu()
-        }
-        .tint(color)
-        .disabled(isDisabled)
-        .accessibilityLabel("Select reasoning effort")
-    }
-
-    private func makeReasoningMenu() -> UIMenu {
-        UIMenu(
-            title: String(localized: "Reasoning"),
-            options: [.displayInline],
-            children: ReasoningEffortOption.options(forSupportedEfforts: supportedEfforts).map { option in
-                UIAction(
-                    title: option.title,
-                    state: selectedReasoningEffort == option.id ? .on : .off
-                ) { _ in
-                    Task { @MainActor in
-                        onSelectReasoningEffort(option.id)
-                    }
                 }
-            }
-        )
+            )
+        ])
     }
 }
 
-private struct ComposerMetaControlLabel: View {
-    @ScaledMetric(relativeTo: .footnote) private var brainIconSize: CGFloat = 13
-
-    let title: String
-    let systemImage: String?
-    var minWidth: CGFloat?
-    let maxWidth: CGFloat
+/// The composer's model label, which opens Model settings. Keyboard down it is only the
+/// provider's logo and a chevron; keyboard up the title takes the row's spare width and truncates.
+struct ComposerModelLabelButton: View {
+    let showsTitle: Bool
+    let selection: ComposerModelEffortSelection
+    let isDisabled: Bool
     let color: Color
     let controlFont: Font
     let chevronFont: Font
+    let onTap: () -> Void
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let systemImage {
-                if systemImage == "lucide.brain" {
-                    LucideBrainIcon()
-                        .frame(width: brainIconSize, height: brainIconSize)
-                } else {
-                    Image(systemName: systemImage)
+        Button(action: onTap) {
+            HStack(spacing: 5) {
+                if ProviderGlyphKind.resolve(providerID: selection.modelProviderID) != nil {
+                    ProviderGlyph(providerID: selection.modelProviderID)
+                        .frame(width: 15, height: 15)
+                } else if !showsTitle {
+                    Image(systemName: "cpu")
                         .font(controlFont)
                 }
+
+                if showsTitle {
+                    Text(selection.title)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .font(controlFont)
+                        .layoutPriority(1)
+                }
+
+                Image(systemName: "chevron.down")
+                    .font(chevronFont)
             }
-
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .font(controlFont)
-                .layoutPriority(1)
-
-            Image(systemName: "chevron.down")
-                .font(chevronFont)
+            .foregroundStyle(color)
+            .padding(.horizontal, ComposerInlineControlLabel.horizontalPadding)
+            .frame(minHeight: ComposerInlineControlLabel.minimumHeight)
+            .contentShape(Rectangle())
+            .transaction { transaction in
+                transaction.animation = nil
+            }
         }
-        .foregroundStyle(color)
-        .frame(minWidth: minWidth, maxWidth: maxWidth, alignment: .leading)
-        .transaction { transaction in
-            transaction.animation = nil
-        }
-        .chatMinimumHitTarget(horizontalPadding: 0, verticalPadding: 14, in: Rectangle())
+        .buttonStyle(.chatTactile(.compactControl))
+        .disabled(isDisabled)
+        .accessibilityLabel(Text(verbatim: selection.accessibilityTitle))
+        .accessibilityHint(Text("Model settings"))
     }
 }
 
-private struct ComposerSecondaryBarLabel: View {
+/// What Model settings' Approvals row shows and may change.
+struct ComposerApprovals: Equatable {
+    let isYoloOn: Bool
+    /// A Hermes session's Profile has an approval mode. A webui session has only YOLO.
+    let offersModes: Bool
+    /// The host's `approval_mode`, nil until it reports one.
+    let mode: String?
+    let mayTurnOffYolo: Bool
+    let isChanging: Bool
+    let errorMessage: String?
+
+    /// The state in effect: Off wins, then YOLO, then the mode. Nil when nothing is known.
+    var value: String? {
+        if mode == HermesApprovalMode.off.rawValue { return Self.title(for: .off) }
+        if isYoloOn { return "YOLO" }
+        guard let mode else { return nil }
+        return HermesApprovalMode(rawValue: mode).map(Self.title(for:)) ?? mode.capitalized
+    }
+
+    /// YOLO is on and this chat can't turn it off: the mode or a `--yolo` launch holds it.
+    var isYoloLocked: Bool { isYoloOn && !mayTurnOffYolo }
+
+    /// YOLO is on and this chat can turn it off. This stays open during a run: stopping a bypass
+    /// can't wait for the work it's letting through.
+    var canTurnOffYolo: Bool { isYoloOn && mayTurnOffYolo }
+
+    static func title(for mode: HermesApprovalMode) -> String {
+        switch mode {
+        case .smart: return String(localized: "Smart")
+        case .manual: return String(localized: "Manual")
+        case .off: return String(localized: "Off")
+        }
+    }
+}
+
+struct ComposerModelEffortSelection: Equatable, Sendable {
+    let model: ModelCatalogOption
+    let effort: String?
+    let supportedEfforts: [String]?
+    let supportsEffort: Bool?
+    /// The level a Hermes host sends when the model's route takes less than `effort` (#1016).
+    var sentEffort: String? = nil
+
+    var modelProviderID: String? {
+        model.providerID ?? model.id.modelIDProviderPrefix
+    }
+
+    var showsEffortControl: Bool {
+        ReasoningEffortOption.showsEffortControl(
+            supportsReasoningEffort: supportsEffort,
+            supportedEfforts: supportedEfforts
+        )
+    }
+
+    var effortOptions: [ReasoningEffortOption] {
+        ReasoningEffortOption.options(forSupportedEfforts: supportedEfforts)
+    }
+
+    var staticEffort: ReasoningEffortOption? {
+        ReasoningEffortOption.singleOption(forSupportedEfforts: supportedEfforts)
+    }
+
+    var committedEffort: String? {
+        guard showsEffortControl else { return nil }
+        return staticEffort?.id ?? normalizedEffort(effort)
+    }
+
+    var effortTitle: String? {
+        guard showsEffortControl else { return nil }
+        guard let effort = committedEffort else { return String(localized: "Reasoning") }
+        let title = ReasoningEffortOption.title(for: effort)
+        guard let lowered = loweredEffort else { return title }
+        return String(localized: "\(title) · sent as \(ReasoningEffortOption.title(for: lowered))")
+    }
+
+    var title: String {
+        let modelLabel = ModelDisplayNames.displayLabel(for: model.id, displayName: model.displayName)
+        // No level reported yet: a placeholder word would only push the model's name out.
+        guard committedEffort != nil, let effortTitle else { return modelLabel }
+        return "\(modelLabel) · \(effortTitle)"
+    }
+
+    /// `title` for VoiceOver, which reads a lowered level as a sentence rather than symbols.
+    var accessibilityTitle: String {
+        guard let effort = committedEffort, let lowered = loweredEffort else { return title }
+        let picked = ReasoningEffortOption.title(for: effort), sent = ReasoningEffortOption.title(for: lowered)
+        return String(localized: "\(ModelDisplayNames.displayLabel(for: model.id, displayName: model.displayName)), \(picked) effort, sent as \(sent)")
+    }
+
+    /// The same model with `level` chosen, for a level still on its way to the host.
+    func replacingEffort(with level: String) -> Self {
+        Self(model: model, effort: level, supportedEfforts: supportedEfforts, supportsEffort: supportsEffort)
+    }
+
+    /// `sentEffort` when it differs from the committed level.
+    private var loweredEffort: String? {
+        guard let effort = committedEffort, let sent = normalizedEffort(sentEffort), sent != effort else { return nil }
+        return sent
+    }
+
+    private func normalizedEffort(_ effort: String?) -> String? {
+        guard let effort else { return nil }
+        let normalized = effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return normalized.isEmpty ? nil : normalized
+    }
+}
+
+/// Quiet toolbar-row control: icon, one-line title, optional chevron, no pill
+/// background, so the row reads as one surface. 44 pt tall for the hit target.
+struct ComposerInlineControlLabel: View {
+    static let minimumHeight: CGFloat = 44
+    static let horizontalPadding: CGFloat = 6
+
     let title: String
     let systemImage: String
-    let lineLimit: Int
-    let verticalPadding: CGFloat
-    let horizontalPadding: CGFloat
+    var showsChevron = true
     let color: Color
     let controlFont: Font
     let chevronFont: Font
@@ -346,96 +275,27 @@ private struct ComposerSecondaryBarLabel: View {
                 .font(controlFont)
 
             Text(title)
-                .lineLimit(lineLimit)
+                .lineLimit(1)
                 .truncationMode(.middle)
                 .font(controlFont)
 
-            Image(systemName: "chevron.down")
-                .font(chevronFont)
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, horizontalPadding)
-        .padding(.vertical, verticalPadding)
-        .adaptiveGlass(
-            .regular,
-            isInteractive: true,
-            fallbackMaterial: .ultraThinMaterial,
-            in: Capsule()
-        )
-        .clipShape(Capsule())
-        .chatMinimumHitTarget(in: Capsule())
-    }
-}
-
-private struct LucideBrainIcon: View {
-    var body: some View {
-        Canvas { context, size in
-            let scale = min(size.width / 24, size.height / 24)
-            let xOffset = (size.width - (24 * scale)) / 2
-            let yOffset = (size.height - (24 * scale)) / 2
-
-            context.translateBy(x: xOffset, y: yOffset)
-            context.scaleBy(x: scale, y: scale)
-
-            let strokeStyle = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-            for path in Self.paths {
-                context.stroke(path, with: .foreground, style: strokeStyle)
+            if showsChevron {
+                Image(systemName: "chevron.down")
+                    .font(chevronFont)
             }
         }
-        .accessibilityHidden(true)
+        .foregroundStyle(color)
+        .padding(.horizontal, Self.horizontalPadding)
+        .frame(minHeight: Self.minimumHeight)
+        .contentShape(Rectangle())
     }
-
-    private static let paths: [Path] = [
-        Path { path in
-            path.move(to: CGPoint(x: 12, y: 18))
-            path.addLine(to: CGPoint(x: 12, y: 5))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 15, y: 13))
-            path.addCurve(
-                to: CGPoint(x: 12, y: 9),
-                control1: CGPoint(x: 13.4, y: 12.4),
-                control2: CGPoint(x: 12, y: 10.8)
-            )
-            path.addCurve(
-                to: CGPoint(x: 9, y: 13),
-                control1: CGPoint(x: 12, y: 10.8),
-                control2: CGPoint(x: 10.6, y: 12.4)
-            )
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 17.6, y: 6.5))
-            path.addCurve(to: CGPoint(x: 12, y: 5), control1: CGPoint(x: 18.2, y: 3.7), control2: CGPoint(x: 14.1, y: 2.4))
-            path.addCurve(to: CGPoint(x: 6.4, y: 6.5), control1: CGPoint(x: 9.9, y: 2.4), control2: CGPoint(x: 5.8, y: 3.7))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 18, y: 5.1))
-            path.addCurve(to: CGPoint(x: 20.5, y: 10.9), control1: CGPoint(x: 21, y: 5.6), control2: CGPoint(x: 22, y: 8.7))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 18, y: 18))
-            path.addCurve(to: CGPoint(x: 20, y: 10.5), control1: CGPoint(x: 22, y: 17.1), control2: CGPoint(x: 22.7, y: 12.4))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 20, y: 17.5))
-            path.addCurve(to: CGPoint(x: 12, y: 18), control1: CGPoint(x: 19.4, y: 22.5), control2: CGPoint(x: 12.6, y: 22.8))
-            path.addCurve(to: CGPoint(x: 4, y: 17.5), control1: CGPoint(x: 11.4, y: 22.8), control2: CGPoint(x: 4.6, y: 22.5))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 6, y: 18))
-            path.addCurve(to: CGPoint(x: 4, y: 10.5), control1: CGPoint(x: 2, y: 17.1), control2: CGPoint(x: 1.3, y: 12.4))
-        },
-        Path { path in
-            path.move(to: CGPoint(x: 6, y: 5.1))
-            path.addCurve(to: CGPoint(x: 3.5, y: 10.9), control1: CGPoint(x: 3, y: 5.6), control2: CGPoint(x: 2, y: 8.7))
-        }
-    ]
 }
 
 struct ReasoningEffortOption: Identifiable, CaseIterable {
     let id: String
     let title: String
 
+    /// webui's static ladder, and the fallback when a server sends no vocabulary (#18).
     static let allCases: [ReasoningEffortOption] = [
         ReasoningEffortOption(id: "none", title: String(localized: "None")),
         ReasoningEffortOption(id: "minimal", title: String(localized: "Minimal")),
@@ -445,9 +305,25 @@ struct ReasoningEffortOption: Identifiable, CaseIterable {
         ReasoningEffortOption(id: "xhigh", title: String(localized: "XHigh"))
     ]
 
+    /// Every level with a title: webui's ladder plus the levels only a Hermes host offers
+    /// (#1016), which stay out of webui's fallback.
+    private static let titled = allCases + [
+        ReasoningEffortOption(id: "max", title: String(localized: "Max")),
+        ReasoningEffortOption(id: "ultra", title: String(localized: "Ultra"))
+    ]
+
     static func title(for effort: String) -> String {
-        allCases.first(where: { $0.id == effort })?.title
+        titled.first(where: { $0.id == effort })?.title
             ?? effort.capitalized
+    }
+
+    /// `title`, shortened where eight of them share a line under the Thinking control.
+    static func shortTitle(for effort: String) -> String {
+        switch effort {
+        case "minimal": String(localized: "Min")
+        case "medium": String(localized: "Med")
+        default: title(for: effort)
+        }
     }
 
     /// Menu options for a server-provided effort vocabulary (issue #18).
@@ -462,10 +338,14 @@ struct ReasoningEffortOption: Identifiable, CaseIterable {
         return supportedEfforts
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
-            .map { id in
-                allCases.first(where: { $0.id == id })
-                    ?? ReasoningEffortOption(id: id, title: id.capitalized)
-            }
+            .map { id in ReasoningEffortOption(id: id, title: title(for: id)) }
+    }
+
+    /// The lone effort when the server vocabulary leaves nothing to choose, so the
+    /// composer can render a static label instead of a one-item menu.
+    static func singleOption(forSupportedEfforts supportedEfforts: [String]?) -> ReasoningEffortOption? {
+        let options = options(forSupportedEfforts: supportedEfforts)
+        return options.count == 1 ? options[0] : nil
     }
 
     /// Whether the composer should show the effort control at all (issue #18).
