@@ -743,3 +743,18 @@ but "every tag has a release" was wrong and must not be repeated. Board: 0 close
 `status:` label, all 19 open issues carry a milestone, 0 open `priority:release-fix`; nothing to
 unblock (#152 dependency approval, #63/#113 hardware + live key, #53/#62 `status:todo`).
 PR #248 (#160 turn-outcome) is `CONFLICTING`, job A's to rebase. No decision needed.
+
+**Tick 62 (2026-12-03 09:37, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+stay `in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 is open, S3's
+#161/#162 `doing`, S4's #157 `doing`/#163 `todo`), so nothing qualifies. Newest release
+stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` is **green through
+the newest code merge `b7399afa`** (#247; Android CI run `47065880848` success) and
+`ae22c7b7` (#246; run `47065866218` success); tip `cdfe426c` is docs-only. Open PRs are
+job A's: #248 (#160 turn-outcome, ready + green, `MERGEABLE`), #249 (draft #233, green) and
+#250 (tick-61 verification docs). 0 open `priority:release-fix`; no closed issue carries a
+live `status:` label; all 19 open issues carry a milestone. Nothing to unblock: #53/#62
+`status:todo` (re-vendor landed), #152/#63/#113 correctly blocked (dependency approval /
+hardware + live key). New F8 rows #251/#252 are seeded `status:todo`. No decision needed.
