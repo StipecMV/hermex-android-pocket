@@ -942,3 +942,20 @@ were shipped but unchecked → ticked; #211/#260 closed with merge shas. Next: m
 resume #261/#262 and #252 from their comments, #266, #224/#225 first slices, #157 S5, #53 expression
 sites. Do not redo #241/#242/#251/#253/#255/#256/#259/#260/#264.
 No decision needed.
+
+**Tick 69 (2026-12-03 11:40, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+and no sprint is closed (S1 shipped 1.1.20; S2's #160 open, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51,
+APK + AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists —
+no duplicate bump. `master` advanced to `081c70aa` (#265 tick-67 verification, docs-only) on the
+tick-67 code merges; Android CI on the newest code merge `59904550` (#264) = **success** (run
+`47083926833`, 10:36Z), `5d866eac` (#259) = success, and `5ca34d37` (#255) was cancelled as
+superseded by `59904550`'s newer push in the same concurrency group (expected). Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …`
+clean. **Board drift fixed:** #260/#251/#211 were closed by merged PRs #264/#259/#255 but still
+carried `status:todo` → relabelled `status:done`. 0 open `priority:release-fix`; 17 open issues all
+carry a milestone; every `android-v*` tag has a release; nothing to unblock (#152 dependency
+approval, #113 hardware + live relay key stay correctly blocked; #53/#62 `status:todo`). 2.2.0 stays
+gated by #53's remaining expression sites, #62's checklist and F8 reaching done. No decision needed.
