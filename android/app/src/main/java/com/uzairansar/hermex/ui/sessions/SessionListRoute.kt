@@ -292,6 +292,10 @@ fun SessionListRoute(
             selected = selectedSessionId != null && selectedSessionId == session.sessionId,
             actionsExpanded = expandedActionsFor == rowKey,
             onOpen = { viewModel.openSession(session) },
+            isUnread = state.isUnread(session),
+            attentionState = state.attentionStateFor(session),
+            canToggleUnread = state.canToggleUnread(session),
+            onToggleUnread = { viewModel.toggleUnread(session) },
             onToggleActions = {
                 expandedActionsFor = if (expandedActionsFor == rowKey) null else rowKey
             },
@@ -1686,7 +1690,11 @@ private fun SessionRow(
     showsWorkspace: Boolean,
     selected: Boolean,
     actionsExpanded: Boolean,
+    isUnread: Boolean,
+    attentionState: SessionRowAttentionState?,
+    canToggleUnread: Boolean,
     onOpen: () -> Unit,
+    onToggleUnread: () -> Unit,
     onToggleActions: () -> Unit,
     onPin: () -> Unit,
     onArchive: () -> Unit,
@@ -1701,6 +1709,7 @@ private fun SessionRow(
 ) {
     val metadata = session.sessionRowMetadataLabel(showsMessageCount, showsWorkspace)
     val sourceLabel = session.sourceDisplayLabel
+    val unreadLabel = localizedString("Unread")
     val mutationActionsEnabled = !isMutating && !session.isSessionReadOnly
     val rowMinimumHeight = if (
         metadata != null || session.isActiveStreaming || isViewingCachedData ||
@@ -1734,7 +1743,18 @@ private fun SessionRow(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-            if (session.isActiveStreaming) {
+            if (isUnread && attentionState == null) {
+                // iOS shows the unread mark only when no attention badge occupies the slot
+                // (`SessionRowView.swift:32`).
+                Box(
+                    modifier = Modifier
+                        .padding(top = 7.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .semantics { contentDescription = unreadLabel },
+                )
+            } else if (session.isActiveStreaming) {
                 Box(
                     modifier = Modifier
                         .padding(top = 7.dp)
@@ -1808,6 +1828,11 @@ private fun SessionRow(
                 if (session.isActiveStreaming) MiniBadge("Streaming", tint = MaterialTheme.colorScheme.primary)
                 if (session.isSessionReadOnly) MiniBadge("Read-only", tint = MaterialTheme.colorScheme.secondary)
                 HermexPillButton(localizedString("Copy Full Title"), onCopyTitle, enabled = true)
+                HermexPillButton(
+                    localizedString(if (isUnread) "Mark as Read" else "Mark as Unread"),
+                    onToggleUnread,
+                    enabled = canToggleUnread,
+                )
                 HermexPillButton(
                     localizedString("Copy Deeplink"),
                     onCopyDeepLink,
@@ -2161,7 +2186,7 @@ private fun accountInitials(accountName: String): String {
     return initials.uppercase()
 }
 
-private val SessionSummary.isActiveStreaming: Boolean
+internal val SessionSummary.isActiveStreaming: Boolean
     get() = isStreaming == true || !activeStreamId.isNullOrBlank()
 
 private val SessionSummary.displayTitle: String

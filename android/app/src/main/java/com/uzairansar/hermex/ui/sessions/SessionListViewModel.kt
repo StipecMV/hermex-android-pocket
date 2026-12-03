@@ -113,8 +113,6 @@ data class SessionListUiState(
     val searchQuery: String = "",
     val remoteSearchQuery: String? = null,
     val remoteContentSearchSessionIds: List<String> = emptyList(),
-    /** Content-search rows' server excerpts (`match_preview`), session id → preview text. */
-    val remoteSearchExcerpts: Map<String, String> = emptyMap(),
     /** Session id → the newest server timestamp this device has shown (iOS unread marks). */
     val seenWatermarks: Map<String, Double> = emptyMap(),
     /** Session id → what its run is doing right now, probed only for streaming rows. */
@@ -232,17 +230,6 @@ data class SessionListUiState(
             else -> false
         }
 
-    /**
-     * Why a content-search row matched: the server's preview, with the query bolded. Only a
-     * remote content match carries one, and only while its query is still the one on screen.
-     */
-    fun searchExcerpt(session: SessionSummary): SessionSearchExcerpt? {
-        val query = remoteSearchQuery?.takeIf { it == searchQuery.normalizedSearchQuery() } ?: return null
-        val sessionId = session.sessionId?.takeIf { it.isNotBlank() } ?: return null
-        if (sessionId !in remoteContentSearchSessionIds) return null
-        return SessionSearchExcerpt.from(remoteSearchExcerpts[sessionId], query)
-    }
-
     fun scheduledSessions(searchQuery: String): List<SessionSummary> {
         if (!sessionRowDisplaySettings.showCronSessions) return emptyList()
         val query = searchQuery.normalizedSearchQuery()
@@ -337,6 +324,14 @@ class SessionListViewModel(
     private var attentionJob: Job? = null
     private var archiveUndoJob: Job? = null
     private var returnedFromSessionId: String? = null
+    /**
+     * The chat the user is in right now (iOS `viewingSessionID`): its row reads as read
+     * while it is open, and the first load after the user comes back stamps its freshest
+     * server timestamp ([noteReturnFromViewing]).
+     */
+    private var viewingSessionId: String? = null
+    /** Chats the user just left, waiting for the next load to stamp them read. */
+    private var returnedFromSessionIds = mutableSetOf<String>()
     /** The gateway roster read for the bots (#174); a newer read replaces it. */
     private var botCanonicalJob: Job? = null
     /** The canonical read a bot tap is waiting on before it may open or create. */
@@ -407,6 +402,10 @@ class SessionListViewModel(
         refreshJob = viewModelScope.launch {
             val snapshot = _state.value
             val requestedArchivedMode = snapshot.showArchived
+            // iOS takes the returns in flight at load start and drops them, so a chat the
+            // user left is stamped by this load and never by a later one.
+            val returnedFromIds = returnedFromSessionIds.toSet()
+            returnedFromSessionIds.clear()
             var cachedPreview: SessionPage? = null
             _state.update {
                 it.copy(
@@ -447,6 +446,11 @@ class SessionListViewModel(
                         )
                     }
                     if (!result.fromCache) {
+                        reconcileUnread(
+                            visible = result.value.sessions.filter { it.archived != true },
+                            all = result.value.sessions,
+                            returnedFromIds = returnedFromIds,
+                        )
                         scheduleRemoteSearch(
                             query = _state.value.searchQuery.normalizedSearchQuery(),
                             delayMillis = 0L,
@@ -480,6 +484,8 @@ class SessionListViewModel(
 
     fun refreshAllOnVisible() {
         if (hasEnteredComposition) {
+            // Re-entering the sessions destination means the chat the user was in has closed.
+            noteReturnFromViewing()
             refreshAll()
         } else {
             hasEnteredComposition = true
@@ -763,6 +769,7 @@ class SessionListViewModel(
         session: SessionSummary,
         destination: SessionOpenDestination = SessionOpenDestination.Chat,
     ) {
+        beginViewing(session)
         viewModelScope.launch {
             val resolvedSession = sessionForOpening(session) ?: return@launch
             val sessionId = resolvedSession.sessionId?.takeIf { it.isNotBlank() } ?: return@launch
@@ -855,6 +862,69 @@ class SessionListViewModel(
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
         mutate("Pin updated.") { repository.pin(id, session.pinned != true).mutationError("The server could not update the pin.") }
+    }
+
+    /**
+     * Flips one row's read/unread mark (iOS `toggleUnread`, `SessionListViewModel.swift:748`):
+     * a read row is stamped one step below its own timestamp, an unread row with the
+     * timestamp itself. Disabled on cached lists, where nothing is live to compare against.
+     */
+    fun toggleUnread(session: SessionSummary) {
+        if (!_state.value.canToggleUnread(session)) return
+        val seen = SessionSeen.toggle(session, _state.value.seenWatermarks)
+        if (seen == _state.value.seenWatermarks) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    /**
+     * Every chat entry point calls this before navigating (iOS `beginViewing`): whatever
+     * the chat shows now reads as read, and a reply that lands during the visit is stamped
+     * when the list reloads on return.
+     */
+    fun beginViewing(session: SessionSummary) {
+        viewingSessionId = session.sessionId?.takeIf { it.isNotBlank() }
+        val seen = SessionSeen.markSeen(session, _state.value.seenWatermarks)
+        if (seen == _state.value.seenWatermarks) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    /**
+     * The list came back from a chat (iOS `noteReturn(from:)`): its row is stamped with the
+     * freshest server timestamp by the next successful load ([reconcileUnread]).
+     */
+    fun noteReturnFromViewing() {
+        val sessionId = viewingSessionId ?: return
+        viewingSessionId = null
+        returnedFromSessionIds.add(sessionId)
+    }
+
+    /**
+     * Seeds a mark for rows the device has never shown, lifts the ones just visited, and
+     * drops the marks of rows the server no longer lists (iOS `reconcileUnread`,
+     * `SessionListViewModel.swift:767`).
+     */
+    private fun reconcileUnread(
+        visible: List<SessionSummary>,
+        all: List<SessionSummary>,
+        returnedFromIds: Set<String>,
+    ) {
+        val current = _state.value.seenWatermarks
+        val seen = SessionSeen.reconcile(
+            visible = visible,
+            all = all,
+            watermarks = current,
+            returnedFromIds = returnedFromIds,
+            viewingSessionId = viewingSessionId,
+        )
+        if (seen == current) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    private fun persistSeen(watermarks: Map<String, Double>) {
+        viewModelScope.launch { localSettingsRepository.saveSessionSeen(serverId, watermarks) }
     }
 
     fun toggleArchive(session: SessionSummary) {

@@ -48,10 +48,6 @@ fun resolveAttentionState(
     else -> null
 }
 
-/** Whether a row's run is still live (iOS `SessionRowView.isActiveStreaming`). */
-internal val SessionSummary.isActiveStreaming: Boolean
-    get() = isStreaming == true || !activeStreamId.isNullOrBlank()
-
 /**
  * The state the session alone can report, for screens that do not poll the server.
  * Cached rows keep whatever stream flag they were captured with, so the caller passes
