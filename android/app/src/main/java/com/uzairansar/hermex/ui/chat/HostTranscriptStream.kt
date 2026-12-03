@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesReplayWindow
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -25,8 +26,15 @@ internal sealed interface HostTranscriptChange {
     /** `reasoning.delta` text for the thinking row. */
     data class Reasoning(val text: String) : HostTranscriptChange
 
-    /** `message.complete`: the turn is over, with the host's own reply when it sent one. */
-    data class Settled(val outcome: HostTurnOutcome, val text: String?) : HostTranscriptChange
+    /**
+     * `message.complete`: the turn is over, with the host's own reply when it sent one, and the
+     * frame's payload so the chat can read how it ended (`HermesTurnOutcome`).
+     */
+    data class Settled(
+        val outcome: HostTurnOutcome,
+        val text: String?,
+        val payload: JsonObject,
+    ) : HostTranscriptChange
 
     /** `error`: a warning or a refusal. The turn stays open until the host settles it (iOS). */
     data class Failed(val message: String) : HostTranscriptChange
@@ -113,7 +121,7 @@ internal class HostTranscriptStream(
                 if (!isTurnOpen) return emptyList()
                 isTurnOpen = false
                 admissionId = null
-                changes += HostTranscriptChange.Settled(event.outcome(), event.text("text"))
+                changes += HostTranscriptChange.Settled(event.outcome(), event.text("text"), event.payload)
             }
 
             is HermesEvent.ErrorEvent -> {

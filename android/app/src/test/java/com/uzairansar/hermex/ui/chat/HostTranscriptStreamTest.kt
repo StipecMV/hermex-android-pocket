@@ -4,6 +4,7 @@ import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesEventParser
 import com.uzairansar.hermex.transport.HermesFrameCodec
 import com.uzairansar.hermex.transport.HermesServerFrame
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,11 +150,12 @@ class HostTranscriptStreamTest {
         stream.apply(delta("partial", seq = 1))
 
         val settled = stream.apply(complete(admissionId = "a1", status = "completed", text = "canonical reply"))
+            .single() as HostTranscriptChange.Settled
 
-        assertEquals(
-            listOf(HostTranscriptChange.Settled(HostTurnOutcome.Completed, "canonical reply")),
-            settled,
-        )
+        assertEquals(HostTurnOutcome.Completed, settled.outcome)
+        assertEquals("canonical reply", settled.text)
+        // The frame's own payload rides along: the chat reads how the turn ended from it.
+        assertEquals("completed", settled.payload["status"]?.jsonPrimitive?.content)
         // Settled twice by a replay: nothing left to settle.
         assertTrue(stream.apply(complete(admissionId = "a1", status = "completed", text = "canonical reply")).isEmpty())
     }
@@ -162,17 +164,17 @@ class HostTranscriptStreamTest {
     fun anInterruptedOrFailedTurnSaysWhichOutcomeItWas() {
         val interrupted = HostTranscriptStream().also { stream ->
             stream.apply(start(admissionId = "a1"))
-            assertEquals(
-                listOf(HostTranscriptChange.Settled(HostTurnOutcome.Cancelled, null)),
-                stream.apply(complete(admissionId = "a1", status = "interrupted", text = null)),
-            )
+            val settled = stream.apply(complete(admissionId = "a1", status = "interrupted", text = null))
+                .single() as HostTranscriptChange.Settled
+            assertEquals(HostTurnOutcome.Cancelled, settled.outcome)
+            assertEquals(null, settled.text)
         }
         val failed = HostTranscriptStream().also { stream ->
             stream.apply(start(admissionId = "a2"))
-            assertEquals(
-                listOf(HostTranscriptChange.Settled(HostTurnOutcome.Failed, "the model refused")),
-                stream.apply(complete(admissionId = "a2", status = "error", text = "the model refused")),
-            )
+            val settled = stream.apply(complete(admissionId = "a2", status = "error", text = "the model refused"))
+                .single() as HostTranscriptChange.Settled
+            assertEquals(HostTurnOutcome.Failed, settled.outcome)
+            assertEquals("the model refused", settled.text)
         }
 
         assertTrue(interrupted.liveText.isEmpty())
