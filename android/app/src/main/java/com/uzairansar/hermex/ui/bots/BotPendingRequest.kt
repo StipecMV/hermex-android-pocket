@@ -112,9 +112,36 @@ data class BotApprovalRequest(
     val command: String?,
     /** Why the host flagged this action, from `description`. */
     val consequence: String?,
+    /** The host may include the tool's own folder, which takes precedence over session.info. */
+    val workingDirectory: String?,
     /** Server order, `once` first and `deny` last. Never empty. */
     val choices: List<Choice>,
+    /**
+     * What Allow session and Always allow would allowlist: `pattern_keys`, else
+     * `[pattern_key]`. Empty when the host sent neither.
+     */
+    val patternKeys: List<String>,
+    /**
+     * The gated tool, when the host names it. Absent at the pin, where a plugin rule carries
+     * its tool in the key or the command instead.
+     */
+    val toolName: String?,
 ) {
+    /**
+     * What Allow session and Always allow cover on this bot's Profile, or null when Allow
+     * session isn't offered (a smart-denied prompt, or a room approval's once and deny)
+     * (iOS `BotApprovalRequest.scopeLine`, `BotPendingRequest.swift:104-112`).
+     */
+    val scopeLine: ApprovalScope.Line?
+        get() = ApprovalScope.line(
+            keys = patternKeys,
+            description = consequence,
+            command = command,
+            toolName = toolName,
+            offersSession = choices.contains(Choice.Session),
+            offersAlways = choices.contains(Choice.Always),
+        )
+
     /** The host's wire vocabulary for `approval.respond`'s `choice`. */
     enum class Choice(val wire: String) {
         Once("once"),
@@ -139,14 +166,14 @@ data class BotApprovalRequest(
         fun fromJson(json: JsonElement?): BotApprovalRequest? {
             val payload = json as? JsonObject ?: return null
             val id = payload.text("request_id") ?: return null
-            val choices = when (val offered = payload["choices"]) {
-                is JsonArray -> {
-                    // A present `choices` is the host speaking, and nothing may be added
-                    // to what it offered. If a newer host renames the lot so none of it
-                    // parses, Deny is the only thing left that is safe to offer:
-                    // rebuilding here would invent an Always allow the host never
-                    // sanctioned.
-                    val parsed = offered.mapNotNull { element ->
+            val present = payload["choices"]
+            val choices = when {
+                // A present `choices` is the host speaking, and nothing may be added to what
+                // it offered. If a newer host renames the lot so none of it parses, Deny is
+                // the only thing left that is safe to offer: rebuilding here would invent an
+                // Always allow the host never sanctioned.
+                present is JsonArray -> {
+                    val parsed = present.mapNotNull { element ->
                         (element as? JsonPrimitive)?.contentOrNull?.let(Choice::fromWire)
                     }
                     when {
@@ -155,6 +182,10 @@ data class BotApprovalRequest(
                         else -> parsed + Choice.Deny
                     }
                 }
+
+                // Present but not a list (null, a string, an object): not an older host, so
+                // nothing is rebuilt and Deny is the only safe offer.
+                payload.containsKey("choices") -> listOf(Choice.Deny)
 
                 else -> {
                     // Only an absent `choices` is an older host; rebuild what it would send.
@@ -168,11 +199,16 @@ data class BotApprovalRequest(
                     }
                 }
             }
+            val keys = (payload["pattern_keys"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
             return BotApprovalRequest(
                 requestId = id,
                 command = payload.text("command"),
                 consequence = payload.text("description"),
+                workingDirectory = payload.text("cwd"),
                 choices = choices,
+                patternKeys = keys.ifEmpty { listOfNotNull(payload.text("pattern_key")) },
+                toolName = payload.text("tool_name"),
             )
         }
     }
@@ -365,9 +401,10 @@ data class BotCredentialRequest(
  * terminal scrollback, the OS window beneath it, its preview pane.
  *
  * Nobody types an answer to these, on the phone or at the Mac. Each carries a host-side
- * deadline — 30s for the reads, 45s for the preview and tour, ten minutes for an MCP
- * setup — after which the tool takes an empty answer and the bot carries on. So the
- * phone reports the wait rather than sending anyone to a desk they are not sitting at.
+ * deadline — 30s for the reads, 45s for the preview and tour — after which the tool takes an
+ * empty answer and the bot carries on. So the phone reports the wait rather than sending
+ * anyone to a desk they are not sitting at. MCP work is not one of these: it is a
+ * `manage_connections` operation, an event plus an RPC (iOS `BotConnectionOperation`).
  */
 data class BotDesktopTaskRequest(
     val kind: Kind,
@@ -378,7 +415,6 @@ data class BotDesktopTaskRequest(
         Tour("tour"),
         TerminalRead("terminal.read"),
         WindowRead("window.read"),
-        McpSetup("mcp.setup"),
         PreviewRead("preview.read"),
         PreviewAct("preview.act"),
         ;
@@ -391,20 +427,11 @@ data class BotDesktopTaskRequest(
                 PreviewRead -> "This bot is reading the preview pane on the Mac."
                 PreviewAct -> "This bot is using the preview pane on the Mac."
                 Tour -> "This bot is running a tour in Hermes Desktop."
-                McpSetup -> "This bot is waiting for an MCP server to be set up in Hermes Desktop."
             }
-
-        /** True for the one kind that needs someone at the Mac to finish its setup. */
-        val needsSomeoneAtTheMac: Boolean get() = this == McpSetup
 
         val detail: String
-            get() = if (needsSomeoneAtTheMac) {
-                "Hermes Desktop walks someone through this on the Mac. Skip it here and the " +
-                    "bot carries on without the server."
-            } else {
-                "Hermes Desktop answers this by itself, and the bot carries on without it if " +
-                    "it cannot. There is nothing to do here or at the Mac."
-            }
+            get() = "Hermes Desktop answers this by itself, and the bot carries on without it " +
+                "if it cannot. There is nothing to do here or at the Mac."
 
         companion object {
             fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }

@@ -149,6 +149,16 @@ private fun BotApprovalBody(
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
         )
     }
+    // What Allow session and Always allow cover, absent when neither is offered (iOS
+    // `BotPendingRequestCard.swift:145-150`).
+    approval.scopeLine?.let { scope ->
+        Text(
+            localizedStringFormat(scope.template, *scope.arguments.toTypedArray()),
+            modifier = Modifier.testTag("bot_approval_scope"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     // Two per row, in the host's order, so Allow once and Deny stay reachable without the
     // layout changing when a choice is withheld.
     approval.choices.chunked(2).forEach { rowChoices ->
@@ -382,13 +392,7 @@ private fun BotDesktopTaskBody(
     onStop: () -> Unit,
 ) {
     BotRequestHeader(
-        title = localizedString(
-            if (task.kind.needsSomeoneAtTheMac) {
-                "Waiting on Hermes Desktop"
-            } else {
-                "Hermes Desktop is handling this"
-            },
-        ),
+        title = localizedString("Hermes Desktop is handling this"),
         identity = identity,
     )
     Text(localizedString(task.kind.title), style = MaterialTheme.typography.bodyMedium)
