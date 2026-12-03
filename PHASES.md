@@ -579,6 +579,28 @@ which the gate does not read; **#231** tracks teaching the gate the builder and 
 entries. **Next:**
 #53 slice 3, #157 S3, #223–#225, #211, #231, the remaining #160/#162 slices. Do not redo merged rows.
 
+**Tick 55 (2026-12-03 07:43, job A):** 0 open PRs at start; spawned 5 devs + tester +
+architect off `e782a06f`; merged four green PRs: **#232** (#53 slice 3 — the 9
+OnboardingRoute/WorkspaceManagerDialog keys resolved in 18 locales, catalogue 3375→3384,
+pin list empty; `:app` 225 suites 0 failures), **#234** (#231 — the endpoint gate now reads
+`HermesREST.screenRoute`-style builders, resolves the mount from `HermexScreenPlugin.name`,
+130 iOS / 129 Android paths, the five `android_only` baseline entries pruned, a two-way
+negative check red as required, gate self-tests 13/13 and Android CI green), **#237** (#160 —
+waiting-for-connection send row with Cancel and the lost-turn row, wired into the real
+`ChatRoute` LazyColumn) and **#236** (tester: master `e782a06f` = 224 app classes / 1723
+tests + 19 transport / 138 = 1861 tests, 0 failures/errors/skipped from the JUnit XML after
+`--rerun-tasks`, lint 0 errors, four gates exit 0). Architect **#238** (tick-55 review) is
+open and ready; it filed **#235** — the S2 screen slice has no production caller and the
+lost-turn row has no host data source (the queued row is phone-local), so #160's remaining
+row needs a transport leg, not more UI. Two WIP branches were pushed instead of leaving
+work stranded: **#239** (#223 — `HermesServerFrame.ServerRequest` + `BotServerRequest`
+classification committed, the invented `*.request` path dropped, tests added and now
+running) and **#240** (#157 S3 — `ScreenSession`/`ScreenStream`/`RfbSocket`, viewing only;
+`ScreenSessionTest` 14/15 and `ScreenStreamTest` 0/4, no production caller yet).
+Next: merge #238/#239 when green, fix #157's two red classes in place (do not restart S3),
+then #223's `request.answer` leg, #211, #224/#225 and the remaining #160/#162 slices.
+Do not redo merged rows (#232/#234/#236/#237).
+
 **Tick 55 (2026-12-03 07:45, job B):** release gate — **queue empty, no release cut**. Every
 `done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
 F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
