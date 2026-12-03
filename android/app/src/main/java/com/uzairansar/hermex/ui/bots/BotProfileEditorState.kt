@@ -71,8 +71,8 @@ data class BotProfileSeed(
 
 /**
  * One bot's persona editor: loads it over `profiles.describe`, lets the user edit the display
- * name, the description and the instructions, and writes only what changed over
- * `profiles.configure`.
+ * name, the appearance (shape, colour, expression, reset), the description and the instructions,
+ * and writes only what changed over `profiles.configure`.
  *
  * iOS `BotProfileEditor` (HermesMobile/Features/Bots/BotProfileEditor.swift) is the reference: a
  * section is saved only when the host reports it under `applied`, and only then does its baseline
@@ -80,7 +80,7 @@ data class BotProfileSeed(
  *
  * Deliberately out of this state: per-bot model choice. The Model section's row opens
  * `BotModelSheet` (#155), which reads and writes the pair through its own `BotModelGateway`;
- * skills/toolsets/MCP and the avatar asset are later slices.
+ * skills/toolsets/MCP and the avatar photo asset are later slices.
  */
 class BotProfileEditorState(
     private val seed: BotProfileSeed,
@@ -92,15 +92,21 @@ class BotProfileEditorState(
         Title,
         Description,
         Instructions,
+
+        /** iOS's Appearance card: the look's `shape`/`color`/`expression`/`custom` keys. */
+        Appearance,
         ;
 
         /** The key the host reports this section under in `applied`. */
         val wireKey: String
             get() = when (this) {
-                Title -> "ui_meta"
+                Title, Appearance -> "ui_meta"
                 Description -> "description"
                 Instructions -> "soul"
             }
+
+        /** True for the sections written as one `ui_meta` block, under one revision. */
+        val isLook: Boolean get() = wireKey == "ui_meta"
     }
 
     /** What one field's last save did (iOS `BotProfileEditor.Outcome`). */
@@ -124,6 +130,8 @@ class BotProfileEditorState(
         val title: String = "",
         val description: String = "",
         val instructions: String = "",
+        /** The look's static face: shape, colour and expression, as the host stores them. */
+        val appearance: BotAppearance = BotAppearance.Default,
         /** The host's model for this bot, as `profiles.describe` named it. */
         val model: String? = null,
         /** The provider half of that pair; both are required before the Model row names one. */
@@ -135,31 +143,49 @@ class BotProfileEditorState(
         val isDirty: Boolean = false,
     )
 
-    private data class Draft(val title: String, val description: String, val instructions: String) {
-        fun field(field: Field): String = when (field) {
+    private data class Draft(
+        val title: String,
+        val description: String,
+        val instructions: String,
+        val appearance: BotAppearance,
+    ) {
+        fun text(field: Field): String = when (field) {
             Field.Title -> title
             Field.Description -> description
             Field.Instructions -> instructions
+            // Appearance is a set of look keys, compared as a value below, never as text.
+            Field.Appearance -> ""
         }
 
         fun with(field: Field, value: String): Draft = when (field) {
             Field.Title -> copy(title = value)
             Field.Description -> copy(description = value)
             Field.Instructions -> copy(instructions = value)
+            Field.Appearance -> this
         }
-    }
 
-    private var draft = Draft(title = seed.title, description = "", instructions = "")
-    private var saved = draft
+        /** The look block this draft writes: iOS `BotProfileAppearance.merging(into:)`. */
+        fun lookWrite(look: HermesProfileLook): HermesProfileLook =
+            look.withTitle(title).withAppearance(appearance.write())
+    }
 
     /**
      * The look as the roster read it, and the revision it was read at. Desktop's compare-and-swap
-     * takes both, so the whole block is rewritten on a title save and the revision advances to
-     * whatever the host reports.
+     * takes both, so the whole block is rewritten on a title or appearance save and the revision
+     * advances to whatever the host reports.
      */
     private var look: HermesProfileLook =
         (HermesProfileLook.from(seed.uiMeta) ?: HermesProfileLook(JsonObject(emptyMap()), 0))
             .copy(revision = seed.lookRevision ?: 0)
+
+    /** The appearance the look held when the roster was read; null keys are Desktop's default. */
+    private var draft = Draft(
+        title = seed.title,
+        description = "",
+        instructions = "",
+        appearance = BotAppearance.read(look),
+    )
+    private var saved = draft
 
     private val _ui = MutableStateFlow(
         Ui(profile = seed.name, title = seed.title, status = Status.Idle),
@@ -185,6 +211,7 @@ class BotProfileEditorState(
                         title = lookTitle() ?: seed.title,
                         description = details.description,
                         instructions = details.instructions,
+                        appearance = BotAppearance.read(look),
                     )
                     saved = draft
                     _ui.update {
@@ -192,6 +219,7 @@ class BotProfileEditorState(
                             title = draft.title,
                             description = draft.description,
                             instructions = draft.instructions,
+                            appearance = draft.appearance,
                             model = details.modelId,
                             modelProvider = details.modelProvider,
                             status = Status.Loaded,
@@ -210,6 +238,18 @@ class BotProfileEditorState(
 
     fun setInstructions(value: String) = edit(Field.Instructions, value)
 
+    /** iOS `setShape`: the face becomes custom and drawn (`imageKind = "shape"`). */
+    fun setShape(shape: BotAvatarShape) = editAppearance { it.withShape(shape) }
+
+    /** iOS `setColor`: paints the stored shape, or the circle when the bot never had one. */
+    fun setColor(color: BotAvatarColor) = editAppearance { it.withColor(color) }
+
+    /** iOS `setExpression`: neutral clears the key; only the eyes change. */
+    fun setExpression(expression: BotAvatarExpression) = editAppearance { it.withExpression(expression) }
+
+    /** iOS `resetAppearance`: drop every look key this slice owns and return to Desktop's face. */
+    fun resetAppearance() = editAppearance { it.reset() }
+
     /** Only a loaded draft is editable: a failed load has nothing trustworthy to write back. */
     private fun edit(field: Field, value: String) {
         if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
@@ -225,8 +265,24 @@ class BotProfileEditorState(
         }
     }
 
+    /** The same guard for the appearance keys, which are a value rather than a text field. */
+    private fun editAppearance(update: (BotAppearance) -> BotAppearance) {
+        if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
+        draft = draft.copy(appearance = update(draft.appearance))
+        _ui.update {
+            it.copy(
+                appearance = draft.appearance,
+                outcomes = it.outcomes - Field.Appearance,
+                isDirty = draft != saved,
+            )
+        }
+    }
+
     /** iOS `dirtyFields`: only the sections whose draft differs from what the host last had. */
-    fun dirtyFields(): Set<Field> = Field.entries.filter { draft.field(it) != saved.field(it) }.toSet()
+    fun dirtyFields(): Set<Field> = Field.entries.filter { field ->
+        if (field == Field.Appearance) draft.appearance != saved.appearance
+        else draft.text(field) != saved.text(field)
+    }.toSet()
 
     /** iOS `canSave`. */
     fun canSave(): Boolean = _ui.value.status == Status.Loaded &&
@@ -248,11 +304,14 @@ class BotProfileEditorState(
         if (!canSave()) return
         val fields = dirtyFields()
         _ui.update { it.copy(isSaving = true, outcomes = it.outcomes - fields) }
+        val lookField: Field? = fields.firstOrNull { it.isLook }
         val changes = HermesProfileChanges(
             name = seed.name,
             description = draft.description.takeIf { Field.Description in fields },
             soul = draft.instructions.takeIf { Field.Instructions in fields },
-            look = draft.title.takeIf { Field.Title in fields }?.let { look.withTitle(it) },
+            // Title and appearance are one block: whichever of them was edited, the look is sent
+            // whole (title included) under the revision it was read at.
+            look = draft.lookWrite(look).takeIf { lookField != null },
         )
         when (val reply = wire.call(HermesProfileCalls.configureRequest(changes))) {
             is BotProfileReply.Refused -> markFailed(fields, reply.message)
@@ -278,17 +337,21 @@ class BotProfileEditorState(
             when {
                 applied.applied(field.wireKey) -> Outcome.Saved
                 // Another writer moved the look past the revision this save sent.
-                field == Field.Title && applied.lookConflict -> Outcome.Failed(CONFLICT)
+                field.isLook && applied.lookConflict -> Outcome.Failed(CONFLICT)
                 else -> Outcome.Failed(FAILED)
             }
         }
-        outcomes.filterValues { it == Outcome.Saved }.keys.forEach(::advance)
+        val savedFields = outcomes.filterValues { it == Outcome.Saved }.keys
+        savedFields.forEach(::advance)
+        // One block was written: keep the local copy of it in step with what the host took.
+        if (savedFields.any { it.isLook }) look = draft.lookWrite(look)
         applied.lookRevision?.let { revision -> look = look.copy(revision = revision) }
         _ui.update {
             it.copy(
                 title = draft.title,
                 description = draft.description,
                 instructions = draft.instructions,
+                appearance = draft.appearance,
                 outcomes = it.outcomes + outcomes,
                 isSaving = false,
                 // A saved section's baseline moved, so only the refused ones stay dirty.
@@ -299,16 +362,21 @@ class BotProfileEditorState(
 
     /**
      * Takes an applied section as the new baseline, trimmed as iOS trims it: title and
-     * description lose their surrounding whitespace, instructions are kept verbatim.
+     * description lose their surrounding whitespace, instructions are kept verbatim, and the
+     * appearance keys are stored exactly as they were chosen.
      */
     private fun advance(field: Field) {
+        if (field == Field.Appearance) {
+            saved = saved.copy(appearance = draft.appearance)
+            return
+        }
         val value = when (field) {
-            Field.Title, Field.Description -> draft.field(field).trim()
-            Field.Instructions -> draft.field(field)
+            Field.Title, Field.Description -> draft.text(field).trim()
+            Field.Instructions -> draft.text(field)
+            Field.Appearance -> return
         }
         draft = draft.with(field, value)
         saved = saved.with(field, value)
-        if (field == Field.Title) look = look.withTitle(value)
     }
 
     private fun markFailed(fields: Set<Field>, message: String) {
