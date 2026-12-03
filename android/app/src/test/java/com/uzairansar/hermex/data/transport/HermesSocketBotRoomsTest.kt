@@ -145,9 +145,9 @@ class HermesSocketBotRoomsTest {
     @Test
     fun `a host that never says ready yields nothing rather than an empty list`() = runBlocking {
         val transport = FakeChatHostTransport()
-        transport.answer = { _, _ -> null }
+        val rooms = HermesSocketBotRooms({ transport }, timeoutMillis = 200)
 
-        assertNull(readRooms(transport, timeoutMillis = 200))
+        assertNull("the socket never becomes ready, so there is nothing to report", rooms.read())
         assertTrue("nothing was even asked", transport.sent.isEmpty())
         assertEquals(1, transport.closed)
     }

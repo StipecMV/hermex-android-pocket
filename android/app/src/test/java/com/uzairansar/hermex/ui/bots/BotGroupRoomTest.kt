@@ -312,7 +312,11 @@ class BotGroupRoomTest {
         assertNull(thread(listOf(user, member), partial = true).root)
         assertEquals(1, thread(listOf(user, member), partial = false).replyCount)
         assertEquals(2, thread(listOf(user, member), partial = true).replyCount)
-        assertEquals(1, thread(listOf(member, member), partial = false).replyCount)
+        assertEquals(
+            "no opening message means every message is a reply",
+            2,
+            thread(listOf(member, member), partial = false).replyCount,
+        )
     }
 
     /* --------------------------------------------------------------------- log */
