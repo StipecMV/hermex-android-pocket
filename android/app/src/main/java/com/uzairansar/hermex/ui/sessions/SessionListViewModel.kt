@@ -683,6 +683,10 @@ class SessionListViewModel(
         val source = botCanonicalSessions ?: return
         botCanonicalJob?.cancel()
         botCanonicalJob = viewModelScope.launch {
+            // The latch names the bot the user is in, or just came back from; it is read before
+            // the socket call because the roster's return effect may clear it while this read
+            // is in flight, and this read is the one that owns the refreshed activity.
+            val returnedFrom = _state.value.returnedFromBotId
             val canonical = runSuspendCatching { source.canonicalSessions() }
                 .getOrNull()
                 .orEmpty()
@@ -694,10 +698,15 @@ class SessionListViewModel(
             val seen = BotSeen.seed(
                 bots = BotRoster.fromProfiles(rows),
                 watermarks = current,
-                returnedFromId = _state.value.returnedFromBotId,
+                returnedFromId = returnedFrom,
             )
-            _state.update {
-                it.copy(profileOptions = rows, botSeen = seen, returnedFromBotId = null)
+            _state.update { state ->
+                state.copy(
+                    profileOptions = rows,
+                    botSeen = seen,
+                    // iOS clears `returnedFrom` after the read; a bot opened since keeps its latch.
+                    returnedFromBotId = state.returnedFromBotId.takeUnless { it == returnedFrom },
+                )
             }
             if (seen != current) persistBotSeen(seen)
         }
