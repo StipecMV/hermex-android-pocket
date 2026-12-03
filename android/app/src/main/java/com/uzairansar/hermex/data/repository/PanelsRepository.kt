@@ -2,6 +2,8 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.*
 import com.uzairansar.hermex.core.network.HermesApiClient
+import com.uzairansar.hermex.core.network.HermesUpdateClient
+import com.uzairansar.hermex.core.network.HermesUpdateHost
 
 class PanelsRepository(private val client: HermesApiClient) {
     suspend fun crons(): List<CronJob> {
@@ -33,6 +35,8 @@ class PanelsRepository(private val client: HermesApiClient) {
     suspend fun updatesCheck(): UpdatesCheckResponse = client.updatesCheck()
     suspend fun updatesCheckForced(): UpdatesCheckResponse = client.updatesCheckForced()
     suspend fun applyUpdate(target: String = "webui"): UpdatesApplyResponse = client.applyUpdate(target)
+    /** The host update flow (#211), on this connection's sign-in (iOS `HermesUpdateClient`). */
+    fun updateHost(): HermesUpdateHost = HermesUpdateClient(client)
     suspend fun models(): ModelCatalogResponse = client.models()
     suspend fun providers(): ProvidersResponse = client.providers()
     suspend fun modelsLive(): ModelsLiveResponse = client.modelsLive()
