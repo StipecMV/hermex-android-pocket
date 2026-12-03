@@ -337,6 +337,9 @@ object HermesCalls {
     const val MUTATION_DELETE = "delete"
     const val MUTATION_BRANCH = "branch"
 
+    /** Removes the user row `payload.target_message_id` and every row after it (#261). */
+    const val MUTATION_REWIND = "rewind"
+
     fun promptSubmit(
         sessionId: String,
         text: String,

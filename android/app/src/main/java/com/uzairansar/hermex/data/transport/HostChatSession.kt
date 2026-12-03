@@ -261,6 +261,45 @@ class HostChatSession(
         }
     }
 
+    /**
+     * Writes one call on the held session's socket and waits for the host's receipt, a refusal's
+     * code included (iOS `HermesConversation.mutate`'s `write`). Retry's cut needs that code:
+     * 4018 is the host refusing that row, which hides the button (iOS `retryWasRefused`).
+     * [HostCallReply.Uncertain] when no session is attached or the socket cannot carry it.
+     */
+    suspend fun call(method: String, params: JsonObject): HostCallReply {
+        val settled = AtomicBoolean(false)
+        return suspendCancellableCoroutine { continuation ->
+            fun settle(reply: HostCallReply) {
+                if (settled.compareAndSet(false, true)) continuation.resume(reply)
+            }
+            val writable = synchronized(lock) {
+                if (closing || target == null) return@synchronized false
+                transport.send(method, params) { frame ->
+                    when (frame) {
+                        is HermesServerFrame.Response -> settle(
+                            HostCallReply.Replied(frame.result as? JsonObject ?: JsonObject(emptyMap())),
+                        )
+
+                        is HermesServerFrame.Failure -> {
+                            val data = frame.error["data"] as? JsonObject
+                            settle(
+                                HostCallReply.Refused(
+                                    code = (frame.error["code"] as? JsonPrimitive)?.intOrNull,
+                                    reason = (data?.get("reason") as? JsonPrimitive)?.contentOrNull,
+                                    detail = (data?.get("detail") as? JsonPrimitive)?.contentOrNull,
+                                ),
+                            )
+                        }
+
+                        is HermesServerFrame.Event, is HermesServerFrame.ServerRequest -> Unit
+                    }
+                } != null
+            }
+            if (!writable) settle(HostCallReply.Uncertain)
+        }
+    }
+
     override fun onState(state: HermesTransportState) {
         when (state) {
             is HermesTransportState.Ready -> {

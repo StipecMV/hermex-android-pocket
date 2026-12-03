@@ -48,6 +48,7 @@ import com.uzairansar.hermex.data.repository.withLatestAssistantResponseSpeed
 import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
 import com.uzairansar.hermex.transport.HermesCalls
@@ -55,6 +56,8 @@ import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesFence
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.transport.HermesSessionFence
+import com.uzairansar.hermex.transport.HermesTurnRewind
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
@@ -432,8 +435,28 @@ data class ChatUiState(
      * starts; a snapshot that keeps no error clears it.
      */
     val retryPrompt: String? = null,
+    /**
+     * The host's row for the failed turn's prompt (iOS `failedPromptRowID`): the `messages.id`
+     * the transcript shows for that prompt, which a Hermes host's rewind cuts at (#261). Null
+     * when the chat holds no saved row for it, and Retry then stays hidden — cutting at another
+     * turn's prompt would lose the wrong rows.
+     */
+    val retryRowId: Int? = null,
+    /**
+     * A failed prompt's row the host refused to cut (4018, iOS `uncuttableRowID`): the same cut
+     * fails on every tap, so Retry hides for that row.
+     */
+    val uncuttableRetryRowId: Int? = null,
     /** The host socket is attached, so a Retry can reach the host (iOS `connectionState == .connected`). */
     val hostAttached: Boolean = false,
+    /**
+     * The session revision the host last named (iOS `HermesConversation.revision`, adopted from
+     * every snapshot and receipt): the `expected_revision` a canonical `session.mutate` is fenced
+     * by. Null until one names it, and Retry's cut then cannot go.
+     */
+    val hostSessionRevision: Int? = null,
+    /** The execution generation the host last named, the other half of that fence. */
+    val hostSessionGeneration: Int? = null,
 ) {
     /**
      * Whether the outcome row draws at all (iOS `hermesTurnOutcome`): a failure, or the live
@@ -443,12 +466,15 @@ data class ChatUiState(
         get() = turnOutcome != null || turnNotice?.warning != null
 
     /**
-     * Whether the card offers Retry (iOS `HermesChatActivity.retryTarget != nil`, `:189-196`):
-     * the host says retrying can help **and** it kept the prompt to resend. Without both, the
-     * card shows the failure alone rather than a button that would fail on tap.
+     * Whether the card offers Retry (iOS `HermesChatActivity.retryTarget != nil`, `:191-196`):
+     * the host says retrying can help, it kept the prompt to resend, and — on a host whose Retry
+     * is the rewind (#261) — its row is known and the host has not refused to cut it. Without
+     * them, the card shows the failure alone rather than a button that would fail on tap. A
+     * webui host keeps Retry on the prompt alone: its `retrySession` route needs no row.
      */
     val offersTurnRetry: Boolean
-        get() = turnOutcome?.offersRetry == true && retryPrompt != null
+        get() = turnOutcome?.offersRetry == true && retryPrompt != null &&
+            (!isHostSessionCanonical || (retryRowId != null && retryRowId != uncuttableRetryRowId))
 
     /**
      * Whether the row's Retry acts now (iOS `mayRetryHermesTurn`): offered, the host socket
@@ -456,6 +482,19 @@ data class ChatUiState(
      */
     val mayRetryTurn: Boolean
         get() = offersTurnRetry && hostAttached && !isStreaming && !isViewingCachedData && !isRunningSessionAction
+
+    /**
+     * What Retry acts on (iOS `HermesChatActivity.retryTarget`, `:191-196`): the failed prompt's
+     * row and the host's own copy of it. Nil unless the card offers Retry, so a tap with nothing
+     * to cut does nothing instead of guessing a row.
+     */
+    val turnRetryTarget: TurnRetryTarget?
+        get() {
+            if (!offersTurnRetry) return null
+            val rowId = retryRowId ?: return null
+            val text = retryPrompt ?: return null
+            return TurnRetryTarget(rowId = rowId, text = text)
+        }
 
     /**
      * The failure half of a `session.resume` reply (iOS `HermesChatActivity.readSnapshot`,
@@ -467,8 +506,29 @@ data class ChatUiState(
         val inflight = snapshot?.get("inflight") as? JsonObject
         val outcome = HermesTurnOutcome.failure(inflight)
         val prompt = if (outcome == null) null else HermesTurnOutcome.retainedPrompt(inflight)
-        if (outcome == turnOutcome && prompt == retryPrompt) return this
-        return copy(turnOutcome = outcome, retryPrompt = prompt)
+        // Retry's row: the newest user row this transcript holds, which on a Hermes host is the
+        // failed prompt's `messages.id` (iOS `savedPromptRowID`). A snapshot that keeps no
+        // failure has no row to cut.
+        val rowId = if (outcome == null) null else TurnRetryRewind.failedPromptRowId(messages)
+        if (outcome == turnOutcome && prompt == retryPrompt && rowId == retryRowId) return this
+        val uncuttable = uncuttableRetryRowId.takeIf { rowId != null && it == rowId }
+        return copy(turnOutcome = outcome, retryPrompt = prompt, retryRowId = rowId, uncuttableRetryRowId = uncuttable)
+    }
+
+    /**
+     * Keeps the newer fences a snapshot or receipt names (iOS
+     * `HermesConversation.adoptFences`): `revision` and `execution_generation`, the
+     * `expected_revision` / `expected_generation` a canonical `session.mutate` carries. An older
+     * value is a late frame and changes nothing.
+     */
+    fun withHostFences(payload: JsonObject?): ChatUiState {
+        if (payload == null) return this
+        val revision = (payload["revision"] as? JsonPrimitive)?.intOrNull
+        val generation = (payload["execution_generation"] as? JsonPrimitive)?.intOrNull
+        val nextRevision = if (revision != null && revision > (hostSessionRevision ?: -1)) revision else hostSessionRevision
+        val nextGeneration = if (generation != null && generation > (hostSessionGeneration ?: -1)) generation else hostSessionGeneration
+        if (nextRevision == hostSessionRevision && nextGeneration == hostSessionGeneration) return this
+        return copy(hostSessionRevision = nextRevision, hostSessionGeneration = nextGeneration)
     }
 
     /** The running turn's open plan, pinned above the composer (iOS `pinnedPlan`). */
@@ -1044,6 +1104,7 @@ class ChatViewModel internal constructor(
                         turnOutcome = null,
                         turnNotice = null,
                         retryPrompt = null,
+                        retryRowId = null,
                     ).withPlanState()
                 }
             }
@@ -1106,6 +1167,9 @@ class ChatViewModel internal constructor(
                     ?.displayText
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() },
+                // The row Retry cuts at (iOS `failedPromptRowID`): the host's own id for the
+                // prompt this chat showed for the failed turn (#261).
+                retryRowId = if (!failed) null else TurnRetryRewind.failedPromptRowId(current.messages),
             )
         }
     }
@@ -1406,7 +1470,9 @@ class ChatViewModel internal constructor(
             viewModelScope.launch {
                 repository.hostSessionSnapshot.collect { snapshot ->
                     if (snapshot == null || snapshot.sessionId != sessionId) return@collect
-                    _state.update { it.withRetainedFailure(snapshot.result) }
+                    _state.update {
+                        it.withRetainedFailure(snapshot.result).withHostFences(snapshot.result)
+                    }
                 }
             },
             // The dialect and identity the host attached with: a request's `session_id` must name
@@ -2599,6 +2665,109 @@ class ChatViewModel internal constructor(
                 .onFailure { error ->
                     _state.update { it.copy(isRunningSessionAction = false, error = error.message ?: "Could not retry the last turn.") }
                 }
+        }
+    }
+
+    /**
+     * Retry on the failed turn's outcome row (#261, iOS `retryHermesFailedTurn`,
+     * `ChatViewModel.swift:6440-6449`): a canonical Hermes host rewinds the failed turn — a
+     * fenced `session.mutate {operation: "rewind"}` at the prompt's own row, then
+     * `prompt.submit` with the host's raw prompt (iOS `HermesChatTurnCoordinator.rewind`,
+     * `:995-1046`) — instead of the webui `retrySession` route, which on a Hermes host either
+     * fails or duplicates the turn. A webui host keeps [retryLastTurn].
+     */
+    fun retryTurn() {
+        val state = _state.value
+        if (!state.isHostSessionCanonical) {
+            retryLastTurn()
+            return
+        }
+        retryHermesTurn(state)
+    }
+
+    /**
+     * The rewind Retry: the cut first, then the send (iOS `rewindHermesTranscript`,
+     * `:6474-6490`). A refusal names why and changes nothing; a cut that went through and a send
+     * that did not leaves the text in the composer (iOS `RewoundButNotSent`). A host that
+     * refused to cut that row (4018) hides Retry for it.
+     */
+    private fun retryHermesTurn(state: ChatUiState) {
+        if (!state.mayRetryTurn) return
+        val target = state.turnRetryTarget ?: return
+        val profile = state.hostSessionProfile
+        val revision = state.hostSessionRevision
+        // iOS `mutate` throws `.stale` before any snapshot named a revision: nothing can be cut.
+        if (profile.isNullOrBlank() || revision == null) {
+            _state.update { it.copy(error = RETRY_RECONNECT_MESSAGE) }
+            return
+        }
+        val session = state.hostSessionId ?: sessionId
+        viewModelScope.launch {
+            _state.update { it.copy(isRunningSessionAction = true, error = null, notice = null) }
+            val fence = HermesSessionFence(
+                profile = profile,
+                sessionId = session,
+                requestId = UUID.randomUUID().toString(),
+                revision = revision,
+                generation = state.hostSessionGeneration,
+            )
+            val cut = HermesTurnRewind.mutate(fence, target.rowId)
+            when (val reply = repository.callHostSocket(cut.method, cut.params)) {
+                is HostCallReply.Refused -> {
+                    _state.update {
+                        it.copy(
+                            isRunningSessionAction = false,
+                            error = TurnRetryRewind.failureMessage(reply.code, reply.reason, reply.detail),
+                            uncuttableRetryRowId = if (HermesTurnRewind.refusesCut(reply.code)) target.rowId else it.uncuttableRetryRowId,
+                        )
+                    }
+                    return@launch
+                }
+
+                HostCallReply.Uncertain -> {
+                    _state.update { it.copy(isRunningSessionAction = false, error = RETRY_RECONNECT_MESSAGE) }
+                    return@launch
+                }
+
+                is HostCallReply.Replied -> _state.update { it.withHostFences(reply.result) }
+            }
+            // The cut stands: its rows leave this transcript and the prompt takes their place
+            // (iOS `removeCutRows`), so the send that follows shows where the turn restarted.
+            val promptRow = ChatMessage(
+                id = "optimistic-retry-${System.nanoTime()}",
+                role = "user",
+                content = target.text,
+                timestamp = System.currentTimeMillis() / 1_000.0,
+            )
+            _state.update { current ->
+                current.copy(
+                    messages = TurnRetryRewind.cut(current.messages, target.rowId, promptRow) ?: current.messages,
+                    turnOutcome = null,
+                    turnNotice = null,
+                    retryPrompt = null,
+                    retryRowId = null,
+                )
+            }
+            val send = HermesTurnRewind.submit(
+                sessionId = session,
+                text = target.text,
+                submissionId = UUID.randomUUID().toString(),
+                profile = profile,
+            )
+            val accepted = repository.callHostSocket(HermesMethod.PromptSubmit, send)
+            if (accepted is HostCallReply.Replied && HermesTurnRewind.admitted(accepted.result)) {
+                _state.update { it.copy(isRunningSessionAction = false, isStreaming = true) }
+            } else {
+                // The rows went but the prompt did not (iOS `RewoundButNotSent`): it waits in the
+                // composer rather than being lost.
+                _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        draft = it.draft.ifBlank { target.text },
+                        error = REWOUND_NOT_SENT_MESSAGE,
+                    )
+                }
+            }
         }
     }
 
@@ -5345,6 +5514,13 @@ private fun File.isInside(directory: File): Boolean {
 }
 
 private fun monotonicMillis(): Long = System.nanoTime() / 1_000_000L
+
+/** iOS `String(localized: "Reconnect to the server to retry messages.")` (#261). */
+private const val RETRY_RECONNECT_MESSAGE = "Reconnect to the server to retry messages."
+
+/** iOS `RewoundButNotSent` copy (`ChatViewModel.swift:6494`). */
+private const val REWOUND_NOT_SENT_MESSAGE =
+    "The later messages were removed, but your edited message wasn’t sent. It’s in the message box: send it again."
 
 private suspend fun <T> resultOrNullPreservingCancellation(block: suspend () -> T): T? = try {
     block()

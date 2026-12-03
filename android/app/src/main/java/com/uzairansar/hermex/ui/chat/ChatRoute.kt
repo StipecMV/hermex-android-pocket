@@ -1152,7 +1152,7 @@ fun ChatRoute(
                                 notice = state.turnNotice,
                                 offersRetry = state.offersTurnRetry,
                                 mayRetry = state.mayRetryTurn,
-                                onRetry = viewModel::retryLastTurn,
+                                onRetry = viewModel::retryTurn,
                             )
                         }
                     }

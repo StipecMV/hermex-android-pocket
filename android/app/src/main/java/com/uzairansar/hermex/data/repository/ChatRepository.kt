@@ -47,6 +47,7 @@ import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.FileAttachReply
+import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionSnapshot
@@ -320,6 +321,14 @@ class ChatRepository(
      */
     suspend fun answerHostServerRequest(method: String, params: JsonObject): ServerRequestReply =
         hostSession?.answerRequest(method, params) ?: ServerRequestReply.Uncertain
+
+    /**
+     * Writes one call on the attached host session's socket and returns the host's receipt,
+     * a refusal's code included — Retry's `session.mutate {rewind}` is the caller (#261).
+     * [HostCallReply.Uncertain] when the flag is off or nothing is attached.
+     */
+    suspend fun callHostSocket(method: String, params: JsonObject): HostCallReply =
+        hostSession?.call(method, params) ?: HostCallReply.Uncertain
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)
