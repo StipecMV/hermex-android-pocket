@@ -355,7 +355,19 @@ fun ChatRoute(
     }
     val hasSendableContent =
         ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size)
-    val sendButtonEnabled = if (state.isStreaming) true else hasSendableContent && !state.isViewingCachedData
+    val sendButtonEnabled = if (state.isStreaming) {
+        true
+    } else {
+        hasSendableContent && (
+            !state.isViewingCachedData ||
+                ChatWaitingSendPolicy.offersWaitingSend(
+                    isViewingCachedData = state.isViewingCachedData,
+                    isStreaming = state.isStreaming,
+                    hasAttachments = state.pendingAttachments.isNotEmpty(),
+                    hasWaitingSend = state.waitingSend != null,
+                )
+            )
+    }
     val primaryActionTintColor = remember(tintPrimaryActionsWithThemeColor, activeHeaderColorHex, sendButtonEnabled) {
         if (primaryActionTintApplies(tintPrimaryActionsWithThemeColor, sendButtonEnabled)) {
             hermexColorFromHex(activeHeaderColorHex)
@@ -931,7 +943,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null) {
                 ChatTranscriptEmptyState()
             } else {
                 val renderedMessages = remember(
@@ -1120,6 +1132,11 @@ fun ChatRoute(
                             RequestWithdrawalNote(withdrawal)
                         }
                     }
+                    state.lostTurn?.let { turn ->
+                        item(LostTurn.ROW_ID) {
+                            LostTurnRow(turn = turn, onDiscard = viewModel::discardLostTurn)
+                        }
+                    }
                     items(
                         count = state.queuedDrafts.size,
                         key = { index -> "queued-prompt-$index" },
@@ -1128,6 +1145,11 @@ fun ChatRoute(
                             draft = state.queuedDrafts[index],
                             onCopy = copyText,
                         )
+                    }
+                    state.waitingSend?.let { waiting ->
+                        item(WaitingSend.ROW_ID) {
+                            WaitingSendRow(message = waiting, onCancel = viewModel::cancelWaitingSend)
+                        }
                     }
                     item("transcript-bottom-anchor") {
                         Spacer(Modifier.height(1.dp))
@@ -2318,6 +2340,20 @@ private fun ComposerSurface(
     loadAttachmentFile: suspend (String) -> FileResponse?,
 ) {
     var previewAttachment by remember { mutableStateOf<UploadResponse?>(null) }
+    // A plain-text Send while the chat shows its offline cache waits for the reconnect (#1407),
+    // so it stays enabled; the waiting send itself holds every other Send.
+    val offersWaitingSend = ChatWaitingSendPolicy.offersWaitingSend(
+        isViewingCachedData = state.isViewingCachedData,
+        isStreaming = state.isStreaming,
+        hasAttachments = state.pendingAttachments.isNotEmpty(),
+        hasWaitingSend = state.waitingSend != null,
+    )
+    val canSend = ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) &&
+        (!state.isViewingCachedData || (offersWaitingSend && state.draft.isNotBlank() && state.pendingAttachments.isEmpty())) &&
+        !state.isRunningSessionAction &&
+        !state.isUploadingAttachment &&
+        !state.isRecordingVoiceNote &&
+        !state.isTranscribingVoiceNote
     val messageDescription = localizedString("message").replaceFirstChar { character ->
         if (character.isLowerCase()) character.titlecase() else character.toString()
     }
@@ -2472,20 +2508,15 @@ private fun ComposerSurface(
                     enabled = if (state.isStreaming) {
                         true
                     } else {
-                        ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) &&
-                            !state.isViewingCachedData &&
-                            !state.isRunningSessionAction &&
-                            !state.isUploadingAttachment &&
-                            !state.isRecordingVoiceNote &&
-                            !state.isTranscribingVoiceNote
+                        canSend
                     },
                     filled = true,
                     filledContainerColor = hermexPrimaryActionContainerColor(
-                        if (state.isStreaming) true else ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
+                        if (state.isStreaming) true else canSend,
                         primaryActionTintColor,
                     ),
                     filledContentColor = hermexPrimaryActionContentColor(
-                        if (state.isStreaming) true else ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) && !state.isViewingCachedData && !state.isRunningSessionAction && !state.isUploadingAttachment && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote,
+                        if (state.isStreaming) true else canSend,
                         primaryActionTintColor,
                     ),
                     modifier = Modifier.size(48.dp),
@@ -6017,6 +6048,110 @@ private fun QueuedPromptRow(
                 modifier = Modifier.size(28.dp),
             )
         }
+    }
+}
+
+/**
+ * A Send waiting for the reconnect (iOS `ChatWaitingSendRow`, #1407): the queued prompt's dimmed
+ * bubble, "Waiting for connection" in place of a time, and Cancel, which puts the text back in
+ * the composer. Static: nothing animates while it waits.
+ */
+@Composable
+private fun WaitingSendRow(
+    message: WaitingSend,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(WaitingSend.ROW_ID),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val cancelLabel = localizedString("Cancel waiting message")
+        Box(Modifier.alpha(0.62f)) {
+            UserMessageBubble(text = message.text, onShowActions = {})
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                localizedString("Waiting for connection"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier.semantics {
+                    contentDescription = cancelLabel
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    localizedString("Cancel"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A turn the host lost across its restart (iOS `ChatLostTurnRow`): its prompt when the transcript
+ * lacks it, then "Lost during restart" and Discard, and why the queue waits. Static.
+ */
+@Composable
+private fun LostTurnRow(
+    turn: LostTurn,
+    onDiscard: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(LostTurn.ROW_ID),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val discardLabel = localizedString("Discard lost reply")
+        turn.prompt?.takeIf { it.isNotBlank() }?.let { prompt ->
+            UserMessageBubble(text = prompt, onShowActions = {})
+        }
+        Row(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                localizedString("Lost during restart"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFFF9500),
+            )
+            TextButton(
+                onClick = onDiscard,
+                modifier = Modifier.semantics {
+                    contentDescription = discardLabel
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    localizedString("Discard"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Text(
+            localizedString("Hermes restarted before this reply finished. Messages queued after it wait until you discard it."),
+            modifier = Modifier.padding(horizontal = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
     }
 }
 

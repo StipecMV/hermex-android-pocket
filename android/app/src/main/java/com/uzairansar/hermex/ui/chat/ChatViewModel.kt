@@ -177,6 +177,8 @@ internal data class PersistedChatPendingState(
     /** Staged attachments with the durable copy each one can be restored from (#31). */
     val draftAttachments: List<PersistedDraftAttachment> = emptyList(),
     val queuedDrafts: List<QueuedDraft> = emptyList(),
+    /** The send held for the reconnect (iOS `ChatDraft.waitingSend`): it survives a restart. */
+    val waitingSend: WaitingSend? = null,
     val backgroundTasks: Map<String, BackgroundTaskState> = emptyMap(),
     val btwTask: BtwTaskState? = null,
     val importedSharedDraftCreatedAtEpochMillis: Long? = null,
@@ -358,6 +360,16 @@ data class ChatUiState(
     val plan: ChatPlan? = null,
     /** Prompts the user queued while a turn was running (iOS `queuedPrompts`). */
     val queuedDrafts: List<QueuedDraft> = emptyList(),
+    /**
+     * The plain-text Send held for the reconnect (iOS `waitingSend`): its dimmed bubble waits at
+     * the transcript's end with Cancel, and it goes out once the chat is live again.
+     */
+    val waitingSend: WaitingSend? = null,
+    /**
+     * A turn the host lost across its restart (iOS `lostTurn`): its row replaces the reply that
+     * never came, and the queued prompts behind it wait until Discard.
+     */
+    val lostTurn: LostTurn? = null,
     /** The plan was revised in the turn the chat is showing (`HermesChatActivity.planTurn.turn == turn`). */
     val planTurnIsCurrentTurn: Boolean = false,
     /** The chat showed that turn's prompt itself, so its last user row is the plan's. */
@@ -528,6 +540,7 @@ class ChatViewModel internal constructor(
             attachmentUploadsInFlight = pendingLocalUploads.size + restorableCount,
             pendingLocalUploadCount = pendingLocalUploads.size,
             queuedDrafts = queuedSlashMessages.toList(),
+            waitingSend = persisted?.waitingSend,
         )
         currentBtwTask = persisted?.btwTask ?: BtwTaskRegistry.load(registryKey)
         importedSharedDraftCreatedAtEpochMillis = persisted?.importedSharedDraftCreatedAtEpochMillis
@@ -842,6 +855,7 @@ class ChatViewModel internal constructor(
                     refreshReasoningForModel(_state.value.selectedModel, reportError = false)
                     reconnectLoadedActiveStream(result.value, fromCache = result.fromCache)
                     resumeAuxiliaryTasks()
+                    deliverWaitingSendIfReady()
                     drainQueuedSlashMessageIfIdle()
                 }
                 is ResultState.Error -> if (generation == loadGeneration) {
@@ -2003,8 +2017,86 @@ class ChatViewModel internal constructor(
         if (text.isEmpty() && snapshot.pendingAttachments.isEmpty()) return
         if (handleSlashCommand(text, snapshot)) return
         if (_state.value.isStreaming) return
+        // A plain-text Send while the chat shows its offline cache waits for the reconnect
+        // instead of being refused (iOS `offersWaitingSend`, #1407).
+        if (
+            ChatWaitingSendPolicy.holdsForConnection(
+                isViewingCachedData = snapshot.isViewingCachedData,
+                isStreaming = snapshot.isStreaming,
+                hasAttachments = snapshot.pendingAttachments.isNotEmpty(),
+                hasWaitingSend = snapshot.waitingSend != null,
+                draft = text,
+                isSlashCommand = text.startsWith("/"),
+            )
+        ) {
+            holdWaitingSend(text)
+            return
+        }
         viewModelScope.launch {
             submitMessage(text, snapshot)
+        }
+    }
+
+    /**
+     * Holds the draft as the send waiting for the connection (iOS `holdForConnection`): the
+     * transcript shows it until it goes out on the next live load or Cancel returns it.
+     */
+    private fun holdWaitingSend(text: String) {
+        _state.update {
+            it.copy(
+                waitingSend = WaitingSend(text),
+                draft = draftAfterConsuming(it.draft, text),
+                error = null,
+                notice = null,
+            )
+        }
+        persistPendingState(durable = true)
+    }
+
+    /** Cancel on the waiting bubble: its text goes back to the composer (iOS `cancelWaitingSend`). */
+    fun cancelWaitingSend() {
+        val waiting = _state.value.waitingSend ?: return
+        _state.update {
+            it.copy(
+                waitingSend = null,
+                draft = composerDraftAfterReturnedSend(it.draft, waiting.text),
+            )
+        }
+        persistPendingState(durable = true)
+    }
+
+    /** Discard on the lost turn's row: the queued prompts behind it run. */
+    fun discardLostTurn() {
+        if (_state.value.lostTurn == null) return
+        _state.update { it.copy(lostTurn = null) }
+        persistPendingState()
+        drainQueuedSlashMessageIfIdle()
+    }
+
+    /** Sends the waiting send once the chat is live and idle (iOS `deliverWaitingSendIfReady`). */
+    private fun deliverWaitingSendIfReady() {
+        val snapshot = _state.value
+        val waiting = snapshot.waitingSend ?: return
+        if (
+            !ChatWaitingSendPolicy.delivers(
+                isViewingCachedData = snapshot.isViewingCachedData,
+                isStreaming = snapshot.isStreaming,
+                hasWaitingSend = true,
+            )
+        ) {
+            return
+        }
+        _state.update { it.copy(waitingSend = null) }
+        persistPendingState(durable = true)
+        viewModelScope.launch {
+            submitMessage(
+                text = waiting.text,
+                snapshot = _state.value.copy(
+                    draft = "",
+                    pendingAttachments = emptyList(),
+                    isStreaming = false,
+                ),
+            )
         }
     }
 
@@ -2375,6 +2467,7 @@ class ChatViewModel internal constructor(
                 pendingAttachments = it.pendingAttachments - snapshot.pendingAttachments.toSet(),
                 isStreaming = true,
                 error = null,
+                lostTurn = null,
             ).withPlanState()
         }
         persistPendingState()
@@ -3025,6 +3118,8 @@ class ChatViewModel internal constructor(
 
     private fun drainQueuedSlashMessageIfIdle() {
         if (_state.value.isStreaming || isDrainingQueuedSlashMessage || queuedSlashMessages.isEmpty()) return
+        // A lost turn holds the queue until Discard (iOS `ChatLostTurnRow`'s explanation).
+        if (_state.value.lostTurn != null) return
         val next = queuedSlashMessages.removeFirst()
         persistQueuedDrafts()
         isDrainingQueuedSlashMessage = true
@@ -3423,6 +3518,7 @@ class ChatViewModel internal constructor(
                 pendingLocalUploads = pendingLocalUploads.values.toList(),
                 draftAttachments = draftAttachments.values.toList(),
                 queuedDrafts = queuedSlashMessages.toList(),
+                waitingSend = _state.value.waitingSend,
                 backgroundTasks = backgroundPromptsByTaskId.toMap(),
                 btwTask = currentBtwTask,
                 importedSharedDraftCreatedAtEpochMillis = importedSharedDraftCreatedAtEpochMillis,
@@ -3995,7 +4091,7 @@ class ChatViewModel internal constructor(
                                 error = status.error.nonBlank(),
                             )
                         }
-                        refreshAfterInactiveStream()
+                        refreshAfterInactiveStream(markLostTurn = true)
                     } else if (forceReconnect) {
                         reconnectTransportQuietStream(streamId, replayAfterSeq(status, streamId))
                     }
@@ -4129,7 +4225,7 @@ class ChatViewModel internal constructor(
                                     error = status.error.nonBlank(),
                                 )
                             }
-                            refreshAfterInactiveStream()
+                            refreshAfterInactiveStream(markLostTurn = true)
                         }
                     }
                     .onFailure {
@@ -4153,7 +4249,7 @@ class ChatViewModel internal constructor(
         }
     }
 
-    private suspend fun refreshAfterInactiveStream() {
+    private suspend fun refreshAfterInactiveStream(markLostTurn: Boolean = false) {
         when (val result = repository.loadSessionSnapshot(sessionId)) {
             is ResultState.Data -> applySessionSnapshot(result.value, fromCache = result.fromCache) {
                 it.copy(
@@ -4165,6 +4261,18 @@ class ChatViewModel internal constructor(
             is ResultState.Error -> _state.update { it.copy(error = result.message) }
             ResultState.Loading -> Unit
         }
+        if (markLostTurn) {
+            // The run the app followed ended without a reply and the live transcript has none
+            // after its prompt: the host lost that turn across a restart (iOS `.unknown`).
+            val current = _state.value
+            val lost = ChatLostTurnPolicy.lostTurn(
+                messages = current.messages,
+                isViewingCachedData = current.isViewingCachedData,
+                isStreaming = current.isStreaming,
+            )
+            if (lost != null) _state.update { it.copy(lostTurn = lost) }
+        }
+        deliverWaitingSendIfReady()
         drainQueuedSlashMessageIfIdle()
     }
 
@@ -4308,11 +4416,7 @@ class ChatViewModel internal constructor(
         message: String,
     ) {
         _state.update { current ->
-            val restoredDraft = when {
-                current.draft.isBlank() -> text
-                current.draft == text -> current.draft
-                else -> "$text\n\n${current.draft}"
-            }
+            val restoredDraft = composerDraftAfterReturnedSend(current.draft, text)
             current.copy(
                 messages = optimisticMessageId?.let { id -> current.messages.filterNot { it.id == id } } ?: current.messages,
                 hasPersistedConversation = hadPersistedConversation,
