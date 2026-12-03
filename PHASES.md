@@ -420,6 +420,6 @@ keys + 138 expression sites, not 2,116); #152/#63/#113 correctly blocked. **Mast
 (docs-only, `[skip ci]`) sits on the four tick-47 merges; `32974ba7`'s push run is **success**
 (run `47034941518`), the two queued behind it (`4e020a81`, `a7520913`) were superseded while still
 pending — GitHub keeps only the newest queued run per concurrency group, expected and not a fault —
-and `19ce578a`'s run (`47034976568`) is in progress at tick close, so the newest code head is **not
-yet confirmed green**; no release depends on it. Next: job A merges #201 and takes #53's key
+and `19ce578a`'s run (`47034976568`) **completed success** at 04:41Z, so `master` is **green
+through the newest code head**; no release depends on it either way. Next: job A merges #201 and takes #53's key
 slices, #204/#205 and #157. Do not redo merged rows.
