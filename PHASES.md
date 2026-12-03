@@ -1054,3 +1054,21 @@ path/error/peer line is unobserved in production; #275 stays open until that res
 201 registration and a sealed push with `message_ids`. **#225** has no PR; its WIP branch
 `issue/225-group-chats` (`1db48661`) is uncompiled and must be resumed in `wt-t71-225`.
 Do not redo #261/#271/#274/#276/#277/#278.
+
+**Tick 72 (2026-12-03 13:12, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+(S2's #160, S3's #161/#162 `doing`, S4's #157 `doing`/#163 `doing`), so no phase and no sprint
+qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease);
+`android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no duplicate bump.
+`master` = `origin/master` = `ede4961c` (docs-only tip), **green through the newest code merge
+`32b25195`** (#278 #224 S2; Android CI run `47101222536` success, 12:12Z). Open
+`priority:release-fix` **#275** still stands the 2.2.0 gate down: its logging fix is merged
+(`493a0bd1`) but the running `hermes-relay.service` was started 2026-12-02 12:57 and still emits the
+old `relay: POST -> 400` line with no path/error, and `~/.hermes/state/hermes-relay-state.json` is
+still absent — the unit restart is refused by the cron harness (`BLOCKED: stop/restart system
+service`), so the deploy + real-201 acceptance needs an attended restart (or
+`approvals.cron_mode: approve`). Board: 0 closed issues with a live `status:` label, every open
+issue has a milestone, only #152/#113 correctly blocked (#113 on #275); draft PR **#279** (#266 S3
+capabilities) is now green + `MERGEABLE`, job A's to merge. Nothing to unblock. No decision needed;
+2.2.0 stays gated by #275, #53's expression sites, #62's checklist and F8 reaching done.
