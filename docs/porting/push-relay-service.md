@@ -224,8 +224,12 @@ These are properties of the service, enforced in code and pinned by tests:
 
 1. **Only the install hash is stored.** The key is validated and hashed in the handler;
    `RelayStore` never receives it. Asserted by reading the raw state file.
-2. **The path is never logged.** `RelayHandler.log_request` prints method and status only —
-   no path, no query, no headers — because the install key is a bearer capability.
+2. **The raw path is never logged.** An accepted request logs method and status only. A
+   refused one (#275) adds the path with its install segment replaced by
+   `install:<sha256>` — the identifier the state file and the responses already carry — plus
+   the response's machine-readable `error` code and the peer (`X-Forwarded-For`, else the
+   TCP address). No query string, no headers beyond that, no body; the install key itself
+   never reaches the log. Pinned by `RejectionLogTest`.
 3. **No plaintext is accepted, let alone stored.** A push naming `title`, `subtitle`,
    `body`, `profile`, `request_id`, `bot_name`, `text` or `preview` is refused `400
    plaintext_not_accepted`. Unknown fields are refused too, so a future plaintext field

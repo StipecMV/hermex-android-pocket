@@ -1072,13 +1072,57 @@ class RelayHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "hermes-relay/0.1"
     sys_version = ""
+    _log_error: str | None = None
 
-    # Never log the path: it carries the install key, which is a bearer capability.
+    # Never log the raw path: its install segment is a bearer capability. The rejection
+    # line below logs that segment only as ``install:<sha256>``, the identifier the store
+    # and every response already carry.
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib name
         return
 
     def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        if isinstance(code, int) and code >= 400:
+            sys.stderr.write(
+                "relay: %s %s -> %s %s peer=%s\n"
+                % (
+                    self.command or "-",
+                    self._loggable_path(),
+                    code,
+                    getattr(self, "_log_error", None) or "-",
+                    self._loggable_peer(),
+                )
+            )
+            return
         sys.stderr.write("relay: %s -> %s\n" % (self.command or "-", code))
+
+    def _loggable_path(self) -> str:
+        """The request path with the install key replaced by its hash.
+
+        Nothing from the query string is kept. The second segment of an ``/installs``
+        path is hashed even when it is not a valid key, so a malformed key cannot reach
+        the journal in any recoverable form.
+        """
+        path = urlsplit(self.path).path or "/"
+        segments = path.split("/")
+        if len(segments) >= 3 and segments[1] == "installs":
+            segments[2] = "install:" + install_hash(segments[2])
+        logged = "/".join(segments)
+        logged = _CONTROL_RE.sub("", logged)
+        return logged[:512]
+
+    def _loggable_peer(self) -> str:
+        """The forwarding peer's own address: ``X-Forwarded-For`` first, else TCP peer."""
+        forwarded = self.headers.get("X-Forwarded-For") if self.headers else None
+        peer = ""
+        if forwarded:
+            peer = forwarded.split(",")[0].strip()
+        if not peer:
+            try:
+                peer = self.client_address[0]
+            except (IndexError, TypeError):
+                peer = "-"
+        peer = _CONTROL_RE.sub("", peer)
+        return peer[:64] or "-"
 
     # -- plumbing --------------------------------------------------------------
 
@@ -1092,6 +1136,11 @@ class RelayHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, status: int, payload: Mapping[str, Any]) -> None:
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
+        # The rejection line in `log_request` needs the machine-readable code, and the
+        # body is the only place it exists. Remember it before the status is logged so a
+        # caller cannot be diagnosed without the code; the body itself is never logged.
+        code = payload.get("error")
+        self._log_error = code if isinstance(code, str) else None
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
