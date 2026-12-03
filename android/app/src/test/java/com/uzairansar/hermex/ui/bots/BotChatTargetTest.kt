@@ -38,12 +38,13 @@ class BotChatTargetTest {
     }
 
     @Test
-    fun aBotWithoutACanonicalChatAsksTheHostToCreateOne() {
-        assertEquals(BotChatTarget.Create, botChatTarget(bot("review")))
-        assertEquals(BotChatTarget.Create, botChatTarget(bot("review", canonicalRoot = "   ")))
+    fun aBotWithoutACanonicalChatIsRefused() {
+        // No root names no chat, so the tap asks the host and refuses when it names none (#205).
+        assertEquals(BotChatTarget.MissingChat, botChatTarget(bot("review")))
+        assertEquals(BotChatTarget.MissingChat, botChatTarget(bot("review", canonicalRoot = "   ")))
         // A tip without a root identifies no destination: the root is the durable identity.
         assertEquals(
-            BotChatTarget.Create,
+            BotChatTarget.MissingChat,
             botChatTarget(bot("review", canonicalRoot = null, canonicalTip = "tip-only")),
         )
     }

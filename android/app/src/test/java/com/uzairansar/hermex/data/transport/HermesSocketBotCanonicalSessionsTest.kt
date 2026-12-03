@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,7 +19,10 @@ import org.junit.Test
  * The roster's canonical chats (#174): `canonical_session` rides only on the gateway
  * `profiles.list` rows (iOS `BotInbox.reload`), never on the REST `/api/profiles` row. The read
  * must carry `include_sessions`, keep roots per Profile, and answer an empty map when the host
- * names none — which is what makes a bot tap fall back to Create.
+ * names none — which is what sends a tap on to `session.list{profile}` (#205).
+ *
+ * That second read is iOS `HermesConversation.identify`: exactly one row, its `id` the root and
+ * its `resolved_id` the tip to resume; any other answer names no chat, so nothing is created.
  */
 class HermesSocketBotCanonicalSessionsTest {
 
@@ -98,11 +102,70 @@ class HermesSocketBotCanonicalSessionsTest {
         assertFalse(transport.sent)
     }
 
+    @Test
+    fun `a bot chat is found by session list and opens at its resolved tip`() = runBlocking {
+        val transport = FakeTransport(
+            answer = Json.parseToJsonElement(
+                """{"sessions":[{"id":"bot-chat-root","resolved_id":"compressed-tip","title":"Review"}]}""",
+            ),
+        )
+
+        val chat = HermesSocketBotCanonicalSessions({ transport }).canonicalChat("review")
+
+        assertEquals("session.list", transport.method)
+        assertEquals("review", (transport.params?.get("profile") as? JsonPrimitive)?.content)
+        assertTrue(transport.closed)
+        assertEquals("bot-chat-root", chat?.id)
+        assertEquals("compressed-tip", chat?.resolvedId)
+    }
+
+    @Test
+    fun `session list rows other than one name no chat`() = runBlocking {
+        val none = FakeTransport(answer = Json.parseToJsonElement("""{"sessions":[]}"""))
+        val two = FakeTransport(
+            answer = Json.parseToJsonElement(
+                """{"sessions":[{"id":"a","resolved_id":"a"},{"id":"b","resolved_id":"b"}]}""",
+            ),
+        )
+
+        assertNull(HermesSocketBotCanonicalSessions({ none }).canonicalChat("review"))
+        assertNull(HermesSocketBotCanonicalSessions({ two }).canonicalChat("review"))
+        assertTrue(none.closed)
+        assertTrue(two.closed)
+    }
+
+    @Test
+    fun `a session list row without a root or tip names no chat`() = runBlocking {
+        val rootless = FakeTransport(
+            answer = Json.parseToJsonElement("""{"sessions":[{"id":"  ","resolved_id":"tip"}]}"""),
+        )
+        val tipless = FakeTransport(
+            answer = Json.parseToJsonElement("""{"sessions":[{"id":"root","resolved_id":""}]}"""),
+        )
+
+        assertNull(HermesSocketBotCanonicalSessions({ rootless }).canonicalChat("review"))
+        assertNull(HermesSocketBotCanonicalSessions({ tipless }).canonicalChat("review"))
+    }
+
+    @Test
+    fun `a host that refuses session list names no chat`() = runBlocking {
+        val transport = FakeTransport(
+            answer = HermesServerFrame.Failure(
+                id = 1,
+                error = Json.parseToJsonElement("""{"code":-32601,"message":"Method not found."}""").jsonObject,
+            ),
+        )
+
+        assertNull(HermesSocketBotCanonicalSessions({ transport }).canonicalChat("review"))
+        assertTrue(transport.closed)
+    }
+
     private class FakeTransport(
         private val answer: Any?,
         private val ready: Boolean = true,
     ) : ChatHostTransport {
         var method: String? = null
+        var params: JsonObject? = null
         var includeSessions = false
         var sent = false
         var closed = false
@@ -126,6 +189,7 @@ class HermesSocketBotCanonicalSessionsTest {
             onResponse: ((HermesServerFrame) -> Unit)?,
         ): Long? {
             this.method = method
+            this.params = params
             includeSessions = (params["include_sessions"] as? JsonPrimitive)?.content == "true"
             sent = true
             when (val reply = answer) {

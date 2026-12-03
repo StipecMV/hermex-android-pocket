@@ -12,9 +12,20 @@ import com.uzairansar.hermex.core.model.CanonicalSessionSummary
  * This is the same read, keyed by Profile name.
  *
  * Empty when the host names no canonical chats, or when the socket never answered: the roster
- * then falls back to [com.uzairansar.hermex.ui.bots.BotChatTarget.Create], exactly as a bot
- * without a canonical chat does.
+ * then keeps the REST rows, and a tap asks the host again with [canonicalChat] before it refuses
+ * (`BotChatOpen`).
  */
 interface BotCanonicalSessions {
     suspend fun canonicalSessions(): Map<String, CanonicalSessionSummary>
+
+    /**
+     * The canonical Bot Chat `session.list{profile}` names for [profile], or null.
+     *
+     * iOS settles a Bot Chat's identity on every attach with this call (`HermesConversation
+     * .identify`, `522-530`): exactly one row, its `id` the durable root and its `resolved_id` the
+     * compression tip the host resumes. Any other number of rows, a row without a root or tip, or
+     * a host that refuses the call answers null — iOS throws `BotFailure.missingChat` /
+     * `.unsupported` there, so no chat is opened and none is created.
+     */
+    suspend fun canonicalChat(profile: String): CanonicalSessionSummary?
 }

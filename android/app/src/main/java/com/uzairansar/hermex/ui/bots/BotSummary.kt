@@ -77,7 +77,7 @@ object BotRoster {
      * roster never names the chat a tap should open. iOS reads the canonical chat with the same
      * roster (`BotInbox.reload`); Android keeps the REST row for identity and copies in the one
      * field only the socket carries. A Profile the map does not name keeps its row untouched, so
-     * a host with no canonical chat still falls back to [BotChatTarget.Create].
+     * a tap asks the host for that Profile's chat and refuses when it names none (#205).
      */
     fun withCanonicalChats(
         rows: List<ProfileSummary>,
@@ -127,19 +127,24 @@ sealed interface BotChatTarget {
     /** The bot's canonical chat root, opened as it is — the main chat session is never touched. */
     data class Resume(val sessionId: String) : BotChatTarget
 
-    /** The Profile has no canonical chat on the host yet; the host creates one for it. */
-    data object Create : BotChatTarget
+    /**
+     * The row names no canonical chat, so the tap asks the gateway (`BotCanonicalSessions
+     * .canonicalChat`) before it may open anything; iOS throws `BotFailure.missingChat` for the
+     * same Profile (`HermesConversation.swift:525`). A bot chat is never fabricated here.
+     */
+    data object MissingChat : BotChatTarget
 }
 
 /**
  * Resolves what opening [bot] shows. Only the host's `canonical_session.id` is a valid answer:
  * a session that merely carries the same `profile` may be any chat the user started in that
  * Profile, so "newest session with this Profile" would open the wrong conversation. With no
- * canonical root the host is asked to create the bot chat instead.
+ * canonical root the host is asked over the socket ([resolveBotChat]); iOS asks too and refuses
+ * rather than creating one.
  */
 fun botChatTarget(bot: BotSummary): BotChatTarget =
     bot.canonicalChatRoot
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
         ?.let { BotChatTarget.Resume(it) }
-        ?: BotChatTarget.Create
+        ?: BotChatTarget.MissingChat
