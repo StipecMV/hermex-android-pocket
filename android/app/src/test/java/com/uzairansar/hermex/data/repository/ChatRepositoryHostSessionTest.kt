@@ -158,12 +158,10 @@ class ChatRepositoryHostSessionTest {
      */
     @Test
     fun aNetworkPathChangeProbesTheOpenSocket() = runTest {
-        // Two paths are queued before the session subscribes (replay), so the collector always
-        // sees "wifi" as the state it started in and "cellular" as the handover — no race with
-        // when the session's collector happens to subscribe.
+        // The starting path is queued before the session subscribes (replay), so the collector
+        // always sees "wifi" first and it is never news by itself.
         val paths = MutableSharedFlow<HermesNetworkPath>(replay = 2)
         paths.tryEmit(HermesNetworkPath(satisfied = true, interfaces = listOf("wifi")))
-        paths.tryEmit(HermesNetworkPath(satisfied = true, interfaces = listOf("cellular")))
         val transport = FakeChatHostTransport()
         // A real dispatcher: the driver's own 15 s heartbeat must not be virtualised into a loop
         // while `advanceUntilIdle` settles the attach.
@@ -175,6 +173,14 @@ class ChatRepositoryHostSessionTest {
             transport.ready(canonical = true)
             advanceUntilIdle()
             opening.await()
+
+            // The handover must be news *after* the attach. `HermesProbePolicy.mayProbe` ignores
+            // path changes while the socket is closed or handshaking, so replaying both paths up
+            // front let a loaded CI runner consume the handover before `ready` and drop it — the
+            // #186 flake survived the wider wait budget because the probe was never started, not
+            // because it was slow. Emitting it here (the flow replays it to a late collector)
+            // makes exactly one probe reach the fake in every ordering.
+            paths.tryEmit(HermesNetworkPath(satisfied = true, interfaces = listOf("cellular")))
 
             // The probe hops to IO for its 8 s deadline; the counter moves on that thread.
             awaitProbes(transport, expected = 1)
@@ -190,7 +196,10 @@ class ChatRepositoryHostSessionTest {
      * ([HermesProbePolicy.DEADLINE_MILLIS]): [com.uzairansar.hermex.data.transport.ChatHostLiveness]
      * launches it on the session scope and hops to `Dispatchers.IO`, so a loaded CI runner can spend
      * seconds getting there. A 5 s budget asserted on an 8 s operation was a flake by construction
-     * (#186) — the release gate failed on it once while the class passed 5/5 locally.
+     * (#186); widening it exposed the second half of the same flake — the handover was replayed
+     * before the handshake and `HermesProbePolicy.mayProbe` dropped it, so the wait ran out with the
+     * probe never started. The change is now emitted only after `opening.await()`, so this budget
+     * covers dispatch latency alone.
      */
     private fun awaitProbes(transport: FakeChatHostTransport, expected: Int) {
         val deadline = System.currentTimeMillis() + HermesProbePolicy.DEADLINE_MILLIS + 7_000
