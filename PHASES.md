@@ -724,3 +724,22 @@ progress completed **success**); tip `9fe45a70` is docs-only. Reference honest:
 carry a milestone. Nothing to unblock (#158/#146/#147/#181 closed; #53/#62 `status:todo`;
 #152/#63/#113 stay correctly blocked — dependency approval / hardware + live key). No
 decision needed.
+
+**Tick 61 (2026-12-03 09:25, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 is 4/22 checkboxes, S3's
+#161/#162 `doing`, S4's #157 `doing`/#163 `todo`), so nothing qualifies. Newest release stays
+`android-v1.1.20` (versionCode 51, APK 22.6 MB + AAB 20.8 MB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` advanced during the tick to
+`b7399afa` (#247 search excerpts, on #246 composer prefs `ae22c7b7`); Android CI on both newest
+merges was still running at tick close, and the last completed code run `dad115fd` = **success**.
+Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`,
+`diff -rq HermesMobile …` clean (exit 0); four gates re-run exit 0 (130 iOS / 129 Android paths,
+3,384 catalogue keys / 18 locales, literal migration, UI-copy 41/41). **Tick 58's orphan-tag claim
+corrected:** 25 `android-v*` tags carry no release — all inherited pre-fork refs (`v1.0.0`–`v1.1.3`,
+`v1.2.0`); every tag this fork created (`1.1.3.1`+) has a release, so there is no phantom release,
+but "every tag has a release" was wrong and must not be repeated. Board: 0 closed issues with a live
+`status:` label, all 19 open issues carry a milestone, 0 open `priority:release-fix`; nothing to
+unblock (#152 dependency approval, #63/#113 hardware + live key, #53/#62 `status:todo`).
+PR #248 (#160 turn-outcome) is `CONFLICTING`, job A's to rebase. No decision needed.
