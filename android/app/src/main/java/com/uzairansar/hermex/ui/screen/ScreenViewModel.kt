@@ -60,6 +60,15 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** The screen closed: any saved hold hands back, then the session's socket ends. */
     fun leave() = session.leave()
 
+    /** Take Over: the hold is saved before the acquire, so a suspending phone can still find it. */
+    fun takeOver() = session.takeOver()
+
+    /** Hand Back: done only when the host's lease says this phone no longer holds. */
+    fun handBack() = session.handBack()
+
+    /** Clears whoever holds it, for a takeover nobody will end. */
+    fun forceHandBack() = session.forceHandBack()
+
     override fun onCleared() {
         // A screen torn down without the route's leave (a process-level navigation) still hands
         // its hold back. The release rides the scope that is ending, so it is best-effort here;

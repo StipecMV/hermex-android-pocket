@@ -9,8 +9,12 @@ import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -87,6 +91,47 @@ class ScreenHostClientTest {
         )
     }
 
+    @Test
+    fun `a plugin release that has gone clears every profile's stock lease`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            // The plugin route is gone, as after a removal; stock still holds what it left behind.
+            server.enqueue(MockResponse.Builder().code(404).body("""{"detail":"Not Found"}""").build())
+            val transport = ScriptedHostTransport()
+            transport.answers[HermesMethod.ProfilesList] = buildJsonObject {
+                put(
+                    "profiles",
+                    buildJsonArray {
+                        add(buildJsonObject { put("name", PROFILE) })
+                        add(buildJsonObject { put("name", "other") })
+                    },
+                )
+            }
+            val client = ScreenHostClient(
+                transport = transport,
+                api = HermesApiClient(server.url("/"), OkHttpClient()),
+                baseUrl = server.url("/").toString(),
+                profile = PROFILE,
+                jpegDecoder = RfbJpegDecoder { null },
+            )
+
+            val lease = client.releaseAny(ScreenSource.HostDesktop)
+
+            assertEquals(ScreenLease.Holder.Agent, lease.holder)
+            assertEquals(
+                "every other Profile first, then this one last: its lease is the answer",
+                listOf("other", PROFILE),
+                transport.releasedProfiles,
+            )
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/plugins/hermex-screen/lease/release", request.url.encodedPath)
+        } finally {
+            server.close()
+        }
+    }
+
     private fun newClient(transport: ChatHostTransport) = ScreenHostClient(
         transport = transport,
         api = HermesApiClient(baseUrl = SERVER.toHttpUrl(), client = OkHttpClient()),
@@ -106,6 +151,12 @@ class ScreenHostClientTest {
             private set
         var refuseNextWrite: Boolean = false
         val sent = mutableListOf<String>()
+
+        /** What a call answers, when the default status reply is not what it is. */
+        val answers = mutableMapOf<String, JsonObject>()
+
+        /** The Profile each `display.lease.release` named, in the order the calls went. */
+        val releasedProfiles = mutableListOf<String>()
 
         override val state: HermesTransportState = HermesTransportState.Disconnected
         override val capabilities: HermesCapabilities = HermesCapabilities.Unknown
@@ -133,10 +184,13 @@ class ScreenHostClientTest {
                 return null
             }
             sent += method
+            if (method == HermesMethod.DisplayLeaseRelease) {
+                releasedProfiles += params["profile"]?.jsonPrimitive?.content.orEmpty()
+            }
             onResponse?.invoke(
                 HermesServerFrame.Response(
                     id = 1,
-                    result = buildJsonObject {
+                    result = answers[method] ?: buildJsonObject {
                         put("supported", true)
                         put("installed", true)
                         put("running", true)

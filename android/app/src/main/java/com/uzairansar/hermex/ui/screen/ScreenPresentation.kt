@@ -23,6 +23,11 @@ internal data class ScreenNoticeState(
     val footnote: String? = null,
     /** Whether a retry can change anything: "Check Again", which re-reads the host. */
     val canCheckAgain: Boolean = false,
+    /**
+     * Whether a takeover nobody will end can be cleared from this state: iOS's `staleTakeover`
+     * (`ScreenView.swift:345-356`), shown only where control can be read without a stream.
+     */
+    val allowsForceHandBack: Boolean = false,
 )
 
 /**
@@ -71,6 +76,7 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
         // Installing the plugin is the next slice's; reading again still helps after one installs
         // it elsewhere.
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     ScreenSession.Phase.PluginBusy -> ScreenNoticeState(
         title = "Setting up this host",
@@ -82,16 +88,19 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
         // `servesWebapp`, `ScreenSession.swift:624-628`), so the dashboard's own restart is named.
         message = "The plugin is installed. Restart the dashboard on the host, then check again.",
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     ScreenSession.Phase.PluginFailed -> ScreenNoticeState(
         title = "The plugin didn't load",
         message = "Hermes couldn't load hermex-screen, and restarting won't fix it. The dashboard log on the host says why.",
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     is ScreenSession.Phase.HostRefused -> ScreenNoticeState(
         title = "This host can't show its screen",
         detail = phase.message,
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     is ScreenSession.Phase.DriverProblem -> ScreenNoticeState(
         title = "The computer-use driver isn't ready",
@@ -99,6 +108,7 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
         command = "hermes computer-use doctor",
         footnote = "Run this on the host to see what's wrong.",
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     is ScreenSession.Phase.PermissionsMissing -> ScreenNoticeState(
         title = "Allow screen access",
@@ -108,6 +118,7 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
             if (phase.screenRecording) add("Screen Recording")
         },
         canCheckAgain = true,
+        allowsForceHandBack = true,
     )
     ScreenSession.Phase.Failed -> ScreenNoticeState(
         title = "Couldn't show the screen",
@@ -129,8 +140,9 @@ internal fun screenNoticeLine(notice: ScreenSession.Notice?): String? = when (no
     ScreenSession.Notice.SomeoneTookOver -> "Someone else took over. You're watching now."
     ScreenSession.Notice.HandedBackAutomatically -> "Control went back to the bot after 15 minutes."
     ScreenSession.Notice.ReturnedToBot -> "Control went back to the bot."
-    // iOS has three more hand-back failures; S4 has no hand-back to fail, so this is the only one.
+    ScreenSession.Notice.TakeOverFailed -> "Couldn't take over. Check the connection and try again."
     ScreenSession.Notice.HandBackFailed -> "Couldn't hand back, so the bot stays paused. You can try again from Bots."
+    ScreenSession.Notice.ForceFailed -> "Couldn't hand back. Check the connection and try again."
     null -> null
 }
 

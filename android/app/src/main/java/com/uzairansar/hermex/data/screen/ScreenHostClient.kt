@@ -30,10 +30,10 @@ import java.io.IOException
  * is the first thing it asks, and a socket that is still minting its ticket could otherwise
  * answer as unsent.
  *
- * **This slice is viewing only.** `display.start`/`display.stop`, the plugin's
- * install/restart/remove routes and `screen-input` (keyboard, pointer, take/hand over) are the
- * next slice's; the refresh token a plugin stream needs is minted here so the picture can be
- * watched now.
+ * **Control is here; input is not.** `display.start`/`display.stop`, the plugin's
+ * install/restart/remove routes and `screen-input` (keyboard and pointer) are the next slice's;
+ * take and hand back ride the lease calls below. The refresh token a plugin stream needs is
+ * minted here so the picture can be watched now.
  */
 internal class ScreenHostClient(
     private val transport: ChatHostTransport,
@@ -110,8 +110,16 @@ internal class ScreenHostClient(
         return lease ?: ScreenLease(ScreenLease.Holder.Agent, null)
     }
 
-    override suspend fun releaseAny(source: ScreenSource): ScreenLease =
+    /**
+     * Clears any holder. A plugin route that has gone leaves the hold on every Profile's stock
+     * lease, so a 404 falls back to releasing there (`ScreenSession.swift:165-176`).
+     */
+    override suspend fun releaseAny(source: ScreenSource): ScreenLease = try {
         ScreenLease.parse(send(source.releaseAnyRequest(profile)).objectAt("lease"))
+    } catch (refused: ApiError.Http) {
+        if (source != ScreenSource.HostDesktop || refused.statusCode != 404) throw refused
+        releaseOnEveryProfile(viewerId = null)
+    }
 
     override suspend fun pluginState(): ScreenPlugin.State = try {
         ScreenPlugin.State.from(HTTP_OK, api.screenCall(Endpoint.ScreenCapabilities, ScreenSource.HTTP_GET))
