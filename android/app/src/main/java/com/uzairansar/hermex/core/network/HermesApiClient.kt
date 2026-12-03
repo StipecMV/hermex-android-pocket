@@ -683,6 +683,26 @@ class HermesApiClient(
     fun streamUrl(streamId: String, replayAfterSeq: Int? = null): HttpUrl =
         Endpoint.ChatStream(streamId, replayAfterSeq).url(baseUrl)
 
+    /**
+     * One hermex-screen REST call (#157): [endpoint] answered with [httpMethod], its body read as
+     * a JSON object when it is one. iOS's `ScreenSource` sends these with `client.http.data(rest)`
+     * and reads the object out (`Features/Screen/ScreenSession.swift:114-222`); a route the
+     * dashboard refuses stays an [ApiError.Http] carrying its status and body, because a plugin's
+     * four `/capabilities` states are classified from a 404's own words (`ScreenPlugin.State`).
+     *
+     * Null when the body is absent or not a JSON object: a mounted plugin's route can answer an
+     * empty 204, and the caller reads that as "nothing said" the way iOS `BotJSON.null` does.
+     */
+    suspend fun screenCall(
+        endpoint: Endpoint,
+        httpMethod: String,
+        body: JsonObject? = null,
+    ): JsonObject? {
+        val encodedBody = body?.toString()?.toRequestBody(jsonMediaType)
+        val bytes = data(endpoint, httpMethod, encodedBody, accept = "application/json")
+        return runCatching { json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
+    }
+
     private suspend inline fun <reified Response : Any> get(endpoint: Endpoint): Response =
         request<Response>(endpoint, "GET", encodedBody = null)
 

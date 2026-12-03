@@ -60,6 +60,7 @@ import com.uzairansar.hermex.ui.move.MoveToHermesRoute
 import com.uzairansar.hermex.ui.onboarding.OnboardingRoute
 import com.uzairansar.hermex.ui.panels.PanelsRoute
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
+import com.uzairansar.hermex.ui.screen.ScreenRoute
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
@@ -562,6 +563,9 @@ fun HermexApp(
                         onOpenMoveToHermes = { sourceId ->
                             navController.navigateSingleTop("move/${Uri.encode(sourceId)}")
                         },
+                        onOpenScreen = { profile ->
+                            navController.navigateSingleTop("screen/${Uri.encode(profile)}")
+                        },
                         onSignedOut = {
                             navController.navigate("onboarding") {
                                 popUpTo(navController.graph.id) { inclusive = true }
@@ -582,6 +586,27 @@ fun HermexApp(
                         environment = remember(sourceId) { container.moveToHermes() },
                         onBack = { navController.popBackStack() },
                     )
+                }
+                composable(
+                    route = "screen/{profile}",
+                    arguments = listOf(navArgument("profile") { type = NavType.StringType }),
+                ) { entry ->
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    val profile = entry.arguments?.getString("profile").orEmpty()
+                    if (server != null && profile.isNotBlank()) {
+                        ScreenRoute(
+                            // iOS builds one `BotClient` per Screen (`ScreenView.swift:30-34`), so
+                            // the environment is remembered for the Profile this entry names.
+                            environment = remember(server, profile) {
+                                container.screenEnvironment(server, profile, title = profile)
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) {
+                            if (!navController.popBackStack()) navController.navigate("settings")
+                        }
+                    }
                 }
                 if (BuildConfig.DEBUG) {
                     composable(
