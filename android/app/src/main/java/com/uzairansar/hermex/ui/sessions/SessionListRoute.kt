@@ -57,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -106,8 +107,11 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.ui.bots.BotModeGate
+import com.uzairansar.hermex.ui.bots.BotProfileEditorSheet
+import com.uzairansar.hermex.ui.bots.BotProfileSeed
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
+import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
@@ -196,6 +200,11 @@ fun SessionListRoute(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
     var showsBots by rememberSaveable { mutableStateOf(false) }
+    // The bot whose persona the sheet edits, resolved to the roster row's identity at tap time
+    // (iOS `BotProfileEditSelection` keeps the same pair: which bot, on which connection).
+    var editingBotSeed by remember { mutableStateOf<BotProfileSeed?>(null) }
+    // A webui has no `/api/ws`, so there is no `profiles.configure` to carry a persona save.
+    val canEditBots = remember(loggedIn.server) { container.canEditBotProfiles(loggedIn.server) }
     val context = LocalContext.current
     val latestContext by rememberUpdatedState(context)
     val latestOnOpenChat by rememberUpdatedState(onOpenChat)
@@ -318,11 +327,22 @@ fun SessionListRoute(
             bots = BotRoster.fromProfiles(state.profileOptions),
             isLoading = state.isLoadingProfiles,
             error = state.profileError,
-            onBack = { showsBots = false },
+            onBack = {
+                editingBotSeed = null
+                showsBots = false
+            },
             onOpenBot = viewModel::openBotChat,
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,
+            canEditBots = canEditBots && editingBotSeed == null,
+            // The roster row is a BotSummary (a look); the editor addresses the Profile, so its
+            // look block and revision come from the same REST row the roster was drawn from.
+            onEditBot = { bot ->
+                state.profileOptions.firstOrNull { it.name == bot.id }
+                    ?.let(BotProfileSeed::from)
+                    ?.let { seed -> editingBotSeed = seed }
+            },
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
@@ -599,6 +619,28 @@ fun SessionListRoute(
                 }
             },
         )
+    }
+    // The persona editor (iOS `BotProfileEditorView`, pushed from the roster's Edit):
+    // `profiles.describe` on open, `profiles.configure` on Save, and a fresh socket per opening
+    // so an editor nobody is looking at never holds the host.
+    val editingSeed = editingBotSeed
+    if (editingSeed != null) {
+        val editorSession = remember(editingSeed) { container.botProfileEditor(loggedIn.server) }
+        if (editorSession != null) {
+            DisposableEffect(editorSession) {
+                onDispose { editorSession.close() }
+            }
+            val editorState = rememberBotProfileEditorState(editingSeed, editorSession)
+            BotProfileEditorSheet(
+                state = editorState,
+                onDismiss = {
+                    // A saved section changed what the roster shows: re-read it once the sheet
+                    // is gone (iOS rebuilds the inbox from its `onSaved` revision).
+                    if (editorState.savedSomething()) viewModel.refreshProfiles()
+                    editingBotSeed = null
+                },
+            )
+        }
     }
 }
 

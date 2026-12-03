@@ -28,6 +28,7 @@ import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.HostProfileSession
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
@@ -208,6 +209,27 @@ class AppContainer(private val application: Application) {
             mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
             build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
         )
+
+    /**
+     * Whether this host carries the `profiles.describe` / `profiles.configure` gateway calls the
+     * persona editor writes with: a dashboard does, a webui has no `/api/ws` at all.
+     */
+    fun canEditBotProfiles(baseUrl: HttpUrl): Boolean =
+        ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl))) is
+            ChatHostDecision.HostSocket
+
+    /**
+     * The Bot Mode persona editor's socket to this host, or null when the host has no `/api/ws`
+     * gateway (a webui) — the roster then offers no Edit action, because a save nothing can
+     * carry must never look available.
+     *
+     * The editor owns the returned session and closes it when the sheet goes away; the socket
+     * dials on the first `profiles.describe`, not here.
+     */
+    fun botProfileEditor(baseUrl: HttpUrl): HostProfileSession? = when {
+        !canEditBotProfiles(baseUrl) -> null
+        else -> HostProfileSession(hostSocketTransport(apiClient(baseUrl), baseUrl))
+    }
 
     /**
      * The Bots roster's canonical chats (#174): `profiles.list` with `include_sessions` on the
