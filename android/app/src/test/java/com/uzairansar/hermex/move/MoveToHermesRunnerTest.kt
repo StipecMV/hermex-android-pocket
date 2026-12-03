@@ -46,7 +46,7 @@ class MoveToHermesRunnerTest {
             // insert does. Three sessions log their Changing at once, so a journal that numbers
             // outside a lock hands out 1, 1, 1 and the second insert aborts (#177).
             fixtures.storage.suspendsAppends = true
-            val third = fixtures.first.copy(id = C, title = "Chat C")
+            val third = fixtures.third
 
             val state = fixtures.runner().start(fixtures.review(fixtures.first, fixtures.second, third))
 
@@ -267,10 +267,12 @@ class MoveToHermesRunnerTest {
         val writes = FakeWrites()
         val first = MoveToHermesSourceChat(id = A, profile = "default", title = "Chat A")
         val second = MoveToHermesSourceChat(id = B, profile = "default", title = "Chat B")
+        val third = MoveToHermesSourceChat(id = C, profile = "default", title = "Chat C")
 
         init {
             reads.snapshots["default" to A] = MoveSessionSnapshot()
             reads.snapshots["default" to B] = MoveSessionSnapshot()
+            reads.snapshots["default" to C] = MoveSessionSnapshot()
         }
 
         fun runner() = MoveToHermesRunner(KEY, storage, reads, writes)
