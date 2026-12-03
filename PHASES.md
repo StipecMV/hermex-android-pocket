@@ -1112,3 +1112,26 @@ unquoted path). Do not redo #279/#286/#288/#289/#290. Next: merge #291/#292 on g
 #281/#283/#287 and the remaining #157/#160–#163 slices. #275 still waits on the attended relay
 restart.
 
+**Tick 74 (2026-12-03 13:52, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+(S2's #160, S3's #161/#162 `doing`, S4's #157/#163 `doing`), so no phase and no sprint qualifies.
+Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is `1.1.20`/51 and the tag exists — no duplicate bump; every fork-created tag (`1.1.3.1`→`1.1.20`)
+has a release (the four `android-v1.1.0`–`1.1.3` without one are inherited pre-fork refs). `master`
+= `origin/master` = `3884751d` (docs-only tip), **green through the newest completed code merge
+`90eeca2c`** (#288 banner collapse; Android CI run `47107891794` success); `748109a0` (#290 shared
+registrar) run `47107933198` was still in progress at tick close. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …`
+clean (exit 0). **Open `priority:release-fix` #275 still stands the 2.2.0 gate down and the deploy
+attempt was refused again:** `hermes-relay.service` is still the 2026-12-02 12:57 process emitting
+the old `relay: POST -> 400` line every ~5 s (24 h+), `~/.hermes/state/hermes-relay-state.json` still
+absent; `systemctl --user restart hermes-relay.service` answers `BLOCKED: stop/restart system
+service … cron jobs run without a user present` (needs the user's restart, or
+`approvals.cron_mode: approve`). Board: 0 closed issues carry a live `status:` label, all 19 open
+issues carry a milestone, no fork-created orphan tag; open draft PRs **#291** (#225 S1) and **#292**
+(#157 stop/remove) are both green (`CI Gate` pass + `Kotlin, Lint, Build And Parity` pass) — job A's
+to merge. Nothing to unblock: #113 correctly blocked on #275, #152 on dependency approval; #53/#62
+`status:todo`. Decision for the user: restart `hermes-relay.service` so the gate can measure a real
+201; otherwise no decision needed.
+
