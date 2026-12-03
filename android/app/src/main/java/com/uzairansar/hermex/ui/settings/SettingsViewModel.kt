@@ -131,6 +131,10 @@ data class SettingsUiState(
     val addServerUsername: String = "",
     val addServerPassword: String = "",
     val addServerHeadersText: String = "",
+    /** Cloudflare Access's service-token Client ID, Connection Options' first field (#162). */
+    val addServerAccessClientId: String = "",
+    /** Cloudflare Access's service-token Client Secret, Connection Options' second field (#162). */
+    val addServerAccessClientSecret: String = "",
     val addServerDisplayName: String = "",
     val addServerInitials: String = "",
     val addServerHeaderColorHex: String = DefaultServerHeaderColorHex,
@@ -1010,6 +1014,8 @@ class SettingsViewModel(
                 addServerUsername = "",
                 addServerPassword = "",
                 addServerHeadersText = "",
+                addServerAccessClientId = "",
+                addServerAccessClientSecret = "",
                 addServerDisplayName = "",
                 addServerInitials = "",
                 addServerHeaderColorHex = DefaultServerHeaderColorHex,
@@ -1031,6 +1037,8 @@ class SettingsViewModel(
                 addServerUsername = "",
                 addServerPassword = "",
                 addServerHeadersText = "",
+                addServerAccessClientId = "",
+                addServerAccessClientSecret = "",
                 addServerDisplayName = "",
                 addServerInitials = "",
                 addServerHeaderColorHex = DefaultServerHeaderColorHex,
@@ -1075,6 +1083,34 @@ class SettingsViewModel(
             val forgotProbe = detection != current.addServerDetection
             current.copy(
                 addServerHeadersText = value,
+                addServerDetection = detection,
+                addServerPassword = if (forgotProbe) "" else current.addServerPassword,
+                addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
+                addServerError = null,
+            )
+        }
+    }
+
+    /**
+     * Cloudflare Access's Client ID, Connection Options' first field (iOS `accessClientID`).
+     * Like a header edit it forgets what the probe saw: the service token decides what the host
+     * answers, and a password typed for the old answer never goes out with the new one.
+     */
+    fun updateAddServerAccessClientId(value: String) {
+        editAddServerAccessToken(value) { copy(addServerAccessClientId = it) }
+    }
+
+    /** Cloudflare Access's Client Secret, Connection Options' second field (iOS `accessClientSecret`). */
+    fun updateAddServerAccessClientSecret(value: String) {
+        editAddServerAccessToken(value) { copy(addServerAccessClientSecret = it) }
+    }
+
+    private fun editAddServerAccessToken(value: String, assign: SettingsUiState.(String) -> SettingsUiState) {
+        val bounded = SavedStatePolicy.boundedInput(value)
+        _state.update { current ->
+            val detection = AddServerProbe.afterHeadersEdit(current.addServerDetection)
+            val forgotProbe = detection != current.addServerDetection
+            current.assign(bounded).copy(
                 addServerDetection = detection,
                 addServerPassword = if (forgotProbe) "" else current.addServerPassword,
                 addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
@@ -1129,7 +1165,16 @@ class SettingsViewModel(
         }
         val headers = runCatching { parseCustomHeaderLines(snapshot.addServerHeadersText) }
             .onFailure { error -> _state.update { it.copy(addServerError = error.message ?: "Could not parse custom headers.") } }
-            .getOrNull() ?: return
+            .getOrNull()
+            ?.let { other ->
+                // Cloudflare Access's two fields travel as header rows, as iOS keeps them
+                // (#162): an empty field sends nothing at all.
+                AddServerConnectionOptions.withAccessToken(
+                    other = other,
+                    clientId = snapshot.addServerAccessClientId,
+                    clientSecret = snapshot.addServerAccessClientSecret,
+                )
+            } ?: return
         viewModelScope.launch {
             _state.update { it.copy(isAddingServer = true, addServerError = null, notice = null, error = null) }
             runSuspendCatching { detectOrAddServer(snapshot, headers) }
@@ -1179,6 +1224,8 @@ class SettingsViewModel(
                                     addServerUsername = "",
                                     addServerPassword = "",
                                     addServerHeadersText = "",
+                                    addServerAccessClientId = "",
+                                    addServerAccessClientSecret = "",
                                     addServerDisplayName = "",
                                     addServerInitials = "",
                                     addServerHeaderColorHex = DefaultServerHeaderColorHex,

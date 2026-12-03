@@ -91,6 +91,8 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.core.content.ContextCompat
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.ServerKind
+import com.uzairansar.hermex.core.network.CustomHeader
+import com.uzairansar.hermex.core.network.parseCustomHeaderLines
 import com.uzairansar.hermex.data.preferences.displayModelTitle
 import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
@@ -1590,6 +1592,8 @@ private fun SettingsDialogs(
             onUsernameChange = viewModel::updateAddServerUsername,
             onPasswordChange = viewModel::updateAddServerPassword,
             onHeadersChange = viewModel::updateAddServerHeadersText,
+            onAccessClientIdChange = viewModel::updateAddServerAccessClientId,
+            onAccessClientSecretChange = viewModel::updateAddServerAccessClientSecret,
             onDisplayNameChange = viewModel::updateAddServerDisplayName,
             onInitialsChange = viewModel::updateAddServerInitials,
             onColorChange = viewModel::updateAddServerHeaderColor,
@@ -2148,122 +2152,66 @@ private fun AddServerDialog(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onHeadersChange: (String) -> Unit,
+    onAccessClientIdChange: (String) -> Unit,
+    onAccessClientSecretChange: (String) -> Unit,
     onDisplayNameChange: (String) -> Unit,
     onInitialsChange: (String) -> Unit,
     onColorChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
 ) {
+    // Connection Options is a page of its own inside the sheet, as it is in iOS's
+    // NavigationStack (#162): the address and its sign-in stay on the first one.
+    var showsConnectionOptions by rememberSaveable { mutableStateOf(false) }
     var showsHeaders by remember { mutableStateOf(false) }
-    SecureContentEffect(showsHeaders)
+    SecureContentEffect(showsHeaders || showsConnectionOptions)
+    // What Connection Headers holds right now, for the options row's count; text that does not
+    // parse yet counts nothing until Connect reports it.
+    val otherHeaders = remember(state.addServerHeadersText) {
+        runCatching { parseCustomHeaderLines(state.addServerHeadersText) }.getOrDefault(emptyList())
+    }
     AlertDialog(
         modifier = Modifier.settingsDialogChrome(),
         shape = HermexGlassShape,
         containerColor = Color.Transparent,
-        onDismissRequest = onDismiss,
-        title = { Text(localizedString("Add Server")) },
+        onDismissRequest = {
+            if (showsConnectionOptions) showsConnectionOptions = false else onDismiss()
+        },
+        title = {
+            Text(
+                if (showsConnectionOptions) {
+                    localizedString("Connection Options")
+                } else {
+                    localizedString("Add Server")
+                },
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = state.addServerUrl,
-                    onValueChange = onUrlChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(localizedString("Server URL")) },
-                    placeholder = { Text("100.64.0.1:8787") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    enabled = !state.isAddingServer,
-                )
-                // What answered at the address (iOS `statusLine`): a dashboard's release, or why
-                // this build cannot sign in to it at all (#152).
-                state.addServerDetection.versionLine?.let { line ->
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
+                if (showsConnectionOptions) {
+                    AddServerConnectionOptionsPage(
+                        state = state,
+                        showsHeaders = showsHeaders,
+                        onToggleHeadersVisible = { showsHeaders = !showsHeaders },
+                        onHeadersChange = onHeadersChange,
+                        onAccessClientIdChange = onAccessClientIdChange,
+                        onAccessClientSecretChange = onAccessClientSecretChange,
+                        onDisplayNameChange = onDisplayNameChange,
+                        onInitialsChange = onInitialsChange,
+                        onColorChange = onColorChange,
                     )
-                }
-                state.addServerDetection.openDashboardWarning?.let { copy ->
-                    OpenDashboardWarning(copy)
-                }
-                state.addServerDetection.unsupportedCopy?.let { copy ->
-                    Text(
-                        localizedString(copy),
-                        modifier = Modifier.testTag("add_server_unsupported"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
+                } else {
+                    AddServerConnectionPage(
+                        state = state,
+                        otherHeaders = otherHeaders,
+                        onUrlChange = onUrlChange,
+                        onUsernameChange = onUsernameChange,
+                        onPasswordChange = onPasswordChange,
+                        onOpenConnectionOptions = { showsConnectionOptions = true },
                     )
-                }
-                if (state.addServerDetection.showsUsername) {
-                    OutlinedTextField(
-                        value = state.addServerUsername,
-                        onValueChange = onUsernameChange,
-                        modifier = Modifier.fillMaxWidth().testTag("add_server_username"),
-                        singleLine = true,
-                        label = { Text(localizedString("Username")) },
-                        placeholder = { Text(localizedString("Dashboard username")) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        enabled = !state.isAddingServer,
-                    )
-                }
-                if (state.addServerDetection.showsDashboardPassword || state.addServerNeedsPassword) {
-                    OutlinedTextField(
-                        value = state.addServerPassword,
-                        onValueChange = onPasswordChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(localizedString("Password")) },
-                        placeholder = {
-                            Text(
-                                if (state.addServerDetection.showsDashboardPassword) {
-                                    localizedString("Dashboard password")
-                                } else {
-                                    localizedString("Server password")
-                                },
-                            )
-                        },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        enabled = !state.isAddingServer,
-                    )
-                    if (!state.addServerDetection.showsDashboardPassword) {
-                        Text(
-                            localizedString("This server requires a password."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = state.addServerHeadersText,
-                    onValueChange = onHeadersChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    maxLines = 6,
-                    label = { Text(localizedString("Custom Headers")) },
-                    placeholder = { Text("CF-Access-Client-Id: ...") },
-                    enabled = !state.isAddingServer,
-                    visualTransformation = if (showsHeaders) VisualTransformation.None else PasswordVisualTransformation(),
-                )
-                TextButton(onClick = { showsHeaders = !showsHeaders }) {
-                    Text((if (showsHeaders) "ABC " else "*** ") + localizedString("Custom Headers"))
-                }
-                Text(localizedString("Identity"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                ServerIdentityFields(
-                    displayName = state.addServerDisplayName,
-                    initials = state.addServerInitials,
-                    colorHex = state.addServerHeaderColorHex,
-                    fallbackName = state.addServerUrl,
-                    onDisplayNameChange = onDisplayNameChange,
-                    onInitialsChange = onInitialsChange,
-                    onColorChange = onColorChange,
-                    enabled = !state.isAddingServer,
-                )
-                state.addServerError?.let { error ->
-                    Text(localizedString(error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -2281,9 +2229,243 @@ private fun AddServerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.isAddingServer) { Text(localizedString("Cancel")) }
+            if (showsConnectionOptions) {
+                TextButton(onClick = { showsConnectionOptions = false }) { Text(localizedString("Back")) }
+            } else {
+                TextButton(onClick = onDismiss, enabled = !state.isAddingServer) { Text(localizedString("Cancel")) }
+            }
         },
     )
+}
+
+/**
+ * The sheet's first page (iOS `AddServerView`): the address with what answers there, the sign-in
+ * it offers, and the one row that opens Connection Options (#162).
+ */
+@Composable
+private fun AddServerConnectionPage(
+    state: SettingsUiState,
+    otherHeaders: List<CustomHeader>,
+    onUrlChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onOpenConnectionOptions: () -> Unit,
+) {
+    OutlinedTextField(
+        value = state.addServerUrl,
+        onValueChange = onUrlChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text(localizedString("Server URL")) },
+        placeholder = { Text("100.64.0.1:8787") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        enabled = !state.isAddingServer,
+    )
+    // The root Connect would use (iOS `addressPreview`): the address as it will be saved, or
+    // nothing while the text does not parse.
+    AddServerConnectionOptions.addressPreview(state.addServerUrl)?.let { preview ->
+        Text(
+            localizedString("Will connect to %@", preview),
+            modifier = Modifier.testTag("add_server_address_preview"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+    // What answered at the address (iOS `statusLine`): a dashboard's release, or why
+    // this build cannot sign in to it at all (#152).
+    state.addServerDetection.versionLine?.let { line ->
+        Text(
+            line,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+    state.addServerDetection.openDashboardWarning?.let { copy ->
+        OpenDashboardWarning(copy)
+    }
+    state.addServerDetection.unsupportedCopy?.let { copy ->
+        Text(
+            localizedString(copy),
+            modifier = Modifier.testTag("add_server_unsupported"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+    if (state.addServerDetection.showsUsername) {
+        OutlinedTextField(
+            value = state.addServerUsername,
+            onValueChange = onUsernameChange,
+            modifier = Modifier.fillMaxWidth().testTag("add_server_username"),
+            singleLine = true,
+            label = { Text(localizedString("Username")) },
+            placeholder = { Text(localizedString("Dashboard username")) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            enabled = !state.isAddingServer,
+        )
+    }
+    if (state.addServerDetection.showsDashboardPassword || state.addServerNeedsPassword) {
+        OutlinedTextField(
+            value = state.addServerPassword,
+            onValueChange = onPasswordChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(localizedString("Password")) },
+            placeholder = {
+                Text(
+                    if (state.addServerDetection.showsDashboardPassword) {
+                        localizedString("Dashboard password")
+                    } else {
+                        localizedString("Server password")
+                    },
+                )
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            enabled = !state.isAddingServer,
+        )
+        if (!state.addServerDetection.showsDashboardPassword) {
+            Text(
+                localizedString("This server requires a password."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+    }
+    ConnectionOptionsRow(
+        changedOptionCount = AddServerConnectionOptions.changedOptionCount(
+            other = otherHeaders,
+            clientId = state.addServerAccessClientId,
+            clientSecret = state.addServerAccessClientSecret,
+            displayName = state.addServerDisplayName,
+            initials = state.addServerInitials,
+            colorHex = state.addServerHeaderColorHex,
+        ),
+        enabled = !state.isAddingServer,
+        onClick = onOpenConnectionOptions,
+    )
+    state.addServerError?.let { error ->
+        Text(localizedString(error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/**
+ * Connection Options (#162, iOS `AddServerView.ConnectionOptionsPage`): everything Add Server
+ * can leave at its default — Cloudflare Access's service token, the other connection headers,
+ * and the new server's name, initials and colour.
+ */
+@Composable
+private fun AddServerConnectionOptionsPage(
+    state: SettingsUiState,
+    showsHeaders: Boolean,
+    onToggleHeadersVisible: () -> Unit,
+    onHeadersChange: (String) -> Unit,
+    onAccessClientIdChange: (String) -> Unit,
+    onAccessClientSecretChange: (String) -> Unit,
+    onDisplayNameChange: (String) -> Unit,
+    onInitialsChange: (String) -> Unit,
+    onColorChange: (String) -> Unit,
+) {
+    // iOS keeps this card's title verbatim, so it has no catalogue key.
+    Text(
+        localizedString("Cloudflare Access"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    OutlinedTextField(
+        value = state.addServerAccessClientId,
+        onValueChange = onAccessClientIdChange,
+        modifier = Modifier.fillMaxWidth().testTag("add_server_access_client_id"),
+        singleLine = true,
+        label = { Text(localizedString("Client ID")) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+        enabled = !state.isAddingServer,
+    )
+    OutlinedTextField(
+        value = state.addServerAccessClientSecret,
+        onValueChange = onAccessClientSecretChange,
+        modifier = Modifier.fillMaxWidth().testTag("add_server_access_client_secret"),
+        singleLine = true,
+        label = { Text(localizedString("Client Secret")) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        enabled = !state.isAddingServer,
+    )
+    Text(
+        localizedString("Cloudflare Access: paste your service token’s Client ID and Client Secret as the values. Leave both empty if Access is off."),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary,
+    )
+    Text(
+        localizedString("Connection Headers"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    OutlinedTextField(
+        value = state.addServerHeadersText,
+        onValueChange = onHeadersChange,
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 3,
+        maxLines = 6,
+        label = { Text(localizedString("Custom Headers")) },
+        placeholder = { Text("CF-Access-Client-Id: ...") },
+        enabled = !state.isAddingServer,
+        visualTransformation = if (showsHeaders) VisualTransformation.None else PasswordVisualTransformation(),
+    )
+    TextButton(onClick = onToggleHeadersVisible) {
+        Text((if (showsHeaders) "ABC " else "*** ") + localizedString("Custom Headers"))
+    }
+    Text(
+        localizedString("Identity"),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+    )
+    ServerIdentityFields(
+        displayName = state.addServerDisplayName,
+        initials = state.addServerInitials,
+        colorHex = state.addServerHeaderColorHex,
+        fallbackName = state.addServerUrl,
+        onDisplayNameChange = onDisplayNameChange,
+        onInitialsChange = onInitialsChange,
+        onColorChange = onColorChange,
+        enabled = !state.isAddingServer,
+    )
+}
+
+/** The sheet's row into Connection Options, with how many options differ from their default. */
+@Composable
+private fun ConnectionOptionsRow(
+    changedOptionCount: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(HermexGlassShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag("add_server_connection_options")
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            localizedString("Connection Options"),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            if (changedOptionCount == 0) localizedString("Default") else changedOptionCount.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_chevron_right),
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary),
+        )
+    }
 }
 
 /**
