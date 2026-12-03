@@ -929,7 +929,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null) {
                 ChatTranscriptEmptyState()
             } else {
                 val renderedMessages = remember(
@@ -963,6 +963,11 @@ fun ChatRoute(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    state.forkOrigin?.let { origin ->
+                        item("fork-origin") {
+                            ForkOriginRow(origin = origin, onOpen = { onOpenChat(origin.parentSessionId) })
+                        }
+                    }
                     if (state.hasOlderMessages) {
                         item("load-older-messages") {
                             LoadOlderMessagesButton(
@@ -1088,6 +1093,11 @@ fun ChatRoute(
                     if (state.showsAssistantTypingIndicator(chatDisplaySettings.showThinkingAndToolCards)) {
                         item("assistant-typing-indicator") {
                             AssistantTypingIndicator()
+                        }
+                    }
+                    state.requestWithdrawal?.let { withdrawal ->
+                        item("request-withdrawal") {
+                            RequestWithdrawalNote(withdrawal)
                         }
                     }
                     item("transcript-bottom-anchor") {
@@ -4850,6 +4860,93 @@ private fun LocalStatusMessageRow(
         Box(Modifier.weight(1f)) {
             MarkdownText(text)
         }
+    }
+}
+
+@Composable
+private fun ForkOriginRow(
+    origin: ForkOrigin,
+    onOpen: () -> Unit,
+) {
+    // iOS `ForkOrigin.title`: the parent's list title, or a fallback when it is not cached.
+    val parentTitle = origin.parent?.let { parent ->
+        parent.title?.trim()?.takeIf { it.isNotEmpty() } ?: localizedString("Untitled Session")
+    }
+    val title = parentTitle
+        ?.let { localizedStringFormat("Forked from %@", it) }
+        ?: localizedString("Forked from another chat")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = localizedString("Opens the original chat."), onClick = onOpen)
+            .testTag("fork_origin_row"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                ForkOrigin.BRANCH_SYMBOL,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                ForkOrigin.CHEVRON_SYMBOL,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
+    }
+}
+
+/**
+ * The line left in a withdrawn request's slot, in the room system line's style (iOS
+ * `BotRequestWithdrawalNote`, #892). Static: it appears and goes without a transition,
+ * and a screen reader hears it once.
+ */
+@Composable
+private fun RequestWithdrawalNote(withdrawal: RequestWithdrawal) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .testTag("request_withdrawal_note"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            withdrawal.symbol,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            localizedString(withdrawal.message),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
