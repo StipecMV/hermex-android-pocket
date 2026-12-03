@@ -606,3 +606,19 @@ in progress ~1 h after push — job A's to merge, not a gate blocker. 0 open
 `priority:release-fix`; no closed issue carries a live `status:` label; all 15 open issues carry a
 milestone. Nothing to unblock (#152 dependency approval, #63/#113 hardware + live key stay
 correctly blocked; #53/#62 `status:todo`). No decision needed.
+
+**Tick 57 (2026-12-03 08:10, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 `doing`, S3's #161/#162
+`doing`, S4's #157 `doing`/#163 `todo`), so no phase and no sprint qualifies. Newest release
+stays `android-v1.1.20` (versionCode 51, APK 22.6 MB + AAB 20.8 MB, prerelease);
+`android/app/build.gradle.kts` is `1.1.20`/51 and the tag exists — no duplicate bump. `master`
+is green through the newest code merge `e2509eb3` (#230, #157 S2 — Android CI run `47049897472`
+success); tip `10e1e4b7` is docs-only. Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`,
+`.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Board: 4 open PRs
+(#232 #53 slice 3 head `dcb2f891` green, #234 #231, #236 tick-55 tester docs, #237 #160 slice
+with Android CI in progress), 0 open `priority:release-fix`, no closed issue carries a live
+`status:` label, all 15 open issues carry a milestone; nothing to unblock (#152 dependency
+approval, #63/#113 hardware + live key stay correctly blocked; #53/#62 `status:todo`). No
+decision needed.
