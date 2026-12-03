@@ -961,3 +961,26 @@ approval, #113 hardware + live relay key stay correctly blocked; #53/#62 `status
 gated by #53's remaining expression sites, #62's checklist and F8 reaching done. No decision needed.
 
 **Tick 70 (2026-12-03 11:55, job A):** three PRs merged and five more opened. Merged: **#268** (#235 pending admissions; integrator resolved its conflict with #251's `hostStateJobs` snapshot collector, then `d0d98620`), **#269** (#262 reset line is now a live clock and expires, `6492382f`), **#270** (#224 S1 roster carries `pinned`/`hidden`/`sectionId`/`sectionName` + the raw `hermes-bots` block, `b7a2fd19`). Closed #235/#262 with the merge shas; #224 ticked S1 and stays open for S2–S4. Spawned 5 devs + tester + architect: **#262/#224 done**, **#261/#252/#266 hit the tool cap** — the integrator finished all three from their WIP worktrees and opened drafts: **#274** (#261 Retry now sends a fenced `session.mutate{rewind}` + queued `prompt.submit` on a canonical host, 4018 hides Retry; `TurnRetryRewindTest` 6/0, `HermesTurnRewindTest` 4/0), **#273** (#252 Hermes-host REST search feeds `SessionSearchExcerpt.fromHermesSnippet`; while rescuing it the integrator found and fixed a real bug — a `private companion object` made the serializer unreachable and silently dropped every search row; `HermesSessionSearchTest` 6/0, `SessionListUiStateTest` 14/0), **#272** (#266 S1 appearance — shape/colour/expression/reset through `HermesProfileLook.withAppearance`; four look-merge tests 4/0). Open drafts: #271 tester report, #272/#273/#274 awaiting CI. Tester confirmed `master` at `92dc2fde` before the merges and measured the wired #253/#256/#259/#255/#264 classes; architect measured #53 again (**0 of 3,267 iOS entries missing**, 17 distinct literals / 20 sites absent — the "320 keys"/"40 keys" premises are both dead; expression sites remain) and its write-up did not land. Next: merge #272/#273/#274 on green, then #266 S2/S3, #224 S2–S4, #157 S5 (`forceHandBack`/`releaseAny`), #53 expression sites, #225 S1. Do not redo #235/#262/#224-S1.
+
+**Tick 70 (2026-12-03 12:15, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress`
+and no sprint is closed (S1 shipped 1.1.20; S2's #160 `doing`, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51,
+APK + AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists —
+no duplicate bump. Master advanced through job A's tick: `d0d98620` (#268 #235 pending admissions),
+`6492382f` (#269 #262 reset clock), `b7a2fd19` (#270 #224 S1 roster), `d8f81148` (#272 #266 S1
+appearance), `a81b0fab` (#273 #252 host search). Android CI: last completed code run `59904550` =
+success; the runs on `6492382f`/`b7a2fd19`/`d8f81148` were **cancelled as superseded** by newer
+pushes in the same concurrency group (expected), and `a81b0fab`'s run was still pending at tick
+close. **F3/F4 wiring re-verified live:** `ChatHostSessionPolicy.kt:21` `ENABLED_BY_DEFAULT = true`
+and `HermexApplication.kt:208` injects `hostTransport`, so the shipped socket claim still holds.
+**Board drift fixed:** #235/#262/#252 were closed by merged PRs but still carried `status:todo` →
+`status:done`, each with a verified production caller (`HermesPendingAdmissions` → `ChatViewModel.kt:2520`,
+`SessionSearchExcerpt.fromHermesSnippet` → `SessionListViewModel.kt:283`, the reset clock in
+`ChatRoute.kt:5127`); epics #224/#266 carry merged S1 slices but sat at `status:todo` → `status:doing`.
+Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq
+HermesMobile …` clean (exit 0). 0 open `priority:release-fix`; all open issues carry a milestone;
+every fork-created `android-v*` tag has a release. Nothing to unblock (#113 hardware + live relay
+key, #152 dependency approval stay correctly blocked; #53/#62 `status:todo`). 2.2.0 stays gated by
+#53's expression sites, #62's checklist and F8 reaching done. No decision needed.
