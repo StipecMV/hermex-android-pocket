@@ -122,8 +122,12 @@ Device tests are not part of that gate: the three managed-device `*DebugAndroidT
 merge — dispatch it only when a change touches device-only behaviour.
 
 Why the split: a PR's CI takes 10–14 min, longer than a 15-min tick. The sprint therefore gates
-on local tests (`:core:hermes-transport:test` + `:app:testDebugUnitTest`, ~3–4 min) and lets CI
-confirm on `master` afterwards. A red `master` is the next tick's first priority.
+on local tests (`:core:hermes-transport:test` + `:app:testDebugUnitTest`, ~3–4 min) first, but CI
+is not a weaker gate on that module: the `Android CI` workflow's `Test, lint, and build` step runs
+both `:core:hermes-transport:test` and `:app:testDebugUnitTest` (then lint and the debug APK), and
+the `Android Named Release` workflow runs `:core:hermes-transport:test` alongside
+`:app:testDebugUnitTest`, release lint and the signed APK/AAB build. A red `master` is the next
+tick's first priority.
 
 ### The release gate (job B)
 
