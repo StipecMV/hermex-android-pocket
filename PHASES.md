@@ -354,9 +354,9 @@ dashboard warning, 1426/0), **#196** (#161 unread indicator + mark read/unread, 
 re-vendor and **#55 unblocked** by #147. PR **#192** (#155 per-bot model) was unconflicted by
 unifying master's persona editor with the branch's Model row per `BotProfileEditor.swift`, then
 merged (`4cd495b6`, 1552/0, gates 0). PR **#197** (#160 fork-origin row + host-request withdrawal
-note; 1497/0 after merging master, 11 files) was unconflicted and green locally; its first CI run
-started at tick close. Board: #155 closed `status:done`; #160/#161/#162 stay `doing` (epic
-slices); #157/#163 `todo`. Architect should-fix: `Package.resolved` missing from the vendored
-xcodeproj and the parity baseline allowlist has no expiry (neither blocks the merge). Next: merge
-#197 on green, then #53 (320-string migration) and #62 (2.2.0 checklist), and #160–#163 one slice
-per run. Do not redo merged rows.
+note; 1497/0 after merging master, 11 files) was unconflicted, green locally and merged on its
+first CI run (`36f0cfd1`, Android CI green). Board: #155 closed `status:done`; #160/#161/#162 stay
+`doing` (epic slices); #157/#163 `todo`. Architect should-fix: `Package.resolved` missing from the vendored
+xcodeproj and the parity baseline allowlist has no expiry (neither blocks the merge). Next: #53
+(320-string migration) and #62 (2.2.0 checklist), and #160–#163 one slice per run. Do not redo
+merged rows.
