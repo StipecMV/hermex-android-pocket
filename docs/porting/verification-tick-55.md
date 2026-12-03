@@ -34,8 +34,8 @@ element counts agree exactly on both tasks — 1723 elements, 1723 summed attrib
 | **Total** | **243** | **1861** | **0** | **0** | **0** |
 
 Delta against the tick-51 report (1789 tests / 234 classes): **+72 tests, +9 classes**
-(app +6 classes/+54 tests, transport +2 classes/+18 tests) for the four code merges since
-then (#221 duplicate, #227 move 503, #229 i18n, #230 screen S2, plus #215's decoder).
+(app +7 classes/+54 tests, transport +2 classes/+18 tests) for the code merges since
+`a55c0b13` — #221 duplicate, #227 move 503, #229 i18n, #230 screen S2.
 
 Evidence the numbers come from this run, not a cache:
 
@@ -66,6 +66,8 @@ Commands read from `.github/workflows/android-ci.yml`.
 | `python3 ci/migrate_android_compose_literals.py --check` | 0 | all catalog-backed Compose literals localized |
 | `python3 ci/check_android_ui_copy.py` | 0 | 41 literals found, 41 baselined, 0 new unregistered strings in 27 Compose files (13 stale baseline entries) |
 | `python3 ci/check_android_ui_copy_test.py` | 0 | 23 tests OK |
+
+The workflow calls five commands for four gates: the copy gate's own test suite is the fifth line.
 
 Movement since tick-51, all explained by the merges under test:
 
@@ -109,7 +111,7 @@ Greps are over `android/app/src/main` (tests excluded). Definition → first pro
 | Archive Undo (#217) | `ui/sessions/SessionListViewModel.kt:108` (`data class SessionArchiveUndo`), window `SessionArchiveUndoWindow.kt:20` | produced `SessionListViewModel.kt:1016` (`showArchiveUndo`), state field `:126`, window held at `:333`; rendered `SessionListRoute.kt:594` and `:972` via `ArchiveUndoToast` (`:1193-1194`) | **wired** |
 | Move to Hermes rows / screen | `ui/move/MoveToHermesRoute.kt:62`; data layer `ProductionMoveToHermesEnvironment` | nav destination `ui/HermexApp.kt:579`; environment built `HermexApplication.kt:302` (`container.moveToHermes()`), passed at `HermexApp.kt:582`; ViewModel created `MoveToHermesRoute.kt:79-84` | **wired** |
 | Move to Hermes Settings entry | `ui/settings/SettingsRoute.kt:2700` (`SettingsMoveToHermes`), section const `:2692` | `SettingsRoute.kt:606` inside the live Settings list; callback from `HermexApp.kt:562` | **wired** |
-| Bots canonical-chat refusal (#216) | `ui/bots/BotChatOpen.kt` | 5 refs in `src/main` (`SessionListViewModel` resolve path) | **wired** |
+| Bots canonical-chat refusal (#216) | `ui/bots/BotChatOpen.kt` | `SessionListViewModel.kt:742-746` — `resolveBotChat` returns `BotChatOpen.Session` (opens the chat) or `.MissingChat` (shows the #205 refusal) | **wired** |
 | Bot roster unread / seen seeding | `ui/bots/BotSeen.kt:12`; `isUnread` used `BotsPreviewScreen.kt:141`, `opened`/`noteReturn` used `SessionListViewModel.kt:736,757` | UI is wired, **the seeding step is missing** — see finding below | **defect — #233** |
 | Bot roster avatars (carried from tick-48/51 F4) | `ui/bots/BotAvatarStore.kt` | `BotsPreviewScreen.kt:58` defaults `avatars = emptyMap()`; the only call site (`SessionListRoute.kt:365-383`) passes no `avatars`, so the map is always empty and no avatar is ever fetched | **still inert**, already owned by #224 |
 
@@ -128,7 +130,7 @@ map". No code seeds it: the only writers are `BotSeen.opened` (`SessionListViewM
 overlays the canonical rows — the only rows that carry `lastActiveAt` (`BotSummary.kt:116`) — and
 writes no watermark. `BotSeen.watermarkFor` (`:36`) has zero callers.
 
-Observable effect: the roster's unread dot (`BotsPreviewScreen.kt:141`, documented at `:157-159`)
+Observable effect: the roster's unread dot (`BotsPreviewScreen.kt:141`, documented at `:152-154`)
 never appears for a bot the user has not opened at least once, so the first unread for a fresh
 bot is silently dropped. iOS does seed: `Features/Bots/BotInbox.swift:669-675` watermarks every
 profile after the roster read, then `persistSeen()`.
@@ -146,5 +148,5 @@ Filed: **#233** — `status:todo, area:bots, role:dev, phase:F8`, milestone
   `ScreenHoldStore`, `ScreenLease`, `ScreenSource`, `ScreenStatus`, `ScreenIdlePolicy` — which is
   the expected shape of #157 while it is open (S3 is the consumer and is not written yet).
 - One user-facing defect found this tick: the bots roster's unread dot is dead for never-opened
-  bots because the seen map is never seeded (**#233**). Everything else merged since #215 is
+  bots because the seen map is never seeded (**#233**). Everything else merged into master is
   wired or intentionally staged.
