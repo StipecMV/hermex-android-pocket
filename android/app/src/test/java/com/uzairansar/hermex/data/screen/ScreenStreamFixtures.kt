@@ -67,8 +67,14 @@ internal class RfbBytes {
 /**
  * A scripted stream socket: the test feeds server bytes and reads back everything the client
  * sent. A close code ends the read the way a host's WebSocket close does.
+ *
+ * [onEnd] hears that code first, so a scripted host can settle what its own close settles — the
+ * lease a `4002` hand-back leaves behind (`ScreenSession.swift:1166`).
  */
-internal class ScriptedRfbSocket(val url: String = "") : RfbSocket {
+internal class ScriptedRfbSocket(
+    val url: String = "",
+    private val onEnd: (Int) -> Unit = {},
+) : RfbSocket {
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
 
     val sent = mutableListOf<ByteArray>()
@@ -95,6 +101,7 @@ internal class ScriptedRfbSocket(val url: String = "") : RfbSocket {
     }
 
     fun end(code: Int) {
+        onEnd(code)
         incoming.close(RfbStreamEnd.Closed(code))
     }
 }

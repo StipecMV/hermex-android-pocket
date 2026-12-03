@@ -129,6 +129,7 @@ class ScreenSessionTest {
         socket.feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
         runCurrent()
 
+        // The host's timer handed the screen back: it ends the stream and, with it, its lease.
         socket.end(4002)
         runCurrent()
 
@@ -300,7 +301,9 @@ class ScreenSessionTest {
         options = ScreenSession.Options(
             holds = holds,
             serverKey = SERVER,
-            socketFactory = { url -> ScriptedRfbSocket(url).also { calls.sockets += it } },
+            socketFactory = { url ->
+                ScriptedRfbSocket(url, calls::socketEnded).also { calls.sockets += it }
+            },
             now = { testScheduler.currentTime },
             idleLimit = idleLimit,
             backoff = listOf(Duration.ZERO, Duration.ZERO, Duration.ZERO),
@@ -380,6 +383,16 @@ class ScreenSessionTest {
 
         override fun jpegDecoder(): RfbJpegDecoder = RfbJpegDecoder { null }
 
+        /**
+         * A host's own close, settled the way a host settles it. `4002` is its timer handing the
+         * screen back (`ScreenSession.swift:1166`), so the lease every later read reports is the
+         * agent's — without this the scripted host would claim a hold it has just ended.
+         */
+        fun socketEnded(code: Int) {
+            if (code != HANDED_BACK) return
+            botStatus = botStatus.copy(lease = ScreenLease(ScreenLease.Holder.Agent, null))
+        }
+
         override fun close() {
             closeCount += 1
         }
@@ -390,6 +403,8 @@ class ScreenSessionTest {
         const val SERVER = "https://host.test"
         const val RED = 0xFFFF0000.toInt()
         const val GREEN = 0xFF00FF00.toInt()
+        /** The host closed its stream because its own timer handed the screen back (`RFBClient.swift:5-11`). */
+        const val HANDED_BACK = 4002
     }
 }
 

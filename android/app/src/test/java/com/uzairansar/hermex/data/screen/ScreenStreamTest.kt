@@ -1,7 +1,6 @@
 package com.uzairansar.hermex.data.screen
 
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -30,9 +29,11 @@ class ScreenStreamTest {
         socket.feed(rfbHandshake(width = 2, height = 1))
         socket.feed(rfbRawUpdate(width = 2, height = 1, pixels = intArrayOf(RED, GREEN)))
 
-        advanceUntilIdle()
+        // The scripted socket's bytes are consumed at the current instant, so the read's whole
+        // chain — frame, then the next update's request — drains there; `advanceUntilIdle` alone
+        // leaves the socket unread.
+        runCurrent()
 
-        println("DIAG frames=${frames.size} sent=${socket.sent.size} job=${job.isActive}")
         assertEquals(1, frames.size)
         assertEquals(2, frames[0].width)
         assertEquals(1, frames[0].height)
@@ -63,7 +64,7 @@ class ScreenStreamTest {
         socket.feed(update.copyOfRange(3, 9))
         socket.feed(update.copyOfRange(9, update.size))
 
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(1, frames.size)
         assertArrayEquals(intArrayOf(RED), frames[0].pixels)
@@ -84,7 +85,7 @@ class ScreenStreamTest {
         }
         runCurrent()
         socket.end(4401)
-        advanceUntilIdle()
+        runCurrent()
 
         val close = ended as? RfbStreamEnd.Closed
         assertEquals(4401, close?.code)
@@ -106,7 +107,7 @@ class ScreenStreamTest {
             }
         }
         socket.feed("HTTP/1.1 400 Bad Request".toByteArray(Charsets.UTF_8))
-        advanceUntilIdle()
+        runCurrent()
 
         assertTrue(ended is RfbFailure)
         assertEquals(1, socket.closeCount)
