@@ -62,13 +62,14 @@ data class RelayPushContent(
             val body = preview?.body?.let { singleLine(it, MAXIMUM_BODY_CHARACTERS) }
                 ?.takeIf { it.isNotEmpty() }
                 ?: contentFreeBody
+            val profile = preview?.profile?.trim()?.takeIf { it.isNotEmpty() }
             return RelayPushContent(
                 title = title?.takeIf { it.isNotEmpty() },
                 subtitle = subtitle?.takeIf { it.isNotEmpty() },
                 body = body,
                 hasPreview = preview != null,
-                profile = preview?.profile?.trim()?.takeIf { it.isNotEmpty() },
-                destination = RelayPushTap.destination(payload, pairings, activeServerKey),
+                profile = profile,
+                destination = RelayPushTap.destination(payload, pairings, activeServerKey, profile = profile),
                 notificationId = notificationIdOf(payload, preview),
             )
         }

@@ -42,11 +42,13 @@ class RelayPushIntakeTest {
         sessionId: String? = "session-1",
         source: String? = "bot",
         sealed: String? = null,
+        isSubagent: Boolean = false,
     ): Map<String, String> = buildMap {
         hash?.let { put("install_hash", it) }
         sessionId?.let { put("session_id", it) }
         source?.let { put("source", it) }
         sealed?.let { put("sealed", it) }
+        if (isSubagent) put("is_subagent", "true")
         put("kind", "reply")
     }
 
@@ -121,7 +123,6 @@ class RelayPushIntakeTest {
             mapOf("install_hash" to "   ", "session_id" to "session-1", "source" to "bot"),
             mapOf("install_hash" to "not-hex", "session_id" to "session-1"),
             mapOf("install\u0000_hash" to installHash, "" to ""),
-            mapOf("install_hash" to installHash, "session_id" to "s", "source" to "webui"),
         )
 
         val decisions = malformed.map { subject.receive(it) }
@@ -133,7 +134,7 @@ class RelayPushIntakeTest {
     }
 
     @Test
-    fun aPayloadWithoutABotSessionIsDropped() {
+    fun aPayloadWithoutASessionIsDropped() {
         val sink = RecordingSink()
         val subject = intake(sink)
 
@@ -145,11 +146,36 @@ class RelayPushIntakeTest {
             RelayPushIntakeDecision.Dropped(RelayPushDropReason.UnusablePayload),
             subject.receive(data(sessionId = "   ")),
         )
-        assertEquals(
-            RelayPushIntakeDecision.Dropped(RelayPushDropReason.UnusablePayload),
-            subject.receive(data(source = "webui")),
-        )
         assertTrue(sink.posted.isEmpty())
+    }
+
+    @Test
+    fun everySourceDrawsABannerAndOpensTheSessionItNames() {
+        // iOS `PushNotificationRouter.link` delivers a webui push to its webui session and a
+        // bot/other push to its Hermes session; neither is dropped for its source.
+        val cases = listOf("webui" to "session-w", "other" to "session-o", "bot" to "session-b", null to "session-n")
+        cases.forEach { (source, sessionId) ->
+            val sink = RecordingSink()
+
+            val decision = intake(sink).receive(data(sessionId = sessionId, source = source))
+
+            assertEquals(
+                RelayPushIntakeDecision.Notified("server-1", RelayPushDestination("server-1", sessionId)),
+                decision,
+            )
+            assertEquals("$source must draw one banner", 1, sink.posted.size)
+        }
+    }
+
+    @Test
+    fun aSubagentPushCarriesTheParentFlagIntoTheTap() {
+        val sink = RecordingSink()
+
+        val decision = intake(sink).receive(data(isSubagent = true))
+
+        val destination = (decision as RelayPushIntakeDecision.Notified).destination
+        assertTrue(destination.opensParent)
+        assertEquals(true, RelayPushTap.parse(destination.uri)?.opensParent)
     }
 
     @Test

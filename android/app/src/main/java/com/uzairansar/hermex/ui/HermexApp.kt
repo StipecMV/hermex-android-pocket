@@ -45,6 +45,10 @@ import com.uzairansar.hermex.AppContainer
 import com.uzairansar.hermex.BuildConfig
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.secure.ServerRegistry
+import com.uzairansar.hermex.push.HostRelayPushSessionSource
+import com.uzairansar.hermex.push.RelayPushConversationResolver
+import com.uzairansar.hermex.push.RelayPushOpenTarget
+import com.uzairansar.hermex.push.RelayPushTap
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
 import com.uzairansar.hermex.ui.kanban.KanbanLabRoute
@@ -61,9 +65,11 @@ import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
 import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
 import com.uzairansar.hermex.ui.workspace.WorkspaceRoute
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
 fun HermexApp(
@@ -148,7 +154,19 @@ fun HermexApp(
         shortcutIntents.collect { intent ->
             try {
                 val route = intent.hermexRoute()?.let { rawRoute ->
-                    regularWidthDestinationRoute(rawRoute, usesRegularWidthShell)
+                    // A subagent's push names the child; the user follows the session that
+                    // delegated to it (iOS `PushNotificationRouter.hermesDestination`
+                    // `opensParent` → `HermesSessionLookup.resolve`). The lookup is a host
+                    // read, so it decides the route before any navigation; unproven stays put.
+                    val openedRoute = if (intent.hermexOpensParentConversation()) {
+                        when (val opened = intent.openPushedParentConversation(container)) {
+                            is PushedParentOpening.Chat -> "chat/${Uri.encode(opened.sessionId)}"
+                            PushedParentOpening.Unresolved -> return@collect
+                        }
+                    } else {
+                        rawRoute
+                    }
+                    regularWidthDestinationRoute(openedRoute, usesRegularWidthShell)
                 }
                 if (route != null) {
                     val requestedServerId = intent.hermexServerId()
@@ -787,6 +805,59 @@ private fun Uri.hermexSessionId(): String? =
     sequenceOf("sessionId", "id", "session_id")
         .mapNotNull(::getQueryParameter)
         .firstOrNull { it.isNotBlank() }
+
+/**
+ * Whether this tap asks for the parent of a subagent's session (iOS
+ * `PushNotificationRouter.hermesDestination` sets `opensParent` from `is_subagent` and writes it
+ * as the `subagent=1` query item on the session link).
+ */
+internal fun Intent.hermexOpensParentConversation(): Boolean = data?.let { uri ->
+    uri.scheme == "hermes-agent" &&
+        (uri.host.equals("chat", ignoreCase = true) || uri.host.equals("session", ignoreCase = true)) &&
+        uri.getQueryParameter(RelayPushTap.SUBAGENT_PARAMETER) == RelayPushTap.SUBAGENT_VALUE
+} == true
+
+/** What a subagent's push resolved to before navigation. */
+internal sealed interface PushedParentOpening {
+    /** The conversation to open: the session that delegated to the pushed one, or the pushed one. */
+    data class Chat(val sessionId: String) : PushedParentOpening
+
+    /**
+     * Nothing this tap can prove how to open — no Profile has the key, more than one does, the
+     * parent ended in compression, or a read failed (iOS `HermesSessionLookup`'s `.gone`/
+     * `.ambiguous`/thrown error). The app stays where it is.
+     */
+    data object Unresolved : PushedParentOpening
+}
+
+/**
+ * Resolves a tapped subagent push to its conversation (iOS `HermesSessionLookup.resolve`), on
+ * the server the link names. The Profile is the one the preview wrote back; without one every
+ * Profile is read, exactly as iOS does with previews off.
+ *
+ * The server's saved connection is used whatever screen is open — the registry picks the
+ * account, never the active server — so a tap from a cold start resolves the same way.
+ */
+private suspend fun Intent.openPushedParentConversation(container: AppContainer): PushedParentOpening {
+    val sessionId = data?.hermexSessionId() ?: return PushedParentOpening.Unresolved
+    val serverId = hermexServerId() ?: return PushedParentOpening.Unresolved
+    val account = container.authRepository.servers.value.servers.firstOrNull { it.id == serverId }
+        ?: return PushedParentOpening.Unresolved
+    val baseUrl = account.urlString.toHttpUrlOrNull() ?: return PushedParentOpening.Unresolved
+    val resolver = RelayPushConversationResolver(HostRelayPushSessionSource(container.apiClient(baseUrl)))
+    val profile = data?.getQueryParameter("profile")
+    return try {
+        when (val target = resolver.resolve(sessionId, profile = profile, opensParent = true)) {
+            is RelayPushOpenTarget.Session -> PushedParentOpening.Chat(target.sessionId)
+            RelayPushOpenTarget.Unresolved -> PushedParentOpening.Unresolved
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        // A Profile that couldn't be read leaves the link unproven; nothing opens.
+        PushedParentOpening.Unresolved
+    }
+}
 
 private fun ShortcutDestination.sessionsRoute(action: String? = null, profile: String? = null): String {
     val supportedAction = supportedAction(action) ?: return "sessions"

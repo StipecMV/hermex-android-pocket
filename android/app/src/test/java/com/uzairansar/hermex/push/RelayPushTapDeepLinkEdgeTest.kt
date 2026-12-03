@@ -116,7 +116,7 @@ class RelayPushTapDeepLinkEdgeTest {
             mapOf("install_hash" to PushInstallHash.of(installKeyOne), "session_id" to "   ", "source" to "bot"),
         )
         assertNull(blankSession.sessionId)
-        assertFalse(blankSession.routesToBotSession)
+        assertFalse(blankSession.routesToSession)
         assertNull(RelayPushTap.destination(blankSession, pairings))
 
         // The relay may case the source; the wire value is lowercase.

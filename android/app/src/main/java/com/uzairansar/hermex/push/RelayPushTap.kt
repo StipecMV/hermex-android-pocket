@@ -10,8 +10,22 @@ import java.nio.charset.StandardCharsets
  * iOS could only learn the bot from inside the ciphertext, so its router had to open the
  * preview before a tap could navigate. Android carries `session_id` next to `sealed`, so the
  * destination survives a content-free banner and the tap still lands on the session.
+ *
+ * [opensParent] and [profile] mirror the two query items iOS puts on a session link
+ * (`HermesDeepLink.sessionURL`): a subagent's push names the child and opens the session that
+ * delegated to it (`subagent=1`), and a preview names the Profile the child lives in.
  */
-data class RelayPushDestination(val serverKey: String, val sessionId: String) {
+data class RelayPushDestination(
+    val serverKey: String,
+    val sessionId: String,
+    /** The push names a subagent: the chat screen opens the conversation that delegated to it. */
+    val opensParent: Boolean = false,
+    /**
+     * The Profile the preview wrote back: `""` is the host's default Profile (iOS leaves the
+     * value out for it), null when no preview opened and every Profile has to be read.
+     */
+    val profile: String? = null,
+) {
     /**
      * The route `Intent.hermexRoute()` resolves for `hermes-agent://chat?sessionId=…`, which
      * is the chat screen's navigation route. Encoded the way `android.net.Uri.encode` encodes,
@@ -22,12 +36,28 @@ data class RelayPushDestination(val serverKey: String, val sessionId: String) {
 
     /** The deep link the notification's content intent carries. */
     val uri: String
-        get() = "hermes-agent://chat?serverId=${RelayPushTap.encodeComponent(serverKey)}" +
-            "&sessionId=${RelayPushTap.encodeComponent(sessionId)}"
+        get() = buildString {
+            append("hermes-agent://chat?serverId=")
+            append(RelayPushTap.encodeComponent(serverKey))
+            append("&sessionId=")
+            append(RelayPushTap.encodeComponent(sessionId))
+            profile?.let { profile ->
+                append("&profile=")
+                append(RelayPushTap.encodeComponent(profile))
+            }
+            if (opensParent) append("&${RelayPushTap.SUBAGENT_PARAMETER}=${RelayPushTap.SUBAGENT_VALUE}")
+        }
+
+    /**
+     * Leaves the Profile out: a banner's content must never be printed, and a Profile name is
+     * the user's own copy (the preview test holds this).
+     */
+    override fun toString(): String =
+        "RelayPushDestination(serverKey=$serverKey, sessionId=$sessionId, opensParent=$opensParent)"
 }
 
 /**
- * Turns a relay payload into a deep link (iOS `PushNotificationRouter.botDestination`).
+ * Turns a relay payload into a deep link (iOS `PushNotificationRouter.link`).
  *
  * The server is picked by the pairing whose `sha256(install_key)` matches the payload, so a
  * tap can never land on another server's bot. One host reached through two configured
@@ -43,17 +73,28 @@ object RelayPushTap {
     private const val CHAT_HOST = "chat"
     private const val SERVER_PARAMETER = "serverId"
     private const val SESSION_PARAMETER = "sessionId"
+    private const val PROFILE_PARAMETER = "profile"
+
+    /** iOS `HermesDeepLink.subagentQueryItem`; the value it writes is `"1"`. */
+    internal const val SUBAGENT_PARAMETER = "subagent"
+    internal const val SUBAGENT_VALUE = "1"
     private const val KEEP = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
 
     fun destination(
         payload: RelayPushPayload,
         pairings: Map<String, PushPairing>,
         activeServerKey: String? = null,
+        profile: String? = null,
     ): RelayPushDestination? {
-        if (!payload.routesToBotSession) return null
+        if (!payload.routesToSession) return null
         val sessionId = payload.sessionId ?: return null
         val serverKey = matchingServerKey(payload, pairings, activeServerKey) ?: return null
-        return RelayPushDestination(serverKey, sessionId)
+        return RelayPushDestination(
+            serverKey = serverKey,
+            sessionId = sessionId,
+            opensParent = payload.opensParentConversation,
+            profile = profile,
+        )
     }
 
     /**
@@ -88,7 +129,14 @@ object RelayPushTap {
         }.toMap()
         val serverKey = parameters[SERVER_PARAMETER]?.takeIf { it.isNotBlank() } ?: return null
         val sessionId = parameters[SESSION_PARAMETER]?.takeIf { it.isNotBlank() } ?: return null
-        return RelayPushDestination(serverKey, sessionId)
+        return RelayPushDestination(
+            serverKey = serverKey,
+            sessionId = sessionId,
+            opensParent = parameters[SUBAGENT_PARAMETER] == SUBAGENT_VALUE,
+            // Present-but-empty is the host's default Profile, which is not the same as
+            // "no Profile" (every Profile is then read).
+            profile = parameters[PROFILE_PARAMETER],
+        )
     }
 
     /**
