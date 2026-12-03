@@ -72,6 +72,50 @@ class BotSeenTest {
         assertTrue(BotSeen.isUnread(bot("writer", lastActiveAt = 200.0), seen))
     }
 
+    @Test
+    fun seedingMarksANeverOpenedBotAtItsCurrentActivity() {
+        val seen = BotSeen.seed(listOf(bot("review", lastActiveAt = 500.0)), emptyMap())
+
+        assertEquals(mapOf("review" to 500.0), seen)
+        // The first roster read announces nothing; later activity is new again.
+        assertFalse(BotSeen.isUnread(bot("review", lastActiveAt = 500.0), seen))
+        assertTrue(BotSeen.isUnread(bot("review", lastActiveAt = 700.0), seen))
+    }
+
+    @Test
+    fun seedingKeepsTheMarkOfABotTheDeviceHasAlreadyRead() {
+        // A reload must not pull a watermark forward over activity the user has not seen.
+        val watermarks = mapOf("review" to 400.0)
+
+        val seen = BotSeen.seed(listOf(bot("review", lastActiveAt = 500.0)), watermarks)
+
+        assertEquals(watermarks, seen)
+        assertTrue(BotSeen.isUnread(bot("review", lastActiveAt = 500.0), seen))
+    }
+
+    @Test
+    fun seedingRefreshesOnlyTheBotTheUserCameBackFrom() {
+        val seen = BotSeen.seed(
+            bots = listOf(bot("review", lastActiveAt = 500.0), bot("writer", lastActiveAt = 900.0)),
+            watermarks = mapOf("review" to 400.0, "writer" to 800.0),
+            returnedFromId = "review",
+        )
+
+        // What the refreshed roster showed while the user was in `review` is seen once.
+        assertEquals(mapOf("review" to 500.0, "writer" to 800.0), seen)
+        assertFalse(BotSeen.isUnread(bot("review", lastActiveAt = 500.0), seen))
+        assertTrue(BotSeen.isUnread(bot("writer", lastActiveAt = 900.0), seen))
+    }
+
+    @Test
+    fun seedingLeavesBotsWithoutActivityAndMarksOutsideTheRosterAlone() {
+        val watermarks = mapOf("writer" to 100.0)
+
+        val seen = BotSeen.seed(listOf(bot("review")), watermarks)
+
+        assertEquals(watermarks, seen)
+    }
+
     private fun bot(id: String, lastActiveAt: Double? = null): BotSummary = BotSummary(
         id = id,
         name = id,

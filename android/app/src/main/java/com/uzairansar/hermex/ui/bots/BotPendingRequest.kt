@@ -1,13 +1,18 @@
 package com.uzairansar.hermex.ui.bots
 
 import com.uzairansar.hermex.transport.HermesServerFrame
+import kotlin.math.ceil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /**
  * A request that parks a bot's work until someone answers it (iOS `BotPendingRequest`,
@@ -44,6 +49,22 @@ sealed interface BotPendingRequest {
     data class DesktopTask(val task: BotDesktopTaskRequest) : BotPendingRequest {
         override val requestId: String get() = task.requestId
         override val isAnswerable: Boolean get() = false
+    }
+
+    /**
+     * A `manage_connections` operation: the bot asked to connect one or more apps, and the
+     * host holds the tool until every row is connected or skipped, Continue settles it, Stop
+     * interrupts it, or its deadline passes.
+     *
+     * It is an event plus an RPC, not a server request (iOS `BotPendingRequest.swift:349-543`):
+     * `connection.request` opens it, each `connection.update` carries the full snapshot again,
+     * the snapshot's `pending_connection` restores it, and `connection.respond` answers it by
+     * `op_id`. Nothing about it is cached. [BotConnectionOperation] is the whole of that
+     * contract; the event and RPC plumbing that produces one is #225's, so [BotServerRequest]
+     * never classifies a frame into this case — iOS doesn't either.
+     */
+    data class Connection(val operation: BotConnectionOperation) : BotPendingRequest {
+        override val requestId: String get() = operation.opId
     }
 }
 
@@ -112,9 +133,36 @@ data class BotApprovalRequest(
     val command: String?,
     /** Why the host flagged this action, from `description`. */
     val consequence: String?,
+    /** The host may include the tool's own folder, which takes precedence over session.info. */
+    val workingDirectory: String?,
     /** Server order, `once` first and `deny` last. Never empty. */
     val choices: List<Choice>,
+    /**
+     * What Allow session and Always allow would allowlist: `pattern_keys`, else
+     * `[pattern_key]`. Empty when the host sent neither.
+     */
+    val patternKeys: List<String>,
+    /**
+     * The gated tool, when the host names it. Absent at the pin, where a plugin rule carries
+     * its tool in the key or the command instead.
+     */
+    val toolName: String?,
 ) {
+    /**
+     * What Allow session and Always allow cover on this bot's Profile, or null when Allow
+     * session isn't offered (a smart-denied prompt, or a room approval's once and deny)
+     * (iOS `BotApprovalRequest.scopeLine`, `BotPendingRequest.swift:104-112`).
+     */
+    val scopeLine: ApprovalScope.Line?
+        get() = ApprovalScope.line(
+            keys = patternKeys,
+            description = consequence,
+            command = command,
+            toolName = toolName,
+            offersSession = choices.contains(Choice.Session),
+            offersAlways = choices.contains(Choice.Always),
+        )
+
     /** The host's wire vocabulary for `approval.respond`'s `choice`. */
     enum class Choice(val wire: String) {
         Once("once"),
@@ -139,14 +187,14 @@ data class BotApprovalRequest(
         fun fromJson(json: JsonElement?): BotApprovalRequest? {
             val payload = json as? JsonObject ?: return null
             val id = payload.text("request_id") ?: return null
-            val choices = when (val offered = payload["choices"]) {
-                is JsonArray -> {
-                    // A present `choices` is the host speaking, and nothing may be added
-                    // to what it offered. If a newer host renames the lot so none of it
-                    // parses, Deny is the only thing left that is safe to offer:
-                    // rebuilding here would invent an Always allow the host never
-                    // sanctioned.
-                    val parsed = offered.mapNotNull { element ->
+            val present = payload["choices"]
+            val choices = when {
+                // A present `choices` is the host speaking, and nothing may be added to what
+                // it offered. If a newer host renames the lot so none of it parses, Deny is
+                // the only thing left that is safe to offer: rebuilding here would invent an
+                // Always allow the host never sanctioned.
+                present is JsonArray -> {
+                    val parsed = present.mapNotNull { element ->
                         (element as? JsonPrimitive)?.contentOrNull?.let(Choice::fromWire)
                     }
                     when {
@@ -155,6 +203,10 @@ data class BotApprovalRequest(
                         else -> parsed + Choice.Deny
                     }
                 }
+
+                // Present but not a list (null, a string, an object): not an older host, so
+                // nothing is rebuilt and Deny is the only safe offer.
+                payload.containsKey("choices") -> listOf(Choice.Deny)
 
                 else -> {
                     // Only an absent `choices` is an older host; rebuild what it would send.
@@ -168,11 +220,20 @@ data class BotApprovalRequest(
                     }
                 }
             }
+            val keys = (payload["pattern_keys"] as? JsonArray).orEmpty()
+                .mapNotNull { element ->
+                    val primitive = element as? JsonPrimitive ?: return@mapNotNull null
+                    if (!primitive.isString) return@mapNotNull null
+                    primitive.content.trim().takeIf(String::isNotEmpty)
+                }
             return BotApprovalRequest(
                 requestId = id,
                 command = payload.text("command"),
                 consequence = payload.text("description"),
+                workingDirectory = payload.text("cwd"),
                 choices = choices,
+                patternKeys = keys.ifEmpty { listOfNotNull(payload.text("pattern_key")) },
+                toolName = payload.text("tool_name"),
             )
         }
     }
@@ -378,9 +439,10 @@ data class BotCredentialRequest(
  * terminal scrollback, the OS window beneath it, its preview pane.
  *
  * Nobody types an answer to these, on the phone or at the Mac. Each carries a host-side
- * deadline — 30s for the reads, 45s for the preview and tour, ten minutes for an MCP
- * setup — after which the tool takes an empty answer and the bot carries on. So the
- * phone reports the wait rather than sending anyone to a desk they are not sitting at.
+ * deadline — 30s for the reads, 45s for the preview and tour — after which the tool takes an
+ * empty answer and the bot carries on. So the phone reports the wait rather than sending
+ * anyone to a desk they are not sitting at. MCP work is not one of these: it is a
+ * `manage_connections` operation, an event plus an RPC (iOS `BotConnectionOperation`).
  */
 data class BotDesktopTaskRequest(
     val kind: Kind,
@@ -391,7 +453,6 @@ data class BotDesktopTaskRequest(
         Tour("tour"),
         TerminalRead("terminal.read"),
         WindowRead("window.read"),
-        McpSetup("mcp.setup"),
         PreviewRead("preview.read"),
         PreviewAct("preview.act"),
         ;
@@ -404,24 +465,291 @@ data class BotDesktopTaskRequest(
                 PreviewRead -> "This bot is reading the preview pane on the Mac."
                 PreviewAct -> "This bot is using the preview pane on the Mac."
                 Tour -> "This bot is running a tour in Hermes Desktop."
-                McpSetup -> "This bot is waiting for an MCP server to be set up in Hermes Desktop."
             }
-
-        /** True for the one kind that needs someone at the Mac to finish its setup. */
-        val needsSomeoneAtTheMac: Boolean get() = this == McpSetup
 
         val detail: String
-            get() = if (needsSomeoneAtTheMac) {
-                "Hermes Desktop walks someone through this on the Mac. Skip it here and the " +
-                    "bot carries on without the server."
-            } else {
-                "Hermes Desktop answers this by itself, and the bot carries on without it if " +
-                    "it cannot. There is nothing to do here or at the Mac."
-            }
+            get() = "Hermes Desktop answers this by itself, and the bot carries on without it " +
+                "if it cannot. There is nothing to do here or at the Mac."
 
         companion object {
             fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }
         }
+    }
+}
+
+/**
+ * A `manage_connections` operation: one or more apps the bot asked for, and the host's
+ * running snapshot of them (iOS `BotConnectionOperation`, `BotPendingRequest.swift:349-543`).
+ *
+ * Every frame is the whole snapshot, so [applying] keeps only a newer one; [Answer] is what
+ * `connection.respond` sends. It is an event plus an RPC, never a server request.
+ */
+data class BotConnectionOperation(
+    val opId: String,
+    /** The host's write counter for this operation. A frame that is not newer is older. */
+    val seq: Int,
+    /** The host's deadline, epoch milliseconds; the card counts whole minutes to it. */
+    val deadlineMillis: Long,
+    val isSettled: Boolean,
+    /** Server order, one row per name. */
+    val targets: List<Target>,
+) {
+    /** One value an MCP install still needs; the card draws a field for each. */
+    data class EnvField(
+        val name: String,
+        val isRequired: Boolean,
+        val isSecret: Boolean,
+        /**
+         * The catalog's value for a non-secret field. The field starts with it, as on
+         * Desktop, because the host never fills a default in by itself.
+         */
+        val defaultValue: String?,
+        val prompt: String?,
+    ) {
+        /** What the field holds: the user's edit, else the default it starts with. */
+        fun valueIn(values: Map<String, String>): String = values[name] ?: defaultValue.orEmpty()
+
+        companion object {
+            fun from(json: JsonElement?): EnvField? {
+                val item = json as? JsonObject ?: return null
+                val name = item.text("name") ?: return null
+                return EnvField(
+                    name = name,
+                    // Absent means the host's own defaults: required, and masked to be safe.
+                    isRequired = item.flag("required") != false,
+                    isSecret = item.flag("secret") != false,
+                    defaultValue = if (item.flag("secret") == false) item.text("default") else null,
+                    prompt = item.text("prompt"),
+                )
+            }
+        }
+    }
+
+    /**
+     * One app the bot asked for. A value this build does not recognize keeps its row
+     * readable but offers nothing, since the phone cannot tell what it permits.
+     */
+    data class Target(
+        val name: String,
+        val kind: Kind?,
+        val action: Action?,
+        val state: State?,
+        val detail: String?,
+        val instructions: String?,
+        val discoveryError: String?,
+        val connectUrl: String?,
+        val requiredEnv: List<EnvField>,
+    ) {
+        enum class Kind(val wire: String) {
+            Connector("connector"),
+            Mcp("mcp"),
+            ;
+
+            companion object {
+                fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }
+            }
+        }
+
+        enum class Action(val wire: String) {
+            Authorize("authorize"),
+            Connect("connect"),
+            Enable("enable"),
+            Install("install"),
+            Reconnect("reconnect"),
+            ;
+
+            companion object {
+                fun fromWire(value: String): Action? = entries.firstOrNull { it.wire == value }
+            }
+        }
+
+        enum class State(val wire: String) {
+            Pending("pending"),
+            Initiated("initiated"),
+            Connected("connected"),
+            Skipped("skipped"),
+            Failed("failed"),
+            Expired("expired"),
+            Unavailable("unavailable"),
+            NotConnected("not_connected"),
+            ;
+
+            companion object {
+                fun fromWire(value: String): State? = entries.firstOrNull { it.wire == value }
+            }
+        }
+
+        /**
+         * The host lets the user skip any row still open: pending, started, failed or
+         * expired. Connected and skipped rows are already resolved.
+         */
+        val canSkip: Boolean
+            get() = kind != null && action != null &&
+                state in setOf(State.Pending, State.Initiated, State.Failed, State.Expired)
+
+        /**
+         * A managed connector's vendor sign-in. It finishes in the browser and the host
+         * notices the new account by itself, so the phone sends nothing back. Only an https
+         * link opens: a failed or expired row's link is dead.
+         */
+        val linkToOpen: String?
+            get() {
+                if (kind != Kind.Connector || action == null) return null
+                if (state != State.Pending && state != State.Initiated) return null
+                val url = connectUrl ?: return null
+                return url.takeIf { schemeOf(it) == "https" }
+            }
+
+        /**
+         * An MCP sign-in, which redirects to a listener on the host's own loopback. A phone
+         * browser dead-ends there, so it never gets the link.
+         */
+        val finishesOnTheMac: Boolean
+            get() {
+                if (kind != Kind.Mcp) return false
+                if (action != Action.Authorize && connectUrl == null) return false
+                return state == State.Pending || state == State.Initiated || state == State.Failed
+            }
+
+        /**
+         * An MCP enable or install the phone approves, sending a value for each
+         * [requiredEnv] field. A failed one runs again with the new values.
+         */
+        val canConnect: Boolean
+            get() = kind == Kind.Mcp &&
+                (action == Action.Enable || action == Action.Install) &&
+                connectUrl == null &&
+                (state == State.Pending || state == State.Failed)
+
+        /**
+         * The values Connect sends for what the fields hold: trimmed, and an emptied field
+         * left out.
+         */
+        fun env(values: Map<String, String>): Map<String, String> = requiredEnv
+            .mapNotNull { field ->
+                val value = field.valueIn(values).trim()
+                if (value.isEmpty()) null else field.name to value
+            }
+            .toMap()
+
+        /**
+         * True when this row connects with [env]: every required field filled, no field it
+         * did not declare, and no empty value.
+         */
+        fun accepts(env: Map<String, String>): Boolean {
+            if (!canConnect) return false
+            val declared = requiredEnv.map { it.name }.toSet()
+            return declared.containsAll(env.keys) &&
+                env.values.none { it.isEmpty() } &&
+                requiredEnv.all { !it.isRequired || env.containsKey(it.name) }
+        }
+
+        companion object {
+            fun from(json: JsonElement?): Target? {
+                val item = json as? JsonObject ?: return null
+                val name = item.text("name") ?: return null
+                return Target(
+                    name = name,
+                    kind = item.text("kind")?.let(Kind::fromWire),
+                    action = item.text("action")?.let(Action::fromWire),
+                    state = item.text("state")?.let(State::fromWire),
+                    detail = item.text("detail"),
+                    instructions = item.text("instructions"),
+                    discoveryError = item.text("discovery_error"),
+                    connectUrl = item.text("connect_url"),
+                    requiredEnv = (item["required_env"] as? JsonArray).orEmpty().mapNotNull(EnvField::from),
+                )
+            }
+        }
+    }
+
+    /** One row's answer, or Continue, on its way to `connection.respond`. */
+    sealed interface Answer {
+        data class Connect(val target: String, val env: Map<String, String>) : Answer
+        data class Skip(val target: String) : Answer
+
+        /** Settles the whole operation now; unresolved rows become `not_connected`. */
+        data object ContinueWithout : Answer
+
+        /** True when the row on screen offers this answer, with every required value filled. */
+        fun isOffered(by: BotConnectionOperation): Boolean = when (this) {
+            ContinueWithout -> true
+            is Skip -> by.targets.firstOrNull { it.name == target }?.canSkip == true
+            is Connect -> by.targets.firstOrNull { it.name == target }?.accepts(env) == true
+        }
+
+        /** The `result` object: one row per answer, or only `settled_by`. */
+        fun result(): JsonObject = when (this) {
+            is Connect -> buildJsonObject {
+                put(
+                    "targets",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("name", target)
+                                put("status", "approved")
+                                if (env.isNotEmpty()) {
+                                    put("env", buildJsonObject { env.forEach { (name, value) -> put(name, value) } })
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+
+            is Skip -> buildJsonObject {
+                put(
+                    "targets",
+                    buildJsonArray {
+                        add(buildJsonObject { put("name", target); put("status", "skipped") })
+                    },
+                )
+            }
+
+            ContinueWithout -> buildJsonObject { put("settled_by", "continue") }
+        }
+    }
+
+    /**
+     * This operation after [frame]: every frame is the full snapshot, so a newer one
+     * replaces it whole. An older or equal counter, or another operation's frame, changes
+     * nothing.
+     */
+    fun applying(frame: BotConnectionOperation): BotConnectionOperation =
+        if (frame.opId == opId && frame.seq > seq) frame else this
+
+    companion object {
+        /**
+         * Reads `connection.request`, a `connection.update` or `pending_connection`. Null
+         * without an id, a counter, a deadline or any readable row: there is nothing a card
+         * could address, and the bot shows as blocked without one.
+         */
+        fun fromJson(json: JsonElement?): BotConnectionOperation? {
+            val payload = json as? JsonObject ?: return null
+            val opId = payload.text("op_id") ?: return null
+            val seq = payload.int("seq") ?: return null
+            val deadline = (payload["deadline_at"] as? JsonPrimitive)?.doubleOrNull ?: return null
+            if (!deadline.isFinite() || deadline <= 0) return null
+            val seen = mutableSetOf<String>()
+            val targets = (payload["targets"] as? JsonArray).orEmpty()
+                .mapNotNull(Target::from)
+                .filter { seen.add(it.name) }
+            if (targets.isEmpty()) return null
+            return BotConnectionOperation(
+                opId = opId,
+                seq = seq,
+                deadlineMillis = (deadline * 1000).toLong(),
+                isSettled = payload.flag("settled") == true,
+                targets = targets,
+            )
+        }
+
+        /**
+         * Whole minutes left before the host's deadline, never below one: the card stays
+         * until the settled frame, which the deadline itself produces.
+         */
+        fun minutesLeft(untilMillis: Long, nowMillis: Long): Int =
+            maxOf(1, ceil((untilMillis - nowMillis) / 60_000.0).toInt())
     }
 }
 
@@ -511,3 +839,8 @@ internal fun JsonObject.flag(key: String): Boolean? {
 
 /** Read an integer the host answered, or null for anything that is not one. */
 internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+
+/** A URL's scheme, lowercased, without pulling the Android framework into a pure model. */
+private val URL_SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.\\-]*):")
+
+internal fun schemeOf(url: String): String? = URL_SCHEME.find(url)?.groupValues?.get(1)?.lowercase()

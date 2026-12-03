@@ -413,7 +413,31 @@ data class ChatUiState(
     val openSessionId: String? = null,
     val notice: String? = null,
     val error: String? = null,
+    /**
+     * How the last host turn failed (iOS `HermesChatActivity.failure`): from its
+     * `message.complete`, and gone once the next turn starts. Nil after a success or a Stop.
+     */
+    val turnOutcome: HermesTurnOutcome? = null,
+    /**
+     * What only a live `message.complete` carries (iOS `HermesChatActivity.notice`): the
+     * provider's billing page and the host's own warning. It can arrive on a successful turn.
+     */
+    val turnNotice: HermesTurnOutcome? = null,
 ) {
+    /**
+     * Whether the outcome row draws at all (iOS `hermesTurnOutcome`): a failure, or the live
+     * notice's warning. A billing link alone has no card without a failure.
+     */
+    val showsTurnOutcome: Boolean
+        get() = turnOutcome != null || turnNotice?.warning != null
+
+    /**
+     * Whether the row's Retry acts now (iOS `mayRetryHermesTurn`): idle, not on the cached copy,
+     * and not already running a session action.
+     */
+    val mayRetryTurn: Boolean
+        get() = !isStreaming && !isViewingCachedData && !isRunningSessionAction
+
     /** The running turn's open plan, pinned above the composer (iOS `pinnedPlan`). */
     val pinnedPlan: ChatPlan?
         get() = plan?.takeIf { isStreaming && planTurnIsCurrentTurn && !it.isFinished }
@@ -703,7 +727,15 @@ class ChatViewModel internal constructor(
     fun applyHostServerRequest(frame: HermesServerFrame.ServerRequest) {
         val request = BotServerRequest.from(frame) ?: return
         if (request.sessionId != activeHostSessionId) return
-        val pending = request.pending ?: return
+        // All four card kinds arrive this way: iOS `HermesCanonicalPrompts.envelope` projects a
+        // canonical `approval.request` / `clarify.request` into exactly this server-request
+        // shape, so `HermesChatRequests.open` has one list and one card path for every prompt,
+        // legacy or canonical. A connection operation is an event plus an RPC, never a server
+        // request (iOS `BotServerRequest` never classifies a frame into one either).
+        val pending = when (val card = request.pending) {
+            is BotPendingRequest.Connection, null -> return
+            else -> card
+        }
         _state.update {
             it.copy(
                 pendingServerRequest = request,
@@ -962,6 +994,9 @@ class ChatViewModel internal constructor(
                         liveToolActivity = null,
                         notice = null,
                         error = null,
+                        // A turn started: the last turn's outcome goes (iOS `turnDidStart`).
+                        turnOutcome = null,
+                        turnNotice = null,
                     ).withPlanState()
                 }
             }
@@ -993,6 +1028,10 @@ class ChatViewModel internal constructor(
         val failed = change.outcome == HostTurnOutcome.Failed
         // A failed turn's text is its error unless the host marked it a partial reply.
         if (!failed && reply != null) upsertStreamingAssistant(reply)
+        // How the turn ended (iOS `turnDidComplete`): a failure from the same frame, and the
+        // billing link and warning only a live `message.complete` carries.
+        val failure = if (failed) HermesTurnOutcome.failure(change.payload) else null
+        val notice = HermesTurnOutcome.completion(change.payload)
         _state.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
@@ -1007,7 +1046,11 @@ class ChatViewModel internal constructor(
                 liveReasoning = "",
                 liveToolActivity = null,
                 notice = null,
-                error = if (failed) reply ?: HOST_TURN_FAILED_MESSAGE else null,
+                // The outcome row carries a failed turn's error itself; the banner is the
+                // fallback for a failure the host did not describe.
+                error = if (failed && failure == null) reply ?: HOST_TURN_FAILED_MESSAGE else null,
+                turnOutcome = failure,
+                turnNotice = notice,
             )
         }
     }

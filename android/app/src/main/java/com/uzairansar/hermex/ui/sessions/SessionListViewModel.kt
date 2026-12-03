@@ -675,18 +675,40 @@ class SessionListViewModel(
      * would have to ask the host for the chat itself. A host that refuses the call, or a server
      * with no socket, leaves the roster as it is; a tap then reads `session.list{profile}` and
      * refuses if that names no chat (#205).
+     *
+     * This is also the roster read that seeds the seen marks (`BotSeen.seed`), because only these
+     * rows carry `lastActiveAt`; iOS does the same in `reload` (`BotInbox.swift:669-675`).
      */
     fun refreshBotChats() {
         val source = botCanonicalSessions ?: return
         botCanonicalJob?.cancel()
         botCanonicalJob = viewModelScope.launch {
+            // The latch names the bot the user is in, or just came back from; it is read before
+            // the socket call because the roster's return effect may clear it while this read
+            // is in flight, and this read is the one that owns the refreshed activity.
+            val returnedFrom = _state.value.returnedFromBotId
             val canonical = runSuspendCatching { source.canonicalSessions() }
                 .getOrNull()
                 .orEmpty()
             if (canonical.isEmpty()) return@launch
-            _state.update {
-                it.copy(profileOptions = BotRoster.withCanonicalChats(it.profileOptions, canonical))
+            val rows = BotRoster.withCanonicalChats(_state.value.profileOptions, canonical)
+            val current = _state.value.botSeen
+            // A `lastActiveAt` this roster reports is new only when no mark exists yet, so a
+            // mark the user has already read past is never pulled forward over their unread dot.
+            val seen = BotSeen.seed(
+                bots = BotRoster.fromProfiles(rows),
+                watermarks = current,
+                returnedFromId = returnedFrom,
+            )
+            _state.update { state ->
+                state.copy(
+                    profileOptions = rows,
+                    botSeen = seen,
+                    // iOS clears `returnedFrom` after the read; a bot opened since keeps its latch.
+                    returnedFromBotId = state.returnedFromBotId.takeUnless { it == returnedFrom },
+                )
             }
+            if (seen != current) persistBotSeen(seen)
         }
     }
 

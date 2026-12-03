@@ -111,6 +111,13 @@ fun BotPendingRequestCard(
                     canStop = canStop,
                     onStop = onStop,
                 )
+
+                // A connection operation is an event plus an RPC (`connection.respond`), not a
+                // server request: nothing produces one for this card today, and its rows are
+                // answered by the connection surface #225 owns (iOS
+                // `HermesConnectionRequestBody`). The model is complete so that surface can
+                // render it without reshaping the type.
+                is BotPendingRequest.Connection -> Unit
             }
             resolution?.let { verdict ->
                 Text(
@@ -147,6 +154,16 @@ private fun BotApprovalBody(
                 .horizontalScroll(rememberScrollState())
                 .testTag("bot_request_command"),
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        )
+    }
+    // What Allow session and Always allow cover, absent when neither is offered (iOS
+    // `BotPendingRequestCard.swift:145-150`).
+    approval.scopeLine?.let { scope ->
+        Text(
+            localizedStringFormat(scope.template, *scope.arguments.toTypedArray()),
+            modifier = Modifier.testTag("bot_approval_scope"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     // Two per row, in the host's order, so Allow once and Deny stay reachable without the
@@ -382,13 +399,7 @@ private fun BotDesktopTaskBody(
     onStop: () -> Unit,
 ) {
     BotRequestHeader(
-        title = localizedString(
-            if (task.kind.needsSomeoneAtTheMac) {
-                "Waiting on Hermes Desktop"
-            } else {
-                "Hermes Desktop is handling this"
-            },
-        ),
+        title = localizedString("Hermes Desktop is handling this"),
         identity = identity,
     )
     Text(localizedString(task.kind.title), style = MaterialTheme.typography.bodyMedium)

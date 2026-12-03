@@ -99,6 +99,55 @@ class BotPendingRequestTest {
         )
     }
 
+    /**
+     * A present `choices` that is not a list is not an older host: the phone offers nothing
+     * the host did not sanction, so Deny is the only safe answer (issue #243).
+     */
+    @Test
+    fun aPresentChoicesThatIsNotAListOffersOnlyDeny() {
+        listOf("\"once\"", "null", "7", "{\"wire\":\"always\"}", "true").forEach { choices ->
+            val request = approval(
+                """{"request_id":"req-11","command":"rm -rf /","allow_permanent":true,
+                   "allow_session":true,"smart_denied":false,"choices":$choices}""",
+            )
+
+            assertEquals(choices, listOf(BotApprovalRequest.Choice.Deny), request?.choices)
+        }
+    }
+
+    /** `pattern_keys` wins; an older host's single `pattern_key` is the same one-element list. */
+    @Test
+    fun approvalKeepsTheKeysItsAllowsWouldWrite() {
+        val plural = approval(
+            """{"request_id":"a","pattern_keys":["rm -rf build ","git push"],"pattern_key":"ignored"}""",
+        )
+        assertEquals(listOf("rm -rf build", "git push"), plural?.patternKeys)
+
+        val single = approval("""{"request_id":"a","pattern_key":"  rm -rf build  "}""")
+        assertEquals(listOf("rm -rf build"), single?.patternKeys)
+        // The host sent neither, so there is nothing to allowlist.
+        assertEquals(emptyList<String>(), approval("""{"request_id":"a"}""")?.patternKeys)
+        // Blank and non-string keys are dropped rather than allowlisted.
+        assertEquals(
+            listOf("rm -rf build"),
+            approval("""{"request_id":"a","pattern_keys":[" ",7,null,"rm -rf build"]}""")?.patternKeys,
+        )
+    }
+
+    @Test
+    fun approvalCarriesTheToolNameAndFolderTheHostSent() {
+        val request = approval(
+            """{"request_id":"a","cwd":" /Users/dev/project ","tool_name":"  mcp__files__write ",
+               "pattern_keys":["plugin_rule:custom"]}""",
+        )
+
+        assertEquals("/Users/dev/project", request?.workingDirectory)
+        assertEquals("mcp__files__write", request?.toolName)
+        // A blank field is absent, not an empty string the card would draw.
+        assertNull(approval("""{"request_id":"a","cwd":"   ","tool_name":""}""")?.workingDirectory)
+        assertNull(approval("""{"request_id":"a","cwd":"   ","tool_name":""}""")?.toolName)
+    }
+
     @Test
     fun approvalWithoutARequestIdIsNotShown() {
         assertNull(approval("""{"command":"rm -rf /"}"""))
