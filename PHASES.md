@@ -239,3 +239,24 @@ closed issues still carried live status labels (#146/#153/#158 `status:doing`,
 blocked on #147, #53/#62 on #181. **Next:** rebase PR **#185** (re-vendor #181) — the only
 CONFLICTING PR and the critical path to 2.2.0; merge the six mergeable PRs
 (#182/#183/#184/#187/#188/#190). Do not redo merged rows.
+
+**Tick 41 (2026-12-03 02:05, job A):** tick 40 died on a provider balance error mid-flight, so
+its children's work was finished here instead of restarted. Committed and opened what was
+already written: **#182** (#176 — `HermesApiClient.hostStatus` body-classifies only a 401,
+403/5xx throw `ApiError.Http`; measured `AuthRepositoryTest` green, tester PASS), **#183**
+(#177 — `MoveJournalAppender` mutex; its new 3-chat regression test failed on a fixture gap —
+`Fixtures.init` registered reads for A and B only — fixed in `4f0d0c1`, `MoveToHermesRunnerTest`
+14/14), **#187** (#174 — gateway `profiles.list {include_sessions:true}` canonical chat),
+**#188** (#154 — persona editor reachable from the roster, save over `profiles.configure`),
+**#185** (#181 — re-vendor executed: 787 files, 3,267 xcstrings keys, 125 endpoints, gates
+re-baselined; merged `origin/master` into the branch and resolved `PHASES.md` so the PR is
+mergeable again), **#191** (#147 — Move screen, draft: state/VM tests still missing, full
+suite not run) and **#192** (#155 — bot model sheet, draft: four JVM test classes still
+missing). **#190** holds the tick-41 architecture briefs (Move metadata-only caveat, the
+`session.list {profile}` deep-link contract, bot-editor shapes) and **#184** the tick-41
+verification (master `3f25ed6e` = 196 classes / 1393 tests / 0 failures, lint 0, all gates
+exit 0; #158/#159 wiring verified, residual seams: `HermesSocketMoveCalls`,
+`HermesSocketHostTransport.forPageToken`). Issues #147/#154/#155/#174/#176/#177/#181 moved
+`status:todo` → `status:review`. **Next tick:** merge the green PRs (#184/#185/#187/#188/#190
+first, then #182/#183), then finish #191's and #192's tests, then #160–#163 one slice each.
+Do not redo merged rows; #55 unblocks only after #147 merges, #53/#62 after #181 (#185).
