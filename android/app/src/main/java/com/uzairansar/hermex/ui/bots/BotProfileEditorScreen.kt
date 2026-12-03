@@ -46,8 +46,8 @@ import kotlinx.coroutines.launch
  * titles the row prints (iOS `modelGroups`); [onEditModel] is null when no socket can carry the
  * write, which draws the row as a read-only summary.
  *
- * The avatar photo, skills, toolsets and MCP sections are later slices, so this sheet shows what
- * it can actually write rather than a control that would do nothing.
+ * The avatar photo is the remaining slice, so this sheet shows what it can actually write rather
+ * than a control that would do nothing.
  *
  * The roster opens it with `rememberBotProfileEditorState(BotProfileSeed.from(row)!!, wire)`;
  * [wire] is the editor's own `HostProfileSession` — a `HermesSocketProfileCalls` over a host
@@ -219,6 +219,19 @@ private fun EditorFields(
         value = BotModelLabels.modelName(model, catalog.models) ?: "\u2014",
         onClick = onEditModel,
     )
+
+    // iOS `BotProfileEditorView.swift:129-134`: three disclosure rows, one picker each.
+    SectionLabel(localizedString("Capabilities"))
+    BotCapabilitiesSection(
+        skills = ui.skills,
+        toolsets = ui.toolsets,
+        mcpServers = ui.mcpServers,
+        enabled = enabled,
+        onEnabled = state::setEnabled,
+    )
+    FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Skills])
+    FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Toolsets])
+    FieldOutcome(ui.outcomes[BotProfileEditorState.Field.McpServers])
 }
 
 @Composable

@@ -67,7 +67,42 @@ object HermesProfileCalls {
             instructions = payload.text("soul").orEmpty(),
             modelId = model?.text("default")?.takeIf { it.isNotEmpty() },
             modelProvider = model?.text("provider")?.takeIf { it.isNotEmpty() },
+            skills = capabilities(payload["skills"]),
+            toolsets = capabilities(payload["toolsets"], label = "label") { row ->
+                // iOS `BotProfileDetails` prints a toolset's description and tool count as
+                // "description · count", dropping whichever half the host omitted.
+                listOfNotNull(row.text("description"), (row["tool_count"] as? JsonPrimitive)?.intOrNull?.toString())
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" · ")
+            },
+            mcpServers = capabilities(payload["mcp_servers"]) { row -> row.text("transport") },
         )
+    }
+
+    /**
+     * One of `profiles.describe`'s capability lists (iOS `BotProfileDetails.capabilities`):
+     * the row's `name` is the id every write addresses, the first occurrence of an id wins,
+     * and a row without a usable name is skipped rather than written back nameless. `enabled`
+     * is true unless the host explicitly said false, exactly as iOS reads `.flag != false`.
+     */
+    private fun capabilities(
+        payload: JsonElement?,
+        label: String = "name",
+        detail: (JsonObject) -> String? = { null },
+    ): List<HermesProfileCapability> {
+        val rows = payload as? JsonArray ?: return emptyList()
+        val seen = mutableSetOf<String>()
+        return rows.mapNotNull { element ->
+            val row = element as? JsonObject ?: return@mapNotNull null
+            val id = row.text("name") ?: return@mapNotNull null
+            if (!seen.add(id)) return@mapNotNull null
+            HermesProfileCapability(
+                id = id,
+                name = row.text(label) ?: id,
+                detail = detail(row)?.takeIf { it.isNotEmpty() },
+                enabled = row["enabled"].flag() != false,
+            )
+        }
     }
 
     /**
@@ -94,6 +129,10 @@ object HermesProfileCalls {
 
 /**
  * One Profile's persona as `profiles.describe` answered it. `instructions` is the host's `soul`.
+ *
+ * `skills`, `toolsets` and `mcp_servers` are the Capabilities section's three lists, each row
+ * shaped as iOS `BotProfileCapability`: the canonical `id` a write names, the display `name`,
+ * an optional `detail` line and whether the host currently grants it.
  */
 data class HermesProfileDetails(
     val name: String,
@@ -101,6 +140,17 @@ data class HermesProfileDetails(
     val instructions: String,
     val modelId: String? = null,
     val modelProvider: String? = null,
+    val skills: List<HermesProfileCapability> = emptyList(),
+    val toolsets: List<HermesProfileCapability> = emptyList(),
+    val mcpServers: List<HermesProfileCapability> = emptyList(),
+)
+
+/** One grantable capability (iOS `BotProfileCapability`), read from `profiles.describe`. */
+data class HermesProfileCapability(
+    val id: String,
+    val name: String,
+    val detail: String? = null,
+    val enabled: Boolean = true,
 )
 
 /**
