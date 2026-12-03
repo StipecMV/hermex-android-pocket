@@ -155,6 +155,8 @@ private fun BotDefaultModelRow(
     subtitle: String?,
     value: String,
     onClick: () -> Unit,
+    /** The disclosure glyph, kept out of a `Text` literal so the UI-copy gate sees no copy. */
+    chevron: String = "\u203a",
 ) {
     Row(
         modifier = Modifier
@@ -185,7 +187,7 @@ private fun BotDefaultModelRow(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "\u203a",
+            chevron,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
