@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.push
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -291,6 +295,94 @@ class PushDeviceRegistrarTest {
             "the app instance id is 32 lowercase hex characters",
             PushAppInstance.isWellFormed(secrets.values.getValue(PushAppInstanceStore.STORAGE_KEY)),
         )
+    }
+
+    @Test
+    fun aDelayedRefreshCannotOverwriteANewerAcceptedToken() = runBlocking {
+        val rig = rig()
+        val slow = SlowRelay(rig.relay, blockedToken = "tok-refresh")
+        val registrar = PushDeviceRegistrar(store = rig.store, relay = slow, identity = identity())
+        registrar.register("server", pairing(), "tok-1")
+
+        // The messaging path's refresh dies mid-call (a slow relay), exactly like a token
+        // rotation arriving while the connection screen enables push.
+        val refreshing = launch(start = CoroutineStart.UNDISPATCHED) { registrar.refresh("tok-refresh") }
+        slow.awaitBlocked()
+        val enabling = launch(start = CoroutineStart.UNDISPATCHED) {
+            registrar.register("server", rig.store.pairing("server")!!, "tok-newer")
+        }
+        slow.release()
+        joinAll(refreshing, enabling)
+
+        assertEquals(
+            "the newer token the user just enabled must be the one left stored",
+            "tok-newer",
+            rig.store.pairing("server")?.registeredToken,
+        )
+        assertEquals(
+            "the delayed refresh ran first, so it cannot land after the newer accepted token",
+            listOf("tok-refresh", "tok-newer"),
+            rig.relay.registrations.map { it.token }.filter { it != "tok-1" },
+        )
+    }
+
+    @Test
+    fun aTeardownSeesTheTokenADelayedRefreshJustStored() = runBlocking {
+        val rig = rig()
+        val slow = SlowRelay(rig.relay, blockedToken = "tok-2")
+        val registrar = PushDeviceRegistrar(store = rig.store, relay = slow, identity = identity())
+        registrar.register("server", pairing(), "tok-1")
+
+        val refreshing = launch(start = CoroutineStart.UNDISPATCHED) { registrar.refresh("tok-2") }
+        slow.awaitBlocked()
+        val forgetting = launch(start = CoroutineStart.UNDISPATCHED) { registrar.forget("server") }
+        slow.release()
+        joinAll(refreshing, forgetting)
+
+        assertNull(
+            "a teardown cannot be resurrected by the refresh it waited for",
+            rig.store.pairing("server"),
+        )
+        assertTrue(
+            "and the token that refresh stored is retired too, not left buzzing",
+            rig.relay.devices.isEmpty(),
+        )
+        assertTrue(
+            "the teardown deleted the token it saw after the refresh wrote it",
+            rig.relay.deletions.any { it.token == "tok-2" },
+        )
+    }
+
+    /**
+     * A relay whose registration for [blockedToken] hangs until [release], so a test can hold
+     * one registration mid-flight and start the competing write behind it.
+     */
+    private class SlowRelay(
+        private val inner: FakeRelay,
+        private val blockedToken: String,
+    ) : PushRelayRegistering {
+        private val blocked = CompletableDeferred<Unit>()
+        private val gate = CompletableDeferred<Unit>()
+
+        /** Returns once a registration for [blockedToken] is inside the relay, still hanging. */
+        suspend fun awaitBlocked() = blocked.await()
+
+        fun release() = gate.complete(Unit)
+
+        override suspend fun registerDevice(
+            token: String,
+            identity: PushDeviceIdentity,
+            pairing: PushPairing,
+        ): PushRelayCall {
+            if (token == blockedToken) {
+                blocked.complete(Unit)
+                gate.await()
+            }
+            return inner.registerDevice(token, identity, pairing)
+        }
+
+        override suspend fun deleteDevice(token: String, pairing: PushPairing): PushRelayCall =
+            inner.deleteDevice(token, pairing)
     }
 
     @Test
