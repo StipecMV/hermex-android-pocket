@@ -160,7 +160,7 @@ class RelayPushPreviewFailureTest {
     }
 
     @Test
-    fun theBannerIsScopedToTheSessionAndKindItReports() {
+    fun theBannerIsScopedToTheSessionAndKindNotTheRequest() {
         val base = content(seal("""{"body":"one"}"""))
         val otherKind = RelayPushContent.of(
             data(seal("""{"body":"one"}""")) + mapOf("kind" to "error"),
@@ -170,11 +170,15 @@ class RelayPushPreviewFailureTest {
             data(seal("""{"body":"one"}""")) + mapOf("session_id" to "session-2"),
             mapOf("server-1" to pairing),
         )
+        // A prompt's request id names one question, not the banner: it is never part of the
+        // identity, so a second prompt in the same session replaces the first (iOS collapses on
+        // `collapse_id`, `PushRelayClient.swift:187-193`), and a plugin that sends no
+        // `collapse_id` still replaces by session and kind.
         val otherRequest = content(seal("""{"body":"one","request_id":"req-9"}"""))
 
         assertNotEquals(base.notificationId, otherKind.notificationId)
         assertNotEquals(base.notificationId, otherSession.notificationId)
-        assertNotEquals(base.notificationId, otherRequest.notificationId)
+        assertEquals(base.notificationId, otherRequest.notificationId)
     }
 
     @Test

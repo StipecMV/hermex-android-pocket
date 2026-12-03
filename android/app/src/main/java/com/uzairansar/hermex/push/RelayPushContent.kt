@@ -70,24 +70,37 @@ data class RelayPushContent(
                 hasPreview = preview != null,
                 profile = profile,
                 destination = RelayPushTap.destination(payload, pairings, activeServerKey, profile = profile),
-                notificationId = notificationIdOf(payload, preview),
+                notificationId = notificationIdOf(payload),
             )
         }
 
         /**
-         * One notification per push: the request id when the plugin sent one, else the
-         * session plus kind, so two replies in the same session replace each other instead of
-         * stacking. Hashed because `String.hashCode` collides on known pairs — the same
-         * reason `BotTurnNotificationKey` hashes.
+         * One banner per collapse id, which is how iOS lets a same-session push replace the one
+         * already showing: the plugin mints `collapse_id` for the banners that replace each
+         * other, the relay forwards it as `android.collapse_key` (`relay/hermes_relay.py:791-793`),
+         * and the OS collapses on it — iOS `PushRelayClient.swift:187-193` sends the same
+         * `collapse_id` twice so "a second test banner replaces the first". Posting under the
+         * same notification id is Android's half of that: `notify` with an id already showing
+         * updates the banner in place instead of stacking a second one.
+         *
+         * The id is never keyed by the request id: a request id names one prompt, and keying by
+         * it made every reply in a session its own banner. A plugin too old to send
+         * `collapse_id` keeps the session-and-kind identity, so its replies still replace each
+         * other rather than piling up, and `kind` keeps an approval beside the reply that
+         * followed it.
+         *
+         * Hashed because `String.hashCode` collides on known pairs — the same reason
+         * `BotTurnNotificationKey` hashes.
          */
-        private fun notificationIdOf(payload: RelayPushPayload, preview: RelayPushPreview?): Int {
-            val identity = listOf(
-                "relay_push",
-                payload.installHash.orEmpty(),
-                payload.sessionId.orEmpty(),
-                payload.kind.orEmpty(),
-                preview?.requestId.orEmpty(),
-            ).joinToString("\u0000")
+        private fun notificationIdOf(payload: RelayPushPayload): Int {
+            val identity = payload.collapseId
+                ?.let { collapseId -> "relay_collapse\u0000$collapseId" }
+                ?: listOf(
+                    "relay_push",
+                    payload.installHash.orEmpty(),
+                    payload.sessionId.orEmpty(),
+                    payload.kind.orEmpty(),
+                ).joinToString("\u0000")
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(identity.toByteArray(Charsets.UTF_8))
             return ByteBuffer.wrap(digest, 0, Int.SIZE_BYTES).int

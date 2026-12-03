@@ -29,6 +29,14 @@ data class RelayPushPayload(
      * `hermesDestination`, `PushNotificationRouter.swift:100-105`).
      */
     val isSubagent: Boolean = false,
+    /**
+     * The plugin's `collapse_id`: one value for the banners that replace each other, the same
+     * field the relay forwards as `android.collapse_key` (`relay/hermes_relay.py:791-793`) and
+     * the OS collapses on iOS (`apns-collapse-id`). It is a banner's whole identity, so it is
+     * read as a string and never interpreted — iOS `PushRelayClient.swift:187-193` keeps a
+     * test notification's `collapse_id` fixed so "a new test banner replaces the last one".
+     */
+    val collapseId: String? = null,
 ) {
     val hasSealedPreview: Boolean
         get() = !sealed.isNullOrBlank()
@@ -74,6 +82,7 @@ data class RelayPushPayload(
             source = data["source"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
             kind = data["kind"]?.trim()?.takeIf { it.isNotEmpty() },
             sealed = data["sealed"]?.trim()?.takeIf { it.isNotEmpty() },
+            collapseId = data["collapse_id"]?.trim()?.takeIf { it.isNotEmpty() },
             // FCM carries every value as a string, so the relay's boolean arrives as
             // `"true"`/`"false"`; `1` is accepted too so the flag survives a JSON sender
             // that stringified an integer. Anything else is not a claim it is a subagent.
@@ -96,7 +105,6 @@ data class RelayPushPreview(
     val subtitle: String?,
     val body: String?,
     val profile: String?,
-    val requestId: String?,
 ) {
     override fun toString(): String = "RelayPushPreview(present=true)"
 
@@ -105,12 +113,15 @@ data class RelayPushPreview(
         private const val KEY_SUBTITLE = "subtitle"
         private const val KEY_BODY = "body"
         private const val KEY_PROFILE = "profile"
-        private const val KEY_REQUEST_ID = "request_id"
 
         /**
          * Decodes the opened plaintext. Unknown keys are ignored and a non-object is refused,
          * so a plugin that grows a field cannot break this build; a payload that is not the
          * expected JSON simply does not produce a preview.
+         *
+         * A sealed `request_id` is one of the ignored keys: the plugin still seals it, but the
+         * banner's identity is the envelope's `collapse_id` (`RelayPushContent.notificationIdOf`),
+         * so nothing here reads it.
          */
         fun fromPlaintext(plaintext: String): RelayPushPreview? {
             val obj = runCatching { HermesJson.parseToJsonElement(plaintext) }.getOrNull()
@@ -121,7 +132,6 @@ data class RelayPushPreview(
                 subtitle = obj.text(KEY_SUBTITLE),
                 body = obj.text(KEY_BODY),
                 profile = obj.text(KEY_PROFILE),
-                requestId = obj.text(KEY_REQUEST_ID),
             )
         }
 
