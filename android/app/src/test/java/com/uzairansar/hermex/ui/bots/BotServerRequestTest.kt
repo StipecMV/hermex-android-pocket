@@ -83,6 +83,20 @@ class BotServerRequestTest {
         assertEquals(null, request("mcp")?.pending)
     }
 
+    /**
+     * `mcp.setup` is not a Desktop task in iOS 2.2.0 (`BotPendingRequest.swift:311-346`); it
+     * was invented in the port, and no host method raises a card for it (issue #243).
+     */
+    @Test
+    fun mcpSetupIsNotADesktopTask() {
+        assertNull(request("mcp.setup")?.pending)
+        assertNull(BotDesktopTaskRequest.Kind.fromWire("mcp.setup"))
+        assertEquals(
+            listOf("tour", "terminal.read", "window.read", "preview.read", "preview.act"),
+            BotDesktopTaskRequest.Kind.entries.map { it.wire },
+        )
+    }
+
     @Test
     fun anUnknownMethodHasNoCard() {
         assertEquals(null, request("vault.unlock")?.pending)

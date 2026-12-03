@@ -708,6 +708,9 @@ class ChatViewModel internal constructor(
             // retires, not a new feature.
             is BotPendingRequest.Credential, is BotPendingRequest.DesktopTask -> card
             is BotPendingRequest.Approval, is BotPendingRequest.Question -> return
+            // A connection operation is an event plus an RPC, never a server request: iOS
+            // `BotServerRequest` never classifies a frame into it either.
+            is BotPendingRequest.Connection -> return
             null -> return
         }
         _state.update {
