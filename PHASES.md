@@ -644,3 +644,21 @@ with Android CI in progress), 0 open `priority:release-fix`, no closed issue car
 `status:` label, all 15 open issues carry a milestone; nothing to unblock (#152 dependency
 approval, #63/#113 hardware + live key stay correctly blocked; #53/#62 `status:todo`). No
 decision needed.
+
+**Tick 58 (2026-12-03 08:22, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160 `doing`, S3's #161/#162 `doing`, S4's #157
+`doing`/#163 `todo`), so no phase and no sprint qualifies. Newest release stays `android-v1.1.20`
+(versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and
+the tag exists — no duplicate bump. `master` `2420b2db` (origin == local) carries the 08:14Z
+merges **#232** (#53 slice 3), **#234** (#231 endpoint gate) and **#237** (#160 waiting/lost-turn
+rows); Android CI on the newest code merge `530e91d4` = **success** (run `47056346151`),
+`649e1693` also success and `969893ed` cancelled as superseded by the newer push in the same
+concurrency group (expected). Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2`
+describes `v2.2.0`, `diff -rq HermesMobile …` clean. Board: #231 (closed by #234) still carried
+`status:todo` → relabelled `status:done`; 0 open `priority:release-fix`; no orphan `android-v*`
+tag (every tag has a release); all 15 open issues carry a milestone; nothing to unblock (#152
+dependency approval, #63/#113 hardware + live key stay blocked; #53/#62 `status:todo`). No
+decision needed; next: job A merges #239/#240 when their tests go green and takes #53's remaining
+expression sites, #223–#225, #235 and the #160/#161/#162 slices.
