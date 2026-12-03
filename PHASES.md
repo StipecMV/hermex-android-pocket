@@ -881,3 +881,19 @@ and kept `status:todo` (open issues 18 → 19). Reference honest: `UPSTREAM_PARI
 `priority:release-fix`; every fork-created tag has a release; nothing to unblock (#152 dependency
 approval, #113 hardware + live key stay blocked; #53/#62 `status:todo`). 2.2.0 stays gated by #53's
 remaining expression sites, #62's checklist and F8 reaching done. No decision needed.
+
+**Tick 67 (2026-12-03 10:52, job B):** release gate — **queue empty, no release cut**. Every `done`
+row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 +
+wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress` and
+no sprint is closed (S1 shipped 1.1.20; S2's #160, S3's #161/#162 `doing`, S4's #157 `doing`/#163
+`doing`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no duplicate
+bump. `master` was fast-forwarded to `be340807` (#256 #157 S4 `ScreenRoute` + `ScreenHostClient`,
+on #253 #241/#242); Android CI runs for `be340807`/`91c6e9ed` were still pending/in_progress at tick
+close, last completed code runs `ee8975b4`/`395f48d1` = **success**. Board: 2 open PRs — #259 (#251
+turn-outcome reattach, ready + `MERGEABLE`) and #255 (draft WIP #211), both job A's; 0 open
+`priority:release-fix`; no closed issue carries a live `status:` label; all 19 open issues carry a
+milestone. Nothing to unblock (#152 dependency approval, #113 real host + relay E2E stay correctly
+blocked; #53/#62 `status:todo`). **Prompt drift fixed:** this job's own CURRENT FACTS still said
+`android-v1.1.19`/versionCode 50 — corrected to `android-v1.1.20`/51 in the job store (JSON validated).
+No decision needed.
