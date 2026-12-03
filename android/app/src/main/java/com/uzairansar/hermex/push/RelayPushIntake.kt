@@ -16,7 +16,7 @@ enum class RelayPushDropReason {
     /** The pairing that names it exists, but push is off for that server. */
     PairingDisabled,
 
-    /** The payload has no bot session a tap could open, or it names a source this build ignores. */
+    /** The payload names no session a tap could open. */
     UnusablePayload,
 
     /** The sink could not draw the banner; nothing was posted. */
@@ -168,7 +168,7 @@ class RelayPushIntake(
         if (!match.enabled) {
             return RelayPushIntakeDecision.Dropped(RelayPushDropReason.PairingDisabled)
         }
-        if (!payload.routesToBotSession) {
+        if (!payload.routesToSession) {
             return RelayPushIntakeDecision.Dropped(RelayPushDropReason.UnusablePayload)
         }
 

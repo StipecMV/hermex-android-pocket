@@ -2452,6 +2452,13 @@ data class SessionRowResponse(
     /** The folder the chat opens in, which the host calls `cwd`. */
     val cwd: String? = null,
     @SerialName("parent_session_id") val parentSessionId: String? = null,
+    /**
+     * The row's model settings, read raw: a subagent's row carries `_delegate_from`, the
+     * session that delegated to it (iOS `BotJSON.modelConfigText`).
+     */
+    @SerialName("model_config") val modelConfig: JsonElement? = null,
+    /** Why the session ended; `"compression"` marks a segment that is not a conversation's parent. */
+    @SerialName("end_reason") val endReason: String? = null,
 )
 
 /** A JSON flag that may arrive as `true`/`false` or as SQLite's `1`/`0`. */

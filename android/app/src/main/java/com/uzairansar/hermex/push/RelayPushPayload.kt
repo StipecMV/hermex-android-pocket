@@ -23,13 +23,32 @@ data class RelayPushPayload(
     val kind: String?,
     /** Base64 of `nonce(12) || ciphertext || tag(16)`, or null when previews are off. */
     val sealed: String?,
+    /**
+     * The plugin's `is_subagent`: this run belongs to a session a `delegate_task` started, so
+     * a tap opens the conversation that delegated to it (iOS `PushNotificationRouter`
+     * `hermesDestination`, `PushNotificationRouter.swift:100-105`).
+     */
+    val isSubagent: Boolean = false,
 ) {
     val hasSealedPreview: Boolean
         get() = !sealed.isNullOrBlank()
 
-    /** A tap only opens a chat the app can actually show: a bot session. */
-    val routesToBotSession: Boolean
-        get() = !sessionId.isNullOrBlank() && (source == null || source == SOURCE_BOT)
+    /**
+     * A tap opens the session the payload names, whichever source sent it: iOS routes a
+     * `webui` push to its webui session (`webuiDestination`) and every other source — `bot`,
+     * `other`, or a plugin too old to send one — to its Hermes session (`hermesDestination`).
+     * Neither path needs a Bot connection, so the only requirement is a session id.
+     */
+    val routesToSession: Boolean
+        get() = !sessionId.isNullOrBlank()
+
+    /**
+     * Whether the tap asks for the parent conversation. iOS reads `is_subagent` as a boolean
+     * (`PushNotificationRouter.swift:104`) and only for the Hermes path, so a webui push —
+     * a run on a webui server, where no parent link exists — never carries it.
+     */
+    val opensParentConversation: Boolean
+        get() = isSubagent && source != SOURCE_WEBUI
 
     /**
      * Never prints the sealed blob, and there is no plaintext in it: a payload may be put in
@@ -37,10 +56,12 @@ data class RelayPushPayload(
      */
     override fun toString(): String =
         "RelayPushPayload(installHash=$installHash, sessionId=$sessionId, " +
-            "source=$source, kind=$kind, sealed=${if (hasSealedPreview) "present" else "null"})"
+            "source=$source, kind=$kind, isSubagent=$isSubagent, " +
+            "sealed=${if (hasSealedPreview) "present" else "null"})"
 
     companion object {
         const val SOURCE_BOT = "bot"
+        const val SOURCE_WEBUI = "webui"
 
         /**
          * Reads the relay's `data` map. Keys are the plugin's wire names; a blank or absent
@@ -53,6 +74,13 @@ data class RelayPushPayload(
             source = data["source"]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
             kind = data["kind"]?.trim()?.takeIf { it.isNotEmpty() },
             sealed = data["sealed"]?.trim()?.takeIf { it.isNotEmpty() },
+            // FCM carries every value as a string, so the relay's boolean arrives as
+            // `"true"`/`"false"`; `1` is accepted too so the flag survives a JSON sender
+            // that stringified an integer. Anything else is not a claim it is a subagent.
+            isSubagent = when (data["is_subagent"]?.trim()?.lowercase()) {
+                "true", "1" -> true
+                else -> false
+            },
         )
     }
 }
