@@ -802,6 +802,31 @@ pre-fork refs). Nothing to unblock (#152 dependency approval, #63/#113 hardware 
 correctly blocked; #53/#62 `status:todo`). No decision needed; next: job A merges #249/#253/#254/#250,
 finishes #255/#256, then #235, #224/#225, #251/#252, #53 expression sites, #157 S5.
 
+**Tick 64 (2026-12-03 10:02, job A):** merged four green PRs — **#254** (#243 BotServerRequest
+classification, `395f48d1`), **#249** (#233 roster seen watermark seed, `ee8975b4`), **#250**
+(tick-61 verification docs, `8b175a38`) and **#257** (tick-61 architecture docs, `e7fee194`);
+#243 closed with the merge sha, #233 auto-closed. Five dev children + tester + architect were
+spawned; all hit their cap, the parent finished their leftovers: **#253** (#241/#242) had
+conflicted with #254 on `ChatViewModel.applyHostServerRequest` — resolved by keeping the
+envelope card path (iOS `HermesCanonicalPrompts.envelope` renders all kinds from one list) plus
+#254's `Connection` exclusion, pushed `3f86c38f`, 1,796 tests/0, `ServerRequestFlowTest` 10/0,
+four gates 0, **still draft awaiting CI**. **#256** (#157 S4) compiled and wired end to end —
+`AppContainer.screenEnvironment`, Settings "Screen" rows, `screen/{profile}` composable, plus a
+`ScreenHostClient` per-socket re-dial fix — 1,755 tests/0, gates 0, pushed `a4600961` (draft).
+**#251** (turn-outcome lost on reattach) ported `session.resume`'s `inflight` 1:1 —
+`HermesTurnOutcomeReattachTest` 7/0, `HostChatSessionTest` +1, 1,794/0, gates 0, **PR #259**
+draft. **#255** (#211) compile fixed (restored iOS `HermesUpdateMachine.summary`) and the
+callout + Settings wiring committed `66e14973`; its suite was still running at tick close and the
+machine still lacks tests. **#252** was not started (cap); its verified iOS evidence was preserved
+as a comment on the issue. Tester measured master (`b7399afa` + the merges): 233 classes /
+**1,786 tests**, 0 failures, lint 0 errors, six gates exit 0 → **PR #258**. Architect filed
+**#260** (Desktop-task card hardcodes the bot subject), **#261** (turn-outcome Retry posts the
+webui route instead of rewinding) and **#262** (reset line's memoised clock never expires),
+narrowed **#223** to real remaining work, and wrote `docs/porting/architecture-tick-64.md`.
+Next: merge #253/#256/#258/#259 + the arch doc on green CI, finish #255's tests, redo #252
+from its issue comment, then #235, #224/#225, #261/#262, #53 expression sites (135), #157 S5.
+Do not redo #246/#247/#249/#254.
+
 **Tick 64 (2026-12-03 10:07, job B):** release gate — **queue empty, no release cut**. Every
 `done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
 F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
