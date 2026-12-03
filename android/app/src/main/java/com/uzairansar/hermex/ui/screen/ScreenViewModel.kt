@@ -1,0 +1,69 @@
+package com.uzairansar.hermex.ui.screen
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.uzairansar.hermex.data.screen.ScreenEnvironment
+import com.uzairansar.hermex.data.screen.ScreenSession
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * One Screen: the session that attaches, streams and hands back, kept for as long as the route is
+ * on the back stack. Port of iOS `ScreenView`'s `@State private var session: ScreenSession`
+ * (`ScreenView.swift:12`): the view stays dumb and every decision is the session's.
+ *
+ * The session's scope is [viewModelScope], so a leaving screen cancels its backoff waits and the
+ * idle timer with it; `leave()` is the route's own call, made before the ViewModel can be cleared.
+ */
+internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
+
+    /**
+     * Holds the session for the lease-event relay: `ScreenHostCalls` is built before the session
+     * exists, and the first `display.lease` event can arrive only after a socket is open, which is
+     * after this assignment.
+     */
+    private val attached = AtomicReference<ScreenSession?>(null)
+
+    private val calls = environment.calls { event -> attached.get()?.handleEvent(event) }
+
+    /** This screen's session; [ScreenFrames] is read by the canvas, not collected. */
+    val session: ScreenSession = ScreenSession(
+        profile = environment.profile,
+        title = environment.title,
+        calls = calls,
+        scope = viewModelScope,
+        options = ScreenSession.Options(
+            holds = environment.holds,
+            serverKey = environment.serverKey,
+            socketFactory = environment.socketFactory,
+        ),
+    ).also(attached::set)
+
+    val phase: StateFlow<ScreenSession.Phase> get() = session.phase
+    val control: StateFlow<ScreenSession.Control> get() = session.control
+    val source: StateFlow<com.uzairansar.hermex.data.screen.ScreenSource> get() = session.source
+    val notice: StateFlow<ScreenSession.Notice?> get() = session.notice
+    val isHostLocked: StateFlow<Boolean> get() = session.isHostLocked
+    val canUnlockHost: StateFlow<Boolean> get() = session.canUnlockHost
+
+    /** The picture the canvas draws, kept out of the flows so a frame never invalidates Compose. */
+    val frames: ScreenSession.ScreenFrames get() = session.frames
+
+    /** Opens or re-opens the screen: iOS's `.onAppear { session.open() }` and "Check Again". */
+    fun open() = session.open()
+
+    /** The app went to the background: the stream stops and the control stays (iOS `scenePhase`). */
+    fun suspend() = session.suspend()
+
+    fun returnToForeground() = session.returnToForeground()
+
+    /** The screen closed: any saved hold hands back, then the session's socket ends. */
+    fun leave() = session.leave()
+
+    override fun onCleared() {
+        // A screen torn down without the route's leave (a process-level navigation) still hands
+        // its hold back. The release rides the scope that is ending, so it is best-effort here;
+        // the route's leave is the one that completes.
+        session.leave()
+    }
+}
