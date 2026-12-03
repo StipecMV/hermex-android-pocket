@@ -243,6 +243,13 @@ class HermesUpdateMachine(
         }
     }
 
+    /**
+     * The host's own words for a run that stopped: the last line of its update log marked as
+     * a failure (✗) or a warning (⚠), else its last line, without the marker (iOS
+     * `HermesUpdateMachine.summary`).
+     */
+    private fun summary(): String? = summaryOf(lines)
+
     /** A receipt other than the one the host held before this run. */
     private fun isThisRun(receipt: HermesUpdateReceipt): Boolean {
         val before = baseline ?: return true
