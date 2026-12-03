@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfileSummary
 
 /**
@@ -61,6 +62,26 @@ object BotRoster {
     fun fromProfiles(rows: List<ProfileSummary>?): List<BotSummary> {
         val ids = mutableSetOf<String>()
         return rows.orEmpty().mapNotNull(::fromProfile).filter { ids.add(it.id) }
+    }
+
+    /**
+     * Overlays the host's gateway `profiles.list` canonical chats onto the REST roster rows.
+     *
+     * `canonical_session` rides only on the gateway rows (`BotCanonicalSessions`), so the REST
+     * roster never names the chat a tap should open. iOS reads the canonical chat with the same
+     * roster (`BotInbox.reload`); Android keeps the REST row for identity and copies in the one
+     * field only the socket carries. A Profile the map does not name keeps its row untouched, so
+     * a host with no canonical chat still falls back to [BotChatTarget.Create].
+     */
+    fun withCanonicalChats(
+        rows: List<ProfileSummary>,
+        canonical: Map<String, CanonicalSessionSummary>,
+    ): List<ProfileSummary> {
+        if (canonical.isEmpty()) return rows
+        return rows.map { row ->
+            val session = row.name?.trim()?.let(canonical::get) ?: return@map row
+            row.copy(canonicalSession = session)
+        }
     }
 
     /** One row; null when the host did not name the Profile, so nothing could identify it. */

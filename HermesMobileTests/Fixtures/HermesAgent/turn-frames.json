@@ -1,0 +1,242 @@
+[
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "approval_mode" : "fixture-redacted",
+        "branch" : "fixture-redacted",
+        "cwd" : "/fixture/cwd",
+        "desktop_contract" : 8,
+        "fast" : false,
+        "mcp_servers" : [],
+        "model" : "fixture-redacted",
+        "personality" : "fixture-redacted",
+        "profile_name" : "hermex-fixtures",
+        "project" : null,
+        "provider" : "fixture-redacted",
+        "reasoning_effort" : "fixture-redacted",
+        "reasoning_effort_wire" : "fixture-redacted",
+        "release_date" : "fixture-redacted",
+        "running" : true,
+        "service_tier" : "fixture-redacted",
+        "skills" : {},
+        "stored_session_id" : "20261109_224558_2946de",
+        "system_prompt" : "fixture-redacted",
+        "terminal_backend" : "fixture-redacted",
+        "title" : "fixture-redacted",
+        "tools" : {},
+        "turn_started_at" : 1794282358.716875,
+        "update_behind" : 0,
+        "update_command" : "fixture-redacted",
+        "usage" : {
+          "active_subagents" : 0,
+          "calls" : 0,
+          "completion" : 0,
+          "compressions" : 0,
+          "input" : 0,
+          "model" : "fixture-redacted",
+          "output" : 0,
+          "prompt" : 0,
+          "reasoning" : 0,
+          "total" : 0
+        },
+        "version" : "0.23.1",
+        "yolo" : false
+      },
+      "seq" : 1,
+      "session_id" : "678fa35b",
+      "type" : "session.info"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "turn_id" : "fixture-redacted"
+      },
+      "seq" : 2,
+      "session_id" : "678fa35b",
+      "type" : "message.start"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "session_id" : "20261109_224558_2946de",
+        "title" : "fixture-redacted"
+      },
+      "seq" : 3,
+      "session_id" : "678fa35b",
+      "type" : "session.title"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "text" : "(◔_◔) processing..."
+      },
+      "seq" : 4,
+      "session_id" : "678fa35b",
+      "type" : "thinking.delta"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "text" : ""
+      },
+      "seq" : 5,
+      "session_id" : "678fa35b",
+      "type" : "thinking.delta"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "offset" : 0,
+        "segment" : 0,
+        "text" : "ok.",
+        "turn_id" : "fixture-redacted"
+      },
+      "seq" : 6,
+      "session_id" : "678fa35b",
+      "type" : "message.delta"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "session_id" : "20261109_224558_2946de",
+        "title" : "fixture-redacted"
+      },
+      "seq" : 7,
+      "session_id" : "678fa35b",
+      "type" : "session.title"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "text" : ""
+      },
+      "seq" : 8,
+      "session_id" : "678fa35b",
+      "type" : "thinking.delta"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "persisted_turn" : {
+          "complete" : true,
+          "final_assistant_row_id" : 32,
+          "row_ids" : [
+            31,
+            32
+          ],
+          "user_row_id" : 31,
+          "user_row_ids" : [
+            31
+          ]
+        },
+        "status" : "complete",
+        "text" : "ok.",
+        "usage" : {
+          "active_subagents" : 0,
+          "avg_latency_s" : 1.3,
+          "avg_tps" : 189,
+          "calls" : 1,
+          "completion" : 252,
+          "compressions" : 0,
+          "context_estimated" : false,
+          "context_max" : 1048576,
+          "context_percent" : 2,
+          "context_source" : "fixture-redacted",
+          "context_used" : 17887,
+          "input" : 17887,
+          "model" : "fixture-redacted",
+          "output" : 252,
+          "prompt" : 17887,
+          "reasoning" : 250,
+          "total" : 18139
+        }
+      },
+      "seq" : 9,
+      "session_id" : "678fa35b",
+      "type" : "message.complete"
+    }
+  },
+  {
+    "jsonrpc" : "2.0",
+    "method" : "event",
+    "params" : {
+      "payload" : {
+        "approval_mode" : "fixture-redacted",
+        "branch" : "fixture-redacted",
+        "cwd" : "/fixture/cwd",
+        "desktop_contract" : 8,
+        "fast" : false,
+        "mcp_servers" : [],
+        "model" : "fixture-redacted",
+        "personality" : "fixture-redacted",
+        "profile_name" : "hermex-fixtures",
+        "project" : null,
+        "provider" : "fixture-redacted",
+        "reasoning_effort" : "fixture-redacted",
+        "reasoning_effort_wire" : "fixture-redacted",
+        "release_date" : "fixture-redacted",
+        "running" : false,
+        "service_tier" : "fixture-redacted",
+        "skills" : {},
+        "stored_session_id" : "20261109_224558_2946de",
+        "system_prompt" : "fixture-redacted",
+        "terminal_backend" : "fixture-redacted",
+        "title" : "fixture-redacted",
+        "tools" : {},
+        "turn_started_at" : null,
+        "update_behind" : 0,
+        "update_command" : "fixture-redacted",
+        "usage" : {
+          "active_subagents" : 0,
+          "avg_latency_s" : 1.3,
+          "avg_tps" : 189,
+          "calls" : 1,
+          "completion" : 252,
+          "compressions" : 0,
+          "context_estimated" : false,
+          "context_max" : 1048576,
+          "context_percent" : 2,
+          "context_source" : "fixture-redacted",
+          "context_used" : 17887,
+          "input" : 17887,
+          "model" : "fixture-redacted",
+          "output" : 252,
+          "prompt" : 17887,
+          "reasoning" : 250,
+          "total" : 18139
+        },
+        "version" : "0.23.1",
+        "yolo" : false
+      },
+      "seq" : 10,
+      "session_id" : "678fa35b",
+      "type" : "session.info"
+    }
+  }
+]

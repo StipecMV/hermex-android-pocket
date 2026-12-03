@@ -13,6 +13,7 @@ import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.move.ProductionMoveToHermesEnvironment
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
+import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -28,7 +29,9 @@ import com.uzairansar.hermex.data.transport.AndroidNetworkPaths
 import com.uzairansar.hermex.data.transport.ChatHostDecision
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.HostProfileSession
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
@@ -211,6 +214,41 @@ class AppContainer(private val application: Application) {
             mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
             build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
         )
+
+    /**
+     * Whether this host carries the `profiles.describe` / `profiles.configure` gateway calls the
+     * persona editor writes with: a dashboard does, a webui has no `/api/ws` at all.
+     */
+    fun canEditBotProfiles(baseUrl: HttpUrl): Boolean =
+        ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl))) is
+            ChatHostDecision.HostSocket
+
+    /**
+     * The Bot Mode persona editor's socket to this host, or null when the host has no `/api/ws`
+     * gateway (a webui) — the roster then offers no Edit action, because a save nothing can
+     * carry must never look available.
+     *
+     * The editor owns the returned session and closes it when the sheet goes away; the socket
+     * dials on the first `profiles.describe`, not here.
+     */
+    fun botProfileEditor(baseUrl: HttpUrl): HostProfileSession? = when {
+        !canEditBotProfiles(baseUrl) -> null
+        else -> HostProfileSession(hostSocketTransport(apiClient(baseUrl), baseUrl))
+    }
+
+    /**
+     * The Bots roster's canonical chats (#174): `profiles.list` with `include_sessions` on the
+     * host socket, the read iOS makes when its inbox opens (`BotInbox.reload`). The REST
+     * `/api/profiles` row never carries `canonical_session`, so this is the only carrier.
+     * Null for a server whose chat is SSE only — a webui has no `/api/ws` to read them from.
+     */
+    fun botCanonicalSessions(baseUrl: HttpUrl): BotCanonicalSessions? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketBotCanonicalSessions(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
     fun workspaceRepository(baseUrl: HttpUrl): WorkspaceRepository = WorkspaceRepository(apiClient(baseUrl))

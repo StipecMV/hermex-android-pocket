@@ -1,14 +1,13 @@
 # Reference re-baseline: the vendored iOS tree vs `v2.2.0`
 
-**Status: proposal. Nothing in this document has been executed.** No file under
-`HermesMobile/` was changed, `UPSTREAM_PARITY_TAG` still reads `v2.2.0`, and every gate below
-still runs against the tree that is on master. This is a measured input to a decision that
-belongs to the maintainer (§10), not a change request against the reference tree.
-
-Measured **2026-12-02** on `origin/master` = `8ec1cce2` against the durable v2.2.0 checkout
+**Status: executed (2026-12-03, #181).** The whole tree was refreshed to the v2.2.0 checkout and
+the three parity gates were re-baselined; `docs/porting/decisions.md` § Reference re-baseline —
+v2.2.0 records every decision and the before/after gate output, and `PHASES.md` carries the
+resulting counts. Everything below is kept as the **pre-refresh measurement**: it was taken
+**2026-12-02** on `origin/master` = `8ec1cce2` against the durable v2.2.0 checkout
 `.codex-tmp/ios-2.2` = `9b55fa34dee40ab8dd2759101ad70379b50eb757` (`git describe` = `v2.2.0`,
-clean worktree, gitignored). Every count in §3–§5 comes from a command printed in §2; the
-gate failures in §4 were produced by running the real gates against a copy of the repo whose
+clean worktree, gitignored). Every count in §3–§5 comes from a command printed in §2; the gate
+failures in §4 were produced by running the real gates against a copy of the repo whose
 `HermesMobile` is the v2.2.0 tree (§2.2) — not by reasoning about them.
 
 ## 1. What the vendored tree actually is
