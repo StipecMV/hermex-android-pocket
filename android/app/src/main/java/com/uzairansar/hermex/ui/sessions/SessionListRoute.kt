@@ -125,6 +125,7 @@ import com.uzairansar.hermex.ui.theme.HermesHeaderLogo
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexColors
 import com.uzairansar.hermex.ui.theme.HermexGlassShape
+import com.uzairansar.hermex.ui.theme.HermexPillShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.hermexGlass
@@ -397,6 +398,7 @@ fun SessionListRoute(
                 scheduledSessionsQuery = ""
             },
             onRefresh = viewModel::refreshAll,
+            onUndoArchive = viewModel::undoArchive,
             sessionRowContent = sessionRowContent,
         )
     } else Box(
@@ -587,6 +589,16 @@ fun SessionListRoute(
                     .padding(end = 24.dp, bottom = 22.dp),
             )
         }
+        // The archive's Undo sits at the list's bottom edge, clear of the New Chat pill
+        // (iOS shows the toast on the screen its row was swiped on).
+        ArchiveUndoToast(
+            undo = state.archiveUndo,
+            onUndo = viewModel::undoArchive,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
+        )
     }
 
     SessionDialogs(state, viewModel, onOpenChat)
@@ -885,6 +897,7 @@ private fun ScheduledSessionsScreen(
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onUndoArchive: () -> Unit,
     sessionRowContent: @Composable (SessionSummary, String) -> Unit,
 ) {
     val sessions = state.scheduledSessions(query)
@@ -956,6 +969,14 @@ private fun ScheduledSessionsScreen(
                 }
             }
         }
+        ArchiveUndoToast(
+            undo = state.archiveUndo,
+            onUndo = onUndoArchive,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        )
     }
 }
 
@@ -1158,6 +1179,60 @@ private fun NewChatFloatingButton(
             if (!compact) {
                 Text(localizedString("Chat"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/**
+ * "Archived · Undo" after the server confirms an archive (iOS `showArchiveUndoToast` and
+ * `ActionToastView`, `SessionListView.swift:1341-1358`): a glass capsule with the archive
+ * glyph, the message and one action. [SessionArchiveUndoWindow] keeps it for its four
+ * seconds; VoiceOver reads the session's name before the message, as iOS's label does.
+ */
+@Composable
+private fun ArchiveUndoToast(
+    undo: SessionArchiveUndo?,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (undo == null) return
+    val message = localizedString("Archived")
+    val label = localizedStringFormat("%@, %@", undo.session.displayTitle, message)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .hermexGlass(shape = HermexPillShape)
+            .testTag("archive_undo_toast")
+            .padding(start = 18.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_archive_box),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            message,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 9.dp)
+                .semantics { contentDescription = label },
+        )
+        TextButton(
+            onClick = onUndo,
+            modifier = Modifier.heightIn(min = 44.dp).testTag("archive_undo_action"),
+        ) {
+            Text(
+                localizedString("Undo"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
