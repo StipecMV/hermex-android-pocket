@@ -932,6 +932,19 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * After a host update finished, the saved server release follows the one it installed, so the
+     * Version row and the untested-release note read the new release without a sign-in (#211, iOS
+     * `AuthManager.hermesServerUpdated`).
+     */
+    fun recordHostUpdateVersion(version: String) {
+        val snapshot = _state.value.serverSnapshot
+        val account = snapshot.servers.firstOrNull { it.id == snapshot.activeServerId } ?: return
+        viewModelScope.launch {
+            runSuspendCatching { authRepository.updateServerVersion(account, version) }
+        }
+    }
+
     fun openIdentityEditor(account: ServerAccount) {
         _state.update {
             it.copy(

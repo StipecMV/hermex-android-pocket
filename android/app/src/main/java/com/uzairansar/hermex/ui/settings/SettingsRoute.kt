@@ -630,6 +630,17 @@ fun SettingsRoute(
                             DetailLine(localizedString("Status"), if (loggedIn != null) "Signed in" else "Signed out")
                             DetailLine(localizedString("URL"), loggedIn?.server?.toString() ?: "Not configured")
                             DetailLine(localizedString("Version"), state.serverSettings?.webuiVersion ?: "Unknown")
+                            // The host's update standing (#211), under the Version row as on iOS
+                            // (`SettingsServerPage.swift:163`). The version the card shows is the
+                            // saved release, and a finished update writes the one it installed back.
+                            HermesUpdateSection(
+                                host = panelsRepository.updateHost(),
+                                serverKey = activeServerKey,
+                                version = state.serverSnapshot.servers
+                                    .firstOrNull { it.id == state.serverSnapshot.activeServerId }
+                                    ?.serverVersion,
+                                onUpdated = viewModel::recordHostUpdateVersion,
+                            )
                             state.serverSettings?.botName?.takeIf { it.isNotBlank() }?.let { DetailLine(localizedString("Bot Name"), it) }
                             ServerUpdateControls(state, viewModel)
                             Spacer(Modifier.height(12.dp))

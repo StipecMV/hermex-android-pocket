@@ -87,6 +87,12 @@ class HermesUpdateViewModel(
     private var job: Job? = null
     private var checkGeneration = 0
 
+    /**
+     * Told the release an update installed, so the saved server version follows it (iOS
+     * `HermesUpdateModel.onUpdated`).
+     */
+    var onUpdated: ((String) -> Unit)? = null
+
     private fun elapsed(): Duration = clock() - origin
 
     /** Changes the run and bumps [HermesUpdateUiState.runRevision] so the screen sees it. */
@@ -229,7 +235,7 @@ class HermesUpdateViewModel(
                 val alreadyStarted = status != null &&
                     (status.running || (status.receipt != null && status.receipt != baseline))
                 if (!alreadyStarted) throw error
-                HermesUpdateStart.Started(pid = status?.pid)
+                HermesUpdateStart.Started(pid = status.pid)
             }
             when (reply) {
                 is HermesUpdateStart.Started -> _state.update {
@@ -284,6 +290,8 @@ class HermesUpdateViewModel(
         }
         job = null
         _state.update { it.copy(isWorking = false) }
+        val done = (finished?.state as? HermesUpdateMachine.State.Done)
+        done?.version?.let { installed -> onUpdated?.invoke(installed) }
     }
 
     /** One read as the machine's event; null once the connection stopped answering this run. */
