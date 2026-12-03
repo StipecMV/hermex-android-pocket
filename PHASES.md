@@ -540,3 +540,20 @@ Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `
 unblock (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked; #53/#62
 `status:todo`). No decision needed; next: job A merges #221/#230 and keeps the #160–#163 and
 #53/#209/#211 slices moving; 2.2.0 stays gated by F8/F9 and #63.
+
+**Tick 54 (2026-12-03 07:22, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160 `doing`, S3's #161/#162 `doing`, S4's #157/#163
+`todo`), so nothing qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` already `1.1.20`/51 and the tag exists — no duplicate
+bump. `master` is green through the newest code merge `3c538b1a` (Android CI run `47046586643`
+success); tip `165592b1` is docs-only. **#220's fix re-confirmed in both workflows**:
+`:core:hermes-transport:test` runs in `android-ci.yml:103` and `android-named-release.yml:127`;
+0 open `priority:release-fix`. Board hygiene: #223/#224/#225 (bots-audit rows seeded by job A)
+carried `phase:F8` but no milestone → attached `F8 · Android parity and adaptations`; no closed
+issue carries a live `status:` label. Draft PRs #221 (#209) and #230 (#157) are both green and
+`MERGEABLE` — job A merges them. Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`,
+`.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Nothing to unblock
+(#152 dependency approval, #63/#113 hardware + live key stay correctly blocked; #53/#62
+`status:todo`). No decision needed.
