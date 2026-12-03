@@ -190,13 +190,17 @@ class SessionRepository(
         }
     }
 
-    suspend fun duplicate(sessionId: String, title: String): SessionDuplicateResult {
-        val response = client.branchSession(sessionId, title = title)
-        val duplicateId = response.sessionId?.takeIf { it.isNotBlank() }
-            ?: return SessionDuplicateResult(
-                errorMessage = response.error ?: "The server did not return the duplicated session ID.",
-            )
-        val duplicate = client.session(duplicateId, includeMessages = false, limit = null).session
+    /**
+     * Copies a session through `/api/session/duplicate`, which deep-copies `messages` *and*
+     * `tool_calls`, carries the token and cost counters over, and leaves the copy a root
+     * session. The server names the copy itself (`title + " (copy)"`) and answers with the whole
+     * duplicated session, so no title is sent and no second fetch follows — exactly what
+     * `/api/session/branch` got wrong for a menu item labelled Duplicate (iOS `SessionMutator.duplicate`,
+     * `SessionMutator.swift:87-113`).
+     */
+    suspend fun duplicate(sessionId: String): SessionDuplicateResult {
+        val response = client.duplicateSession(sessionId)
+        val duplicate = response.session
             ?: return SessionDuplicateResult(errorMessage = "The server did not return the duplicated session.")
         return SessionDuplicateResult(session = duplicate.toSummary())
     }

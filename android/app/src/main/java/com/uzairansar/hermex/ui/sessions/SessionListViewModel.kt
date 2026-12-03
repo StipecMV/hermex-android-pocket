@@ -1161,7 +1161,7 @@ class SessionListViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
-            runSuspendCatching { repository.duplicate(id, duplicateTitle(session)) }
+            runSuspendCatching { repository.duplicate(id) }
                 .onSuccess { result ->
                     val duplicatedSession = result.session
                     if (duplicatedSession == null) {
@@ -1381,11 +1381,6 @@ class SessionListViewModel(
                 }
             }
         }
-    }
-
-    private fun duplicateTitle(session: SessionSummary): String {
-        val baseTitle = session.title?.trim()?.takeIf { it.isNotEmpty() } ?: "Untitled Session"
-        return "$baseTitle (copy)"
     }
 
     private fun rejectReadOnlyMutation(session: SessionSummary): Boolean {
