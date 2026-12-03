@@ -100,4 +100,4 @@ jobs:
       - name: Test, lint, and build
         working-directory: android
         timeout-minutes: 45
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew :core:hermes-transport:test testDebugUnitTest lintDebug assembleDebug

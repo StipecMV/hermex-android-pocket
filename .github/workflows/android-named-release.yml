@@ -121,7 +121,10 @@ jobs:
         working-directory: android
         # Device tests are not part of the release build: they live in the
         # non-blocking android-device-tests.yml workflow (issue #21).
-        run: ./gradlew testDebugUnitTest lintRelease assembleRelease bundleRelease
+        # `testDebugUnitTest` only matches Android modules, so the Kotlin-JVM transport
+        # module (:core:hermes-transport) has to be named explicitly or its tests never run
+        # in the gate (issue #220).
+        run: ./gradlew :core:hermes-transport:test testDebugUnitTest lintRelease assembleRelease bundleRelease
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v5
