@@ -17,7 +17,7 @@ Status of the port toward parity with the pinned iOS tag (`UPSTREAM_PARITY_TAG`)
 | F5 | Bots | Bot Screen, avatars, takeover. #36 approvals/questions/credential prompts, #37 tools/reasoning/work progress, #38 Desktop avatars + Profile identity (PRs #85/#86) and #39 tested-agent pin + untested-server warning (PR #93) all merged | done (2026-12-02) — released android-v1.1.16 |
 | F6 | Sessions / settings / workspace / kanban | CRUD + state surfaces. #44 browsed Board restored per server (PR #90) and #45/#46 one shared model picker for composer, Default Model and Default Profile (PR #91) merged | done (2026-12-02) — released android-v1.1.16 |
 | F7 | Push | client groundwork: pairing model, state machine, encrypted per-server store, host contract + tests ([`docs/porting/push-pairing-host-api.md`](docs/porting/push-pairing-host-api.md)); preview decryption and tap deep links ([`docs/porting/push-relay.md`](docs/porting/push-relay.md)); #48 honest relay docs, #50 device registration + Keystore credential (PR #98) merged, #51 connection-screen enablement (PR #100, merged). All five original F7 issues shipped in android-v1.1.16; delivery was then seeded as #110–#113. **2026-12-02 tick 21:** #119 merged (54054e7d) — push row seeded from the persisted pairing, notification gate applied; #118 relay intake and #115 stdlib relay are open but blocked by the inherited macOS `Build and Test` gate (cancelled after 15 min with zero steps); Firebase project `hermex-pocket` is live (`docs/porting/push-relay.md`, PR #120). Tester audit #123: the seam classes exist but **nothing constructs them** — `SettingsRoute.kt:187` still builds `HermesPushPairingSession.Unavailable()`, so the registrar has zero production call sites. **Tick 22:** #126 (CI-gate evidence) and #127 (verification report) merged; #128 constructs the registrar, the gate and the bot-turn relay site for #123; #118/#115/#108 remain blocked only by the macOS runner cancellation. #113 still needs the relay service-account key + real hardware. **Tick 24:** #141 wired — `Registrar` now takes the FCM token provider + host pairing read (`deviceRegistrationAvailable` follows both), `AppContainer.pushSession` supplies Firebase + `PushPairingHostApi` (PR #142, `2960a425`; 1193 app tests, lint 0). PR #131 rebased onto #139: `/notify` and the FCM sender both kept, 46 relay tests green, ready for review. #113 still needs the live service-account key + a real device. **Tick 25:** #142 and #131 are MERGEABLE with platform CI green, but `Build and Test` was cancelled again after 15m01s with zero steps (`not acquired by Runner of type hosted`); PR CI attempt 2 queued on both — no code fault, merge waits on a green `CI Gate`. **Tick 26:** both PR CI runs re-dispatched with `gh run rerun --failed` (13:15Z, `Build and Test` queued again); no code change. Relay suite re-measured locally on #131's branch: 46/46 OK. #142's production call site verified — `HermexApplication.pushSession` constructs the real `Registrar` (token provider + host pairing), so the hard-disabled row is gone at the composition root, not just in tests. The only remaining blocker is the gate-policy decision recorded in [`docs/porting/ci-gate.md`](docs/porting/ci-gate.md) (option (a): `macos-26` only for iOS-tree paths; **resolved tick 29** — shipped as #143, `8c0f58fb`). **Tick 27:** PR #131 merged (`ed858389`) on platform evidence, not on the inherited gate — its only red check was `Build and Test` cancelled at 15m01s with zero steps, `master` has no branch protection (so `CI Gate` is advisory), the diff is `relay/**` + docs (outside the Gradle build), and `relay.test_relay` was measured 46/46 on that exact sha. The relay now has the real FCM HTTP v1 sender (stdlib RS256 JWT + token cache, `--fcm-service-account`, legacy `--fcm-credentials` kept). #141 closed — its code shipped in android-v1.1.19 (`6253b008`), verified at `HermesPushPairingSession.kt:119` and `HermexApplication.kt:238`; its hardware bullet moved to #113. | **done** (2026-12-02) — released android-v1.1.17–v1.1.19 (intake #118, relay #115, wiring #128, `FirebaseMessagingService` + token reporting #110, push row enable #141); #159 host preparation released android-v1.1.20. Gap: #113 live end-to-end still needs the service-account key + a real device |
-| F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later). #52 the UI-copy CI gate merged (PR #99, baseline 44 literals); #54 streams shared attachments from the provider instead of buffering them (PR #105), #56 toolbar + home chrome triaged already-present (PR #103). #53 `status:todo` — **re-scoped by the tick-47 measurement**: the generator already emits all **2,116** v2.2.0 keys in all 18 locales, so the remaining gap is **40 `localizedString` keys absent from the catalogue + 138 expression sites + 11 interpolated Move strings** (tick 48 re-measured 48; **10 fixed in #213, 38 remain**; slice 2 (#229, `3c538b1a`) resolved 12 more → catalogue **3,375** keys, slice 3 in draft PR #232), not 2,116 translations (`docs/porting/verification-tick-47.md`). #55 `status:todo` — **unblocked 2026-12-03** when #147 merged (`56872f38`): `MoveToHermesRoute` is rendered from `HermexApp.kt:561` and Settings has its entry (`SettingsRoute.kt:604`), so the scan/reconcile/runner chain has a production caller and the report line #55 edits (`HermesCalls.kt:177`, #144) is reachable. #148's Add Server detection ships in 1.1.20; #145/#146's scan + reconcile + journal gained their caller with #147 | in progress |
+| F8 | Platform adaptations | Glance widgets, foreground service, share intent, (Wear later). #52 the UI-copy CI gate merged (PR #99, baseline 44 literals); #54 streams shared attachments from the provider instead of buffering them (PR #105), #56 toolbar + home chrome triaged already-present (PR #103). #53 `status:todo` — **re-scoped by the tick-47 measurement**: the generator already emits all **2,116** v2.2.0 keys in all 18 locales, so the remaining gap is **40 `localizedString` keys absent from the catalogue + 138 expression sites + 11 interpolated Move strings** (tick 48 re-measured 48; **10 fixed in #213, 38 remain**; slice 2 (#229, `3c538b1a`) resolved 12 more → catalogue **3,375** keys; slice 3 (#232) merged, catalogue **3,384** keys and the pinned key list empty — the remaining #53 gap is the expression-site/`localizedString` sweep, not pinned keys), not 2,116 translations (`docs/porting/verification-tick-47.md`). #55 **closed by #199** (the missing-folder report line goes through the plural catalogue) — the chain's production caller is `HermexApp.kt:561` (`MoveToHermesRoute`) with its Settings entry at `SettingsRoute.kt:604`. #148's Add Server detection ships in 1.1.20; #145/#146's scan + reconcile + journal gained their caller with #147 | in progress |
 | F9 | Hardening & release | signing, docs, parity report, F-Droid/Play. #61 parity report snapshot merged (PR #101: `docs/porting/PARITY-REPORT.md` + `scripts/parity_report.py`, counts recomputed from the ledger). **2026-12-02 tick 21:** #62 release checklist + changelog + store metadata landed as docs (`docs/release/2.2.0.md`, PR #121 — version bump and publish deliberately not done), #64 deviations consolidated into one 18-row table (`docs/porting/deviations.md`, PR #122), tick-21 test report merged (PR #124: 94 transport + 1147 app tests, lint 0 errors, 4 gates exit 0). **Tick 24:** #137 flake fix (PR #140, `dbf053e4`) proven — 30/30 class runs and a full suite at 1186/0 — and marked ready; master `a4988b35` measured locally green (1186/0, relay 29/29); #140 merged 2026-12-02T12:36Z, so the flake fix is on master. Baseline recorded in `docs/porting/verification-tick-24.md` | in progress (2.2.0 release gated by #63 hardware smoke; the reference is `v2.2.0` as of #181) |
 
 Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
@@ -662,3 +662,65 @@ tag (every tag has a release); all 15 open issues carry a milestone; nothing to 
 dependency approval, #63/#113 hardware + live key stay blocked; #53/#62 `status:todo`). No
 decision needed; next: job A merges #239/#240 when their tests go green and takes #53's remaining
 expression sites, #223–#225, #235 and the #160/#161/#162 slices.
+
+**Tick 59 (2026-12-03 08:37, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160 `doing`, S3's #161/#162
+`doing`, S4's #157 `doing`/#163 `todo`), so no phase and no sprint qualifies. Newest release
+stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` is **green through the
+newest code merge `8b47d213`** (#239 bot server requests; Android CI run `47059421289` success,
+07:47Z). Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes
+`v2.2.0`, `diff -rq HermesMobile …` clean. Board: one open PR — draft **#240** (#157 S3 WIP; its
+Android CI is red on the known `ScreenSession`/`ScreenStream` classes, not a gate blocker);
+0 open `priority:release-fix`; no closed issue carries a live `status:` label; every
+`android-v*` tag has a release. Nothing to unblock (#158/#146/#147/#181 closed; #53/#62
+`status:todo`; #152/#63/#113 stay correctly blocked — dependency approval / hardware + live
+key). F8 row corrected: #55 was closed by #199 and #53 slice 3 (#232) merged — catalogue 3,384
+keys, pin list empty. No decision needed; next: job A lands #240's two red classes and the
+remaining #157 slices, then #53's expression sites, #223–#225, #235 and #160–#162 slices.
+
+**Tick 59 (2026-12-03 08:35, job A):** merged **#239** (#223 slice — `HermesServerFrame.ServerRequest`
+decode mirroring iOS `HermesGateway.consume`, `BotServerRequest` classification, `BotPendingRequestCard`
+in `ChatRoute.kt:1975`, answers through `ChatRepository.respondToHostRequest`; `HermesMethod.RequestAnswer`
+still uncalled → follow-up **#242**), **#240** (#157 S3 — the two red classes were test-fixture bugs,
+not production ones: `ScreenStreamTest` needed `runCurrent()` instead of `advanceUntilIdle()` for the
+channel-resumed read, and the hand-back fixture kept reporting the pre-hand-back lease; now
+`ScreenSessionTest` 15/15 + `ScreenStreamTest` 4/4, whole `data.screen` 102 tests / 0 failures),
+**#244** (architect tick-59) and **#245** (tester tick-59: master `8b47d213` = 224 app classes /
+1695 tests + 19 transport / 143, 0 failures; lint 0 errors; six gates exit 0; no recent merge has a
+zero-caller class — `BotPendingRequestCard` → `ChatRoute.kt:1975`). Spawned 5 devs + tester +
+architect; two slices landed as draft PRs **#246** (#162 composer prefs: dismiss-keyboard-after-send +
+Send-with-Return, 1702/0, gates 0), **#247** (#161 search excerpts: pure `SessionSearchExcerpt` +
+`SessionRow` wiring, 1712/0, gates 0) and **#248** (#160 turn-outcome card: `HermesTurnOutcome` +
+`HostTranscriptStream.Settled` payload + `ChatRoute` card, 1709/0 after the three test assertions were
+corrected against `HermesTurnOutcomeRow.swift`). **#163's two liveness bullets were already wired by
+#180** — `ChatHostLiveness` (15 s cadence, 45 s silence → 8 s probe) and `AndroidNetworkPaths` →
+`ChatRepository` → `HostChatSession` → `onNetworkPath`; both checkboxes ticked and `deviations.md`
+row 5 corrected (its stale "never calls probe()" claim is what kept re-seeding the task). Architect
+filed must-fix **#241** (legacy approval/clarify server request dropped; no session filter),
+**#242** (`request.answer` never used; receipt lost), **#243** (`BotServerRequest` classification
+departs from iOS). **#157 S3 deviations for S4's acceptance:** `ScreenHostCalls` has no
+implementation, `ScreenHoldStore` no production instance, no socket factory, `RfbStreamEnd.Silent`
+never constructed (no `pingInterval` keepalive), `canRestart` hard-coded false, `leave()` does not
+await in-flight acquire, Notice 4/8 cases, no idle notification on suspend. Next: merge #246/#247/#248
+on green, then #241–#243, #235, #224/#225, #233, #211, #157 S4, #53 expression sites. Do not redo
+#239/#240/#244/#245.
+
+**Tick 60 (2026-12-03 09:10, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries a `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9
+stay `in progress` and no sprint is closed (S1 shipped 1.1.20; S2's #160, S3's #161/#162
+`doing`, S4's #157 `doing`/#163 `todo`), so no phase and no sprint qualifies. Newest release
+stays `android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts`
+is already `1.1.20`/51 and the tag exists — no duplicate bump. `master` is **green through the
+newest code merge `e31b2932`** (#240, #157 S3 — the push run `47062547073` tick 59 left in
+progress completed **success**); tip `9fe45a70` is docs-only. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile
+…` clean (exit 0). Board: 3 open PRs, all draft and `MERGEABLE` (#246 #162 composer prefs,
+#247 #161 search excerpts, #248 #160 turn outcome — job A's to merge); 0 open
+`priority:release-fix`; no closed issue carries a live `status:` label; all 19 open issues
+carry a milestone. Nothing to unblock (#158/#146/#147/#181 closed; #53/#62 `status:todo`;
+#152/#63/#113 stay correctly blocked — dependency approval / hardware + live key). No
+decision needed.

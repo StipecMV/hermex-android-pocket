@@ -89,6 +89,17 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         DictationProviderPreference.fromStorageValue(preferences[DICTATION_PROVIDER_PREFERENCE])
     }
 
+    /**
+     * Settings' composer toggles (`SettingsAppPages.swift:8-9`), read by the chat composer.
+     * Both default off, and persist under the same keys iOS uses.
+     */
+    val composerPreferences: Flow<ComposerPreferences> = dataStore.data.map { preferences ->
+        ComposerPreferences(
+            dismissKeyboardAfterSend = preferences[DISMISS_KEYBOARD_AFTER_SEND] ?: false,
+            returnSends = preferences[RETURN_SENDS] ?: false,
+        )
+    }
+
     val tintPrimaryActionsWithThemeColor: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR] ?: false
     }
@@ -257,6 +268,10 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
             preferences[DICTATION_PROVIDER_PREFERENCE] = preference.storageValue
         }
     }
+
+    suspend fun setDismissKeyboardAfterSend(enabled: Boolean) = setBoolean(DISMISS_KEYBOARD_AFTER_SEND, enabled)
+
+    suspend fun setReturnSends(enabled: Boolean) = setBoolean(RETURN_SENDS, enabled)
 
     fun showClaudeCodeSessions(serverId: String): Flow<Boolean> =
         dataStore.data.map { preferences ->
@@ -500,6 +515,9 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val STREAMING_SEND_BEHAVIOR = stringPreferencesKey("streamingSendBehavior")
         val DICTATION_PROVIDER_PREFERENCE = stringPreferencesKey("composerSTTProviderPreference")
+        // iOS `SessionChatPreferences.dismissKeyboardKey` / `returnSendsKey`.
+        val DISMISS_KEYBOARD_AFTER_SEND = booleanPreferencesKey("sessionChat.dismissKeyboardAfterSend")
+        val RETURN_SENDS = booleanPreferencesKey("sessionChat.returnSends")
         val TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR = booleanPreferencesKey("appearance.tintsPrimaryActionsWithThemeColor")
         val HAPTICS_ENABLED = booleanPreferencesKey("appHaptics.isEnabled")
         val BOT_MODE_ENABLED = booleanPreferencesKey(BotModeGate.StorageKey)

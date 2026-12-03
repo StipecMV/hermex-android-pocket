@@ -118,6 +118,8 @@ data class SessionListUiState(
     val searchQuery: String = "",
     val remoteSearchQuery: String? = null,
     val remoteContentSearchSessionIds: List<String> = emptyList(),
+    /** Session id → the server's `match_preview` from the last content search. */
+    val remoteContentSearchExcerpts: Map<String, String> = emptyMap(),
     /** Session id → the newest server timestamp this device has shown (iOS unread marks). */
     val seenWatermarks: Map<String, Double> = emptyMap(),
     /** Session id → what its run is doing right now, probed only for streaming rows. */
@@ -219,6 +221,22 @@ data class SessionListUiState(
     /** Whether this row can carry a read/unread mark at all (iOS `canToggleUnread`). */
     fun canToggleUnread(session: SessionSummary): Boolean =
         !isViewingCachedData && SessionSeen.canToggle(session)
+
+    /**
+     * The excerpt to show under a row, paired with the query that produced it (iOS
+     * `searchExcerpt(for:searchText:)`). Null when the row did not match on content, when the
+     * search was cleared or replaced, or when the server is older than `match_preview`; the row
+     * then falls back to its title and metadata alone, exactly as a non-result row does.
+     */
+    fun searchExcerpt(session: SessionSummary, searchQuery: String): SessionSearchExcerpt? {
+        val query = searchQuery.normalizedSearchQuery()
+        if (query.isEmpty() || remoteSearchQuery != query) return null
+
+        val sessionId = session.sessionId?.takeIf { it.isNotBlank() } ?: return null
+        val text = remoteContentSearchExcerpts[sessionId] ?: return null
+
+        return SessionSearchExcerpt.fromText(text, query)
+    }
 
     /**
      * What the row actually shows: the polled state when the server answered, otherwise what
@@ -451,6 +469,7 @@ class SessionListViewModel(
                             archivedCount = result.value.archivedCount,
                             isViewingCachedData = result.fromCache,
                             remoteContentSearchSessionIds = if (result.fromCache) emptyList() else it.remoteContentSearchSessionIds,
+                            remoteContentSearchExcerpts = if (result.fromCache) emptyMap() else it.remoteContentSearchExcerpts,
                             isSearchingRemoteSessions = if (result.fromCache) false else it.isSearchingRemoteSessions,
                             isLoading = false,
                         )
@@ -563,6 +582,7 @@ class SessionListViewModel(
                 searchQuery = boundedValue,
                 remoteSearchQuery = query.takeIf(String::isNotEmpty),
                 remoteContentSearchSessionIds = emptyList(),
+                remoteContentSearchExcerpts = emptyMap(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -577,6 +597,7 @@ class SessionListViewModel(
             it.copy(
                 remoteSearchQuery = query.takeIf(String::isNotEmpty),
                 remoteContentSearchSessionIds = emptyList(),
+                remoteContentSearchExcerpts = emptyMap(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -591,6 +612,7 @@ class SessionListViewModel(
                 searchQuery = "",
                 remoteSearchQuery = null,
                 remoteContentSearchSessionIds = emptyList(),
+                remoteContentSearchExcerpts = emptyMap(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -606,6 +628,7 @@ class SessionListViewModel(
                 searchQuery = "",
                 remoteSearchQuery = null,
                 remoteContentSearchSessionIds = emptyList(),
+                remoteContentSearchExcerpts = emptyMap(),
                 isSearchingRemoteSessions = false,
                 searchError = null,
             )
@@ -698,6 +721,7 @@ class SessionListViewModel(
                                 isViewingCachedData = false,
                                 remoteSearchQuery = null,
                                 remoteContentSearchSessionIds = emptyList(),
+                                remoteContentSearchExcerpts = emptyMap(),
                                 isSearchingRemoteSessions = false,
                                 searchError = null,
                                 notice = "Profile set to ${profile.displayName?.takeIf { name -> name.isNotBlank() } ?: profileName}.",
@@ -1357,10 +1381,12 @@ class SessionListViewModel(
             try {
                 val response = repository.searchSessions(query, content = true, depth = 5)
                 if (_state.value.searchQuery.normalizedSearchQuery() != query) return@launch
+                val matches = contentMatches(_state.value.sessions, response.sessions.orEmpty())
                 _state.update {
                     it.copy(
                         remoteSearchQuery = query,
-                        remoteContentSearchSessionIds = contentMatchSessionIds(it.sessions, response.sessions),
+                        remoteContentSearchSessionIds = matches.sessionIds,
+                        remoteContentSearchExcerpts = matches.excerpts,
                         searchError = null,
                     )
                 }
@@ -1371,6 +1397,7 @@ class SessionListViewModel(
                     _state.update {
                         it.copy(
                             remoteContentSearchSessionIds = emptyList(),
+                            remoteContentSearchExcerpts = emptyMap(),
                             searchError = error.message ?: "Could not search sessions.",
                         )
                     }
@@ -1431,19 +1458,43 @@ private fun List<SessionSummary>.sortedForSessionList(): List<SessionSummary> = 
 internal fun contentMatchSessionIds(
     loadedSessions: List<SessionSummary>,
     searchResults: List<SessionSummary>,
-): List<String> {
+): List<String> = contentMatches(loadedSessions, searchResults).sessionIds
+
+/**
+ * A content-search answer split into the rows it adds and the excerpt each one matched
+ * (iOS `SessionListViewModel.contentMatches(from:)`): only known, unarchived rows count, once,
+ * and only a non-blank `match_preview` becomes an excerpt. A result without the field is a
+ * server older than the preview commit and simply has none.
+ */
+internal fun contentMatches(
+    loadedSessions: List<SessionSummary>,
+    searchResults: List<SessionSummary>,
+): ContentSearchMatches {
     val loadedIds = loadedSessions.mapNotNullTo(mutableSetOf()) { session ->
         if (session.archived == true) null else session.sessionId?.takeIf { it.isNotBlank() }
     }
     val seen = mutableSetOf<String>()
-    return searchResults.mapNotNull { result ->
-        result.sessionId?.takeIf { sessionId ->
-            result.matchType.equals("content", ignoreCase = true) &&
-                sessionId in loadedIds &&
-                seen.add(sessionId)
-        }
+    val sessionIds = mutableListOf<String>()
+    val excerpts = mutableMapOf<String, String>()
+
+    for (result in searchResults) {
+        val sessionId = result.sessionId?.takeIf { it.isNotBlank() } ?: continue
+        if (!result.matchType.equals("content", ignoreCase = true)) continue
+        if (sessionId !in loadedIds) continue
+        if (!seen.add(sessionId)) continue
+
+        sessionIds += sessionId
+        val preview = result.matchPreview?.trim()?.takeIf { it.isNotEmpty() }
+        if (preview != null) excerpts[sessionId] = preview
     }
+
+    return ContentSearchMatches(sessionIds, excerpts)
 }
+
+internal data class ContentSearchMatches(
+    val sessionIds: List<String>,
+    val excerpts: Map<String, String>,
+)
 
 private val SessionSummary.isCronSession: Boolean
     get() {

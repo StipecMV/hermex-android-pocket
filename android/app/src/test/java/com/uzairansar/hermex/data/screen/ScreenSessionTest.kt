@@ -1,0 +1,446 @@
+package com.uzairansar.hermex.data.screen
+
+import com.uzairansar.hermex.data.secure.SecretStore
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * The viewing session's state machine, ported from iOS `ScreenSession.swift`: attach, hold the
+ * lease, detach, and the stream outcomes that decide what comes next. A scripted host stands in
+ * for the gateway and the plugin routes, so no socket or server is involved.
+ */
+class ScreenSessionTest {
+    @Test
+    fun openingAttachesToTheBotDesktopAndGoesLiveAtTheFirstFrame() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(1, calls.observations.size)
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.observations)
+        assertEquals(listOf("wss://host/stream?ticket=ticket-1"), calls.urls)
+
+        calls.sockets.single().feed(rfbHandshake(width = 2, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 2, height = 1, pixels = intArrayOf(RED, GREEN)))
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.Live, session.phase.value)
+        assertEquals(ScreenSource.BotDesktop, session.source.value)
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+        assertEquals(2, session.frames.latest?.width)
+        assertNotNull(session.frames.latest)
+    }
+
+    @Test
+    fun aSavedHoldMovesToTheNewViewerIdWithoutAPrompt() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("old-viewer"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("old-viewer")))
+        val session = newSession(calls, holds)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(listOf("viewer-1"), calls.acquires)
+        assertEquals(listOf("viewer-1"), holds.hold(SERVER, PROFILE)?.viewerIds)
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+    }
+
+    @Test
+    fun leavingReleasesOnlyTheHoldItTook() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-old"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-old")))
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        session.leave()
+        runCurrent()
+
+        assertEquals(listOf(listOf("viewer-1")), calls.releases)
+        assertNull(holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+        assertTrue("the session's socket is closed", calls.closeCount >= 1)
+    }
+
+    @Test
+    fun aTakeoverBySomeoneElseShowsAsTheirs() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")))
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+    }
+
+    @Test
+    fun controlTakenEndsTheHoldAndReattachesAsAWatcher() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-old"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-old")))
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        val first = calls.sockets.single()
+        first.feed(rfbHandshake(width = 1, height = 1))
+        first.feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+
+        first.end(4000)
+        runCurrent()
+
+        assertNull("the hold is gone with the takeover", holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Notice.SomeoneTookOver, session.notice.value)
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+        assertEquals("a new ticket is spent", 2, calls.observations.size)
+        assertEquals(2, calls.sockets.size)
+    }
+
+    @Test
+    fun theHostsOwnHandBackForgetsTheHold() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-old"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-old")))
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        val socket = calls.sockets.single()
+        socket.feed(rfbHandshake(width = 1, height = 1))
+        socket.feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+
+        // The host's timer handed the screen back: it ends the stream and, with it, its lease.
+        socket.end(4002)
+        runCurrent()
+
+        assertNull(holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Notice.HandedBackAutomatically, session.notice.value)
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+    }
+
+    @Test
+    fun anExpiredTicketReopensOnceWithANewOne() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+
+        calls.sockets.single().end(4401)
+        runCurrent()
+
+        assertEquals(2, calls.observations.size)
+        assertEquals(2, calls.sockets.size)
+    }
+
+    @Test
+    fun aStoppedScreenSettlesWithoutATicket() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.Stopped, session.phase.value)
+        assertEquals(emptyList<ScreenSource>(), calls.observations)
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+    }
+
+    @Test
+    fun aBlockerIsShownInTheHostsWordsBeforeMissingPackages() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false, installed = false, blocker = "Not enough memory")
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.Blocked("Not enough memory"), session.phase.value)
+    }
+
+    @Test
+    fun aMissingDesktopSettlesOnItsInstallCommand() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false, installed = false, installCommand = "apt install xfce4")
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.NeedsPackages("apt install xfce4"), session.phase.value)
+    }
+
+    @Test
+    fun aHostWithoutDisplayMethodsIsUnavailable() = runTest {
+        val calls = FakeCalls()
+        calls.statusFailure = ScreenRefusal(ScreenCallFailure(-32601, null, "Method not found"))
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.Unavailable, session.phase.value)
+    }
+
+    @Test
+    fun anIdleHoldHandsBackAtTheLimit() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        holds.save(ScreenHold(listOf("viewer-1"), true, 0L, ScreenSource.BotDesktop), SERVER, PROFILE)
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("viewer-1")))
+        val session = newSession(calls, holds, idleLimit = 15.minutes)
+
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        testScheduler.advanceTimeBy(15.minutes.inWholeMilliseconds)
+        runCurrent()
+
+        assertEquals(listOf(listOf("viewer-1")), calls.releases)
+        assertNull(holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+        assertEquals(ScreenSession.Notice.HandedBackAutomatically, session.notice.value)
+    }
+
+    @Test
+    fun aHostWithoutStockScreenStreamsThroughThePlugin() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(supported = false, running = false)
+        calls.hostStatus = hostScreenStatus()
+        calls.pluginState = ScreenPlugin.State.Live
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSource.HostDesktop, session.source.value)
+        assertEquals(listOf(ScreenSource.HostDesktop), calls.observations)
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+        assertEquals(ScreenSession.Phase.Live, session.phase.value)
+    }
+
+    @Test
+    fun aHostWithoutThePluginOffersItsInstall() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(supported = false, running = false)
+        calls.pluginState = ScreenPlugin.State.NotInstalled
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.PluginNotInstalled, session.phase.value)
+        assertEquals(emptyList<ScreenSource>(), calls.observations)
+    }
+
+    @Test
+    fun aLeaseEventNamesThisViewerAsTheHolder() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")))
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+
+        session.handleEvent(
+            buildJsonObject {
+                put("type", "display.lease")
+                put(
+                    "payload",
+                    buildJsonObject {
+                        put("profile_key", "work-key")
+                        put(
+                            "lease",
+                            buildJsonObject {
+                                put("holder", "human")
+                                put("viewer_hash", ScreenLease.hash("viewer-1"))
+                            },
+                        )
+                    },
+                )
+            },
+        )
+
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+    }
+
+    private fun TestScope.newSession(
+        calls: FakeCalls,
+        holds: ScreenHoldStore = ScreenHoldStore(MemorySecrets()),
+        idleLimit: Duration = ScreenIdlePolicy.LIMIT,
+    ): ScreenSession = ScreenSession(
+        profile = PROFILE,
+        title = "Work",
+        calls = calls,
+        // The stream never ends on its own, so it lives in the test's background scope, which
+        // `runTest` cancels when the body returns.
+        scope = backgroundScope,
+        options = ScreenSession.Options(
+            holds = holds,
+            serverKey = SERVER,
+            socketFactory = { url ->
+                ScriptedRfbSocket(url, calls::socketEnded).also { calls.sockets += it }
+            },
+            now = { testScheduler.currentTime },
+            idleLimit = idleLimit,
+            backoff = listOf(Duration.ZERO, Duration.ZERO, Duration.ZERO),
+        ),
+    )
+
+    private class MemorySecrets : SecretStore {
+        private val values = mutableMapOf<String, String>()
+
+        override fun getString(key: String): String? = values[key]
+
+        override fun putString(key: String, value: String) {
+            values[key] = value
+        }
+
+        override fun remove(key: String) {
+            values.remove(key)
+        }
+
+        override fun clearPrefix(prefix: String) {
+            values.keys.toList().filter { it.startsWith(prefix) }.forEach(values::remove)
+        }
+
+        override fun update(transform: (Map<String, String>) -> Map<String, String>) {
+            val updated = transform(values.toMap())
+            values.clear()
+            values.putAll(updated)
+        }
+    }
+
+    /** A scripted host: the stock status, the plugin's route, the lease calls and the socket. */
+    private class FakeCalls : ScreenHostCalls {
+        var botStatus: ScreenStatus = screenStatus()
+        var hostStatus: ScreenStatus? = null
+        var pluginState: ScreenPlugin.State = ScreenPlugin.State.Live
+        var statusFailure: Throwable? = null
+        var viewerId: String = "viewer-1"
+        var acquireAnswer: (String) -> ScreenLease = { viewer ->
+            ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash(viewer))
+        }
+        var releaseAnswer: ScreenLease = ScreenLease(ScreenLease.Holder.Agent, null)
+
+        val observations = mutableListOf<ScreenSource>()
+        val acquires = mutableListOf<String>()
+        val releases = mutableListOf<List<String>>()
+        val urls = mutableListOf<String>()
+        val sockets = mutableListOf<ScriptedRfbSocket>()
+        var closeCount = 0
+
+        override suspend fun status(source: ScreenSource): ScreenStatus {
+            statusFailure?.let { throw it }
+            return if (source == ScreenSource.BotDesktop) botStatus else hostStatus ?: screenStatus()
+        }
+
+        override suspend fun observe(source: ScreenSource): ScreenObservation {
+            observations += source
+            val state = if (source == ScreenSource.BotDesktop) botStatus else hostStatus ?: screenStatus()
+            return ScreenObservation("ticket-1", viewerId, state)
+        }
+
+        override fun streamUrl(source: ScreenSource, ticket: String): String =
+            "wss://host/stream?ticket=$ticket".also { urls += it }
+
+        override suspend fun acquire(source: ScreenSource, viewerId: String): ScreenLease {
+            acquires += viewerId
+            return acquireAnswer(viewerId)
+        }
+
+        override suspend fun release(source: ScreenSource, viewerIds: List<String>): ScreenLease {
+            releases += viewerIds
+            return releaseAnswer
+        }
+
+        override suspend fun releaseAny(source: ScreenSource): ScreenLease = releaseAnswer
+
+        override suspend fun pluginState(): ScreenPlugin.State = pluginState
+
+        override fun jpegDecoder(): RfbJpegDecoder = RfbJpegDecoder { null }
+
+        /**
+         * A host's own close, settled the way a host settles it. `4002` is its timer handing the
+         * screen back (`ScreenSession.swift:1166`), so the lease every later read reports is the
+         * agent's — without this the scripted host would claim a hold it has just ended.
+         */
+        fun socketEnded(code: Int) {
+            if (code != HANDED_BACK) return
+            botStatus = botStatus.copy(lease = ScreenLease(ScreenLease.Holder.Agent, null))
+        }
+
+        override fun close() {
+            closeCount += 1
+        }
+    }
+
+    private companion object {
+        const val PROFILE = "work"
+        const val SERVER = "https://host.test"
+        const val RED = 0xFFFF0000.toInt()
+        const val GREEN = 0xFF00FF00.toInt()
+        /** The host closed its stream because its own timer handed the screen back (`RFBClient.swift:5-11`). */
+        const val HANDED_BACK = 4002
+    }
+}
+
+private fun screenStatus(
+    supported: Boolean = true,
+    installed: Boolean = true,
+    running: Boolean = true,
+    blocker: String? = null,
+    installCommand: String? = null,
+    lease: ScreenLease = ScreenLease(ScreenLease.Holder.Agent, null),
+    profileKey: String? = "work-key",
+): ScreenStatus = ScreenStatus(
+    supported = supported,
+    installed = installed,
+    running = running,
+    blocker = blocker,
+    installCommand = installCommand,
+    lease = lease,
+    profileKey = profileKey,
+)
+
+private fun hostScreenStatus(): ScreenStatus = ScreenStatus(
+    supported = true,
+    installed = true,
+    running = true,
+    blocker = null,
+    installCommand = null,
+    lease = ScreenLease(ScreenLease.Holder.Agent, null),
+    profileKey = null,
+    host = ScreenHostFacts(
+        refusal = null,
+        driverProblem = null,
+        lacksAccessibility = false,
+        lacksScreenRecording = false,
+        isLocked = false,
+        canUnlock = false,
+    ),
+)
+

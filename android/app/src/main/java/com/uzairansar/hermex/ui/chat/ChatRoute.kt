@@ -112,14 +112,23 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -170,6 +179,7 @@ import com.uzairansar.hermex.core.model.UploadResponse
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.core.model.shouldRenderTranscriptItem
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
+import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
@@ -338,6 +348,9 @@ fun ChatRoute(
     val dictationProviderPreference by remember(localSettingsRepository) {
         localSettingsRepository?.dictationProviderPreference ?: flowOf(DictationProviderPreference.ServerFirst)
     }.collectAsStateWithLifecycle(initialValue = DictationProviderPreference.ServerFirst)
+    val composerPreferences by remember(localSettingsRepository) {
+        localSettingsRepository?.composerPreferences ?: flowOf(ComposerPreferences())
+    }.collectAsStateWithLifecycle(initialValue = ComposerPreferences())
     val tintPrimaryActionsWithThemeColor by remember(localSettingsRepository) {
         localSettingsRepository?.tintPrimaryActionsWithThemeColor ?: flowOf(false)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -1252,6 +1265,7 @@ fun ChatRoute(
                             isVoiceDictationTranscribing = isVoiceDictationTranscribing,
                             voiceDictationError = voiceDictationError,
                             streamingSendBehavior = streamingSendBehavior,
+                            composerPreferences = composerPreferences,
                             primaryActionTintColor = primaryActionTintColor,
                             showSecondaryBar = !isReadingOlderTranscript,
                             onDraftChange = viewModel::updateDraft,
@@ -2358,6 +2372,7 @@ private fun ComposerSurface(
     isVoiceDictationTranscribing: Boolean,
     voiceDictationError: String?,
     streamingSendBehavior: StreamingSendBehavior,
+    composerPreferences: ComposerPreferences,
     primaryActionTintColor: Color?,
     showSecondaryBar: Boolean,
     onDraftChange: (String) -> Unit,
@@ -2393,6 +2408,24 @@ private fun ComposerSurface(
         !state.isUploadingAttachment &&
         !state.isRecordingVoiceNote &&
         !state.isTranscribingVoiceNote
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // Settings' Dismiss keyboard after sending (`SettingsAppPages.swift:8`): a send that lands
+    // also drops focus, which is iOS `ChatSendFocusPolicy.focusAfterSubmission` with dismiss on.
+    val dismissComposerKeyboard: () -> Unit = {
+        if (composerPreferences.dismissKeyboardAfterSend) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
+    val submitDraft: () -> Unit = {
+        onSend()
+        dismissComposerKeyboard()
+    }
+    val submitStreamingDraft: () -> Unit = {
+        onStreamingSend()
+        dismissComposerKeyboard()
+    }
     val messageDescription = localizedString("message").replaceFirstChar { character ->
         if (character.isLowerCase()) character.titlecase() else character.toString()
     }
@@ -2470,6 +2503,25 @@ private fun ComposerSurface(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp, max = 132.dp)
                     .padding(horizontal = 18.dp, vertical = 14.dp)
+                    // Settings' Send with Return (`SettingsAppPages.swift:9`): a hardware
+                    // keyboard's Return sends; ⇧↩ and ⌥↩ still type a newline.
+                    .onPreviewKeyEvent { event ->
+                        val action = ComposerReturnKeyPolicy.action(
+                            returnSends = composerPreferences.returnSends,
+                            isReturnKey = event.key == Key.Enter || event.key == Key.NumPadEnter,
+                            shiftPressed = event.isShiftPressed,
+                            altPressed = event.isAltPressed,
+                            canSend = canSend && !state.isStreaming,
+                        )
+                        when (action) {
+                            ComposerReturnKeyAction.Send -> {
+                                if (event.type == KeyEventType.KeyDown) submitDraft()
+                                true
+                            }
+                            ComposerReturnKeyAction.Swallow -> true
+                            ComposerReturnKeyAction.PassThrough -> false
+                        }
+                    }
                     .semantics { contentDescription = messageDescription },
                 // iOS 3d8be3ab / #1425: the composer stays editable while the chat is offline,
                 // so a reply can be drafted before the connection returns. Sending stays gated.
@@ -2543,7 +2595,7 @@ private fun ComposerSurface(
                 HermexIconButton(
                     label = localizedString(if (state.isStreaming) "Stop" else "Send"),
                     symbol = if (state.isStreaming) "■" else "↑",
-                    onClick = if (state.isStreaming) onCancel else onSend,
+                    onClick = if (state.isStreaming) onCancel else submitDraft,
                     enabled = if (state.isStreaming) {
                         true
                     } else {
@@ -2569,11 +2621,11 @@ private fun ComposerSurface(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     if (state.draft.trimStart().startsWith("/queue", ignoreCase = true)) {
-                        HermexPillButton(localizedString("Queue"), onSend, enabled = !state.isRunningSessionAction, filled = true)
+                        HermexPillButton(localizedString("Queue"), submitDraft, enabled = !state.isRunningSessionAction, filled = true)
                     }
                     HermexPillButton(
                         streamingSendBehavior.actionLabel,
-                        onStreamingSend,
+                        submitStreamingDraft,
                         enabled = !state.isRunningSessionAction,
                         filled = true,
                     )

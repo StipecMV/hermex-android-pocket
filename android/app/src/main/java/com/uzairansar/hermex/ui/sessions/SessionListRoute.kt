@@ -90,9 +90,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
@@ -330,6 +334,7 @@ fun SessionListRoute(
             isUnread = state.isUnread(session),
             attentionState = state.attentionStateFor(session),
             canToggleUnread = state.canToggleUnread(session),
+            searchExcerpt = state.searchExcerpt(session, state.searchQuery),
             onToggleUnread = { viewModel.toggleUnread(session) },
             onToggleActions = {
                 expandedActionsFor = if (expandedActionsFor == rowKey) null else rowKey
@@ -1905,6 +1910,8 @@ private fun SessionRow(
     isUnread: Boolean,
     attentionState: SessionRowAttentionState?,
     canToggleUnread: Boolean,
+    /** Set only while a remote content search shows this row, so the row can say why it matched. */
+    searchExcerpt: SessionSearchExcerpt?,
     onOpen: () -> Unit,
     onToggleUnread: () -> Unit,
     onToggleActions: () -> Unit,
@@ -1927,6 +1934,7 @@ private fun SessionRow(
         metadata != null || session.isActiveStreaming || isViewingCachedData ||
         session.isSessionReadOnly || sourceLabel != null
     ) 54.dp else 46.dp
+    val minimumHeight = if (searchExcerpt == null) rowMinimumHeight else rowMinimumHeight + 16.dp
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1939,7 +1947,7 @@ private fun SessionRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = rowMinimumHeight)
+                    .heightIn(min = minimumHeight)
                     .background(
                         if (selected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
                         else hermexBackgroundColor(),
@@ -2021,6 +2029,19 @@ private fun SessionRow(
                             },
                         )
                     }
+                }
+                searchExcerpt?.let { excerpt ->
+                    // One line saying why this row matched, with the match bolded (iOS
+                    // `SessionRowView.excerptText`); VoiceOver reads the plain text.
+                    val excerptLabel = localizedString("Matched: %@", excerpt.text)
+                    Text(
+                        text = excerpt.annotatedString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = excerptLabel },
+                    )
                 }
                 if (
                     metadata != null || session.isActiveStreaming || isViewingCachedData ||
@@ -2427,6 +2448,17 @@ internal val SessionSummary.isActiveStreaming: Boolean
 
 private val SessionSummary.displayTitle: String
     get() = title?.trim()?.takeIf { it.isNotBlank() } ?: "Untitled Session"
+
+/** The excerpt with its matched runs bolded, as one line (iOS `SessionRowView.excerptText`). */
+private fun SessionSearchExcerpt.annotatedString(): AnnotatedString = buildAnnotatedString {
+    highlighted.forEach { span ->
+        if (span.isMatch) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+        } else {
+            append(span.text)
+        }
+    }
+}
 
 private fun SessionSummary.sessionRowMetadataLabel(
     showsMessageCount: Boolean,
