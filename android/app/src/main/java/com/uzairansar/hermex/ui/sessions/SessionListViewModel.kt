@@ -675,6 +675,9 @@ class SessionListViewModel(
      * would have to ask the host for the chat itself. A host that refuses the call, or a server
      * with no socket, leaves the roster as it is; a tap then reads `session.list{profile}` and
      * refuses if that names no chat (#205).
+     *
+     * This is also the roster read that seeds the seen marks (`BotSeen.seed`), because only these
+     * rows carry `lastActiveAt`; iOS does the same in `reload` (`BotInbox.swift:669-675`).
      */
     fun refreshBotChats() {
         val source = botCanonicalSessions ?: return
@@ -684,9 +687,19 @@ class SessionListViewModel(
                 .getOrNull()
                 .orEmpty()
             if (canonical.isEmpty()) return@launch
+            val rows = BotRoster.withCanonicalChats(_state.value.profileOptions, canonical)
+            val current = _state.value.botSeen
+            // A `lastActiveAt` this roster reports is new only when no mark exists yet, so a
+            // mark the user has already read past is never pulled forward over their unread dot.
+            val seen = BotSeen.seed(
+                bots = BotRoster.fromProfiles(rows),
+                watermarks = current,
+                returnedFromId = _state.value.returnedFromBotId,
+            )
             _state.update {
-                it.copy(profileOptions = BotRoster.withCanonicalChats(it.profileOptions, canonical))
+                it.copy(profileOptions = rows, botSeen = seen, returnedFromBotId = null)
             }
+            if (seen != current) persistBotSeen(seen)
         }
     }
 
