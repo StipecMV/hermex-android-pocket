@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.sessions
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SessionListUiStateTest {
@@ -206,5 +207,64 @@ class SessionListUiStateTest {
         )
 
         assertEquals(listOf("content"), contentMatchSessionIds(loaded, results))
+    }
+
+    @Test
+    fun contentMatchesKeepsEachContentPreviewOnceAndDropsBlankOnes() {
+        val loaded = listOf(
+            SessionSummary(sessionId = "with-preview"),
+            SessionSummary(sessionId = "no-preview"),
+            SessionSummary(sessionId = "blank-preview"),
+            SessionSummary(sessionId = "archived", archived = true),
+        )
+        val results = listOf(
+            SessionSummary(sessionId = "with-preview", matchType = "content", matchPreview = "  ...a hit...  "),
+            SessionSummary(sessionId = "with-preview", matchType = "content", matchPreview = "a second hit"),
+            SessionSummary(sessionId = "no-preview", matchType = "content"),
+            SessionSummary(sessionId = "blank-preview", matchType = "content", matchPreview = "   "),
+            SessionSummary(sessionId = "archived", matchType = "content", matchPreview = "hidden"),
+        )
+
+        val matches = contentMatches(loaded, results)
+
+        assertEquals(listOf("with-preview", "no-preview", "blank-preview"), matches.sessionIds)
+        assertEquals(mapOf("with-preview" to "...a hit..."), matches.excerpts)
+    }
+
+    @Test
+    fun searchExcerptShowsOnlyTheActiveQuerysPreview() {
+        val session = SessionSummary(sessionId = "content")
+        val state = SessionListUiState(
+            searchQuery = "  Needle ",
+            remoteSearchQuery = "needle",
+            remoteContentSearchExcerpts = mapOf("content" to "...found NEEDLE here..."),
+        )
+
+        val excerpt = state.searchExcerpt(session, state.searchQuery)
+
+        assertEquals("...found NEEDLE here...", excerpt?.text)
+        assertEquals(
+            listOf(
+                SessionSearchExcerpt.Span("...found ", false),
+                SessionSearchExcerpt.Span("NEEDLE", true),
+                SessionSearchExcerpt.Span(" here...", false),
+            ),
+            excerpt?.highlighted,
+        )
+    }
+
+    @Test
+    fun searchExcerptFallsBackToThePlainRowWhenThereIsNothingToShow() {
+        val session = SessionSummary(sessionId = "content")
+        val state = SessionListUiState(
+            searchQuery = "needle",
+            remoteSearchQuery = "needle",
+            remoteContentSearchExcerpts = mapOf("content" to "...found needle here..."),
+        )
+
+        assertNull(state.searchExcerpt(SessionSummary(sessionId = "other"), "needle"))
+        assertNull(state.searchExcerpt(session, searchQuery = "different"))
+        assertNull(state.copy(remoteContentSearchExcerpts = emptyMap()).searchExcerpt(session, "needle"))
+        assertNull(state.copy(searchQuery = "", remoteSearchQuery = null).searchExcerpt(session, ""))
     }
 }
