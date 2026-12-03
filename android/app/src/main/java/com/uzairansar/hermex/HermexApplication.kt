@@ -5,12 +5,12 @@ import android.content.Context
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
-import com.uzairansar.hermex.core.network.SameOriginCustomHeaderInterceptor
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.HermexDatabase
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
+import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -22,29 +22,31 @@ import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.data.transport.AndroidNetworkPaths
+import com.uzairansar.hermex.data.transport.ChatHostDecision
+import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
+import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
+import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.HostProfileSession
+import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.google.firebase.messaging.FirebaseMessaging
+import com.uzairansar.hermex.push.HttpPushHostPreparing
 import com.uzairansar.hermex.push.PushDeviceRegistrar
-import com.uzairansar.hermex.push.PushPairingHostApi
-import com.uzairansar.hermex.push.PushPairingRead
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
-import com.uzairansar.hermex.ui.push.RELAY_UNREACHED_STATUS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.IOException
-import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -93,6 +95,12 @@ class HermexApplication : Application() {
 
 class AppContainer(private val application: Application) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The device's network path for the host socket (#158, iOS `NWPathMonitor`). Cold: a
+     * callback exists only while a chat's host session is collecting it.
+     */
+    private val networkPaths by lazy { AndroidNetworkPaths(application) }
     private val secretStoreResult = runCatching { AndroidSecretStore(application) }
     private val secretStore = secretStoreResult.getOrElse(::UnavailableSecretStore)
     val registry = ServerRegistry(secretStore)
@@ -167,6 +175,10 @@ class AppContainer(private val application: Application) {
     fun chatRepository(baseUrl: HttpUrl): ChatRepository {
         val client = apiClient(baseUrl)
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)
+        // Which transport this host's chat gets: the `/api/ws` gateway on a dashboard, the SSE
+        // stream on a webui or a host nobody classified (#158).
+        val decision = ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl)))
+        val hostSocket = decision is ChatHostDecision.HostSocket
         return ChatRepository(
             client = client,
             cacheDao = database.cacheDao(),
@@ -181,6 +193,55 @@ class AppContainer(private val application: Application) {
                     registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
                 },
             ),
+            hostTransport = if (hostSocket) hostSocketTransport(client, baseUrl) else null,
+            hostSocketsEnabled = hostSocket,
+            networkPaths = networkPaths.paths(),
+        )
+    }
+
+    /**
+     * The dashboard's host socket: a fresh ws-ticket per attempt, presented as the upgrade's
+     * subprotocol (iOS `HermesConnection.gatewayUpgrade` → `HermesREST.gatewayUpgrade`).
+     */
+    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl): ChatHostTransport =
+        TicketMintingChatHostTransport(
+            scope = applicationScope,
+            mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
+            build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
+        )
+
+    /**
+     * Whether this host carries the `profiles.describe` / `profiles.configure` gateway calls the
+     * persona editor writes with: a dashboard does, a webui has no `/api/ws` at all.
+     */
+    fun canEditBotProfiles(baseUrl: HttpUrl): Boolean =
+        ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl))) is
+            ChatHostDecision.HostSocket
+
+    /**
+     * The Bot Mode persona editor's socket to this host, or null when the host has no `/api/ws`
+     * gateway (a webui) — the roster then offers no Edit action, because a save nothing can
+     * carry must never look available.
+     *
+     * The editor owns the returned session and closes it when the sheet goes away; the socket
+     * dials on the first `profiles.describe`, not here.
+     */
+    fun botProfileEditor(baseUrl: HttpUrl): HostProfileSession? = when {
+        !canEditBotProfiles(baseUrl) -> null
+        else -> HostProfileSession(hostSocketTransport(apiClient(baseUrl), baseUrl))
+    }
+
+    /**
+     * The Bots roster's canonical chats (#174): `profiles.list` with `include_sessions` on the
+     * host socket, the read iOS makes when its inbox opens (`BotInbox.reload`). The REST
+     * `/api/profiles` row never carries `canonical_session`, so this is the only carrier.
+     * Null for a server whose chat is SSE only — a webui has no `/api/ws` to read them from.
+     */
+    fun botCanonicalSessions(baseUrl: HttpUrl): BotCanonicalSessions? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketBotCanonicalSessions(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }
 
@@ -214,13 +275,6 @@ class AppContainer(private val application: Application) {
     private val pushStore: PushPairingStore? = runCatching { PushPairingStore(secretStore) }.getOrNull()
 
     /**
-     * The session the connection screen drives for [serverKey] (#123): the registrar over the
-     * document already on disk, or `Unavailable` when this build cannot read one.
-     *
-     * A fresh instance per call is deliberate — the screen's `remember(serverKey)` owns its
-     * lifetime, and the first frame is the document rather than a cache.
-     */
-    /**
      * What a messaging callback needs, built from the same store the connection screen uses.
      * Null when secure storage never opened, so a callback can do nothing instead of crashing.
      */
@@ -235,6 +289,16 @@ class AppContainer(private val application: Application) {
         }.getOrNull()
     }
 
+    /**
+     * The session the connection screen drives for [serverKey] (#123): the registrar over the
+     * document already on disk, or `Unavailable` when this build cannot read one.
+     *
+     * A fresh instance per call is deliberate — the screen's `remember(serverKey)` owns its
+     * lifetime, and the first frame is the document rather than a cache. The host client is
+     * built here too: the enable run prepares the host (relay address, install, enable,
+     * gateway restart) through the same signed-in client as every other call, so a server
+     * this app already signs in to needs no second credential.
+     */
     fun pushSession(serverKey: String): HermesPushPairingSession {
         val baseUrl = serverKey.toHttpUrlOrNull()
         return HermesPushPairingSession.forServer(
@@ -242,9 +306,17 @@ class AppContainer(private val application: Application) {
             store = pushStore,
             registrar = { pushRegistrar },
             tokenProvider = { fcmDeviceToken() },
-            // A server key that is not a URL has no host to read, so the row keeps offering no
-            // run instead of failing on every tap.
-            hostPairing = baseUrl?.let { url -> suspend { readHostPairing(url) } },
+            // A server key that is not a URL has no host to prepare, so the row keeps offering
+            // no run instead of failing on every tap.
+            host = baseUrl?.let { url ->
+                HttpPushHostPreparing(
+                    baseUrl = url,
+                    client = okHttpClient,
+                    customHeaders = {
+                        registry.customHeaders(ServerRegistry.normalizedId(url))
+                    },
+                )
+            },
         )
     }
 
@@ -268,56 +340,6 @@ class AppContainer(private val application: Application) {
             if (continuation.isActive) continuation.resume(token)
         }
     }
-
-    /**
-     * `GET api/plugins/hermex-push/pairing` for the server at [baseUrl] (#141), classified by
-     * [PushPairingHostApi.readPairing]. The app's own client makes the call, so the saved
-     * session cookie and the server's custom headers apply exactly as they do elsewhere.
-     *
-     * A host that never answers has no HTTP status; it is reported as
-     * [RELAY_UNREACHED_STATUS], which the row renders as "could not be reached".
-     */
-    private suspend fun readHostPairing(baseUrl: HttpUrl): PushPairingRead =
-        withContext(Dispatchers.IO) {
-            val url = pairingRequestUrl(baseUrl)
-            if (url == null) return@withContext PushPairingRead.Refused(RELAY_UNREACHED_STATUS)
-            val client = okHttpClient.newBuilder()
-                .addNetworkInterceptor(
-                    SameOriginCustomHeaderInterceptor(baseUrl) {
-                        registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
-                    },
-                )
-                .build()
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/json")
-                .get()
-                .build()
-            try {
-                client.newCall(request).execute().use { response ->
-                    PushPairingHostApi.readPairing(response.code, response.body.string())
-                }
-            } catch (transport: IOException) {
-                PushPairingRead.Refused(RELAY_UNREACHED_STATUS)
-            }
-        }
-
-    /**
-     * The plugin's `pairing` URL as an [HttpUrl], built with [HttpUrl.Builder] on purpose:
-     * under K2 the `String.toHttpUrl()` extension does not type-check against
-     * [PushPairingHostApi.pairingUrl]'s `String` argument (#141). The server key may carry a
-     * path prefix (`https://host/hermes/`), which the encoded path keeps.
-     */
-    private fun pairingRequestUrl(baseUrl: HttpUrl): HttpUrl? = runCatching {
-        val uri = URI(PushPairingHostApi.pairingUrl(baseUrl.toString()))
-        val scheme = requireNotNull(uri.scheme) { "The server URL has no scheme." }
-        HttpUrl.Builder()
-            .scheme(scheme)
-            .host(requireNotNull(uri.host) { "The server URL has no host." }.removeSurrounding("[", "]"))
-            .port(if (uri.port == -1) HttpUrl.defaultPort(scheme) else uri.port)
-            .encodedPath(uri.rawPath ?: "/")
-            .build()
-    }.getOrNull()
 
     /**
      * The delivery path a push arrives on (#110): the stored pairings, the Android notification

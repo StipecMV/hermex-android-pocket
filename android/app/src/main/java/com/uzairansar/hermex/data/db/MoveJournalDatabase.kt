@@ -12,6 +12,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
+import com.uzairansar.hermex.move.MoveJournalAppender
 import com.uzairansar.hermex.move.MoveJournalCodec
 import com.uzairansar.hermex.move.MoveJournalDamage
 import com.uzairansar.hermex.move.MoveJournalEvent
@@ -183,21 +184,21 @@ class RoomMoveJournalStorage(
     }
 }
 
-/** One open journal; every append is a committed row before it returns. */
+/**
+ * One open journal; every append is a committed row before it returns.
+ *
+ * Appends arrive from concurrent coroutines (one per session, at most four at once), so the number
+ * and the row are allocated inside [MoveJournalAppender]'s lock: whatever else iOS's `@MainActor`
+ * journal got from being isolated to one actor.
+ */
 private class RoomMoveJournal(
     private val key: MoveJournalKey,
     override val review: MoveToHermesReview,
     events: List<MoveJournalEvent>,
     private val database: MoveJournalDatabase,
 ) : MoveToHermesJournal {
-    private val written = ArrayList(events)
     private val dao get() = database.dao()
-
-    override val events: List<MoveJournalEvent>
-        get() = written
-
-    override suspend fun append(event: MoveJournalEvent) {
-        val seq = written.size + 1
+    private val lines = MoveJournalAppender(events) { seq, event ->
         val line = MoveJournalCodec.encodeEvent(seq, event)
         try {
             dao.insertLine(MoveJournalLineEntity(key.id, seq, line))
@@ -206,8 +207,12 @@ private class RoomMoveJournal(
         } catch (failure: Exception) {
             throw MoveJournalFailure("The move's journal could not be written.", failure)
         }
-        written += event
     }
+
+    override val events: List<MoveJournalEvent>
+        get() = lines.events
+
+    override suspend fun append(event: MoveJournalEvent) = lines.append(event)
 
     override suspend fun discard() {
         try {
@@ -220,6 +225,6 @@ private class RoomMoveJournal(
         } catch (_: Exception) {
             // Same as the storage's discard: a journal that can't be deleted is not damage.
         }
-        written.clear()
+        lines.clear()
     }
 }

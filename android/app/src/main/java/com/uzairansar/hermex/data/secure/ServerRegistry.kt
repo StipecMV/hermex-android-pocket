@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.secure
 
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.sanitized
@@ -17,6 +18,13 @@ data class ServerAccount(
     val initials: String,
     val headerLogoColorHex: String = "#FFD700",
     val customHeadersRef: String? = id,
+    /**
+     * What answered at this address when it was added — a Hermes dashboard or the hermes-webui
+     * (iOS `ServerKind`). It decides the chat's transport: a dashboard gets the `/api/ws`
+     * gateway, a webui the SSE stream (#158). Null for records saved before the kind existed and
+     * for a host nobody classified, which both keep the SSE path.
+     */
+    val kind: ServerKind? = null,
     /**
      * The host release reported at the last successful connection probe. Null for records
      * saved before the pin existed or when the host omits `version`, so old records decode
@@ -43,6 +51,10 @@ class ServerRegistry(
 
     fun activeServer(): ServerAccount? = _snapshot.value.servers.firstOrNull { it.id == _snapshot.value.activeServerId }
 
+    /** The kind recorded for [serverId] ([normalizedId]) — null for a host nobody classified. */
+    fun kindOf(serverId: String): ServerKind? =
+        _snapshot.value.servers.firstOrNull { it.id == serverId }?.kind
+
     @Synchronized
     fun activate(
         url: HttpUrl,
@@ -52,6 +64,8 @@ class ServerRegistry(
         customHeaders: List<CustomHeader>? = null,
         loggedOut: Boolean? = null,
         serverVersion: String? = null,
+        /** What the probe found; a later activate without one keeps the first answer (#158). */
+        kind: ServerKind? = null,
     ): ServerAccount {
         ensureWritable()
         val id = normalizedId(url)
@@ -66,6 +80,7 @@ class ServerRegistry(
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() }
                     ?: existing.headerLogoColorHex,
                 serverVersion = reportedVersion ?: existing.serverVersion,
+                kind = kind ?: existing.kind,
                 updatedAtEpochMillis = System.currentTimeMillis(),
             )
             result = updated
@@ -81,6 +96,7 @@ class ServerRegistry(
                 initials = initials?.trim()?.takeIf { it.isNotBlank() } ?: url.host.take(2).uppercase(),
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() } ?: "#FFD700",
                 serverVersion = reportedVersion,
+                kind = kind,
             )
             result = account
             current.copy(servers = current.servers + account, activeServerId = id)

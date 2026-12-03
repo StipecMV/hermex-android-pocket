@@ -57,9 +57,14 @@ Sprint mapping: S1 = #148 + #158 + #159 (auth and the two dead transports, becau
 both are prerequisites for every host-side surface), S2 = #160 + #153–#155,
 S3 = #161, S4 = #156/#157 + #163 + #113, S5 = re-vendor and 2.2.0.
 
-Blocker note: #158 and #159 contradict shipped promises — `PHASES.md` records the
-socket as wired and the enable dialog promises plugin install + gateway restart.
-Both are `priority:release-fix`. The chat and sessions audits hit their iteration
+**S1 released `android-v1.1.20`** (2026-12-03, job B): all three merged — #148 `0d608ab0`,
+#158 `3f25ed6e` (chat dials `/api/ws`), #159 `b125178d` (enrollment prepares the host);
+APK verified `versionCode 51 / versionName 1.1.20`. S2 is next and has no release yet.
+
+Blocker note: #158 and #159 contradicted shipped promises — `PHASES.md` recorded the
+socket as wired and the enable dialog promised plugin install + gateway restart. Both
+were `priority:release-fix`; both merged (#180 `3f25ed6e`, #179 `b125178d`) and shipped
+in `android-v1.1.20`, so neither label nor blocker remains. The chat and sessions audits hit their iteration
 caps, so their counts are lower bounds, not totals.
 
 ## Ordering rule inside a sprint
