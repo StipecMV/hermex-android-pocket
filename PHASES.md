@@ -341,3 +341,22 @@ live `status:` label. `master` head `887c1e8f` (merges #195/#196: sessions unrea
 has its push run in progress; `56872f38` = success, `5c4b8701` = cancelled. **Next:** job A merges
 #192 and unconflicts #197, then #163/#157 and the #160 epic slices; 2.2.0 stays gated by F8/F9
 reaching `done`. Do not redo merged rows.
+
+**Tick 42 (2026-12-03 03:45, job A):** merged the previous tick's green PRs and the remediation
+queue: **#183** (#177 journal mutex), **#188** (#154 persona editor), **#185** (#181 re-vendor —
+merged on the platform gate; the inherited macOS `Build and Test` is red on upstream
+`HermesMobile/Features/Hermes/HermesHome.swift:167` under Xcode 26.6, reference Swift not product
+code, and `master` is unprotected so `CI Gate` is advisory; evidence in the PR comment and #198),
+**#194** (tester tick-42: master `2f001798` = 200 classes / 1424 tests / 0 failures, lint 0, four
+gates exit 0), **#191** (#147 Move screen; +45 move tests, 1469/0, gates 0), **#195** (#162 open
+dashboard warning, 1426/0), **#196** (#161 unread indicator + mark read/unread, 1433/0) and
+**#198** (architect tick-42). #181/#147/#154/#155/#177 closed; **#53/#62 unblocked** by the
+re-vendor and **#55 unblocked** by #147. PR **#192** (#155 per-bot model) was unconflicted by
+unifying master's persona editor with the branch's Model row per `BotProfileEditor.swift`, then
+merged (`4cd495b6`, 1552/0, gates 0). PR **#197** (#160 fork-origin row + host-request withdrawal
+note; 1497/0 after merging master, 11 files) was unconflicted and green locally; its first CI run
+started at tick close. Board: #155 closed `status:done`; #160/#161/#162 stay `doing` (epic
+slices); #157/#163 `todo`. Architect should-fix: `Package.resolved` missing from the vendored
+xcodeproj and the parity baseline allowlist has no expiry (neither blocks the merge). Next: merge
+#197 on green, then #53 (320-string migration) and #62 (2.2.0 checklist), and #160–#163 one slice
+per run. Do not redo merged rows.
