@@ -221,7 +221,8 @@ class HostPromptCoordinatorTest {
         slot.withdraw(cancel("approval", "timeout"))
         assertEquals(RequestWithdrawal.Reason.Timeout, slot.withdrawal?.reason)
 
-        // A resolved cancel is the answer arriving elsewhere: silence, and the note stays.
+        // A cancel that matches no card on screen is not the note's business, so it stays
+        // (iOS only writes the slot when the cancelled envelope was the one shown).
         assertNull(slot.withdraw(cancel("approval", "resolved")))
         assertEquals(RequestWithdrawal.Reason.Timeout, slot.withdrawal?.reason)
 
