@@ -161,6 +161,7 @@ class BotProfileEditorStateTest {
 
         assertFalse(editor.ui.value.isDirty)
         assertFalse(editor.canSave())
+        assertTrue(editor.savedSomething())
         assertEquals(
             mapOf(
                 BotProfileEditorState.Field.Title to BotProfileEditorState.Outcome.Saved,
@@ -236,6 +237,8 @@ class BotProfileEditorStateTest {
         assertEquals("Not connected", (editor.ui.value.outcomes[BotProfileEditorState.Field.Description] as BotProfileEditorState.Outcome.Failed).message)
         assertFalse(editor.ui.value.isSaving)
         assertTrue(editor.ui.value.isDirty)
+        // Nothing was written, so the roster must not be re-read as if something had been.
+        assertFalse(editor.savedSomething())
     }
 
     @Test

@@ -32,12 +32,14 @@ class HostProfileSession(
     /** The call the transport writes once the handshake is ready; holds no state of its own. */
     private val calls = HermesSocketProfileCalls(transport)
 
+    /** Why the socket cannot carry a call; null inside [Handshake] once the host is ready. */
+    private data class Handshake(val refusal: String?)
+
     /**
-     * The handshake in flight, or null when none is. It completes with null once the host is
-     * ready and with the refusal sentence otherwise, so every caller waiting on it hears the
-     * same answer.
+     * The handshake in flight, or null when none is. It completes once for every caller waiting
+     * on it, ready or refused, so a second call joins the dial instead of starting another.
      */
-    private var opening: CompletableDeferred<String?>? = null
+    private var opening: CompletableDeferred<Handshake>? = null
     private var isReady = false
     private var closed = false
 
@@ -52,7 +54,7 @@ class HostProfileSession(
      * instead of dialling again (a ws-ticket is single-use).
      */
     private suspend fun awaitHost(): String? {
-        val gate: CompletableDeferred<String?>
+        val gate: CompletableDeferred<Handshake>
         val dial: Boolean
         synchronized(lock) {
             if (closed) return CLOSED
@@ -69,7 +71,7 @@ class HostProfileSession(
         }
         if (dial) transport.open(this)
         val settled = withTimeoutOrNull(readyTimeoutMillis) { gate.await() }
-        if (settled != null) return settled
+        if (settled != null) return settled.refusal
         // Nothing heard in time: the socket is no good to this session, so the next call dials
         // again instead of awaiting a handshake that will never settle.
         synchronized(lock) {
@@ -101,7 +103,7 @@ class HostProfileSession(
             isReady = ready
             opening.also { opening = null }
         }
-        gate?.complete(refusal)
+        gate?.complete(Handshake(refusal))
     }
 
     /** The editor is gone: settle anything waiting and close the socket the roster opened. */
@@ -111,7 +113,7 @@ class HostProfileSession(
             isReady = false
             opening.also { opening = null }
         }
-        gate?.complete(CLOSED)
+        gate?.complete(Handshake(CLOSED))
         transport.close("editor closed")
     }
 
