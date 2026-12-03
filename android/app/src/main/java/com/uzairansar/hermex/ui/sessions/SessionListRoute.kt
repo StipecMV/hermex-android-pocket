@@ -62,7 +62,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -108,9 +110,13 @@ import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.ui.bots.BotModeGate
 import com.uzairansar.hermex.ui.bots.BotModelCatalog
-import com.uzairansar.hermex.ui.bots.BotProfileScreen
+import com.uzairansar.hermex.ui.bots.BotModelEditor
+import com.uzairansar.hermex.ui.bots.BotModelSheet
+import com.uzairansar.hermex.ui.bots.BotProfileEditorSheet
+import com.uzairansar.hermex.ui.bots.BotProfileSeed
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
+import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
@@ -129,6 +135,7 @@ import com.uzairansar.hermex.ui.theme.primaryActionTintApplies
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 import com.uzairansar.hermex.ui.localization.localizedString
@@ -199,7 +206,14 @@ fun SessionListRoute(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
     var showsBots by rememberSaveable { mutableStateOf(false) }
-    var editingBotId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The bot whose persona the sheet edits, resolved to the roster row's identity at tap time
+    // (iOS `BotProfileEditSelection` keeps the same pair: which bot, on which connection).
+    var editingBotSeed by remember { mutableStateOf<BotProfileSeed?>(null) }
+    // Which bot's Default Model sheet is open over that editor: iOS renders the Model section in
+    // the one editor and opens `modelPicker` from its row (`BotProfileEditorView.swift:124-127`).
+    var editingBotModelId by rememberSaveable { mutableStateOf<String?>(null) }
+    // A webui has no `/api/ws`, so there is no `profiles.configure` to carry a persona save.
+    val canEditBots = remember(loggedIn.server) { container.canEditBotProfiles(loggedIn.server) }
     // The `/api/models` + `/api/providers` catalog the Default Model sheet groups; a failed
     // read leaves the shared picker's empty state, as iOS shows when `configuredModelOptions`
     // cannot be read (`BotProfileEditor.load`).
@@ -301,6 +315,10 @@ fun SessionListRoute(
             selected = selectedSessionId != null && selectedSessionId == session.sessionId,
             actionsExpanded = expandedActionsFor == rowKey,
             onOpen = { viewModel.openSession(session) },
+            isUnread = state.isUnread(session),
+            attentionState = state.attentionStateFor(session),
+            canToggleUnread = state.canToggleUnread(session),
+            onToggleUnread = { viewModel.toggleUnread(session) },
             onToggleActions = {
                 expandedActionsFor = if (expandedActionsFor == rowKey) null else rowKey
             },
@@ -332,37 +350,27 @@ fun SessionListRoute(
         // The canonical chats live on the gateway roster, not the REST rows: read them when the
         // Bots screen opens, as iOS does when its inbox appears (`BotInbox.open`).
         LaunchedEffect(Unit) { viewModel.refreshBotChats() }
-        val bots = BotRoster.fromProfiles(state.profileOptions)
-        val editingBot = bots.firstOrNull { it.id == editingBotId }
-        if (editingBot != null) {
-            // One socket per bot detail, closed when the screen leaves (iOS
-            // `BotProfileEditor.close()` on disappear).
-            val botModelGateway = remember(editingBot.id, loggedIn.server) {
-                container.botModelRepository(loggedIn.server)
-            }
-            DisposableEffect(botModelGateway) {
-                onDispose { botModelGateway.close() }
-            }
-            BotProfileScreen(
-                bot = editingBot,
-                gateway = botModelGateway,
-                loadCatalog = botModelCatalog,
-                onBack = { editingBotId = null },
-                onSaved = viewModel::refreshProfiles,
-            )
-        } else {
-            BotsPreviewScreen(
-                bots = bots,
-                isLoading = state.isLoadingProfiles,
-                error = state.profileError,
-                onBack = { showsBots = false },
-                onOpenBot = viewModel::openBotChat,
-                seen = state.botSeen,
-                returnedFrom = state.returnedFromBotId,
-                onBotReturn = viewModel::noteBotReturn,
-                onEditBot = { bot -> editingBotId = bot.id },
-            )
-        }
+        BotsPreviewScreen(
+            bots = BotRoster.fromProfiles(state.profileOptions),
+            isLoading = state.isLoadingProfiles,
+            error = state.profileError,
+            onBack = {
+                editingBotSeed = null
+                showsBots = false
+            },
+            onOpenBot = viewModel::openBotChat,
+            seen = state.botSeen,
+            returnedFrom = state.returnedFromBotId,
+            onBotReturn = viewModel::noteBotReturn,
+            canEditBots = canEditBots && editingBotSeed == null,
+            // The roster row is a BotSummary (a look); the editor addresses the Profile, so its
+            // look block and revision come from the same REST row the roster was drawn from.
+            onEditBot = { bot ->
+                state.profileOptions.firstOrNull { it.name == bot.id }
+                    ?.let(BotProfileSeed::from)
+                    ?.let { seed -> editingBotSeed = seed }
+            },
+        )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
             state = state,
@@ -638,6 +646,66 @@ fun SessionListRoute(
                 }
             },
         )
+    }
+    // The persona editor (iOS `BotProfileEditorView`, pushed from the roster's Edit):
+    // `profiles.describe` on open, `profiles.configure` on Save, and a fresh socket per opening
+    // so an editor nobody is looking at never holds the host.
+    val editingSeed = editingBotSeed
+    if (editingSeed != null) {
+        val editorSession = remember(editingSeed) { container.botProfileEditor(loggedIn.server) }
+        if (editorSession != null) {
+            DisposableEffect(editorSession) {
+                onDispose { editorSession.close() }
+            }
+            val editorState = rememberBotProfileEditorState(editingSeed, editorSession)
+            // One editor carries identity, persona and model, as iOS does: the Model row's picker
+            // is the #155 sheet, and it needs the roster row (a `BotSummary`) the seed came from.
+            val editingModelBot = state.profileOptions
+                .firstOrNull { it.name == editingSeed.name }
+                ?.let(BotRoster::fromProfile)
+            val savedScope = rememberCoroutineScope()
+            BotProfileEditorSheet(
+                state = editorState,
+                loadCatalog = botModelCatalog,
+                onEditModel = editingModelBot?.let { bot -> { editingBotModelId = bot.id } },
+                onDismiss = {
+                    // A saved section changed what the roster shows: re-read it once the sheet
+                    // is gone (iOS rebuilds the inbox from its `onSaved` revision).
+                    if (editorState.savedSomething()) viewModel.refreshProfiles()
+                    editingBotSeed = null
+                    editingBotModelId = null
+                },
+            )
+            if (editingModelBot != null && editingBotModelId == editingModelBot.id) {
+                // The Default Model sheet (iOS `modelPicker`, `BotProfileEditorView.swift:288-301`),
+                // with its own socket: `profiles.describe` on open, `profiles.configure` on Save.
+                val modelGateway = remember(editingModelBot.id, loggedIn.server) {
+                    container.botModelRepository(loggedIn.server)
+                }
+                DisposableEffect(modelGateway) {
+                    onDispose { modelGateway.close() }
+                }
+                val modelEditor = remember(editingModelBot.id, modelGateway) {
+                    BotModelEditor(editingModelBot, modelGateway)
+                }
+                val modelCatalog by produceState(BotModelCatalog(), editingModelBot.id) {
+                    value = botModelCatalog()
+                }
+                BotModelSheet(
+                    bot = editingModelBot,
+                    editor = modelEditor,
+                    models = modelCatalog.models,
+                    providers = modelCatalog.providers,
+                    onDismiss = { editingBotModelId = null },
+                    onSaved = {
+                        // The row prints what `profiles.describe` answered, so re-read it here
+                        // instead of closing the editor the user is still editing in.
+                        viewModel.refreshProfiles()
+                        savedScope.launch { editorState.load() }
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -1683,7 +1751,11 @@ private fun SessionRow(
     showsWorkspace: Boolean,
     selected: Boolean,
     actionsExpanded: Boolean,
+    isUnread: Boolean,
+    attentionState: SessionRowAttentionState?,
+    canToggleUnread: Boolean,
     onOpen: () -> Unit,
+    onToggleUnread: () -> Unit,
     onToggleActions: () -> Unit,
     onPin: () -> Unit,
     onArchive: () -> Unit,
@@ -1698,6 +1770,7 @@ private fun SessionRow(
 ) {
     val metadata = session.sessionRowMetadataLabel(showsMessageCount, showsWorkspace)
     val sourceLabel = session.sourceDisplayLabel
+    val unreadLabel = localizedString("Unread")
     val mutationActionsEnabled = !isMutating && !session.isSessionReadOnly
     val rowMinimumHeight = if (
         metadata != null || session.isActiveStreaming || isViewingCachedData ||
@@ -1731,7 +1804,18 @@ private fun SessionRow(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-            if (session.isActiveStreaming) {
+            if (isUnread && attentionState == null) {
+                // iOS shows the unread mark only when no attention badge occupies the slot
+                // (`SessionRowView.swift:32`).
+                Box(
+                    modifier = Modifier
+                        .padding(top = 7.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .semantics { contentDescription = unreadLabel },
+                )
+            } else if (session.isActiveStreaming) {
                 Box(
                     modifier = Modifier
                         .padding(top = 7.dp)
@@ -1805,6 +1889,11 @@ private fun SessionRow(
                 if (session.isActiveStreaming) MiniBadge("Streaming", tint = MaterialTheme.colorScheme.primary)
                 if (session.isSessionReadOnly) MiniBadge("Read-only", tint = MaterialTheme.colorScheme.secondary)
                 HermexPillButton(localizedString("Copy Full Title"), onCopyTitle, enabled = true)
+                HermexPillButton(
+                    localizedString(if (isUnread) "Mark as Read" else "Mark as Unread"),
+                    onToggleUnread,
+                    enabled = canToggleUnread,
+                )
                 HermexPillButton(
                     localizedString("Copy Deeplink"),
                     onCopyDeepLink,
@@ -2158,7 +2247,7 @@ private fun accountInitials(accountName: String): String {
     return initials.uppercase()
 }
 
-private val SessionSummary.isActiveStreaming: Boolean
+internal val SessionSummary.isActiveStreaming: Boolean
     get() = isStreaming == true || !activeStreamId.isNullOrBlank()
 
 private val SessionSummary.displayTitle: String

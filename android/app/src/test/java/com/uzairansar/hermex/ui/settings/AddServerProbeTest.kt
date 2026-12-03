@@ -86,9 +86,41 @@ class AddServerProbeTest {
             "hermes.example.com",
         )
 
-        assertEquals(SignInCopy.OpenDashboard, open.unsupportedCopy)
+        assertTrue(open.hasNoCredentials)
+        assertEquals(SignInCopy.OpenDashboard, open.openDashboardWarning)
+        assertNull(open.unsupportedCopy)
+        assertTrue(open.isUnsupported)
         assertNull(open.versionLine)
         assertFalse(AddServerProbe.canSubmit(open, "hermes.example.com", "", ""))
+    }
+
+    @Test
+    fun theOpenDashboardWarningBelongsToTheAddressAndItsProbe() {
+        val open = AddServerProbe.detected(
+            dashboard.copy(signInMethods = listOf(SignInMethod.Open)),
+            "hermes.example.com",
+        )
+        assertEquals(open, AddServerProbe.afterEdit(open, "hermes.example.com"))
+        assertEquals(SignInCopy.OpenDashboard, open.openDashboardWarning)
+
+        val edited = AddServerProbe.afterEdit(open, "other.example.com")
+        assertNull(edited.openDashboardWarning)
+        assertFalse(edited.hasNoCredentials)
+        assertNull(AddServerProbe.afterHeadersEdit(open).openDashboardWarning)
+    }
+
+    @Test
+    fun aDashboardWithAPasswordOffersNoOpenWarning() {
+        val detection = AddServerProbe.detected(dashboard, "hermes.example.com")
+        assertFalse(detection.hasNoCredentials)
+
+        assertNull(detection.openDashboardWarning)
+        assertNull(
+            AddServerProbe.detected(
+                dashboard.copy(signInMethods = listOf(SignInMethod.Browser)),
+                "hermes.example.com",
+            ).openDashboardWarning,
+        )
     }
 
     @Test

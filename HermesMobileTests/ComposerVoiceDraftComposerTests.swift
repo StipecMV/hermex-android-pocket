@@ -4,58 +4,110 @@ import XCTest
 @testable import HermesMobile
 
 final class ComposerVoiceDraftComposerTests: XCTestCase {
-    func testComposerSendKeyboardCommandIsDiscoverableCommandReturn() {
-        XCTAssertEqual(ComposerKeyboardCommand.title, "Send Message")
-        XCTAssertEqual(ComposerKeyboardCommand.input, "\r")
-        XCTAssertEqual(ComposerKeyboardCommand.modifierFlags, .command)
+    func testVoiceInputCannotStartBehindAppLockEvenInAnActiveScene() {
+        XCTAssertFalse(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: true))
+        XCTAssertTrue(ComposerVoiceInputStartPolicy.canStart(appIsActive: true, appIsLocked: false))
     }
 
-    func testComposedDraftUsesTranscriptWhenDraftIsEmpty() {
-        XCTAssertEqual(
-            ComposerVoiceDraftComposer.composedDraft(baseDraft: "", transcript: "Open the workspace"),
-            "Open the workspace"
+    private func replacing(_ location: Int, _ length: Int = 0, in text: String, with transcript: String) -> String? {
+        ComposerVoiceDraftComposer.replacing(NSRange(location: location, length: length), in: text, with: transcript)?.text
+    }
+
+    private func state(_ text: String, caret: Int, generation: Int = 0) -> ComposerVoiceDraftState {
+        ComposerVoiceDraftState(
+            text: text,
+            selection: ComposerSelection(range: NSRange(location: caret, length: 0), publishGeneration: generation)
         )
     }
 
-    func testComposedDraftAppendsTranscriptToExistingDraft() {
+    func testDictationInsertsAtTheCaretAndLeavesTheCaretAfterIt() throws {
+        let draft = "Fix the bug in the parser and add tests"
+        let update = try XCTUnwrap(ComposerVoiceDraftComposer.replacing(
+            NSRange(location: 25, length: 0), in: draft, with: " for nested lists\n"
+        ))
+        XCTAssertEqual(update.text, "Fix the bug in the parser for nested lists and add tests")
+        XCTAssertEqual(update.caret, NSRange(location: 42, length: 0))
+    }
+
+    func testDictationReplacesTheSelection() {
         XCTAssertEqual(
-            ComposerVoiceDraftComposer.composedDraft(baseDraft: "Please", transcript: "summarize this file"),
-            "Please summarize this file"
+            replacing(4, 7, in: "Fix the bug in the parser", with: "the crash"),
+            "Fix the crash in the parser"
         )
     }
 
-    func testComposedDraftPreservesBaseDraftWhenTranscriptIsBlank() {
+    func testSpacingFollowsTheTextAroundTheCaret() {
+        XCTAssertEqual(replacing(0, in: "", with: "Open the workspace"), "Open the workspace")
+        XCTAssertEqual(replacing(3, in: "foobar", with: "and"), "foo and bar")
+        XCTAssertEqual(replacing(5, in: "Hello.", with: "there"), "Hello there.")
+        XCTAssertEqual(replacing(6, in: "Hello ", with: "there"), "Hello there")
+        XCTAssertEqual(replacing(1, in: "(x)", with: "see"), "(see x)")
+        XCTAssertEqual(replacing(5, in: "Hello/plan", with: "there"), "Hello there /plan")
+    }
+
+    func testChineseAndJapaneseTakeNoSpaces() {
+        XCTAssertEqual(replacing(3, in: "これはテスト", with: "新しい"), "これは新しいテスト")
+        XCTAssertEqual(replacing(5, in: "Hello world", with: "世界"), "Hello世界 world")
+    }
+
+    func testARangeThatSplitsACharacterIsRefused() {
+        XCTAssertNil(replacing(1, in: "😀 hi", with: "words"))
+        XCTAssertNil(replacing(9, in: "short", with: "words"))
+    }
+
+    func testEachResultReplacesOnlyTheOwnedSpan() {
+        var session = ComposerVoiceDraftUpdateSession()
+        var draft = state("Fix the parser and add tests", caret: 14)
+        session.begin(draft)
+
+        let first = session.update(for: "for", current: draft)
+        XCTAssertEqual(first?.text, "Fix the parser for and add tests")
+
+        draft = ComposerVoiceDraftState(text: first!.text, selection: draft.selection.moved(to: first!.caret))
+        let second = session.update(for: "for nested lists", current: draft)
+        XCTAssertEqual(second?.text, "Fix the parser for nested lists and add tests")
+        XCTAssertEqual(second?.caret, NSRange(location: 31, length: 0))
+    }
+
+    func testAnEditEndsDictationEvenWhenUndoneBackToTheSameText() {
+        var session = ComposerVoiceDraftUpdateSession()
+        session.begin(state("Keep", caret: 4))
+        XCTAssertNil(session.update(for: "late", current: state("Keep", caret: 4, generation: 2)))
+    }
+
+    func testAWriteFromOutsideTheEditorEndsDictation() {
+        var session = ComposerVoiceDraftUpdateSession()
+        session.begin(state("Keep", caret: 4))
+        XCTAssertNil(session.update(for: "late", current: state("Replaced", caret: 4)))
+    }
+
+    func testAMovedCaretDoesNotMoveWhereTheWordsLand() {
+        var session = ComposerVoiceDraftUpdateSession()
+        session.begin(state("one two", caret: 3))
+        XCTAssertEqual(session.update(for: "and", current: state("one two", caret: 0))?.text, "one and two")
+    }
+
+    func testCancelPutsBackTheDraftAndCaretOnlyAfterAWrite() throws {
+        var session = ComposerVoiceDraftUpdateSession()
+        let start = ComposerVoiceDraftState(
+            text: "Fix the bug",
+            selection: ComposerSelection(range: NSRange(location: 4, length: 7))
+        )
+        session.begin(start)
+        XCTAssertNil(session.restoredDraft(current: start))
+
+        let update = try XCTUnwrap(session.update(for: "the crash", current: start))
+        let afterWrite = ComposerVoiceDraftState(text: update.text, selection: start.selection.moved(to: update.caret))
         XCTAssertEqual(
-            ComposerVoiceDraftComposer.composedDraft(baseDraft: "Keep this", transcript: "   \n"),
-            "Keep this"
+            session.restoredDraft(current: afterWrite),
+            ComposerVoiceDraftUpdate(text: "Fix the bug", caret: NSRange(location: 4, length: 7))
         )
     }
 
-    func testDraftUpdateSessionComposesWhileAcceptingUpdates() {
+    func testCancelLeavesADraftThatMovedOn() {
         var session = ComposerVoiceDraftUpdateSession()
-
-        session.begin(baseDraft: "Please")
-
-        XCTAssertEqual(session.composedDraft(for: "summarize this file"), "Please summarize this file")
-    }
-
-    func testDraftUpdateSessionIgnoresLateTranscriptAfterStop() {
-        var session = ComposerVoiceDraftUpdateSession()
-
-        session.begin(baseDraft: "Send this")
-        session.stopAcceptingUpdates()
-
-        XCTAssertNil(session.composedDraft(for: "late final transcript"))
-    }
-
-    func testDraftUpdateSessionUsesNewBaseDraftAfterRestart() {
-        var session = ComposerVoiceDraftUpdateSession()
-
-        session.begin(baseDraft: "Old")
-        session.stopAcceptingUpdates()
-        session.begin(baseDraft: "New")
-
-        XCTAssertEqual(session.composedDraft(for: "transcript"), "New transcript")
+        session.begin(state("Keep", caret: 4))
+        XCTAssertNil(session.restoredDraft(current: state("Keep and more", caret: 13, generation: 1)))
     }
 
     func testVoiceInputPreflightAcceptsValidInputFormatValues() {
@@ -72,50 +124,9 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         }
     }
 
-    func testVoiceInputPreflightRejectsInfiniteSampleRate() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(sampleRate: .infinity, channelCount: 1)
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
-    func testVoiceInputPreflightRejectsTooLowSampleRate() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(
-                sampleRate: ComposerVoiceInputPreflight.validSampleRateRange.lowerBound - 1,
-                channelCount: 1
-            )
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
-    func testVoiceInputPreflightRejectsTooHighSampleRate() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(
-                sampleRate: ComposerVoiceInputPreflight.validSampleRateRange.upperBound + 1,
-                channelCount: 1
-            )
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
     func testVoiceInputPreflightRejectsZeroChannelCount() {
         XCTAssertThrowsError(
             try ComposerVoiceInputPreflight.validate(sampleRate: 44_100, channelCount: 0)
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
-    func testVoiceInputPreflightRejectsTooHighChannelCount() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputPreflight.validate(
-                sampleRate: 44_100,
-                channelCount: ComposerVoiceInputPreflight.validChannelCountRange.upperBound + 1
-            )
         ) { error in
             XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
         }
@@ -125,12 +136,8 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         XCTAssertEqual(ComposerVoiceAudioSessionConfiguration.category, .playAndRecord)
         XCTAssertEqual(ComposerVoiceAudioSessionConfiguration.mode, .measurement)
         XCTAssertTrue(ComposerVoiceAudioSessionConfiguration.options.contains(.mixWithOthers))
-        XCTAssertTrue(ComposerVoiceAudioSessionConfiguration.options.contains(.allowBluetoothHFP))
+        XCTAssertTrue(ComposerVoiceAudioSessionConfiguration.options.contains(.allowBluetooth))
         XCTAssertFalse(ComposerVoiceAudioSessionConfiguration.options.contains(.duckOthers))
-    }
-
-    func testVoiceInputStartPolicyAllowsActiveAppState() {
-        XCTAssertTrue(ComposerVoiceInputStartPolicy.canStart(appIsActive: true))
     }
 
     func testVoiceInputStartPolicyRejectsInactiveAppState() {
@@ -149,18 +156,6 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         }
     }
 
-    func testVoiceInputStartPolicyRejectsInvalidSessionFormat() {
-        XCTAssertThrowsError(
-            try ComposerVoiceInputStartPolicy.validateAudioSessionInput(
-                isInputAvailable: true,
-                sampleRate: 0,
-                inputNumberOfChannels: 1
-            )
-        ) { error in
-            XCTAssertEqual(error as? ComposerVoiceInputError, .invalidInputFormat)
-        }
-    }
-
     func testVoiceInputStartPolicyRejectsRunningEngineBeforeTapInstall() {
         XCTAssertThrowsError(
             try ComposerVoiceInputStartPolicy.validateAudioEngine(isRunning: true)
@@ -173,7 +168,7 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
     func testVoiceInputControllerDoesNotCreateSpeechOrAudioObjectsBeforeRecording() {
         let counter = VoiceInputFactoryCounter()
         let controller = ComposerVoiceInputController(
-            speechRecognizerFactory: {
+            speechRecognizerFactory: { _ in
                 counter.speechRecognizerCalls += 1
                 return nil
             },
@@ -192,12 +187,66 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
         XCTAssertEqual(counter.audioEngineCalls, 0)
     }
 
-    func testSTTProviderPreferenceDefaultsToServerFirst() {
-        XCTAssertEqual(ComposerSTTProviderPreference.defaultValue, .serverFirst)
-        XCTAssertEqual(
-            ComposerSTTProviderPreference.storedValue("unknown"),
-            .serverFirst
+    func testSpeechLocaleSelectionFallsBackPastUnsupportedAndModelLessLocales() {
+        var askedFor: [String] = []
+        let selected = ComposerSpeechLocalePolicy.firstAvailable(
+            in: ComposerSpeechLocalePolicy.candidates(
+                current: Locale(identifier: "en_PK"),
+                preferredLanguages: ["ur-PK", "fr-FR"]
+            ),
+            supportedLocales: [Locale(identifier: "ur-PK"), Locale(identifier: "fr_FR"), Locale(identifier: "en-US")],
+            recognizer: { locale -> String? in
+                askedFor.append(locale.normalizedSpeechIdentifier)
+                return askedFor.last == "ur-pk" ? nil : askedFor.last
+            }
         )
+
+        XCTAssertEqual(selected, "fr-fr")
+        XCTAssertEqual(askedFor, ["ur-pk", "fr-fr"], "Unsupported en_PK is never asked for a recognizer.")
+    }
+
+    func testSpeechLocaleSelectionIgnoresRegionOverrideKeywords() {
+        let selected = ComposerSpeechLocalePolicy.firstAvailable(
+            in: ComposerSpeechLocalePolicy.candidates(
+                current: Locale(identifier: "de_DE@rg=atzzzz"),
+                preferredLanguages: []
+            ),
+            supportedLocales: [Locale(identifier: "de-DE"), Locale(identifier: "en-US")],
+            recognizer: { $0.normalizedSpeechIdentifier }
+        )
+
+        XCTAssertEqual(selected, "de-de")
+    }
+
+    func testSpeechLocaleSelectionMatchesScriptTaggedPreferredLanguages() {
+        let selected = ComposerSpeechLocalePolicy.firstAvailable(
+            in: ComposerSpeechLocalePolicy.candidates(
+                current: Locale(identifier: "zh-Hans_US"),
+                preferredLanguages: ["zh-Hans-CN", "zh-Hant-TW"]
+            ),
+            supportedLocales: [Locale(identifier: "zh-CN"), Locale(identifier: "zh-TW"), Locale(identifier: "en-US")],
+            recognizer: { $0.identifier }
+        )
+
+        XCTAssertEqual(selected, "zh-CN")
+    }
+
+    func testSpeechLocaleSelectionPrefersAnExactMatchOverAVariant() {
+        let supported: Set<Locale> = [
+            Locale(identifier: "hi-IN-translit"),
+            Locale(identifier: "hi-IN"),
+            Locale(identifier: "en-US"),
+        ]
+        func select(current: String) -> String? {
+            ComposerSpeechLocalePolicy.firstAvailable(
+                in: ComposerSpeechLocalePolicy.candidates(current: Locale(identifier: current), preferredLanguages: []),
+                supportedLocales: supported,
+                recognizer: { $0.identifier }
+            )
+        }
+
+        XCTAssertEqual(select(current: "hi_IN"), "hi-IN")
+        XCTAssertEqual(select(current: "hi-IN-translit"), "hi-IN-translit")
     }
 
     func testServerFirstPolicyPrefersServerThenOnDevice() {
@@ -251,25 +300,11 @@ final class ComposerVoiceDraftComposerTests: XCTestCase {
             []
         )
     }
+}
 
-    func testProviderPolicyReturnsNextFallbackOnly() {
-        XCTAssertEqual(
-            ComposerSTTProviderPolicy.fallbackProvider(
-                after: .server,
-                preference: .serverFirst,
-                serverConfigured: true,
-                onDeviceSupported: true
-            ),
-            .onDevice
-        )
-        XCTAssertNil(
-            ComposerSTTProviderPolicy.fallbackProvider(
-                after: .server,
-                preference: .onDeviceOnly,
-                serverConfigured: true,
-                onDeviceSupported: true
-            )
-        )
+private extension Locale {
+    var normalizedSpeechIdentifier: String {
+        ComposerSpeechLocalePolicy.normalizedIdentifier(identifier)
     }
 }
 

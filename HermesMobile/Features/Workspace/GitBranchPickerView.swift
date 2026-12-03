@@ -8,38 +8,38 @@ struct GitBranchPickerButton: View {
     let isLoading: Bool
     let isSwitching: Bool
     let isDisabled: Bool
+    /// Offers New Branch; a Hermes chat's picker only switches (#1116).
+    var allowsCreate = true
     let onSelect: (GitCheckoutTarget) -> Void
     let onCreate: (GitCheckoutTarget) -> Void
     let onRefresh: () -> Void
-
-    @State private var showsPicker = false
+    /// Owned by the host so it can keep this button on screen while the popover
+    /// (and its New Branch alert, which takes the keyboard) is up.
+    @Binding var showsPicker: Bool
 
     var body: some View {
         Button {
             HapticButtonHaptics.tap(isEnabled: isHapticsEnabled)
             showsPicker = true
         } label: {
+            // Quiet inline control matching the composer toolbar row: no pill
+            // background, 44 pt tall for the hit target.
             HStack(spacing: 6) {
                 Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 16, weight: .regular))
+                    .font(AppFont.subheadline())
                 Text(currentBranch)
                     .font(AppFont.subheadline())
                     .lineLimit(1)
                     .truncationMode(.middle)
+                Image(systemName: "chevron.down")
+                    .font(AppFont.caption2())
             }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .adaptiveGlass(
-                .regular,
-                isInteractive: true,
-                fallbackMaterial: .ultraThinMaterial,
-                in: Capsule()
-            )
-            .clipShape(Capsule())
-            .chatMinimumHitTarget(in: Capsule())
+            .foregroundStyle(.appSecondary)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.chatTactile(.compactControl))
         .disabled(isDisabled || isLoading || isSwitching)
         .accessibilityLabel("Current Git branch")
         .accessibilityValue(currentBranch)
@@ -49,6 +49,7 @@ struct GitBranchPickerButton: View {
                 currentBranch: currentBranch,
                 isLoading: isLoading,
                 isSwitching: isSwitching,
+                allowsCreate: allowsCreate,
                 onSelect: { target in
                     showsPicker = false
                     onSelect(target)
@@ -65,11 +66,12 @@ struct GitBranchPickerButton: View {
     }
 }
 
-private struct GitBranchPickerSheet: View {
+struct GitBranchPickerSheet: View {
     let branches: GitBranches?
     let currentBranch: String
     let isLoading: Bool
     let isSwitching: Bool
+    let allowsCreate: Bool
     let onSelect: (GitCheckoutTarget) -> Void
     let onCreate: (GitCheckoutTarget) -> Void
     let onRefresh: () -> Void
@@ -92,7 +94,7 @@ private struct GitBranchPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            AppList {
                 Section("Local") {
                     ForEach(localBranches, id: \.name) { branch in
                         branchButton(branch, mode: .local)
@@ -108,13 +110,15 @@ private struct GitBranchPickerSheet: View {
                 }
 
                 Section {
-                    Button {
-                        newBranchName = ""
-                        showsCreatePrompt = true
-                    } label: {
-                        Label("New branch...", systemImage: "plus")
+                    if allowsCreate {
+                        Button {
+                            newBranchName = ""
+                            showsCreatePrompt = true
+                        } label: {
+                            Label("New branch...", systemImage: "plus")
+                        }
+                        .disabled(isSwitching)
                     }
-                    .disabled(isSwitching)
 
                     Button(action: onRefresh) {
                         Label(
@@ -126,6 +130,7 @@ private struct GitBranchPickerSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .themedPageBackground()
             .navigationTitle("Branches")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, prompt: "Search branches")
@@ -163,13 +168,13 @@ private struct GitBranchPickerSheet: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: isCurrent ? "checkmark" : "arrow.triangle.branch")
-                    .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+                    .foregroundStyle(isCurrent ? Color.accentColor : Color(.appTextSecondary))
                     .frame(width: 18)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).foregroundStyle(.primary)
+                    Text(name).foregroundStyle(.appPrimary)
                     if let subject = branch.subject, !subject.isEmpty {
-                        Text(subject).font(AppFont.caption()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(subject).font(AppFont.caption()).foregroundStyle(.appSecondary).lineLimit(1)
                     }
                 }
 
@@ -180,7 +185,7 @@ private struct GitBranchPickerSheet: View {
                 if (branch.ahead ?? 0) > 0 || (branch.behind ?? 0) > 0 {
                     Text("↑\(branch.ahead ?? 0) ↓\(branch.behind ?? 0)")
                         .font(AppFont.mono(style: .caption2))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.appSecondary)
                 }
             }
         }
@@ -192,6 +197,6 @@ private struct GitBranchPickerSheet: View {
             .font(AppFont.mono(style: .caption2))
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(Color(.secondarySystemFill), in: Capsule())
+            .background(Color(.appFillSecondary), in: Capsule())
     }
 }

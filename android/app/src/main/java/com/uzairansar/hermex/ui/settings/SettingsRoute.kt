@@ -90,6 +90,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.core.content.ContextCompat
 import com.uzairansar.hermex.R
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.data.preferences.displayModelTitle
 import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
@@ -135,6 +136,8 @@ fun SettingsRoute(
     authState: AuthState,
     onBack: () -> Unit,
     onOpenArchivedSessions: () -> Unit = {},
+    /** Opens the Move to Hermes screen for one webui server (#147). */
+    onOpenMoveToHermes: (String) -> Unit = {},
     onSignedOut: () -> Unit,
     /**
      * How this screen gets its push session for one server. `AppContainer` supplies the
@@ -594,6 +597,11 @@ fun SettingsRoute(
                             enabled = activeServer != null && cacheMaintenanceRepository != null && !state.isClearingCache,
                         )
                     }
+                }
+            }
+            item {
+                SettingsSection(title = MOVE_TO_HERMES_SECTION) {
+                    SettingsMoveToHermes(servers = state.serverSnapshot.servers, onOpen = onOpenMoveToHermes)
                 }
             }
             item {
@@ -2178,6 +2186,9 @@ private fun AddServerDialog(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
+                state.addServerDetection.openDashboardWarning?.let { copy ->
+                    OpenDashboardWarning(copy)
+                }
                 state.addServerDetection.unsupportedCopy?.let { copy ->
                     Text(
                         localizedString(copy),
@@ -2274,6 +2285,42 @@ private fun AddServerDialog(
         },
     )
 }
+
+/**
+ * The Add Server status line's warning for a dashboard with no password (iOS
+ * `HermesSignInMethod.openWarning`, #1314, `AddServerView.statusLine`): an orange
+ * exclamation triangle and the sentence the iOS `Label` shows in its place.
+ */
+@Composable
+private fun OpenDashboardWarning(
+    copy: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("add_server_open_dashboard_warning"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_exclamation_triangle),
+            contentDescription = null,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(14.dp),
+            colorFilter = ColorFilter.tint(WarningOrange),
+        )
+        Text(
+            localizedString(copy),
+            style = MaterialTheme.typography.bodySmall,
+            color = WarningOrange,
+        )
+    }
+}
+
+/** iOS `.orange` (systemOrange): the warning labels on the connection forms. */
+private val WarningOrange = Color(0xFFFF9F0A)
 
 @Composable
 private fun ServerIdentityFields(
@@ -2458,6 +2505,62 @@ private fun openAndroidAppSettings(context: Context) {
         .setData(Uri.fromParts("package", context.packageName, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
+}
+
+private const val MOVE_TO_HERMES_SECTION = "Move to Hermes"
+
+/**
+ * The Move to Hermes entry (#147): one row for each webui server, as iOS's Settings card lists the
+ * servers that can move. The screen it opens reads the move's journal, so a paused or finished
+ * move is picked up where it stopped.
+ */
+@Composable
+private fun SettingsMoveToHermes(servers: List<ServerAccount>, onOpen: (String) -> Unit) {
+    val webui = servers.filter { it.kind == ServerKind.Webui }
+    if (webui.isEmpty()) {
+        Text(
+            text = localizedString("No webui server is configured to move."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        return
+    }
+    webui.forEach { server ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpen(server.id) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = localizedString("Move %@ to Hermes", server.displayName.ifBlank { server.urlString }),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = localizedString("Bring your chats to Hermes."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            Text(
+                text = localizedString("Move"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+    Spacer(Modifier.height(9.dp))
+    Text(
+        text = localizedString(
+            "Titles, pins and folders move from the webui server to the Hermes host. Nothing is deleted.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary,
+    )
 }
 
 private fun openExternalUrl(context: Context, url: String) {

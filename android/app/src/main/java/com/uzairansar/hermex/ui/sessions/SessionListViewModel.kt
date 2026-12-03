@@ -66,6 +66,11 @@ internal fun defaultProjectColorHex(existingProjectCount: Int): String =
     ProjectColorPalette[existingProjectCount.coerceAtLeast(0) % ProjectColorPalette.size].hex
 
 data class ScheduledSessionGroups(
+    /**
+     * Rows waiting on the user (approval or input), shown above the rest — iOS
+     * `ScheduledSessionGroups.needsYou`. Empty unless the list asked for it.
+     */
+    val needsYou: List<SessionSummary> = emptyList(),
     val ordinary: List<SessionSummary>,
     val scheduled: List<SessionSummary>,
     val totalScheduledCount: Int,
@@ -95,6 +100,12 @@ internal sealed interface SessionListEvent {
     data class ExportReady(val file: SessionExportFile) : SessionListEvent
 }
 
+data class SessionArchiveUndo(
+    val session: SessionSummary,
+    /** When the undo window closes; the ViewModel clears the banner at that point. */
+    val expiresAtMillis: Long,
+)
+
 data class SessionListUiState(
     val sessions: List<SessionSummary> = emptyList(),
     val projects: List<ProjectSummary> = emptyList(),
@@ -102,6 +113,12 @@ data class SessionListUiState(
     val searchQuery: String = "",
     val remoteSearchQuery: String? = null,
     val remoteContentSearchSessionIds: List<String> = emptyList(),
+    /** Session id → the newest server timestamp this device has shown (iOS unread marks). */
+    val seenWatermarks: Map<String, Double> = emptyMap(),
+    /** Session id → what its run is doing right now, probed only for streaming rows. */
+    val attentionStates: Map<String, SessionRowAttentionState> = emptyMap(),
+    /** The archive confirmed a moment ago, with its undo window still open. */
+    val archiveUndo: SessionArchiveUndo? = null,
     val isSearchingRemoteSessions: Boolean = false,
     val searchError: String? = null,
     val showArchived: Boolean = false,
@@ -174,8 +191,14 @@ data class SessionListUiState(
     val scheduledSessionGroups: ScheduledSessionGroups
         get() {
             val visible = visibleSessions
+            // iOS lifts the rows waiting for input only when nothing narrows the list: a
+            // search keeps its own order, and a cached list has no live attention to lift.
+            val liftsWaiting = !isViewingCachedData && searchQuery.normalizedSearchQuery().isEmpty()
+            val needsYou = if (liftsWaiting) visible.filter(::isWaitingOnUser) else emptyList()
+            val waitingIds = needsYou.mapNotNullTo(mutableSetOf()) { it.sessionId }
             return ScheduledSessionGroups(
-                ordinary = visible.filterNot { it.isCronSession },
+                needsYou = needsYou,
+                ordinary = visible.filterNot { it.isCronSession || it.sessionId in waitingIds },
                 scheduled = visible.filter { it.isCronSession && it.archived != true },
                 totalScheduledCount = if (sessionRowDisplaySettings.showCronSessions) {
                     sessions.count { it.isCronSession && it.archived != true }
@@ -183,6 +206,28 @@ data class SessionListUiState(
                     0
                 },
             )
+        }
+
+    /** Whether this row's chat moved past what the device last showed (iOS `isUnread`). */
+    fun isUnread(session: SessionSummary): Boolean = SessionSeen.isUnread(session, seenWatermarks)
+
+    /** Whether this row can carry a read/unread mark at all (iOS `canToggleUnread`). */
+    fun canToggleUnread(session: SessionSummary): Boolean =
+        !isViewingCachedData && SessionSeen.canToggle(session)
+
+    /**
+     * What the row actually shows: the polled state when the server answered, otherwise what
+     * the session alone can say. Cached rows report nothing, so an offline list never claims
+     * the agent is still working.
+     */
+    fun attentionStateFor(session: SessionSummary): SessionRowAttentionState? =
+        session.sessionId?.let(attentionStates::get) ?: session.selfResolvedAttentionState(isViewingCachedData)
+
+    /** Whether the row is one of the two states the "Needs you" section lifts. */
+    fun isWaitingOnUser(session: SessionSummary): Boolean =
+        when (attentionStateFor(session)) {
+            SessionRowAttentionState.Approval, SessionRowAttentionState.Input -> true
+            else -> false
         }
 
     fun scheduledSessions(searchQuery: String): List<SessionSummary> {
@@ -276,6 +321,17 @@ class SessionListViewModel(
     private var refreshJob: Job? = null
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
+    private var attentionJob: Job? = null
+    private var archiveUndoJob: Job? = null
+    private var returnedFromSessionId: String? = null
+    /**
+     * The chat the user is in right now (iOS `viewingSessionID`): its row reads as read
+     * while it is open, and the first load after the user comes back stamps its freshest
+     * server timestamp ([noteReturnFromViewing]).
+     */
+    private var viewingSessionId: String? = null
+    /** Chats the user just left, waiting for the next load to stamp them read. */
+    private var returnedFromSessionIds = mutableSetOf<String>()
     /** The gateway roster read for the bots (#174); a newer read replaces it. */
     private var botCanonicalJob: Job? = null
     /** The canonical read a bot tap is waiting on before it may open or create. */
@@ -328,6 +384,15 @@ class SessionListViewModel(
                 _state.update { it.copy(botSeen = watermarks) }
             }
         }
+        viewModelScope.launch {
+            localSettingsRepository.sessionSeen(serverId).collectLatest { watermarks ->
+                // The load that seeded the marks and the flow that echoed them can land in
+                // either order; the newest write wins because both sides persist first.
+                if (watermarks != _state.value.seenWatermarks) {
+                    _state.update { it.copy(seenWatermarks = watermarks) }
+                }
+            }
+        }
         refresh()
         refreshProfiles()
     }
@@ -337,6 +402,10 @@ class SessionListViewModel(
         refreshJob = viewModelScope.launch {
             val snapshot = _state.value
             val requestedArchivedMode = snapshot.showArchived
+            // iOS takes the returns in flight at load start and drops them, so a chat the
+            // user left is stamped by this load and never by a later one.
+            val returnedFromIds = returnedFromSessionIds.toSet()
+            returnedFromSessionIds.clear()
             var cachedPreview: SessionPage? = null
             _state.update {
                 it.copy(
@@ -377,6 +446,11 @@ class SessionListViewModel(
                         )
                     }
                     if (!result.fromCache) {
+                        reconcileUnread(
+                            visible = result.value.sessions.filter { it.archived != true },
+                            all = result.value.sessions,
+                            returnedFromIds = returnedFromIds,
+                        )
                         scheduleRemoteSearch(
                             query = _state.value.searchQuery.normalizedSearchQuery(),
                             delayMillis = 0L,
@@ -410,6 +484,8 @@ class SessionListViewModel(
 
     fun refreshAllOnVisible() {
         if (hasEnteredComposition) {
+            // Re-entering the sessions destination means the chat the user was in has closed.
+            noteReturnFromViewing()
             refreshAll()
         } else {
             hasEnteredComposition = true
@@ -693,6 +769,7 @@ class SessionListViewModel(
         session: SessionSummary,
         destination: SessionOpenDestination = SessionOpenDestination.Chat,
     ) {
+        beginViewing(session)
         viewModelScope.launch {
             val resolvedSession = sessionForOpening(session) ?: return@launch
             val sessionId = resolvedSession.sessionId?.takeIf { it.isNotBlank() } ?: return@launch
@@ -785,6 +862,69 @@ class SessionListViewModel(
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
         mutate("Pin updated.") { repository.pin(id, session.pinned != true).mutationError("The server could not update the pin.") }
+    }
+
+    /**
+     * Flips one row's read/unread mark (iOS `toggleUnread`, `SessionListViewModel.swift:748`):
+     * a read row is stamped one step below its own timestamp, an unread row with the
+     * timestamp itself. Disabled on cached lists, where nothing is live to compare against.
+     */
+    fun toggleUnread(session: SessionSummary) {
+        if (!_state.value.canToggleUnread(session)) return
+        val seen = SessionSeen.toggle(session, _state.value.seenWatermarks)
+        if (seen == _state.value.seenWatermarks) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    /**
+     * Every chat entry point calls this before navigating (iOS `beginViewing`): whatever
+     * the chat shows now reads as read, and a reply that lands during the visit is stamped
+     * when the list reloads on return.
+     */
+    fun beginViewing(session: SessionSummary) {
+        viewingSessionId = session.sessionId?.takeIf { it.isNotBlank() }
+        val seen = SessionSeen.markSeen(session, _state.value.seenWatermarks)
+        if (seen == _state.value.seenWatermarks) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    /**
+     * The list came back from a chat (iOS `noteReturn(from:)`): its row is stamped with the
+     * freshest server timestamp by the next successful load ([reconcileUnread]).
+     */
+    fun noteReturnFromViewing() {
+        val sessionId = viewingSessionId ?: return
+        viewingSessionId = null
+        returnedFromSessionIds.add(sessionId)
+    }
+
+    /**
+     * Seeds a mark for rows the device has never shown, lifts the ones just visited, and
+     * drops the marks of rows the server no longer lists (iOS `reconcileUnread`,
+     * `SessionListViewModel.swift:767`).
+     */
+    private fun reconcileUnread(
+        visible: List<SessionSummary>,
+        all: List<SessionSummary>,
+        returnedFromIds: Set<String>,
+    ) {
+        val current = _state.value.seenWatermarks
+        val seen = SessionSeen.reconcile(
+            visible = visible,
+            all = all,
+            watermarks = current,
+            returnedFromIds = returnedFromIds,
+            viewingSessionId = viewingSessionId,
+        )
+        if (seen == current) return
+        _state.update { it.copy(seenWatermarks = seen) }
+        persistSeen(seen)
+    }
+
+    private fun persistSeen(watermarks: Map<String, Double>) {
+        viewModelScope.launch { localSettingsRepository.saveSessionSeen(serverId, watermarks) }
     }
 
     fun toggleArchive(session: SessionSummary) {

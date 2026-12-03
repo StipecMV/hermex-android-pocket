@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uzairansar.hermex.core.model.ModelSummary
@@ -205,4 +208,54 @@ private fun botModelErrorText(error: BotModelEditorError?): String? = when (erro
     is BotModelEditorError.Refused ->
         error.message ?: localizedString("Model switching is unavailable.")
     null -> null
+}
+
+/**
+ * The editor's "Default Model" navigation row: the title, the host's provider id beneath it, the
+ * catalog model title on the trailing edge and a chevron, exactly like iOS `navigationRow`
+ * (`BotProfileEditorView.swift:124-127,189-192`). `onClick == null` draws it as the read-only
+ * summary the persona editor showed before #155 landed (a host with no socket cannot write).
+ */
+@Composable
+internal fun BotDefaultModelRow(
+    subtitle: String?,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    /** The disclosure glyph, kept out of a `Text` literal so the UI-copy gate sees no copy. */
+    chevron: String = "\u203a",
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(16.dp)
+            .testTag("bot_default_model_row"),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(localizedString("Default Model"))
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            chevron,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

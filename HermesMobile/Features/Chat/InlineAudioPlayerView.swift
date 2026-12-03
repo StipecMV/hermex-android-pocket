@@ -11,8 +11,16 @@ struct InlineAudioPlayerView: View {
     let title: String
     /// Lazily fetches the raw audio bytes; returns `nil` on failure.
     let load: () async -> Data?
+    /// When `load` can run: nil waits without loading (a detached Hermes chat), and a new key
+    /// loads again unless the clip is already ready. A key is admitted only once the player
+    /// is on screen (`loadsOnceVisible`).
+    var loadKey: Int? = 0
+    /// Opens the clip's file preview from a trailing button, shown whether or not
+    /// playback works; nil hides the button.
+    var onOpen: (() -> Void)? = nil
 
     @State private var model = InlineAudioPlayerModel()
+    @State private var admittedLoadKey: Int?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -22,26 +30,39 @@ struct InlineAudioPlayerView: View {
                 if model.phase == .failed {
                     Text("Couldn't play this audio")
                         .font(AppFont.caption2())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.appSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     scrubber
                     timeRow
                 }
             }
+
+            if let onOpen {
+                Button(action: onOpen) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.appSecondary)
+                        .frame(width: 32, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.chatTactile(.icon))
+                .accessibilityLabel(String(localized: "Open attachment \(title)"))
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
+                .fill(Color(.appSurface))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color(.separator).opacity(0.25), lineWidth: 0.5)
+                .stroke(Color(.appSeparator).opacity(0.25), lineWidth: 0.5)
         )
-        .task {
-            await model.loadIfNeeded(using: load)
+        .loadsOnceVisible(id: loadKey) { admittedLoadKey = $0 }
+        .task(id: admittedLoadKey) {
+            await model.loadIfNeeded(key: admittedLoadKey, using: load)
         }
         .onDisappear {
             model.teardown()
@@ -80,10 +101,10 @@ struct InlineAudioPlayerView: View {
 
         case .failed:
             ZStack {
-                Circle().fill(Color(.systemFill))
+                Circle().fill(Color(.appFill))
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.appSecondary)
             }
             .frame(width: 40, height: 40)
             .accessibilityLabel(String(localized: "Audio unavailable"))
@@ -113,7 +134,7 @@ struct InlineAudioPlayerView: View {
             Text(AudioDurationFormatter.string(from: model.duration))
         }
         .font(AppFont.caption2().monospacedDigit())
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.appSecondary)
         .accessibilityHidden(true)
     }
 }
@@ -148,8 +169,10 @@ final class ComposerAudioCaptureState {
 
     private init() {}
 
+    /// Every composer recording and dictation starts here, so it also tallies voice input (#1662).
     func setCapturing(_ capturing: Bool) {
         isCapturing = capturing
+        if capturing { UsageReports.shared.record(.voiceInput) }
     }
 }
 
@@ -178,21 +201,29 @@ final class InlineAudioPlayerModel {
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private let delegateProxy = AudioPlayerDelegateProxy()
     @ObservationIgnored private var ticker: Timer?
-    @ObservationIgnored private var didLoad = false
+    /// The key of the load that ran or is running; nil until one starts.
+    @ObservationIgnored private var loadedKey: Int?
+    @ObservationIgnored private var loadAttempt = 0
 
-    func loadIfNeeded(using load: () async -> Data?) async {
-        guard !didLoad else { return }
-        didLoad = true
+    /// Loads once per `key`: nil waits in `.idle`, and a new key after a failure (a load
+    /// that went stale on a reattach) tries again. A ready clip never reloads.
+    func loadIfNeeded(key: Int? = 0, using load: () async -> Data?) async {
+        guard let key, key != loadedKey, phase != .ready else { return }
+        loadedKey = key
+        loadAttempt += 1
+        let attempt = loadAttempt
         phase = .loading
 
         let data = await load()
+        // A newer key's load took over while this one ran.
+        guard attempt == loadAttempt else { return }
 
         // A cancelled `.task` (e.g. the row scrolled off-screen mid-load) surfaces
         // as a `nil` result here. Don't treat that as a real failure: reset so the
         // player can load again if the view reappears, instead of being stuck on
         // the error state forever.
         if Task.isCancelled {
-            didLoad = false
+            loadedKey = nil
             phase = .idle
             return
         }

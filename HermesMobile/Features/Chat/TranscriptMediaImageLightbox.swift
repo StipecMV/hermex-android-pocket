@@ -1,0 +1,196 @@
+import SwiftUI
+import UIKit
+
+extension TranscriptMediaReference {
+    /// Known to be a picture before anything is fetched. An extensionless remote URL may
+    /// turn out to be audio or video, so it keeps the preview sheet.
+    var opensInImageLightbox: Bool {
+        isRasterImageCandidate && !isExtensionlessRemoteMediaCandidate
+    }
+}
+
+extension ImageLightboxGallery where Item == TranscriptMediaPreviewItem {
+    /// The images among a reply's media, opened at the tapped one. A reference the reply
+    /// names twice is one page.
+    init(tapped: TranscriptMediaReference, in replyMedia: [TranscriptMediaReference]) {
+        self.init(
+            tapped: TranscriptMediaPreviewItem(reference: tapped),
+            siblings: replyMedia.map(TranscriptMediaPreviewItem.init(reference:)),
+            isImage: \.reference.opensInImageLightbox
+        )
+    }
+}
+
+/// The transcript's viewer for an image. Audio, video, and unsupported media keep
+/// `TranscriptMediaPreviewView`, which can only tell them apart after the bytes arrive;
+/// an image is known to be an image before anything is fetched, so it can open straight
+/// into the full-bleed lightbox. `page` ties it to its gallery's pager.
+struct TranscriptMediaImageLightbox: View {
+    let onAPIError: (Error) -> Void
+
+    private let item: TranscriptMediaPreviewItem
+    private let page: ImageLightboxPage
+    @State private var viewModel: TranscriptMediaPreviewViewModel
+    /// The file the share sheet is offering. Clearing it when the sheet closes deletes it.
+    @State private var sharedFile: QuickLookTemporaryFile?
+    @State private var isPreparingShare = false
+    @State private var isSavingToPhotos = false
+    @State private var saveConfirmationMessage: String?
+    @State private var errorMessage: String?
+
+    init(
+        server: URL,
+        files: (any WorkspaceFileClient)?,
+        item: TranscriptMediaPreviewItem,
+        page: ImageLightboxPage,
+        onAPIError: @escaping (Error) -> Void
+    ) {
+        self.item = item
+        self.page = page
+        self.onAPIError = onAPIError
+        _viewModel = State(
+            initialValue: TranscriptMediaPreviewViewModel(
+                server: server,
+                files: files,
+                reference: item.reference
+            )
+        )
+    }
+
+    var body: some View {
+        ImageLightboxView(
+            content: content,
+            title: item.reference.displayName,
+            path: item.reference.rawReference,
+            imageAccessibilityLabel: item.reference.accessibilityName,
+            page: page,
+            onRetry: { Task { await loadMedia(force: true) } }
+        ) {
+            if viewModel.canSaveMediaToPhotos {
+                ImageLightboxActionButton(
+                    systemImage: "photo",
+                    accessibilityLabel: String(localized: "Save media to Photos"),
+                    isDisabled: exportActionsAreDisabled,
+                    action: { Task { await saveMediaToPhotos() } }
+                )
+            }
+
+            if viewModel.canExportMedia {
+                ImageLightboxActionButton(
+                    systemImage: "square.and.arrow.up",
+                    accessibilityLabel: String(localized: "Share \(item.reference.displayName)"),
+                    isDisabled: exportActionsAreDisabled,
+                    action: { Task { await shareMedia() } }
+                )
+            }
+        }
+        .task {
+            await loadMedia()
+        }
+        .sheet(item: $sharedFile) { file in
+            FileShareSheet(fileURL: file.url)
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+        .alert(
+            "Saved",
+            isPresented: Binding(
+                get: { saveConfirmationMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        saveConfirmationMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK") {
+                saveConfirmationMessage = nil
+            }
+        } message: {
+            Text(saveConfirmationMessage ?? "")
+        }
+        .alert(
+            "Media Action Failed",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        errorMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK") {
+                errorMessage = nil
+            }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .onDisappear {
+            viewModel.cleanupTemporaryFiles()
+        }
+    }
+
+    private var content: ImageLightboxContent {
+        if viewModel.previewData != nil {
+            guard let image = viewModel.previewImage else {
+                return .failure(String(localized: "Could not decode this image."))
+            }
+            return .image(image, detail: detailText)
+        }
+
+        if !viewModel.isLoading, let message = viewModel.errorMessage {
+            return .failure(message)
+        }
+
+        return .loading(String(localized: "Loading media..."))
+    }
+
+    private var detailText: String? {
+        guard let originalByteCount = viewModel.originalByteCount else { return nil }
+        return ByteCountFormatter.string(fromByteCount: Int64(originalByteCount), countStyle: .file)
+    }
+
+    private var exportActionsAreDisabled: Bool {
+        viewModel.isLoading || isSavingToPhotos || isPreparingShare
+    }
+
+    private func loadMedia(force: Bool = false) async {
+        await viewModel.load(force: force)
+        if let lastError = viewModel.lastError {
+            onAPIError(lastError)
+        }
+    }
+
+    /// Writes the full-size media under its own filename and offers it to the share
+    /// sheet, which also covers Save to Files.
+    private func shareMedia() async {
+        isPreparingShare = true
+        defer { isPreparingShare = false }
+
+        do {
+            let payload = try await viewModel.exportPayload()
+            sharedFile = try await QuickLookTemporaryFile.write(data: payload.data, name: payload.filename)
+        } catch {
+            errorMessage = error.localizedDescription
+            onAPIError(error)
+        }
+    }
+
+    private func saveMediaToPhotos() async {
+        isSavingToPhotos = true
+        defer { isSavingToPhotos = false }
+
+        do {
+            let payload = try await viewModel.exportPayload()
+            guard payload.isImage, UIImage(data: payload.data) != nil else {
+                throw PhotoLibrarySaveError.notImage
+            }
+            try await PhotoLibrarySaver.saveImageData(payload.data)
+            saveConfirmationMessage = String(localized: "Media saved to Photos.")
+        } catch {
+            errorMessage = error.localizedDescription
+            onAPIError(error)
+        }
+    }
+}
