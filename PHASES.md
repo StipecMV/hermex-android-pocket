@@ -557,3 +557,23 @@ issue carries a live `status:` label. Draft PRs #221 (#209) and #230 (#157) are 
 `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile …` clean. Nothing to unblock
 (#152 dependency approval, #63/#113 hardware + live key stay correctly blocked; #53/#62
 `status:todo`). No decision needed.
+
+**Tick 51 (2026-12-03 07:26, job A):** merged seven PRs — **#228** (#220: `android-ci.yml:103`
+and `android-named-release.yml:127` now run `:core:hermes-transport:test`; the negative check
+proved a red transport test fails the CI command, and `docs/team/RUNBOOK.md` no longer claims CI
+"confirms on master"), **#227** (#210: a 503 carrying the server's JSON message maps to
+`SessionMoveWhileStreaming` and renders the iOS copy; empty/proxy 503 keeps the generic path),
+**#229** (#53 slice 2: 12 pinned keys resolved — catalogue 3363→3375; slice 3 measured as
+7 `OnboardingRoute` + 2 `WorkspaceManagerDialog` keys), **#221** (#209: `Duplicate` posts
+`/api/session/duplicate` with only `session_id`, endpoint-parity baseline pruned), **#230**
+(#157 S2: `display.*` calls + `ScreenLease`/`ScreenHoldStore`/`ScreenIdlePolicy`/`ScreenSource`/
+`ScreenStatus`, 63 new tests; full suite 1714 app + 138 transport, 0 failures), **#222**
+(tester: master `a55c0b13` = 217 classes / 1669 app tests + 120 transport, lint 0, four gates
+exit 0) and **#226** (architect: bots audit filed **#223** credential/Desktop server requests,
+**#224** roster organization, **#225** group chats). **#220/#209/#210 closed `status:done`;**
+#157 was auto-closed by GitHub despite `Part of #157` and is **reopened** (`status:doing`) —
+only S2 landed, S3 (session/RFB attach) and S4 (Compose UI + entry point) remain, so it must not
+be re-closed. Endpoint-parity gate blind spot recorded: the five `/api/plugins/hermex-screen/*`
+routes are accepted as `android_only` because iOS builds them through `HermesREST.screenRoute`,
+which the gate does not read; remove the entries when the gate learns the builder. **Next:**
+#53 slice 3, #157 S3, #223–#225, #211, the remaining #160/#162 slices. Do not redo merged rows.
