@@ -699,9 +699,13 @@ fun SessionListRoute(
                     onDismiss = { editingBotModelId = null },
                     onSaved = {
                         // The row prints what `profiles.describe` answered, so re-read it here
-                        // instead of closing the editor the user is still editing in.
+                        // instead of closing the editor the user is still editing in — but never
+                        // over unsaved persona edits, as iOS refuses to reload a dirty editor
+                        // (`BotProfileEditorView.swift:61-64`).
                         viewModel.refreshProfiles()
-                        savedScope.launch { editorState.load() }
+                        if (!editorState.ui.value.isDirty) {
+                            savedScope.launch { editorState.load() }
+                        }
                     },
                 )
             }
