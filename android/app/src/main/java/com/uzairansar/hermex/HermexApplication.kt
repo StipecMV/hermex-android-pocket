@@ -1,7 +1,6 @@
 package com.uzairansar.hermex
 
 import android.app.Application
-import android.content.Context
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
@@ -74,8 +73,12 @@ class HermexApplication : Application() {
         reportPushToken()
     }
 
-    /** The intake a [com.uzairansar.hermex.push.RelayMessagingService] callback uses. */
-    fun relayMessagingIntake(): RelayMessagingIntake? = container.relayMessagingIntake(this)
+    /**
+     * The intake a [com.uzairansar.hermex.push.RelayMessagingService] callback uses. It is the
+     * container's single [AppContainer.relayMessagingIntake], so a callback and the connection
+     * screen hold the same registrar and serialize on the same lock (#282).
+     */
+    fun relayMessagingIntake(): RelayMessagingIntake? = container.relayMessagingIntake()
 
     /**
      * Ask FCM for this install's token at launch, so a device that was paired before the token
@@ -373,21 +376,6 @@ class AppContainer(private val application: Application) {
     private val pushStore: PushPairingStore? = runCatching { PushPairingStore(secretStore) }.getOrNull()
 
     /**
-     * What a messaging callback needs, built from the same store the connection screen uses.
-     * Null when secure storage never opened, so a callback can do nothing instead of crashing.
-     */
-    fun relayMessagingIntake(context: Context): RelayMessagingIntake? {
-        val store = pushStore ?: return null
-        return runCatching {
-            RelayMessagingIntake.create(
-                context = context,
-                store = store,
-                registrar = PushDeviceRegistrar.create(secretStore),
-            )
-        }.getOrNull()
-    }
-
-    /**
      * The session the connection screen drives for [serverKey] (#123): the registrar over the
      * document already on disk, or `Unavailable` when this build cannot read one.
      *
@@ -443,6 +431,10 @@ class AppContainer(private val application: Application) {
      * The delivery path a push arrives on (#110): the stored pairings, the Android notification
      * sink, and the shared [pushRegistrar]. Null when secure storage could not be opened, which
      * a messaging callback treats as "this install can hold no pairing" rather than a crash.
+     *
+     * This is the only factory: `HermexApplication.relayMessagingIntake()` delegates here, so
+     * `onNewToken`, the launch refresh and the connection screen's enable/teardown all take the
+     * one registrar and its one lock (#282, ADR-18).
      *
      * Built per callback on purpose: the pairing document, not a cache, is what the intake
      * reads, and the container's store is the only writer (ADR-18).
