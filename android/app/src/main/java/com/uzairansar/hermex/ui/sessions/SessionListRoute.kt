@@ -168,6 +168,7 @@ fun SessionListRoute(
                     panelsRepository = container.panelsRepository(loggedIn.server),
                     localSettingsRepository = container.localSettingsRepository,
                     serverId = loggedIn.server.toString(),
+                    botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
                 ) as T
             }
 
@@ -179,6 +180,7 @@ fun SessionListRoute(
                     localSettingsRepository = container.localSettingsRepository,
                     serverId = loggedIn.server.toString(),
                     savedStateHandle = extras.createSavedStateHandle(),
+                    botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
                 ) as T
             }
         },
@@ -327,6 +329,9 @@ fun SessionListRoute(
     }
 
     if (BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
+        // The canonical chats live on the gateway roster, not the REST rows: read them when the
+        // Bots screen opens, as iOS does when its inbox appears (`BotInbox.open`).
+        LaunchedEffect(Unit) { viewModel.refreshBotChats() }
         val bots = BotRoster.fromProfiles(state.profileOptions)
         val editingBot = bots.firstOrNull { it.id == editingBotId }
         if (editingBot != null) {

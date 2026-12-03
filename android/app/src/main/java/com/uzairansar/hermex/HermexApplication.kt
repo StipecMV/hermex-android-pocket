@@ -10,6 +10,7 @@ import com.uzairansar.hermex.data.db.HermexDatabase
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
+import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotModelRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
@@ -26,6 +27,7 @@ import com.uzairansar.hermex.data.transport.AndroidNetworkPaths
 import com.uzairansar.hermex.data.transport.ChatHostDecision
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
+import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
@@ -208,6 +210,20 @@ class AppContainer(private val application: Application) {
             mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
             build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
         )
+
+    /**
+     * The Bots roster's canonical chats (#174): `profiles.list` with `include_sessions` on the
+     * host socket, the read iOS makes when its inbox opens (`BotInbox.reload`). The REST
+     * `/api/profiles` row never carries `canonical_session`, so this is the only carrier.
+     * Null for a server whose chat is SSE only — a webui has no `/api/ws` to read them from.
+     */
+    fun botCanonicalSessions(baseUrl: HttpUrl): BotCanonicalSessions? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketBotCanonicalSessions(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
 

@@ -20,12 +20,14 @@ import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
+import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
 import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.userMessage
 import com.uzairansar.hermex.ui.bots.BotChatTarget
+import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.botChatTarget
@@ -259,6 +261,11 @@ class SessionListViewModel(
     private val localSettingsRepository: LocalSettingsRepository,
     private val serverId: String,
     private val savedStateHandle: SavedStateHandle? = null,
+    /**
+     * The gateway's `profiles.list` canonical chats (#174). Null on a server whose chat is SSE
+     * only: nothing carries `canonical_session` there, so a bot tap keeps the Create fallback.
+     */
+    private val botCanonicalSessions: BotCanonicalSessions? = null,
 ) : ViewModel() {
     private val eventChannel = Channel<SessionListEvent>(Channel.BUFFERED)
     internal val events = eventChannel.receiveAsFlow()
@@ -269,6 +276,10 @@ class SessionListViewModel(
     private var refreshJob: Job? = null
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
+    /** The gateway roster read for the bots (#174); a newer read replaces it. */
+    private var botCanonicalJob: Job? = null
+    /** The canonical read a bot tap is waiting on before it may open or create. */
+    private var botChatJob: Job? = null
     private var profilesGeneration = 0L
     private var sessionOpenGeneration = 0L
     private var hasEnteredComposition = false
@@ -480,6 +491,9 @@ class SessionListViewModel(
                             isLoadingProfiles = false,
                         )
                     }
+                    // `canonical_session` is on the gateway rows only, so a Bots roster reads
+                    // them over the socket (iOS `BotInbox.open` → `reload`).
+                    if (_state.value.botModeEnabled) refreshBotChats()
                 }
                 .onFailure { error ->
                     if (error is CancellationException || generation != profilesGeneration) return@onFailure
@@ -490,6 +504,27 @@ class SessionListViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * Reads the host's gateway `profiles.list` canonical chats and overlays them on the REST
+     * roster (#174). iOS reads the same rows when its inbox opens (`BotInbox.reload`); the REST
+     * `/api/profiles` row never carries `canonical_session`, so without this every roster tap
+     * would fall through to `BotChatTarget.Create`. A host that refuses the call, or a server
+     * with no socket, leaves the roster as it is and the tap keeps the Create fallback.
+     */
+    fun refreshBotChats() {
+        val source = botCanonicalSessions ?: return
+        botCanonicalJob?.cancel()
+        botCanonicalJob = viewModelScope.launch {
+            val canonical = runSuspendCatching { source.canonicalSessions() }
+                .getOrNull()
+                .orEmpty()
+            if (canonical.isEmpty()) return@launch
+            _state.update {
+                it.copy(profileOptions = BotRoster.withCanonicalChats(it.profileOptions, canonical))
+            }
         }
     }
 
@@ -554,16 +589,47 @@ class SessionListViewModel(
      * Opens a bot's own chat (iOS `BotsInboxView.chat`, `447-459`): the host's canonical root
      * when the roster named one, otherwise a chat the host creates in that Profile. The row is
      * marked seen first, so the roster the user comes back to never shows activity they just read.
+     *
+     * `canonical_session` is read from the gateway roster (#174). A tap that lands before that
+     * read finished — or before the host made a canonical chat — resolves it on the socket once
+     * more, so the tap still opens the existing chat instead of creating a second one; only a
+     * host that names no canonical root for the Profile falls back to Create.
      */
     fun openBotChat(bot: BotSummary) {
         val seen = BotSeen.opened(bot, _state.value.botSeen)
         _state.update { it.copy(botSeen = seen, returnedFromBotId = bot.id) }
         persistBotSeen(seen)
         when (val target = botChatTarget(bot)) {
-            is BotChatTarget.Resume -> eventChannel.trySend(
-                SessionListEvent.OpenSession(target.sessionId, SessionOpenDestination.Chat),
-            )
-            BotChatTarget.Create -> createSession(profile = bot.id)
+            is BotChatTarget.Resume -> openBotChat(bot, target.sessionId)
+            BotChatTarget.Create -> {
+                val source = botCanonicalSessions
+                if (source == null) {
+                    openBotChat(bot, null)
+                    return
+                }
+                botChatJob?.cancel()
+                botChatJob = viewModelScope.launch {
+                    val canonical = runSuspendCatching { source.canonicalSessions() }
+                        .getOrNull()
+                        .orEmpty()
+                    if (canonical.isNotEmpty()) {
+                        _state.update {
+                            it.copy(profileOptions = BotRoster.withCanonicalChats(it.profileOptions, canonical))
+                        }
+                    }
+                    openBotChat(bot, canonical[bot.id]?.id)
+                }
+            }
+        }
+    }
+
+    /** Opens [bot] on [canonicalRoot], or asks the host to create the Profile's chat when nil. */
+    private fun openBotChat(bot: BotSummary, canonicalRoot: String?) {
+        val sessionId = canonicalRoot?.trim()?.takeIf { it.isNotEmpty() }
+        if (sessionId != null) {
+            eventChannel.trySend(SessionListEvent.OpenSession(sessionId, SessionOpenDestination.Chat))
+        } else {
+            createSession(profile = bot.id)
         }
     }
 
