@@ -52,6 +52,7 @@ import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesNetworkPath
+import com.uzairansar.hermex.transport.HermesServerFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -281,6 +282,21 @@ class ChatRepository(
      * replays. Empty while the flag is off or no session is attached.
      */
     fun hostSessionEvents(): Flow<HermesEvent> = hostSession?.events ?: emptyFlow()
+
+    /**
+     * Server→client requests the attached session must answer (`sudo`, `secret`, a Desktop
+     * task), in arrival order. Empty while the flag is off or no session is attached.
+     */
+    fun hostServerRequests(): Flow<HermesServerFrame.ServerRequest> =
+        hostSession?.serverRequests ?: emptyFlow()
+
+    /**
+     * Answers the host's server request [requestId] with a bare JSON-RPC response frame. False
+     * when no session is attached or the socket cannot carry it, which the card shows rather
+     * than swallow.
+     */
+    fun respondToHostRequest(requestId: String, result: JsonObject): Boolean =
+        hostSession?.respondToRequest(requestId, result) ?: false
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)

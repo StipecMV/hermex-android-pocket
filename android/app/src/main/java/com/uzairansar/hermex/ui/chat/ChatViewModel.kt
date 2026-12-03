@@ -50,6 +50,9 @@ import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.ui.bots.BotPendingRequest
+import com.uzairansar.hermex.ui.bots.BotServerRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +71,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -326,6 +331,14 @@ data class ChatUiState(
     val pendingApprovalCount: Int = 0,
     /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
     val hostPrompt: HostPrompt? = null,
+    /**
+     * A server→client request the host is blocked on — `sudo`, `secret`, a Desktop task
+     * (iOS `BotPendingRequest`, issue #223). It takes the transcript's request slot beside
+     * the approval and clarification cards.
+     */
+    val pendingServerRequest: BotPendingRequest? = null,
+    /** True while a server request's answer is being written, so its card stops acting. */
+    val isAnsweringServerRequest: Boolean = false,
     /**
      * The note the host's withdrawn request left at the transcript's end (iOS
      * `BotRequestWithdrawalNote`). Nil while no card was withdrawn.
@@ -622,6 +635,7 @@ class ChatViewModel internal constructor(
      * cancel this phone never showed changes nothing.
      */
     private fun applyHostRequestCancel(event: HermesEvent.RequestCancel) {
+        clearServerRequest(event.id)
         val withdrawal = hostPrompts.withdraw(event, isStoppingHere = isStoppingHere) ?: return
         applyHostPrompt(null)
         _state.update { it.copy(requestWithdrawal = withdrawal) }
@@ -651,6 +665,70 @@ class ChatViewModel internal constructor(
                 requestWithdrawal = if (prompt != null) null else current.requestWithdrawal,
             )
         }
+    }
+
+    /**
+     * A server→client request the host is blocked on (`sudo`, `secret`, a Desktop task):
+     * issue #223, iOS `BotServerRequest`. The card takes the transcript's request slot.
+     *
+     * A method this build has no card for — `connector`, `mcp`, a password vault — is
+     * dropped without a reply, as iOS keeps `pending` nil and never answers it: a write from
+     * the phone would pre-empt the Desktop window that can.
+     */
+    fun applyHostServerRequest(frame: HermesServerFrame.ServerRequest) {
+        val request = BotServerRequest.from(frame) ?: return
+        val pending = when (val card = request.pending) {
+            // Approvals and questions keep their own prompt slot (`HostPromptCoordinator`),
+            // which owns the answer shape `approval.respond` / `clarify.respond` expects.
+            // Rendering them here as well would be the second implementation this slice
+            // retires, not a new feature.
+            is BotPendingRequest.Credential, is BotPendingRequest.DesktopTask -> card
+            is BotPendingRequest.Approval, is BotPendingRequest.Question -> return
+            null -> return
+        }
+        _state.update {
+            it.copy(
+                pendingServerRequest = pending,
+                isAnsweringServerRequest = false,
+                // A new request is not the verdict on the last one.
+                error = null,
+            )
+        }
+    }
+
+    /**
+     * Answers the credential prompt on screen with `request.answer`'s `{value}` result
+     * (iOS `HermesConversation.answer(.value)`); an empty value is the host's skip.
+     */
+    fun answerServerRequest(value: String) {
+        val credential = _state.value.pendingServerRequest as? BotPendingRequest.Credential ?: return
+        writeServerRequestAnswer(credential.requestId, buildJsonObject { put("value", value) })
+    }
+
+    /** The credential card's Skip: the host's documented empty answer. */
+    fun skipServerRequest() = answerServerRequest("")
+
+    /**
+     * Writes the bare response frame and lets the card go; no reply comes back, so the
+     * write is the answer (iOS `HermesGateway.respond(toRequest:)`).
+     */
+    private fun writeServerRequestAnswer(requestId: String, result: JsonObject) {
+        if (_state.value.isAnsweringServerRequest) return
+        _state.update { it.copy(isAnsweringServerRequest = true, error = null) }
+        if (!repository.respondToHostRequest(requestId, result)) {
+            _state.update { it.copy(isAnsweringServerRequest = false, error = HOST_PROMPT_UNWIRED) }
+            return
+        }
+        _state.update { it.copy(pendingServerRequest = null, isAnsweringServerRequest = false) }
+    }
+
+    /**
+     * The host withdrew a request (`request.cancel`): a server-request card addressed by
+     * that envelope id leaves without an answer.
+     */
+    private fun clearServerRequest(id: String) {
+        if (_state.value.pendingServerRequest?.requestId != id) return
+        _state.update { it.copy(pendingServerRequest = null, isAnsweringServerRequest = false) }
     }
 
     /** Sends one answer on the host socket and lets the card go; `clarify.settled` confirms it. */
@@ -1028,6 +1106,9 @@ class ChatViewModel internal constructor(
         hostEventsJob?.cancel()
         hostEventsJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.hostSessionEvents().collect { event -> applyHostEvent(event) }
+        }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.hostServerRequests().collect { frame -> applyHostServerRequest(frame) }
         }
         viewModelScope.launch {
             val result = repository.openHostSession(

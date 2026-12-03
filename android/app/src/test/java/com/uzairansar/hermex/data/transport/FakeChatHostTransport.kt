@@ -100,6 +100,16 @@ internal class FakeChatHostTransport(
         return send(HermesMethod.GatewayPing, JsonObject(emptyMap()), onResponse)
     }
 
+    /** Server-request answers the chat wrote, as the host would receive them. */
+    val responses = CopyOnWriteArrayList<Response>()
+
+    data class Response(val requestId: String, val result: JsonObject)
+
+    override fun respond(requestId: String, result: JsonObject): Boolean {
+        responses += Response(requestId, result)
+        return true
+    }
+
     override fun probe(deadlineMillis: Long): HermesProbeOutcome {
         probes += 1
         return probeOutcome

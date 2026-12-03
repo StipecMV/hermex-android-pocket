@@ -73,5 +73,7 @@ object HermesHandshakePolicy {
         )
 
         is HermesServerFrame.Event -> null
+        /** A server request is not the answer to the capabilities announcement. */
+        is HermesServerFrame.ServerRequest -> null
     }
 }

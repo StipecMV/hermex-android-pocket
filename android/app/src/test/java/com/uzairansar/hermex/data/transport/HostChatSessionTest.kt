@@ -35,6 +35,7 @@ class HostChatSessionTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
         val session = HostChatSession(transport, scope, retryDelay = {})
         val events = mutableListOf<HermesEvent>()
+        val requests = mutableListOf<HermesServerFrame.ServerRequest>()
         var result: HostSessionOpenResult? = null
         var collected = false
 
@@ -42,6 +43,7 @@ class HostChatSessionTest {
             if (collected) return
             collected = true
             scope.launch { session.events.collect { events += it } }
+            scope.launch { session.serverRequests.collect { requests += it } }
         }
 
         fun open(

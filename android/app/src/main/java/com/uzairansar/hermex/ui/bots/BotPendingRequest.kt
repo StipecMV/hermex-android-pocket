@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.transport.HermesServerFrame
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,18 +13,18 @@ import kotlinx.serialization.json.intOrNull
  * A request that parks a bot's work until someone answers it (iOS `BotPendingRequest`,
  * commit `a3bfd683`).
  *
- * Approvals and questions are read from the resume snapshot (`pending_approval`,
+ * Approvals and questions can also come from the resume snapshot (`pending_approval`,
  * `pending_clarify`), so an answer given in Desktop clears them on the next read and
- * nothing has to poll. Credential and Desktop-task requests exist only as live gateway
- * events, because the host's snapshot does not carry them.
+ * nothing has to poll. A live request arrives as a server→client JSON-RPC call
+ * ([BotServerRequest]), the only shape a credential or Desktop-task prompt takes.
  *
  * Only [DesktopTask] is unanswerable, and not for want of a credential path: the answer
  * is data Hermes Desktop's own window holds, so no client without that window can
  * produce one.
  */
 sealed interface BotPendingRequest {
-    /** The host's id for this request. Null only for a Desktop-task event that omitted one. */
-    val requestId: String?
+    /** The host's id for this request: the server request envelope's id. */
+    val requestId: String
 
     /** False only for the kinds whose answer lives in the Desktop renderer. */
     val isAnswerable: Boolean get() = true
@@ -41,8 +42,62 @@ sealed interface BotPendingRequest {
     }
 
     data class DesktopTask(val task: BotDesktopTaskRequest) : BotPendingRequest {
-        override val requestId: String? get() = task.requestId
+        override val requestId: String get() = task.requestId
         override val isAnswerable: Boolean get() = false
+    }
+}
+
+/**
+ * One server→client request as the host sent it: a string envelope id, a method and its
+ * `params` (iOS `BotServerRequest`, `BotPendingRequest.swift:39-73`).
+ *
+ * [pending] is the card the method raises, or null for a method this build does not know.
+ * `connector` and `mcp` are a connection operation carried elsewhere, and a password-vault
+ * prompt (`vault.*`) stays open on the host without a card here. A request with no card is
+ * never answered — not even with an error — because a reply from the phone would pre-empt
+ * the Hermes Desktop window that can answer it.
+ */
+data class BotServerRequest(
+    /** The envelope id an answer is keyed by. */
+    val id: String,
+    val method: String,
+    /** The session the host addressed; another session's request is not this chat's. */
+    val sessionId: String,
+    /** A canonical prompt's `execution_generation`, kept for an answer that echoes it. */
+    val executionGeneration: Int?,
+    val pending: BotPendingRequest?,
+) {
+    companion object {
+        /**
+         * Reads the frame the way iOS `BotServerRequest.init` does: a non-blank id, method
+         * and `session_id` are required, and the method alone decides the card.
+         */
+        fun from(frame: HermesServerFrame.ServerRequest): BotServerRequest? {
+            val id = frame.id.takeIf { it.isNotBlank() } ?: return null
+            val method = frame.method.takeIf { it.isNotBlank() } ?: return null
+            val sessionId = frame.params.text("session_id") ?: return null
+            return BotServerRequest(
+                id = id,
+                method = method,
+                sessionId = sessionId,
+                executionGeneration = frame.executionGeneration,
+                pending = pending(method, id, frame.params),
+            )
+        }
+
+        private fun pending(method: String, id: String, params: JsonObject): BotPendingRequest? =
+            when (method) {
+                "approval" -> BotApprovalRequest.fromJson(params)?.let(BotPendingRequest::Approval)
+                // iOS keys a server request's question by the envelope id, which a clarify
+                // request's payload does not repeat.
+                "clarify" -> BotQuestionRequest.fromJson(
+                    JsonObject(params + ("request_id" to JsonPrimitive(id))),
+                )?.let(BotPendingRequest::Question)
+
+                else -> BotCredentialRequest.from(method, id, params)?.let(BotPendingRequest::Credential)
+                    ?: BotDesktopTaskRequest.Kind.fromWire(method)
+                        ?.let { BotPendingRequest.DesktopTask(BotDesktopTaskRequest(kind = it, requestId = id)) }
+            }
     }
 }
 
@@ -229,68 +284,13 @@ data class BotQuestionRequest(
 }
 
 /**
- * A blocking request the phone learns about only from the live event stream.
- * `session.resume` carries `pending_approval` and `pending_clarify` and nothing else, so
- * a gap in the stream loses these rather than leaving a stale card up.
- */
-sealed interface BotStreamRequest {
-    val pending: BotPendingRequest
-
-    /**
-     * The gateway event prefix this was announced under, so the matching
-     * `<prefix>.expire` tears down this card and not a different one.
-     */
-    val eventPrefix: String
-
-    data class Credential(val request: BotCredentialRequest) : BotStreamRequest {
-        override val pending: BotPendingRequest get() = BotPendingRequest.Credential(request)
-        override val eventPrefix: String get() = request.kind.wire
-    }
-
-    data class DesktopTask(val request: BotDesktopTaskRequest) : BotStreamRequest {
-        override val pending: BotPendingRequest get() = BotPendingRequest.DesktopTask(request)
-        override val eventPrefix: String get() = request.kind.wire
-    }
-
-    companion object {
-        /** The request a `<prefix>.request` event announces, or null for any other event. */
-        fun requested(eventType: String, payload: JsonElement?): BotStreamRequest? {
-            val prefix = prefix(eventType, "request") ?: return null
-            val json = payload as? JsonObject ?: JsonObject(emptyMap())
-            if (BotCredentialRequest.Kind.entries.any { it.wire == prefix }) {
-                // Without a request id there is nothing to address `*.respond` to, and
-                // guessing one would answer somebody else's prompt.
-                val id = json.text("request_id") ?: return null
-                return Credential(
-                    BotCredentialRequest(
-                        kind = BotCredentialRequest.Kind.fromWire(prefix)!!,
-                        requestId = id,
-                        envVar = json.text("env_var"),
-                        prompt = json.text("prompt"),
-                    ),
-                )
-            }
-            val kind = BotDesktopTaskRequest.Kind.fromWire(prefix) ?: return null
-            return DesktopTask(BotDesktopTaskRequest(kind = kind, requestId = json.text("request_id")))
-        }
-
-        /** The event prefix a `<prefix>.expire` event tears down, or null for any other event. */
-        fun expiredPrefix(eventType: String): String? = prefix(eventType, "expire")
-
-        private fun prefix(eventType: String, suffix: String): String? =
-            if (eventType.endsWith(".$suffix")) eventType.dropLast(suffix.length + 1) else null
-    }
-}
-
-/**
  * A value only the person can supply: the Mac's administrator password, or a secret the
  * bot asked for by name.
  *
- * The phone answers these. `sudo.respond` and `secret.respond` take a `request_id` from
- * any connected client — the host's own terminal UI answers them over the same methods —
- * so routing them to Desktop was a choice, not a constraint, and it is the wrong one for
- * someone away from their Mac. An empty value is the host's documented skip and releases
- * the bot without one.
+ * The phone answers these with `request.answer`'s bare response frame, `{value}` keyed by
+ * the request's envelope id (iOS `HermesGateway.respond(toRequest:)`); iOS 2.2.0 has no
+ * `sudo.respond` or `secret.respond`. An empty value is the host's documented skip and
+ * releases the bot without one.
  */
 data class BotCredentialRequest(
     val kind: Kind,
@@ -300,23 +300,11 @@ data class BotCredentialRequest(
     /** `secret` only: the host's own words for what it wants. */
     val prompt: String?,
 ) {
-    /** The gateway event prefix, which is also the `*.respond` method's stem. */
+    /** The server request's method, which is also the kind's wire name. */
     enum class Kind(val wire: String) {
         Sudo("sudo"),
         Secret("secret"),
         ;
-
-        val respondMethod: String get() = "$wire.respond"
-
-        /**
-         * The param `*.respond` carries the typed value in. The host reads one name per
-         * kind; a mismatched key answers with an empty string.
-         */
-        val valueKey: String
-            get() = when (this) {
-                Sudo -> "password"
-                Secret -> "value"
-            }
 
         val title: String
             get() = when (this) {
@@ -354,6 +342,22 @@ data class BotCredentialRequest(
             Kind.Secret -> envVar?.let { "Saved on this bot's Mac as $it. Hermex never saves it." }
                 ?: "Saved on this bot's Mac. Hermex never saves it."
         }
+
+    companion object {
+        /**
+         * The server request that raises a credential prompt, or null for any other method.
+         * The envelope id is the request id the answer is keyed by.
+         */
+        fun from(method: String, requestId: String, params: JsonObject): BotCredentialRequest? {
+            val kind = Kind.fromWire(method) ?: return null
+            return BotCredentialRequest(
+                kind = kind,
+                requestId = requestId,
+                envVar = params.text("env_var"),
+                prompt = params.text("prompt"),
+            )
+        }
+    }
 }
 
 /**
@@ -367,9 +371,9 @@ data class BotCredentialRequest(
  */
 data class BotDesktopTaskRequest(
     val kind: Kind,
-    val requestId: String?,
+    val requestId: String,
 ) {
-    /** The gateway event prefix, so `<raw>.request` and `<raw>.expire` both map here. */
+    /** The server request's method. */
     enum class Kind(val wire: String) {
         Tour("tour"),
         TerminalRead("terminal.read"),
@@ -390,19 +394,8 @@ data class BotDesktopTaskRequest(
                 McpSetup -> "This bot is waiting for an MCP server to be set up in Hermes Desktop."
             }
 
-        /** True for the one kind a person actually walks through at the Mac. */
+        /** True for the one kind that needs someone at the Mac to finish its setup. */
         val needsSomeoneAtTheMac: Boolean get() = this == McpSetup
-
-        /**
-         * True for the kind the phone can call off outright. Declining is not answering:
-         * the setup card's work still only happens in Desktop, but saying no to it is a
-         * decision, and the host takes that from here. The rest have nothing to decline —
-         * the renderer answers or the deadline passes, and either way nobody is kept
-         * waiting.
-         */
-        val isDeclinable: Boolean get() = this == McpSetup
-
-        val respondMethod: String get() = "$wire.respond"
 
         val detail: String
             get() = if (needsSomeoneAtTheMac) {
@@ -416,16 +409,6 @@ data class BotDesktopTaskRequest(
         companion object {
             fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }
         }
-    }
-
-    companion object {
-        /**
-         * The `result` an explicit decline carries. The host passes the object straight
-         * through to the tool, which reads `declined` as a final no and is told never to
-         * re-ask — unlike an unanswered card, which only means the ten-minute deadline
-         * passed.
-         */
-        const val DECLINED_RESULT = """{"status":"declined"}"""
     }
 }
 

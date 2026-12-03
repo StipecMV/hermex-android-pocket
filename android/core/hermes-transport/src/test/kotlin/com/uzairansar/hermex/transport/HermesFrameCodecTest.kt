@@ -76,6 +76,71 @@ class HermesFrameCodecTest {
         assertNull(HermesFrameCodec.decode("""{"method":"event","params":{}}"""))
     }
 
+    /**
+     * iOS `HermesGateway.consume`: a string id plus a method is a server→client request,
+     * forwarded untouched rather than read as a reply to one of our calls.
+     */
+    @Test
+    fun aServerRequestIsForwardedWithItsMethodAndParams() {
+        val frame = HermesFrameCodec.decode(
+            """{"jsonrpc":"2.0","id":"req-1","method":"sudo","params":{"session_id":"s-1","execution_generation":4}}""",
+        )
+
+        assertTrue(frame is HermesServerFrame.ServerRequest)
+        frame as HermesServerFrame.ServerRequest
+        assertEquals("req-1", frame.id)
+        assertEquals("sudo", frame.method)
+        assertEquals("s-1", frame.params["session_id"].toString().trim('"'))
+        assertEquals(4, frame.executionGeneration)
+    }
+
+    /** `connector` and `mcp`s are connection operations: still frames, just no card. */
+    @Test
+    fun aServerRequestWithAnUnknownMethodStillDecodesAsAFrame() {
+        val frame = HermesFrameCodec.decode(
+            """{"jsonrpc":"2.0","id":"conn-1","method":"connector","params":{"session_id":"s-1"}}""",
+        ) as HermesServerFrame.ServerRequest
+
+        assertEquals("connector", frame.method)
+        assertNull(frame.executionGeneration)
+    }
+
+    /** A request without `execution_generation` keeps it null instead of inventing one. */
+    @Test
+    fun aServerRequestWithoutAGenerationHasNone() {
+        val frame = HermesFrameCodec.decode(
+            """{"jsonrpc":"2.0","id":"req-2","method":"secret","params":{"session_id":"s-1","env_var":"KEY"}}""",
+        ) as HermesServerFrame.ServerRequest
+
+        assertEquals("secret", frame.method)
+        assertNull(frame.executionGeneration)
+    }
+
+    /** An `event` is an event even when it carries an id, as iOS checks the method first. */
+    @Test
+    fun anEventWithAnIdStaysAnEvent() {
+        val frame = HermesFrameCodec.decode(
+            """{"jsonrpc":"2.0","id":"ev-1","method":"event","params":{"type":"message.delta","payload":{"text":"hi"}}}""",
+        )
+
+        assertTrue(frame is HermesServerFrame.Event)
+        assertEquals("message.delta", (frame as HermesServerFrame.Event).type)
+    }
+
+    /** The answer to a server request: a bare response frame keyed by its string id. */
+    @Test
+    fun aServerRequestAnswerIsABareResponseKeyedByTheRequestId() {
+        val answer = HermesServerAnswer(
+            requestId = "req-1",
+            result = buildJsonObject { put("value", "hunter2") },
+        )
+
+        assertEquals(
+            """{"jsonrpc":"2.0","id":"req-1","result":{"value":"hunter2"}}""",
+            answer.encode(),
+        )
+    }
+
     @Test
     fun theHandshakeReadsTheReplayEpochAndAuthority() {
         val frame = HermesFrameCodec.decode(

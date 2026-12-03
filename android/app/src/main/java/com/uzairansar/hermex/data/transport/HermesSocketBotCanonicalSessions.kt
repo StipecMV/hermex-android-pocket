@@ -69,6 +69,7 @@ class HermesSocketBotCanonicalSessions(
                     is HermesServerFrame.Response -> answer.complete(frame.result)
                     is HermesServerFrame.Failure -> answer.complete(null)
                     is HermesServerFrame.Event -> Unit
+                    is HermesServerFrame.ServerRequest -> Unit
                 }
             }
             if (sent == null) return null
