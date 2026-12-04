@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -414,6 +415,152 @@ class ScreenSessionTest {
         assertEquals(ScreenSession.Control.Mine, session.control.value)
     }
 
+    @Test
+    fun stoppingSettlesTheHostOnItsStoppedState() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+        assertEquals(ScreenSession.Phase.Live, session.phase.value)
+
+        calls.botStatus = screenStatus(running = false)
+        session.stopScreen(force = false)
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop to false), calls.stops)
+        assertEquals("the status read after the stop settles it", ScreenSession.Phase.Stopped, session.phase.value)
+        assertNull(session.notice.value)
+    }
+
+    @Test
+    fun aRefusedStopSaysSoAndARetryClearsIt() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        calls.stopFailure = ScreenRefusal(
+            ScreenCallFailure(HermesCalls.ERROR_DISPLAY, refusal = null, message = null),
+        )
+
+        session.stopScreen(force = false)
+        runCurrent()
+
+        assertEquals(ScreenSession.Notice.StopFailed, session.notice.value)
+
+        calls.stopFailure = null
+        calls.botStatus = screenStatus(running = false)
+        session.stopScreen(force = false)
+        runCurrent()
+
+        assertNull("a stop that works clears the notice", session.notice.value)
+        assertEquals(ScreenSession.Phase.Stopped, session.phase.value)
+    }
+
+    @Test
+    fun stoppingSomeoneElsesScreenForcesThroughTheirTakeover() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(
+            lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")),
+        )
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+
+        session.stopScreen(force = true)
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop to true), calls.stops)
+    }
+
+    @Test
+    fun removingThePluginReleasesAnyHoldFirst() = runTest {
+        val holds = ScreenHoldStore(MemorySecrets())
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(supported = false, running = false)
+        calls.hostStatus = hostScreenStatus()
+        calls.pluginState = ScreenPlugin.State.Live
+        val session = newSession(calls, holds)
+        session.open()
+        runCurrent()
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+        session.takeOver()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        // After removal the host's plugin routes are gone, as iOS's read finds them.
+        calls.pluginState = ScreenPlugin.State.NotInstalled
+        session.removePlugin()
+        runCurrent()
+
+        assertEquals("Hermes runs no plugin code, so the hold goes first", listOf("release", "remove"), calls.order)
+        assertEquals(1, calls.removals)
+        assertNull(holds.hold(SERVER, PROFILE))
+        assertEquals(ScreenSession.Phase.PluginNotInstalled, session.phase.value)
+    }
+
+    @Test
+    fun aTakeoverDuringTheConfirmationStopsTheRemoval() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(supported = false, running = false)
+        calls.hostStatus = hostScreenStatus()
+        calls.pluginState = ScreenPlugin.State.Live
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+
+        // Someone took over while the confirmation was open: removing would strand their hold.
+        calls.hostStatus = hostScreenStatus().copy(
+            lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")),
+        )
+        session.removePlugin()
+        runCurrent()
+
+        assertEquals(0, calls.removals)
+        assertEquals(ScreenSession.Notice.PluginActionFailed, session.notice.value)
+    }
+
+    @Test
+    fun thePluginCanBeRemovedOnlyWithNoTakeoverOnIt() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(supported = false, running = false)
+        calls.hostStatus = hostScreenStatus()
+        calls.pluginState = ScreenPlugin.State.Live
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+        assertTrue("nobody holds it, so it can be removed", session.canRemovePlugin)
+
+        calls.hostStatus = hostScreenStatus().copy(
+            lease = ScreenLease(ScreenLease.Holder.Human, ScreenLease.hash("someone-else")),
+        )
+        calls.sockets.single().end(4000)
+        runCurrent()
+
+        assertEquals(ScreenSession.Control.Other, session.control.value)
+        assertFalse("a takeover on it would be stranded by a removal", session.canRemovePlugin)
+    }
+
+    @Test
+    fun aBotDesktopOffersNoPluginRemoval() = runTest {
+        val session = newSession(FakeCalls())
+        session.open()
+        runCurrent()
+
+        assertFalse(session.canRemovePlugin)
+    }
+
     private fun TestScope.newSession(
         calls: FakeCalls,
         holds: ScreenHoldStore = ScreenHoldStore(MemorySecrets()),
@@ -476,11 +623,18 @@ class ScreenSessionTest {
         var releaseFailure: Throwable? = null
         var releaseAnyAnswer: ScreenLease = ScreenLease(ScreenLease.Holder.Agent, null)
         var releaseAnyFailure: Throwable? = null
+        var stopFailure: Throwable? = null
+        var removeFailure: Throwable? = null
 
         val observations = mutableListOf<ScreenSource>()
         val acquires = mutableListOf<String>()
         val releases = mutableListOf<List<String>>()
         val releaseAnyCalls = mutableListOf<ScreenSource>()
+        /** Every stop, and whether it forced. */
+        val stops = mutableListOf<Pair<ScreenSource, Boolean>>()
+        /** What the host was asked to do, in order: a removal has to end a hold first. */
+        val order = mutableListOf<String>()
+        var removals = 0
         val urls = mutableListOf<String>()
         val sockets = mutableListOf<ScriptedRfbSocket>()
         var closeCount = 0
@@ -507,8 +661,20 @@ class ScreenSessionTest {
 
         override suspend fun release(source: ScreenSource, viewerIds: List<String>): ScreenLease {
             releases += viewerIds
+            order += "release"
             releaseFailure?.let { throw it }
             return releaseAnswer
+        }
+
+        override suspend fun stop(source: ScreenSource, force: Boolean) {
+            stops += source to force
+            stopFailure?.let { throw it }
+        }
+
+        override suspend fun removePlugin() {
+            removals += 1
+            order += "remove"
+            removeFailure?.let { throw it }
         }
 
         override suspend fun releaseAny(source: ScreenSource): ScreenLease {

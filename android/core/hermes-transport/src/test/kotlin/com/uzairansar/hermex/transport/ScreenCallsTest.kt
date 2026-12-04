@@ -66,6 +66,15 @@ class ScreenCallsTest {
     }
 
     @Test
+    fun pluginsRemoveNamesItsProfileAndThePlugin() {
+        assertEquals("plugins.manage", HermesMethod.PluginsManage)
+        assertEquals(
+            """{"action":"remove","profile":"work","name":"hermex-screen"}""",
+            HermesCalls.pluginsRemove("work", "hermex-screen").toString(),
+        )
+    }
+
+    @Test
     fun noCallSendsAJsonNullForAnAbsentViewer() {
         listOf(
             HermesCalls.displayObserve("work"),

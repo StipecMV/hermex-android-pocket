@@ -69,6 +69,18 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** Clears whoever holds it, for a takeover nobody will end. */
     fun forceHandBack() = session.forceHandBack()
 
+    /** Stops the screen; `force` overrides another person's takeover, after the view confirms. */
+    fun stopScreen(force: Boolean) = session.stopScreen(force)
+
+    /** Removes hermex-screen from this Profile, after its hold ends and nobody holds it. */
+    fun removePlugin() = session.removePlugin()
+
+    /**
+     * Whether the removal can be offered. Read in composition, which recomposes on each phase or
+     * control change, so the menu tracks the state the host reported.
+     */
+    val canRemovePlugin: Boolean get() = session.canRemovePlugin
+
     override fun onCleared() {
         // A screen torn down without the route's leave (a process-level navigation) still hands
         // its hold back. The release rides the scope that is ending, so it is best-effort here;

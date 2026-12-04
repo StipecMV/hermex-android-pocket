@@ -66,6 +66,13 @@ object HermesMethod {
     const val DisplayStart = "display.start"
     const val DisplayStop = "display.stop"
 
+    /**
+     * A Profile's plugins, as iOS `HermesCall.pluginsList` … `pluginsSettings` all name it
+     * (`HermesCall.swift:519-523`): one method, with an `action` in the params. Only `remove`
+     * is ported so far (`HermesCall.swift:641-642`).
+     */
+    const val PluginsManage = "plugins.manage"
+
     const val ModelOptions = "model.options"
     const val ConfigSet = "config.set"
     const val CommandsCatalog = "commands.catalog"

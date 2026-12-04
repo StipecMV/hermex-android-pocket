@@ -132,6 +132,36 @@ class ScreenHostClientTest {
         }
     }
 
+    @Test
+    fun `a stop sends display stop with force only when forced`() = runTest {
+        val transport = ScriptedHostTransport()
+        val client = newClient(transport)
+
+        client.stop(ScreenSource.BotDesktop, force = false)
+        client.stop(ScreenSource.BotDesktop, force = true)
+
+        assertEquals(listOf(HermesMethod.DisplayStop, HermesMethod.DisplayStop), transport.sent)
+        assertEquals("{\"profile\":\"work\"}", transport.callParams[0].toString())
+        assertEquals(
+            "{\"profile\":\"work\",\"force\":true}",
+            transport.callParams[1].toString(),
+        )
+    }
+
+    @Test
+    fun `a removal asks plugins manage to remove hermex-screen from this profile`() = runTest {
+        val transport = ScriptedHostTransport()
+        val client = newClient(transport)
+
+        client.removePlugin()
+
+        assertEquals(listOf(HermesMethod.PluginsManage), transport.sent)
+        assertEquals(
+            "{\"action\":\"remove\",\"profile\":\"work\",\"name\":\"hermex-screen\"}",
+            transport.lastParams[HermesMethod.PluginsManage]?.toString(),
+        )
+    }
+
     private fun newClient(transport: ChatHostTransport) = ScreenHostClient(
         transport = transport,
         api = HermesApiClient(baseUrl = SERVER.toHttpUrl(), client = OkHttpClient()),
@@ -151,6 +181,10 @@ class ScreenHostClientTest {
             private set
         var refuseNextWrite: Boolean = false
         val sent = mutableListOf<String>()
+
+        /** The last params each method carried, and every call's, in order. */
+        val lastParams = mutableMapOf<String, JsonObject>()
+        val callParams = mutableListOf<JsonObject>()
 
         /** What a call answers, when the default status reply is not what it is. */
         val answers = mutableMapOf<String, JsonObject>()
@@ -184,6 +218,8 @@ class ScreenHostClientTest {
                 return null
             }
             sent += method
+            lastParams[method] = params
+            callParams += params
             if (method == HermesMethod.DisplayLeaseRelease) {
                 releasedProfiles += params["profile"]?.jsonPrimitive?.content.orEmpty()
             }

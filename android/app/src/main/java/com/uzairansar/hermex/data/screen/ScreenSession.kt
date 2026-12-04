@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.data.screen
 
 import com.uzairansar.hermex.core.network.ApiError
+import com.uzairansar.hermex.transport.HermesCalls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,8 +33,9 @@ import kotlin.time.Duration.Companion.seconds
  * the host's truth rather than this view's.
  *
  * Taking and handing back control is here, ported from `takeOver`, `handBack` and
- * `forceHandBack` (`ScreenSession.swift:875-985`). Keyboard and pointer input, and the plugin's
- * install/restart/remove, are still the next slice's; a `keepControl` that nudges the plugin's
+ * `forceHandBack` (`ScreenSession.swift:875-985`); so are `display.stop` and removing the
+ * plugin from this Profile (`:795-852`). Keyboard and pointer input, `display.start`, and the
+ * plugin's install/restart are still the next slice's; a `keepControl` that nudges the plugin's
  * pointer needs the input queue, so the idle prompt's button waits for it too.
  *
  * Threading: call from the session's own dispatcher (the Screen route's main scope);
@@ -114,6 +116,8 @@ internal class ScreenSession(
         TakeOverFailed,
         HandBackFailed,
         ForceFailed,
+        StopFailed,
+        PluginActionFailed,
     }
 
     /**
@@ -641,6 +645,103 @@ internal class ScreenSession(
         open()
     }
 
+    // MARK: - Start and stop
+
+    /**
+     * Stops the screen. Only offered to someone not holding it, and `force` overrides another
+     * person's takeover, which the view confirms first (`ScreenSession.swift:795-814`).
+     */
+    fun stopScreen(force: Boolean) {
+        stopStream()
+        noticeFlow.value = null
+        val owner = generation
+        stream = scope.launch {
+            try {
+                calls.stop(sourceFlow.value, force)
+                if (owner != generation) return@launch
+                open()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                if (owner != generation) return@launch
+                noticeFlow.value = Notice.StopFailed
+                open()
+            }
+        }
+    }
+
+    // MARK: - The plugin
+
+    /**
+     * Removes hermex-screen from this Profile (`ScreenSession.swift:834-852`). Hermes runs no
+     * plugin code on removal, so a hold has to go first, or it would stay held with nothing left
+     * to end it. And someone can take over while the confirmation is open, which removing the
+     * plugin would leave stranded.
+     */
+    fun removePlugin() {
+        val hold = hold
+        runPluginAction {
+            if (hold != null) {
+                val lease = calls.release(hold.source, hold.viewerIds)
+                if (hold.holder(lease) != null) throw unsupported()
+            }
+            // Someone can take over while the confirmation is open. Removing the plugin then
+            // would leave their takeover with nothing to end it.
+            if (calls.status(ScreenSource.HostDesktop).lease.holder == ScreenLease.Holder.Human) throw unsupported()
+            options.holds.save(null, options.serverKey, profile)
+            calls.removePlugin()
+        }
+    }
+
+    /**
+     * Whether the plugin can be offered for removal: known to be on the host, with nobody's
+     * takeover on it, which removing it would leave stranded (`ScreenSession.swift:1024-1034`).
+     */
+    val canRemovePlugin: Boolean
+        get() {
+            if (sourceFlow.value != ScreenSource.HostDesktop) return false
+            if (controlFlow.value != Control.Bot) return false
+            if (hold != null) return false
+            return when (phaseFlow.value) {
+                Phase.Live,
+                Phase.Reconnecting,
+                is Phase.PluginNeedsRestart,
+                Phase.PluginFailed,
+                is Phase.HostRefused,
+                is Phase.DriverProblem,
+                is Phase.PermissionsMissing,
+                -> true
+
+                else -> false
+            }
+        }
+
+    /** iOS's `runPluginAction` (`ScreenSession.swift:854-871`): busy, act, then read the host again. */
+    private fun runPluginAction(action: suspend () -> Unit) {
+        stopStream()
+        setPhase(Phase.PluginBusy)
+        noticeFlow.value = null
+        val owner = generation
+        stream = scope.launch {
+            try {
+                action()
+                if (owner != generation) return@launch
+                open()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                if (owner != generation) return@launch
+                noticeFlow.value = Notice.PluginActionFailed
+                open()
+            }
+        }
+    }
+
+    /** iOS `BotFailure.unsupported`: the host took it but won't say this id holds it. */
+    private fun unsupported(): ScreenRefusal = ScreenRefusal(
+        ScreenCallFailure(HermesCalls.ERROR_DISPLAY, refusal = null, message = null),
+    )
+
     // MARK: - Lease
 
     /**
@@ -770,6 +871,20 @@ internal interface ScreenHostCalls {
     suspend fun release(source: ScreenSource, viewerIds: List<String>): ScreenLease
 
     suspend fun releaseAny(source: ScreenSource): ScreenLease
+
+    /**
+     * Stops the screen. `force` is for one a person holds, which the host otherwise refuses
+     * (`ScreenSession.swift:214-217`, `:797-814`). Answers once the desktop is down.
+     */
+    suspend fun stop(source: ScreenSource, force: Boolean)
+
+    /**
+     * Removes hermex-screen from this session's Profile: `plugins.manage` with `action: remove`
+     * (`ScreenSession.swift:846-848`). This app's only Screen entry is Settings' Screen list,
+     * iOS's Plugins page, which removes from the Profile it names (`PluginsView.swift:75`);
+     * iOS's dashboard-wide `DELETE api/dashboard/agent-plugins/{name}` has no caller here.
+     */
+    suspend fun removePlugin()
 
     /** `GET /capabilities`, classified (`ScreenSession.swift:665-672`). */
     suspend fun pluginState(): ScreenPlugin.State

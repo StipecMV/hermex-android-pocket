@@ -5,6 +5,7 @@ import com.uzairansar.hermex.core.network.Endpoint
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
 import com.uzairansar.hermex.transport.HermesUpgradePass
@@ -30,10 +31,10 @@ import java.io.IOException
  * is the first thing it asks, and a socket that is still minting its ticket could otherwise
  * answer as unsent.
  *
- * **Control is here; input is not.** `display.start`/`display.stop`, the plugin's
- * install/restart/remove routes and `screen-input` (keyboard and pointer) are the next slice's;
- * take and hand back ride the lease calls below. The refresh token a plugin stream needs is
- * minted here so the picture can be watched now.
+ * **Control, stop and removal are here; input is not.** `display.stop`, the plugin's removal
+ * (`plugins.manage`) and the lease calls ride the gateway; `screen-input` (keyboard and pointer),
+ * `display.start`, and the plugin's install/restart routes are the next slice's. The refresh token
+ * a plugin stream needs is minted here so the picture can be watched now.
  */
 internal class ScreenHostClient(
     private val transport: ChatHostTransport,
@@ -119,6 +120,24 @@ internal class ScreenHostClient(
     } catch (refused: ApiError.Http) {
         if (source != ScreenSource.HostDesktop || refused.statusCode != 404) throw refused
         releaseOnEveryProfile(viewerId = null)
+    }
+
+    /**
+     * Stops the screen over the gateway. iOS sends this from either source
+     * (`ScreenSession.swift:214-217`), and `force` rides only when forcing: a host refuses a
+     * screen a person holds with `viewer_mismatch` otherwise.
+     */
+    override suspend fun stop(source: ScreenSource, force: Boolean) {
+        send(source.stopRequest(profile, force))
+    }
+
+    /**
+     * Removes hermex-screen from this Profile (`plugins.manage`, `action: remove`). iOS reaches
+     * the same method through `HermesPluginsClient.remove(key:profile:)` when its Screen was
+     * opened from the Plugins page (`ScreenSession.swift:846-848`, `HermesPluginsClient.swift:328-330`).
+     */
+    override suspend fun removePlugin() {
+        gateway(HermesMethod.PluginsManage, HermesCalls.pluginsRemove(profile, ScreenPlugin.NAME))
     }
 
     override suspend fun pluginState(): ScreenPlugin.State = try {
