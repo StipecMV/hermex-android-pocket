@@ -15,6 +15,7 @@ import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotModelRepository
+import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -37,6 +38,7 @@ import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
+import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostProfileSession
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
@@ -257,6 +259,19 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketBotCanonicalSessions(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The Bots roster's group rooms (#225 S1): `groups.capabilities` and paged `groups.list` on
+     * the host socket, the reads iOS makes alongside its roster (`BotInbox.refreshRooms`). Null
+     * for a server whose chat is SSE only — a webui has no `/api/ws` gateway to read them from.
+     */
+    fun botRooms(baseUrl: HttpUrl): BotRooms? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketBotRooms(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }
