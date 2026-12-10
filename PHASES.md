@@ -1208,3 +1208,32 @@ user (unchanged since tick 71; tick 75 already surfaced it): restart `hermes-rel
 production relay; otherwise no decision needed.** 2.2.0 stays gated by #275, #53's expression
 sites, #62's checklist and F8 reaching done. Do not redo merged rows (#291/#292/#293).
 
+
+**Tick 77 (2026-12-11 00:22 CET, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 all `doing`), so
+no phase and no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK +
+AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 — no duplicate bump.
+Master `45c0cd79` == `origin/master`; Android CI green through the newest code merges (`3a5e6675`
+#292 + `6dd5d83e` #291 success); `bcc74685` (#293) still has no CI run (relay-only merge, outside
+the Android path filter) — not a red master, just unmeasured, and it releases nothing anyway.
+**#275's deploy half is now SATISFIED, closing the phantom wait from ticks 71–76:** Miroslav did the
+attended restart at 00:11 CET (`hermes-relay.service` new PID 3471230 since 2026-12-11 00:11:19, i.e.
+*after* the tick-76 measurement) and the gate verified it live on #275's comment — new log format
+`POST /installs/install:<sha256>/devices -> 400 invalid_install_key peer=...` (old `POST -> 400` flood
+gone), `GET /healthz` 200, and a real registration against production returned **201**
+(`platform=android, provenance=fcm`); the probe device was removed, so the state file now holds one
+install with zero devices. **#275 acceptance left: a sealed push reaching FCM with `message_ids`**
+(plus the deliberately-removed real-device registration). **#113 unblocked** (`status:blocked` →
+`status:todo`): its body already records key/device present and points at #275; the remaining step is
+the hardware E2E (pair on the S26, real registration, sealed push, banner/tap checks) — job A's to run
+with the user present. The open `priority:release-fix` label on #275 still stands the **2.2.0** gate
+down until that sealed-push acceptance lands (#275 itself stays open); ordinary phase/sprint releases
+are unaffected. Board: 0 closed issues with a live `status:` label, all 16 open issues carry a
+milestone, dependency audit clean (#152 correctly blocked on dependency approval; #53/#62
+`status:todo`, #158/#146/#147/#181 closed). One open PR — draft **#294** (#157 screen input WIP, job
+A's). Reference `UPSTREAM_PARITY_TAG=v2.2.0` (vendored tree diff-verified clean at tick 75). Nothing
+else to unblock. **No decision needed** — the relay-restart decision from ticks 71–76 is EXECUTED;
+2.2.0 stays gated by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites,
+#62's checklist and F8 reaching done. Do not redo merged rows (#291/#292/#293).
