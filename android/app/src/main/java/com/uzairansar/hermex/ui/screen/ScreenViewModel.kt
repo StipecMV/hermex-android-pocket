@@ -75,6 +75,33 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** Removes hermex-screen from this Profile, after its hold ends and nobody holds it. */
     fun removePlugin() = session.removePlugin()
 
+    val isAskingStillThere: StateFlow<Boolean> get() = session.isAskingStillThere
+    val latchedModifiers: StateFlow<Set<com.uzairansar.hermex.data.screen.ScreenKey>> get() = session.latchedModifiers
+
+    /** "Keep Control": notes activity, and a host's also hears a pointer move. */
+    fun keepControl() = session.keepControl()
+
+    /** Moves the trackpad pointer, kept on the picture. */
+    fun movePointer(byX: Int, byY: Int, buttons: Int = 0) = session.movePointer(byX, byY, buttons)
+
+    /** A press and release where the trackpad's pointer is. */
+    fun clickAtPointer(button: Int) = session.clickAtPointer(button)
+
+    /** A press and release at framebuffer pixels, with latched modifiers held around it. */
+    fun click(x: Int, y: Int, button: Int) = session.click(x, y, button)
+
+    /** One tap of a key, with latched modifiers held around it. */
+    fun press(key: com.uzairansar.hermex.data.screen.ScreenKey) = session.press(key)
+
+    /** Text from the on-screen keyboard, a key at a time. */
+    fun type(text: String) = session.type(text)
+
+    /** A hardware key going down or up, passed through as it happens. */
+    fun hardwareKey(key: com.uzairansar.hermex.data.screen.ScreenKey, down: Boolean) = session.hardwareKey(key, down)
+
+    /** Latches or unlatches a modifier for the next key or click. */
+    fun toggleModifier(key: com.uzairansar.hermex.data.screen.ScreenKey) = session.toggleModifier(key)
+
     /**
      * Whether the removal can be offered. Read in composition, which recomposes on each phase or
      * control change, so the menu tracks the state the host reported.

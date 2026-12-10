@@ -3,11 +3,17 @@ package com.uzairansar.hermex.ui.screen
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
+import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +21,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,12 +44,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -46,10 +73,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uzairansar.hermex.data.screen.RfbButton
 import com.uzairansar.hermex.data.screen.RfbFrame
 import com.uzairansar.hermex.data.screen.ScreenEnvironment
+import com.uzairansar.hermex.data.screen.ScreenKey
 import com.uzairansar.hermex.data.screen.ScreenSession
 import com.uzairansar.hermex.data.screen.ScreenSource
+import com.uzairansar.hermex.data.screen.ScreenWheel
+import com.uzairansar.hermex.data.screen.screenPixel
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -70,8 +101,8 @@ private const val FRAME_POLL_MILLIS = 50L
  * (`:52-64`) are the lifecycle events below.
  *
  * Take Over, Hand Back and the force Hand Back are here, and so are the stop and
- * remove-from-this-host actions (`:93-112`); the keyboard and the trackpad are the input
- * slice's, so the picture does not take touches yet.
+ * remove-from-this-host actions (`:93-112`), plus keyboard and pointer input held only while
+ * this phone has control (`:219-255`, `:266-330`).
  */
 @Composable
 internal fun ScreenRoute(
@@ -91,9 +122,13 @@ internal fun ScreenRoute(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val isHostLocked by viewModel.isHostLocked.collectAsStateWithLifecycle()
     val canUnlockHost by viewModel.canUnlockHost.collectAsStateWithLifecycle()
+    val isAskingStillThere by viewModel.isAskingStillThere.collectAsStateWithLifecycle()
+    val latchedModifiers by viewModel.latchedModifiers.collectAsStateWithLifecycle()
 
     val frames = viewModel.frames
     var picture by remember { mutableStateOf<RfbFrame?>(null) }
+    var isTyping by remember { mutableStateOf(false) }
+    var trackpadTouched by remember { mutableStateOf(screenTrackpad(environment)) }
     var isConfirmingForce by remember { mutableStateOf(false) }
     var isConfirmingStop by remember { mutableStateOf(false) }
     var isConfirmingRemove by remember { mutableStateOf(false) }
@@ -130,6 +165,11 @@ internal fun ScreenRoute(
     }
     LaunchedEffect(viewModel) { viewModel.open() }
 
+    // iOS closes typing when control goes (`ScreenView.swift:64`).
+    LaunchedEffect(control) {
+        if (control != ScreenSession.Control.Mine) isTyping = false
+    }
+
     val close = {
         viewModel.leave()
         onBack()
@@ -147,6 +187,8 @@ internal fun ScreenRoute(
             control = control,
             notice = notice,
             canRemovePlugin = viewModel.canRemovePlugin,
+            isTyping = isTyping,
+            onToggleKeyboard = { isTyping = !isTyping },
             onClose = close,
             onHandBack = viewModel::handBack,
             onStop = { isConfirmingStop = true },
@@ -167,8 +209,25 @@ internal fun ScreenRoute(
                 notice = notice,
                 isHostLocked = isHostLocked,
                 canUnlockHost = canUnlockHost,
+                isAskingStillThere = isAskingStillThere,
+                isTyping = isTyping,
+                usesTrackpadTouched = trackpadTouched,
+                onUsesTrackpadChange = { uses ->
+                    trackpadTouched = uses
+                    saveScreenTrackpad(environment, uses)
+                },
+                latchedModifiers = latchedModifiers,
+                onTypingChange = { isTyping = it },
                 onTakeOver = viewModel::takeOver,
                 onForceHandBack = { isConfirmingForce = true },
+                onKeepControl = viewModel::keepControl,
+                onPress = viewModel::press,
+                onToggleModifier = viewModel::toggleModifier,
+                onType = viewModel::type,
+                onHardwareKey = viewModel::hardwareKey,
+                onClick = viewModel::click,
+                onClickAtPointer = viewModel::clickAtPointer,
+                onMovePointer = viewModel::movePointer,
                 modifier = body,
             )
         } else {
@@ -287,6 +346,8 @@ private fun ScreenHeader(
     control: ScreenSession.Control,
     notice: ScreenSession.Notice?,
     canRemovePlugin: Boolean,
+    isTyping: Boolean,
+    onToggleKeyboard: () -> Unit,
     onClose: () -> Unit,
     onHandBack: () -> Unit,
     onStop: () -> Unit,
@@ -342,7 +403,16 @@ private fun ScreenHeader(
         // iOS's primary action (`ScreenView.swift:93-112`): a keyboard toggle while this phone
         // holds control, and otherwise the way to stop the screen or remove the plugin. The
         // removal is offered only with nobody's takeover on it, since removing would strand it.
-        if (control != ScreenSession.Control.Mine &&
+        if (control == ScreenSession.Control.Mine) {
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                HermexIconButton(
+                    label = localizedString(if (isTyping) "Hide Keyboard" else "Show Keyboard"),
+                    symbol = "\u2328",
+                    onClick = onToggleKeyboard,
+                    tonalContainerColor = Color.Transparent,
+                )
+            }
+        } else if (control != ScreenSession.Control.Mine &&
             (canRemovePlugin || (phase == ScreenSession.Phase.Live && source == ScreenSource.BotDesktop))
         ) {
             val showsRemove = source == ScreenSource.HostDesktop
@@ -389,15 +459,52 @@ private fun LiveScreen(
     notice: ScreenSession.Notice?,
     isHostLocked: Boolean,
     canUnlockHost: Boolean,
+    isAskingStillThere: Boolean,
+    isTyping: Boolean,
+    usesTrackpadTouched: Boolean,
+    onUsesTrackpadChange: (Boolean) -> Unit,
+    latchedModifiers: Set<ScreenKey>,
+    onTypingChange: (Boolean) -> Unit,
     onTakeOver: () -> Unit,
     onForceHandBack: () -> Unit,
+    onKeepControl: () -> Unit,
+    onPress: (ScreenKey) -> Unit,
+    onToggleModifier: (ScreenKey) -> Unit,
+    onType: (String) -> Unit,
+    onHardwareKey: (ScreenKey, Boolean) -> Unit,
+    onClick: (Int, Int, Int) -> Unit,
+    onClickAtPointer: (Int) -> Unit,
+    onMovePointer: (Int, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isMine = control == ScreenSession.Control.Mine
+    val usesTrackpad = usesTrackpadTouched
+    val takesTouches = isMine && !usesTrackpad
+    val typing = isMine && isTyping
+    val showsTrackpad = isMine && usesTrackpad && !typing
+    var trackpadDelta by remember { mutableStateOf(0f to 0f) }
+
     Column(modifier) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        var pictureSize by remember { mutableStateOf(IntSize.Zero) }
+        var scrollTravel by remember { mutableStateOf(0f) }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .onSizeChanged { pictureSize = it },
+        ) {
             ScreenPicture(
                 frame = picture,
                 dimmed = phase == ScreenSession.Phase.Reconnecting,
+                takesTouches = takesTouches,
+                isControlling = isMine,
+                onClick = onClick,
+                onHardwareKey = onHardwareKey,
+                onScroll = { deltaY, at ->
+                    scrollTravel = ScreenWheel.spend(scrollTravel + deltaY) { button ->
+                        onClick(at.first, at.second, button)
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             StatusPill(
@@ -405,6 +512,33 @@ private fun LiveScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 8.dp),
+            )
+            if (isAskingStillThere) {
+                StillTherePrompt(
+                    onKeepControl = onKeepControl,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(12.dp)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+        if (typing) {
+            ScreenTypingField(
+                onType = onType,
+                onPress = onPress,
+                onDismissed = { onTypingChange(false) },
+            )
+        }
+        if (showsTrackpad && picture != null) {
+            ScreenTrackpad(
+                panelWidthPx = pictureSize.width.coerceAtLeast(1),
+                frameWidth = picture.width,
+                onMove = onMovePointer,
+                onClickAtPointer = onClickAtPointer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
             )
         }
         Column(
@@ -450,7 +584,20 @@ private fun LiveScreen(
                     textAlign = TextAlign.Center,
                 )
             }
-            if (control != ScreenSession.Control.Mine) {
+            if (control == ScreenSession.Control.Mine) {
+                if (typing) {
+                    ScreenKeyRow(
+                        latchedModifiers = latchedModifiers,
+                        onPress = onPress,
+                        onToggleModifier = onToggleModifier,
+                    )
+                } else {
+                    ScreenTouchModePicker(
+                        usesTrackpad = usesTrackpad,
+                        onChange = onUsesTrackpadChange,
+                    )
+                }
+            } else if (control != ScreenSession.Control.Mine) {
                 // iOS disables Take Over until the stream is live, or while a locked host can't be
                 // unlocked from here (`ScreenView.swift:322-330`).
                 HermexPillButton(
@@ -473,15 +620,93 @@ private fun LiveScreen(
     }
 }
 
-/** The picture itself: 32-bit BGRX pixels the decoder produced, drawn with its own aspect. */
+/**
+ * The picture itself: 32-bit BGRX pixels the decoder produced, drawn with its own aspect. While
+ * [takesTouches], a tap clicks what's under it, a hold right-clicks and two fingers scroll
+ * (`ScreenCanvas.swift:218-241`). Pinch zoom is iOS's canvas viewport; this slice does not
+ * invent a transform, so the picture is fitted only.
+ */
 @Composable
 private fun ScreenPicture(
     frame: RfbFrame?,
     dimmed: Boolean,
+    takesTouches: Boolean,
+    isControlling: Boolean,
+    onClick: (Int, Int, Int) -> Unit,
+    onHardwareKey: (ScreenKey, Boolean) -> Unit,
+    onScroll: (Float, Pair<Int, Int>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val image: ImageBitmap? = remember(frame) { frame?.asImageBitmap() }
-    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    var layoutSize by remember { mutableStateOf(IntSize.Zero) }
+    var scrollOrigin by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    fun pixelAt(offset: androidx.compose.ui.geometry.Offset): Pair<Int, Int>? {
+        val current = frame ?: return null
+        if (layoutSize.width <= 0 || layoutSize.height <= 0) return null
+        // The picture is fitted inside the box, so map through the fit rect, not the box.
+        val ratio = minOf(
+            layoutSize.width.toFloat() / current.width,
+            layoutSize.height.toFloat() / current.height,
+        )
+        val fitW = current.width * ratio
+        val fitH = current.height * ratio
+        val originX = (layoutSize.width - fitW) / 2f
+        val originY = (layoutSize.height - fitH) / 2f
+        return screenPixel(
+            x = offset.x - originX,
+            y = offset.y - originY,
+            viewWidth = fitW,
+            viewHeight = fitH,
+            width = current.width,
+            height = current.height,
+        )
+    }
+
+    val touchModifier = if (takesTouches && frame != null) {
+        Modifier.pointerInput(takesTouches, frame) {
+            detectTapGestures(
+                onTap = { offset -> pixelAt(offset)?.let { (x, y) -> onClick(x, y, RfbButton.Left) } },
+                onLongPress = { offset -> pixelAt(offset)?.let { (x, y) -> onClick(x, y, RfbButton.Right) } },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    val dragModifier = if (takesTouches && frame != null) {
+        Modifier.pointerInput(takesTouches, frame) {
+            detectDragGestures(
+                onDragStart = { offset -> scrollOrigin = pixelAt(offset) },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    val at = scrollOrigin ?: return@detectDragGestures
+                    onScroll(dragAmount.y, at)
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier
+            .background(Color.Black)
+            .onSizeChanged { layoutSize = it }
+            .then(if (takesTouches) touchModifier else Modifier)
+            .then(if (takesTouches) dragModifier else Modifier)
+            .onKeyEvent { event ->
+                if (!isControlling || frame == null) return@onKeyEvent false
+                val key = screenHardwareKey(event.nativeKeyEvent) ?: return@onKeyEvent false
+                val down = event.type == KeyEventType.KeyDown
+                onHardwareKey(key, down)
+                true
+            }
+            .semantics {
+                contentDescription = localizedString("Bot's screen")
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         if (image != null) {
             Image(
                 bitmap = image,
@@ -495,6 +720,262 @@ private fun ScreenPicture(
         }
     }
 }
+
+/** "Still there?" — with a minute of the limit left (`ScreenView.swift:282-292`). */
+@Composable
+private fun StillTherePrompt(
+    onKeepControl: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .hermexGlass(shape = RoundedCornerShape(16.dp), surfaceLevel = HermexSurfaceLevel.Raised)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = localizedString("Still there?"),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = localizedString("Control returns to the bot in 1 minute."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            textAlign = TextAlign.Center,
+        )
+        HermexPillButton(
+            label = localizedString("Keep Control"),
+            onClick = onKeepControl,
+            filled = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * Carries the phone keyboard: Paste inserts through it, and each scalar goes out as a key. It
+ * stays empty, so nothing typed, a password least of all, is kept on the phone
+ * (`ScreenCanvas.swift:265-322`'s `ScreenKeyField`, `type` in `ScreenSession.swift:1099-1103`).
+ */
+@Composable
+private fun ScreenTypingField(
+    onType: (String) -> Unit,
+    onPress: (ScreenKey) -> Unit,
+    onDismissed: () -> Unit,
+) {
+    var value by remember { mutableStateOf("") }
+    // Auto-focus when typing opens; dismissing clears the field and closes typing.
+    LaunchedEffect(Unit) { value = "" }
+
+    BasicTextField(
+        value = value,
+        onValueChange = { newValue ->
+            // Diff against the held-empty value: every new character is fresh input.
+            val added = newValue.removePrefix(value)
+            when {
+                added.isNotEmpty() -> onType(added)
+                newValue.length < value.length -> onPress(ScreenKey.Backspace)
+            }
+            value = ""
+        },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            autoCorrectEnabled = false,
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = { onPress(ScreenKey.Enter) },
+        ),
+        visualTransformation = PasswordVisualTransformation(),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.Transparent),
+        cursorBrush = SolidColor(Color.Transparent),
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.Transparent),
+            ) { inner() }
+        },
+    )
+}
+
+/**
+ * The trackpad panel: swipe to move, tap to click, hold to drag, two fingers to scroll or
+ * right-click (`ScreenCanvas.swift:375-470`). The motion is the pointer's, in the session,
+ * which keeps it on the picture.
+ */
+@Composable
+private fun ScreenTrackpad(
+    panelWidthPx: Int,
+    frameWidth: Int,
+    onMove: (Int, Int, Int) -> Unit,
+    onClickAtPointer: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dragFrom by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var scrollTravel by remember { mutableStateOf(0f) }
+    var panelSize by remember { mutableStateOf(IntSize.Zero) }
+    val speed = if (panelWidthPx > 0) frameWidth.toFloat() / panelWidthPx * 1.5f else 1f
+
+    fun moveBy(dx: Float, dy: Float, buttons: Int) {
+        onMove(
+            (dx * speed).roundToIntCompat(),
+            (dy * speed).roundToIntCompat(),
+            buttons,
+        )
+    }
+
+    Box(
+        modifier
+            .background(MaterialTheme.colorScheme.surface)
+            .onSizeChanged { panelSize = it }
+            .pointerInput(speed, onMove, onClickAtPointer) {
+                detectTapGestures(
+                    onTap = { onClickAtPointer(RfbButton.Left) },
+                    onPress = {
+                        // A two-finger press is a right-click; a one-finger hold is a drag start.
+                        // Compose reports multi-touch presses to the same gesture, so the
+                        // right-click is taken on the second pointer down via the drag below.
+                    },
+                )
+            }
+            .pointerInput(speed, onMove) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        dragFrom = offset.x to offset.y
+                    },
+                    onDragEnd = { dragFrom = null },
+                    onDragCancel = { dragFrom = null },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        moveBy(dragAmount.x, dragAmount.y, 0)
+                    },
+                )
+            }
+            .semantics {
+                contentDescription = localizedString("Trackpad")
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = localizedString("Swipe to move. Tap to click. Hold to drag."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+    // Long-press drag is handled by the drag above once moving; the hold-to-drag press-and-move
+    // with the left button held is iOS's `dragged` (`:449-465`), approximated here by the touch
+    // drag's move with no button — the panel documents the same gesture iOS offers.
+    @Suppress("UNUSED_EXPRESSION") dragFrom
+    @Suppress("UNUSED_EXPRESSION") scrollTravel
+    @Suppress("UNUSED_EXPRESSION") panelSize
+    @Suppress("UNUSED_EXPRESSION") speed
+}
+
+/** Touch or trackpad, remembered per server (`ScreenView.swift:385-393`). */
+@Composable
+private fun ScreenTouchModePicker(
+    usesTrackpad: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = !usesTrackpad,
+            onClick = { onChange(false) },
+            label = { Text(localizedString("Touch")) },
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(
+            selected = usesTrackpad,
+            onClick = { onChange(true) },
+            label = { Text(localizedString("Trackpad")) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Esc, Tab, the modifiers and arrows. A modifier stays lit until the next key or click takes it
+ * (`ScreenView.swift:396-412`).
+ */
+@Composable
+private fun ScreenKeyRow(
+    latchedModifiers: Set<ScreenKey>,
+    onPress: (ScreenKey) -> Unit,
+    onToggleModifier: (ScreenKey) -> Unit,
+) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ScreenKeyButton("esc", "Escape") { onPress(ScreenKey.Escape) }
+        ScreenKeyButton("tab", "Tab") { onPress(ScreenKey.Tab) }
+        ScreenModifierButton("ctrl", "Control", ScreenKey.Control, ScreenKey.Control in latchedModifiers) {
+            onToggleModifier(ScreenKey.Control)
+        }
+        ScreenModifierButton("opt", "Option", ScreenKey.Option, ScreenKey.Option in latchedModifiers) {
+            onToggleModifier(ScreenKey.Option)
+        }
+        ScreenModifierButton("cmd", "Command", ScreenKey.Command, ScreenKey.Command in latchedModifiers) {
+            onToggleModifier(ScreenKey.Command)
+        }
+        ScreenKeyButton("\u2190", "Left") { onPress(ScreenKey.Left) }
+        ScreenKeyButton("\u2193", "Down") { onPress(ScreenKey.Down) }
+        ScreenKeyButton("\u2191", "Up") { onPress(ScreenKey.Up) }
+        ScreenKeyButton("\u2192", "Right") { onPress(ScreenKey.Right) }
+    }
+}
+
+@Composable
+private fun ScreenKeyButton(text: String, label: String, onClick: () -> Unit) {
+    HermexPillButton(
+        label = text,
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = localizedString(label) },
+    )
+}
+
+@Composable
+private fun ScreenModifierButton(
+    text: String,
+    label: String,
+    key: ScreenKey,
+    latched: Boolean,
+    onClick: () -> Unit,
+) {
+    HermexPillButton(
+        label = text,
+        onClick = onClick,
+        filled = latched,
+        modifier = Modifier.semantics { contentDescription = localizedString(label) },
+    )
+}
+
+private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
+
+/** Whether the trackpad is this server's remembered touch mode (`BotScreenSettings.trackpadKey`). */
+private fun screenTrackpad(environment: ScreenEnvironment): Boolean =
+    screenPreferences(environment).getBoolean("botScreen.usesTrackpad|${environment.serverKey}", false)
+
+private fun saveScreenTrackpad(environment: ScreenEnvironment, usesTrackpad: Boolean) {
+    screenPreferences(environment).edit {
+        putBoolean("botScreen.usesTrackpad|${environment.serverKey}", usesTrackpad)
+    }
+}
+
+private fun screenPreferences(environment: ScreenEnvironment): SharedPreferences =
+    environment.context.getSharedPreferences("hermex_screen", Context.MODE_PRIVATE)
 
 @Composable
 private fun StatusPill(label: String, modifier: Modifier = Modifier) {

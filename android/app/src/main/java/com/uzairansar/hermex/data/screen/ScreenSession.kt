@@ -177,7 +177,16 @@ internal class ScreenSession(
     val canUnlockHost: StateFlow<Boolean> = canUnlockHostFlow.asStateFlow()
     val isAskingStillThere: StateFlow<Boolean> = askingStillThereFlow.asStateFlow()
 
+    private val latchedModifiersFlow = MutableStateFlow<Set<ScreenKey>>(emptySet())
+    val latchedModifiers: StateFlow<Set<ScreenKey>> = latchedModifiersFlow.asStateFlow()
+
     val frames = ScreenFrames()
+
+    /** Where the trackpad's pointer is, in framebuffer pixels (`ScreenSession.swift:422-423`). */
+    private var pointer: Pair<Int, Int>? = null
+    /** Input waiting for the socket (`ScreenInput.swift`'s `ScreenInputQueue`). */
+    private var input = ScreenInputQueue()
+    private var inputPump: Job? = null
 
     private var generation = 0
     private var stream: Job? = null
@@ -278,6 +287,7 @@ internal class ScreenSession(
     private fun endStream() {
         reading = null
         isStreamReady = false
+        input = ScreenInputQueue()
     }
 
     private fun setPhase(phase: Phase) {
@@ -783,6 +793,7 @@ internal class ScreenSession(
             if (owner != null && owner != generation) return
             idleTimer?.cancel()
             askingStillThereFlow.value = false
+            latchedModifiersFlow.value = emptySet()
             setControl(if (lease.holder == ScreenLease.Holder.Human) Control.Other else Control.Bot)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -798,8 +809,135 @@ internal class ScreenSession(
         options.holds.save(null, options.serverKey, profile)
         idleTimer?.cancel()
         askingStillThereFlow.value = false
+        latchedModifiersFlow.value = emptySet()
         noticeFlow.value = notice
         setControl(control)
+    }
+
+    // MARK: - Input
+
+    /**
+     * Sends only while this phone holds control and a stream is up. Input isn't queued across a
+     * reconnect: keys typed into nothing would land long after the user stopped looking
+     * (`ScreenSession.swift:1047-1052`).
+     */
+    private val canSendInput: Boolean
+        get() = controlFlow.value == Control.Mine && isStreamReady
+
+    /** Moves the pointer by a trackpad's motion, kept on the picture. It starts at the center. */
+    fun movePointer(byX: Int, byY: Int, buttons: Int = 0) {
+        if (!canSendInput) return
+        val image = frames.latest ?: return
+        noteActivity()
+        val from = pointer ?: (image.width / 2 to image.height / 2)
+        val to = (from.first + byX).coerceIn(0, image.width - 1) to
+            (from.second + byY).coerceIn(0, image.height - 1)
+        pointer = to
+        input.movePointer(to.first, to.second, buttons)
+        pumpInput()
+    }
+
+    /** A press and release of [button] where the trackpad's pointer is. */
+    fun clickAtPointer(button: Int) {
+        val image = frames.latest ?: return
+        val at = pointer ?: (image.width / 2 to image.height / 2)
+        click(at.first, at.second, button)
+    }
+
+    /** A press and release of [button] at [x],[y], with any latched modifiers held around it. */
+    fun click(x: Int, y: Int, button: Int) {
+        if (!canSendInput) return
+        noteActivity()
+        pointer = x to y
+        withLatchedModifiers {
+            input.movePointer(x, y, 0)
+            input.append(RfbInputMessage.pointer(x, y, button))
+            input.append(RfbInputMessage.pointer(x, y, 0))
+        }
+        pumpInput()
+    }
+
+    /** One tap of [key], with any latched modifiers held around it. */
+    fun press(key: ScreenKey) {
+        if (!canSendInput) return
+        noteActivity()
+        withLatchedModifiers {
+            input.append(RfbInputMessage.key(key, down = true))
+            input.append(RfbInputMessage.key(key, down = false))
+        }
+        pumpInput()
+    }
+
+    /** Text from the on-screen keyboard, Paste or AutoFill, a key at a time, in the order typed. */
+    fun type(text: String) {
+        var index = 0
+        while (index < text.length) {
+            val codePoint = Character.codePointAt(text, index)
+            ScreenKey.typing(codePoint)?.let { press(it) }
+            index += Character.charCount(codePoint)
+        }
+    }
+
+    /**
+     * A hardware key going down or up, passed through as it happens. The system ends every press
+     * before the app leaves the foreground, so none stays down on the host.
+     */
+    fun hardwareKey(key: ScreenKey, down: Boolean) {
+        if (!canSendInput) return
+        noteActivity()
+        input.append(RfbInputMessage.key(key, down = down))
+        pumpInput()
+    }
+
+    fun toggleModifier(key: ScreenKey) {
+        val current = latchedModifiersFlow.value
+        latchedModifiersFlow.value = if (key in current) current - key else current + key
+    }
+
+    private fun withLatchedModifiers(body: () -> Unit) {
+        val modifiers = latchedModifiersFlow.value
+        for (modifier in modifiers) input.append(RfbInputMessage.key(modifier, down = true))
+        body()
+        for (modifier in modifiers) input.append(RfbInputMessage.key(modifier, down = false))
+        if (modifiers.isNotEmpty()) latchedModifiersFlow.value = emptySet()
+    }
+
+    /** One send at a time. What piles up during a send goes out in the next frame. */
+    private fun pumpInput() {
+        if (inputPump != null) return
+        inputPump = scope.launch {
+            try {
+                while (!input.isEmpty) {
+                    val batch = input.drain()
+                    val stream = reading ?: break
+                    try {
+                        stream.send(batch)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Throwable) {
+                        // A failed send is the stream's to report, through its read.
+                    }
+                }
+            } finally {
+                inputPump = null
+            }
+        }
+    }
+
+    /** Every input (`ScreenSession.swift:1037-1040`). */
+    fun noteActivity() {
+        lastInput = options.now()
+        if (askingStillThereFlow.value) askingStillThereFlow.value = false
+    }
+
+    /**
+     * "Keep Control". A plugin's timer runs on the host and counts only input it receives, so a
+     * host's also hears a pointer move to where the pointer already is. A stock host has no
+     * timer (`ScreenSession.swift:1017-1021`).
+     */
+    fun keepControl() {
+        noteActivity()
+        if (sourceFlow.value == ScreenSource.HostDesktop) movePointer(0, 0)
     }
 
     // MARK: - Idle
