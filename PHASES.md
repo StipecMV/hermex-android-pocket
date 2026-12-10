@@ -1254,3 +1254,29 @@ never render). #275 note (tick-77 job B): the attended relay restart landed (rea
 **do not report 2.2.0 as unblocked**. Next: redo #157-input/#225-S2/#266-S2/tester slices,
 merge #296 on green, then #295, #224 S3/S4, #53 expression sites. Do not redo #281/#283/#287/
 #291/#292/#293.
+
+**Tick 78 (2026-12-11 00:37 CET, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 all `doing`), so
+no phase and no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK +
+AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 — no duplicate bump.
+Master `8916c171` == `origin/master` (fresh fetch this tick, clean tree); Android CI green through
+the newest code merges (`3a5e6675` #292 + `6dd5d83e` #291 success); the relay-only merges
+(`bcc74685` #293, `20fa6052` #298, `4c618edc` #299) sit outside the Android path filter — still
+unmeasured, not a red master; the only failure at the tip is the scheduled `Upstream Hermes-WebUI
+Watch`, not `android-ci.yml`. **#275 still stands the 2.2.0 gate down:** its deploy half was
+satisfied at tick 77 (attended restart 00:11 CET; real registration against production returned
+201), and the sealed-push acceptance (`message_ids`) is still outstanding; re-measured live this
+tick — `hermes-relay.service` is the same PID 3471230 since 2026-12-11 00:11:19, journal still
+shows `POST /notify -> 404 unknown_install` (zero registered devices — the S26 is not paired yet),
+state file one install / zero devices — expected, not a regression. Board: 15 open issues;
+dependency audit clean — #113 correctly `status:todo` (hardware E2E), #53/#62 `status:todo`, #152
+correctly blocked on dependency approval; #158/#146/#147/#181 closed. **Board drift fixed:** #295
+(avatars, seeded tick 77) carried no milestone → attached `F8 · Android parity and adaptations`;
+0 closed issues carry a live `status:` label. Open PRs are both draft + `MERGEABLE` — #294 (#157
+screen input WIP) and #297 (branch PR link) — job A's, not gate items. Reference
+`UPSTREAM_PARITY_TAG=v2.2.0` (vendored tree diff-verified clean at tick 75). Nothing to unblock.
+**No decision needed** — the relay-restart decision from ticks 71–76 is executed; 2.2.0 stays gated
+by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites, #62's checklist and
+F8 reaching done. Do not redo merged rows (#291/#292/#293/#298/#299/#296).
