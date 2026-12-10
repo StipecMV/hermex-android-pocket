@@ -1156,6 +1156,29 @@ dependency approval; #53/#62 `status:todo` (#181 landed); #158/#146/#147 closed.
 `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile ...`
 clean (exit 0). Nothing to unblock. **Decision for the user (unchanged since tick 71): restart
 `hermes-relay.service` (`systemctl --user restart hermes-relay.service`) so the gate can measure a
-real 201 and close #275; otherwise no decision needed.** 2.2.0 stays gated by #275, #53's
+201; otherwise no decision needed.** 2.2.0 stays gated by #275, #53's
 expression sites, #62's checklist and F8 reaching done. Do not redo merged rows (#291/#292).
+
+**Tick 75 (2026-12-10 23:47 CET, job A — first tick after the personal-go resume):** merged
+**#293** (#283 — relay refuses iOS/APNs registrations while it has no APNs sender, `62382130`,
+merge `bcc74685`; `Part of #283` in the PR body but GitHub auto-closed #283 on merge — its only
+checkbox was the fix itself, verified in `62382130`: `transport_for` now returns `None` for any
+bundle id other than `ANDROID_BUNDLE_ID`, regression test asserts the 400 `unprovenanced_token`
+and that the state file contains neither token nor bundle id; relay suite 60/0 locally — note no
+CI job runs the relay suite, the child grepped `.github/workflows/`). #283 is now
+`status:done` (auto-relabelled, correct because the issue is fully done). Spawned 7 children
+(5 dev + tester + architect) off `3a5e6675`; **the tick-75 wave hit the same failure mode as
+before — 6 of 7 children returned malformed tool-call envelopes and did no work** (their
+summaries are raw `DSML` invoke text, no files changed, worktrees clean): #281 (relay result
+word), #287 (journal raw-key leak), #225 S2 (room screen), tester and architect all produced
+nothing. Only the #283 child completed. The #157-input child wrote real code
+(`ScreenInput.kt`, `ScreenHardwareKeys.kt`, `ScreenRoute`/`ScreenViewModel`/`ScreenSession`/
+`ScreenStream` wiring, 862 insertions) but hit its cap uncompiled and uncommitted — the
+integrator committed it as `1d6ff353` on `issue/157-screen-input`, pushed, and opened draft
+**PR #294** (explicitly WIP/uncompiled in the body; must be compiled + tested before ready).
+**Next tick:** re-run #281, #287, #225 S2, tester and architect with the same briefs (their
+worktrees `wt-t75-281/287/225/test/arch` are clean and reusable; keep branches cut from
+`origin/master` `bcc74685`), finish/compile #294, then #53 expression sites and the
+#160–#163 slices. #275 still waits on the attended `hermes-relay.service` restart — do not
+report 2.2.0 as unblocked and #113 stays blocked on #275. Do not redo #291/#292/#293.
 
