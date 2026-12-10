@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,6 +108,7 @@ internal fun ScreenRoute(
     environment: ScreenEnvironment,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     val viewModel: ScreenViewModel = viewModel(
         key = "screen:${environment.serverKey}:${environment.profile}",
         factory = object : ViewModelProvider.Factory {
@@ -128,7 +128,7 @@ internal fun ScreenRoute(
     val frames = viewModel.frames
     var picture by remember { mutableStateOf<RfbFrame?>(null) }
     var isTyping by remember { mutableStateOf(false) }
-    var trackpadTouched by remember { mutableStateOf(screenTrackpad(environment)) }
+    var trackpadTouched by remember { mutableStateOf(screenTrackpad(context, environment)) }
     var isConfirmingForce by remember { mutableStateOf(false) }
     var isConfirmingStop by remember { mutableStateOf(false) }
     var isConfirmingRemove by remember { mutableStateOf(false) }
@@ -214,7 +214,7 @@ internal fun ScreenRoute(
                 usesTrackpadTouched = trackpadTouched,
                 onUsesTrackpadChange = { uses ->
                     trackpadTouched = uses
-                    saveScreenTrackpad(environment, uses)
+                    saveScreenTrackpad(context, environment, uses)
                 },
                 latchedModifiers = latchedModifiers,
                 onTypingChange = { isTyping = it },
@@ -689,6 +689,7 @@ private fun ScreenPicture(
         Modifier
     }
 
+    val screenDescription = localizedString("Bot's screen")
     Box(
         modifier
             .background(Color.Black)
@@ -697,13 +698,13 @@ private fun ScreenPicture(
             .then(if (takesTouches) dragModifier else Modifier)
             .onKeyEvent { event ->
                 if (!isControlling || frame == null) return@onKeyEvent false
-                val key = screenHardwareKey(event.nativeKeyEvent) ?: return@onKeyEvent false
+                val key = screenHardwareKey(event) ?: return@onKeyEvent false
                 val down = event.type == KeyEventType.KeyDown
                 onHardwareKey(key, down)
                 true
             }
             .semantics {
-                contentDescription = localizedString("Bot's screen")
+                contentDescription = screenDescription
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -831,6 +832,7 @@ private fun ScreenTrackpad(
         )
     }
 
+    val trackpadDescription = localizedString("Trackpad")
     Box(
         modifier
             .background(MaterialTheme.colorScheme.surface)
@@ -859,7 +861,7 @@ private fun ScreenTrackpad(
                 )
             }
             .semantics {
-                contentDescription = localizedString("Trackpad")
+                contentDescription = trackpadDescription
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -939,10 +941,11 @@ private fun ScreenKeyRow(
 
 @Composable
 private fun ScreenKeyButton(text: String, label: String, onClick: () -> Unit) {
+    val description = localizedString(label)
     HermexPillButton(
         label = text,
         onClick = onClick,
-        modifier = Modifier.semantics { contentDescription = localizedString(label) },
+        modifier = Modifier.semantics { contentDescription = description },
     )
 }
 
@@ -954,28 +957,29 @@ private fun ScreenModifierButton(
     latched: Boolean,
     onClick: () -> Unit,
 ) {
+    val description = localizedString(label)
     HermexPillButton(
         label = text,
         onClick = onClick,
         filled = latched,
-        modifier = Modifier.semantics { contentDescription = localizedString(label) },
+        modifier = Modifier.semantics { contentDescription = description },
     )
 }
 
 private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
 
 /** Whether the trackpad is this server's remembered touch mode (`BotScreenSettings.trackpadKey`). */
-private fun screenTrackpad(environment: ScreenEnvironment): Boolean =
-    screenPreferences(environment).getBoolean("botScreen.usesTrackpad|${environment.serverKey}", false)
+private fun screenTrackpad(context: Context, environment: ScreenEnvironment): Boolean =
+    screenPreferences(context, environment).getBoolean("botScreen.usesTrackpad|${environment.serverKey}", false)
 
-private fun saveScreenTrackpad(environment: ScreenEnvironment, usesTrackpad: Boolean) {
-    screenPreferences(environment).edit {
+private fun saveScreenTrackpad(context: Context, environment: ScreenEnvironment, usesTrackpad: Boolean) {
+    screenPreferences(context, environment).edit {
         putBoolean("botScreen.usesTrackpad|${environment.serverKey}", usesTrackpad)
     }
 }
 
-private fun screenPreferences(environment: ScreenEnvironment): SharedPreferences =
-    environment.context.getSharedPreferences("hermex_screen", Context.MODE_PRIVATE)
+private fun screenPreferences(context: Context, environment: ScreenEnvironment): SharedPreferences =
+    context.getSharedPreferences("hermex_screen", Context.MODE_PRIVATE)
 
 @Composable
 private fun StatusPill(label: String, modifier: Modifier = Modifier) {
