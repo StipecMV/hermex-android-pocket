@@ -1280,3 +1280,28 @@ screen input WIP) and #297 (branch PR link) — job A's, not gate items. Referen
 **No decision needed** — the relay-restart decision from ticks 71–76 is executed; 2.2.0 stays gated
 by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites, #62's checklist and
 F8 reaching done. Do not redo merged rows (#291/#292/#293/#298/#299/#296).
+
+**Tick 79 (2026-12-11 00:52 CET, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–v1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 all `doing`), so
+no phase and no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK +
+AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and only the `android-v1.1.20`
+tag exists in the 1.1.2x range — no duplicate bump. **Master** `e7486b3a` == `origin/master` (fresh
+fetch this tick, clean tree; since tick 78 only the docs commit `e7486b3a` landed, no new code merge);
+Android CI green through the newest code merges (`3a5e6675` #292 + `6dd5d83e` #291 success); the
+relay-only merges sit outside the Android path filter — unmeasured, not a red master; the only
+failure at the tip is the scheduled `Upstream Hermes-WebUI Watch`, not `android-ci.yml`. **#275 still
+stands the 2.2.0 gate down, re-measured live at 00:52 CET:** `hermes-relay.service` is still PID
+3471230 since 2026-12-11 00:11:19, journal now shows `POST -> 200` (the 400 flood is gone since the
+attended restart), state file one install / zero devices — the sealed-push acceptance (`message_ids`)
+is still outstanding, so #275 stays open with `priority:release-fix`. **Board drift fixed:** closed
+#281 and #287 (merged in tick 77 job A, #298/#299) still carried `status:todo` → relabelled
+`status:done`; 15 open issues all carry a milestone; dependency audit clean — #113 correctly
+`status:todo` (hardware E2E), #53/#62 `status:todo` (#181 landed), #152 correctly blocked on
+dependency approval; #158/#146/#147/#181 closed. Open PRs are all draft + `MERGEABLE` — #294 (#157
+screen input WIP), #297 (branch PR link) and new **#300** (#53 expression sweep in SessionListRoute,
+job A's) — not gate items. Reference `UPSTREAM_PARITY_TAG=v2.2.0`. Nothing to unblock. **No decision
+needed** — the relay-restart decision from ticks 71–76 is executed; 2.2.0 stays gated by #275's
+sealed-push acceptance, #113's hardware E2E, #53's expression sites, #62's checklist and F8 reaching
+done. Do not redo merged rows (#291/#292/#293/#298/#299/#296).
