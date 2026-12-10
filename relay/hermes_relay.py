@@ -1364,24 +1364,34 @@ class RelayHandler(BaseHTTPRequestHandler):
     def _notify(self, install: str) -> None:
         """The host plugin's path for both event kinds: `POST /installs/{key}/notify`.
 
-        A sealed notification has exactly the body `/push` already accepts, so the two
-        share one implementation instead of drifting apart. A Live-Activity progress
-        event is the plugin's ``progress_event`` shape: Android has no Live Activity to
-        start or update, so the relay validates it, writes nothing, and answers
-        ``no_activity`` — the word that tells the plugin to quiet this session's routine
-        updates. ``/push`` itself stays sealed-only.
+        Every `/notify` answer carries the ``result`` word the plugin decodes
+        (``hermex_push.relay._result``) and iOS reads back: a progress event is
+        validated, writes nothing, and answers ``no_activity`` — the word that tells
+        the plugin to quiet this session's routine updates; a sealed event forwarded
+        to at least one device answers ``accepted``; no device answers
+        ``unknown_install``; a failed sender answers ``delivery_retry``. `/push`
+        keeps its documented 202 shape without the word, so only `/notify` grows it.
         """
         body = self._read_json()
         if isinstance(body, dict) and body.get("kind") == "progress":
             parse_progress(body)
             self._send_json(200, {"result": "no_activity"})
             return
-        self._push_body(install, body)
+        try:
+            self._push_body(install, body, plugin_answer=True)
+        except RelayError as error:
+            result = {
+                "unknown_install": "unknown_install",
+                "push_unavailable": "delivery_retry",
+            }.get(error.code)
+            if result is None:
+                raise
+            self._send_json(error.status, {"error": error.code, "result": result})
 
     def _push(self, install: str) -> None:
         self._push_body(install, self._read_json())
 
-    def _push_body(self, install: str, body: Any) -> None:
+    def _push_body(self, install: str, body: Any, *, plugin_answer: bool = False) -> None:
         payload = parse_push(body)
         devices = self.store.devices_for_install(install)
         if not devices:
@@ -1421,6 +1431,10 @@ class RelayHandler(BaseHTTPRequestHandler):
         }
         if retired:
             response["retired"] = retired
+        if plugin_answer:
+            response["result"] = "accepted"
+            self._send_json(200, response)
+            return
         self._send_json(202, response)
 
     def _fail(self, error: RelayError) -> None:
