@@ -147,7 +147,6 @@ MAX_SEALED_LENGTH = 128 * 1024
 MAX_STRING_FIELD = 512
 
 _INSTALL_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
-_BUNDLE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$")
 _SEALED_RE = re.compile(r"^[A-Za-z0-9+/=_-]+$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -167,16 +166,18 @@ def install_hash(install_key: str) -> str:
 def transport_for(bundle_id: str) -> tuple[str, str] | None:
     """Map a registration's ``bundle_id`` to ``(platform, provenance)``.
 
-    There is no default: a token whose registration names neither this app's Android id
-    nor a syntactically valid iOS bundle id has no transport we could send to, and the
-    caller turns ``None`` into a 400 instead of guessing ``fcm`` or ``apns``.
+    There is no default: a token whose registration names anything other than this
+    app's Android id has no transport we could send to, and the caller turns ``None``
+    into a 400 instead of guessing ``fcm`` or ``apns``. While the relay has no APNs
+    sender configured, no iOS bundle id is accepted: accepting one would store a
+    token the FCM-only sender can only retire on the first push. If an ``ApnsSender``
+    is ever added, gate ``("ios", "apns")`` on it being configured, not on the bundle
+    id alone.
     """
     if not isinstance(bundle_id, str):
         return None
     if bundle_id == ANDROID_BUNDLE_ID:
         return ("android", "fcm")
-    if _BUNDLE_ID_RE.match(bundle_id):
-        return ("ios", "apns")
     return None
 
 
@@ -997,11 +998,12 @@ def parse_registration(body: Any) -> dict[str, Any]:
         raise _malformed("'bundle_id' must be a string")
     transport = transport_for(bundle_id)
     if transport is None:
-        # No default transport: an unrecognised id could name neither FCM nor APNs.
+        # No default transport: anything but this app's Android id names no sender
+        # this relay has (it is FCM-only; there is no APNs sender).
         raise RelayError(
             400,
             "unprovenanced_token",
-            "'bundle_id' does not name an Android or iOS app",
+            "'bundle_id' does not name this app",
         )
     platform, provenance = transport
 

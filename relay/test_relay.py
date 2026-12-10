@@ -170,12 +170,18 @@ class RegistrationShapeTest(RelayTestCase):
         self.assertEqual(201, status, body)
         self.assertEqual("production", self.stored_devices()[DEVICE_TOKEN]["environment"])
 
-    def test_an_ios_bundle_id_derives_apns_without_a_hint(self) -> None:
-        status, body = self.register(registration_body(token="apns-token", bundle_id=IOS_BUNDLE))
-        self.assertEqual(201, status, body)
-        device = self.stored_devices()["apns-token"]
-        self.assertEqual("ios", device["platform"])
-        self.assertEqual("apns", device["provenance"])
+    def test_an_ios_bundle_id_is_refused_while_there_is_no_apns_sender(self) -> None:
+        # The relay's only sender is FCM: accepting an APNs token would store a device
+        # the first push then retires, so the registration is refused up front.
+        self.assertEqual(201, self.register()[0])
+        status, body = self.register(
+            registration_body(token="apns-token", bundle_id=IOS_BUNDLE)
+        )
+        self.assertEqual(400, status, body)
+        self.assertEqual("unprovenanced_token", body["error"])
+        text = self.state_text()
+        self.assertNotIn("apns-token", text)
+        self.assertNotIn(IOS_BUNDLE, text)
 
     def test_the_install_key_itself_is_never_stored(self) -> None:
         self.register()
