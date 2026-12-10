@@ -1203,15 +1203,32 @@ class RelayHandler(BaseHTTPRequestHandler):
     def _loggable_path(self) -> str:
         """The request path with the install key replaced by its hash.
 
-        Nothing from the query string is kept. The second segment of an ``/installs``
-        path is hashed even when it is not a valid key, so a malformed key cannot reach
-        the journal in any recoverable form.
+        Nothing from the query string is kept. The path is rebuilt from the decoded
+        segments the router used (see ``_segments``), so a percent-encoded or
+        differently-cased ``installs`` segment cannot slip the key past the hash: the
+        second segment is hashed whenever the first lowercases to ``installs``, even
+        when it is not a valid key, so a malformed key cannot reach the journal in any
+        recoverable form. As belt and braces, any remaining segment that is exactly 64
+        hex characters (either case) is hashed too, wherever it appears.
         """
-        path = urlsplit(self.path).path or "/"
-        segments = path.split("/")
-        if len(segments) >= 3 and segments[1] == "installs":
-            segments[2] = "install:" + install_hash(segments[2])
-        logged = "/".join(segments)
+        segments: list[str] = []
+        for segment in self._segments():
+            # A decoded "/" (%2f) is a separator again in the logged path, and control
+            # characters are stripped before the hex check so they cannot disguise a key.
+            segments.extend(
+                part
+                for part in _CONTROL_RE.sub("", segment).split("/")
+                if part
+            )
+        if len(segments) >= 2 and segments[0].lower() == "installs":
+            segments[1] = "install:" + install_hash(segments[1])
+        segments = [
+            "install:" + install_hash(segment)
+            if re.fullmatch(r"[0-9a-fA-F]{64}", segment)
+            else segment
+            for segment in segments
+        ]
+        logged = "/" + "/".join(segments)
         logged = _CONTROL_RE.sub("", logged)
         return logged[:512]
 

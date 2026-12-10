@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import base64
 import contextlib
 import io
@@ -1184,6 +1185,42 @@ class RejectionLogTest(RelayTestCase):
         self.assertEqual(201, status)
         self.assertEqual(["relay: POST -> 201"], log.splitlines())
         self.assertNotIn(INSTALL_KEY, log)
+
+    def test_a_percent_encoded_installs_segment_is_hashed_when_logged(self) -> None:
+        status, payload, log = self.request_with_log(
+            "POST", "/%69nstalls/%s/push" % ("a" * 64), self.push_body()
+        )
+        self.assertEqual(404, status, payload)
+        self.assertEqual({"error": "unknown_install"}, payload)
+        self.assertNotIn("a" * 64, log)
+        self.assertIsNone(re.search(r"[0-9a-f]{64}", log), log)
+        self.assertIn(
+            "/installs/install:%s/push" % hermes_relay.install_hash("a" * 64), log
+        )
+
+    def test_a_slash_encoded_installs_segment_leaks_no_hex_run(self) -> None:
+        status, payload, log = self.request_with_log(
+            "POST", "/installs%%2f/%s/push" % ("a" * 64), self.push_body()
+        )
+        self.assertEqual(404, status, payload)
+        self.assertEqual({"error": "not_found"}, payload)
+        self.assertNotIn("a" * 64, log)
+        self.assertIsNone(re.search(r"[0-9a-f]{64}", log), log)
+        self.assertIn(
+            "/installs/install:%s/push" % hermes_relay.install_hash("a" * 64), log
+        )
+
+    def test_an_uppercased_installs_segment_is_hashed_when_logged(self) -> None:
+        status, payload, log = self.request_with_log(
+            "POST", "/INSTALLS/%s/push" % ("A" * 64), self.push_body()
+        )
+        self.assertEqual(404, status, payload)
+        self.assertEqual({"error": "not_found"}, payload)
+        self.assertNotIn("A" * 64, log)
+        self.assertIsNone(re.search(r"[0-9a-fA-F]{64}", log), log)
+        self.assertIn(
+            "/INSTALLS/install:%s/push" % hermes_relay.install_hash("A" * 64), log
+        )
 
 
 if __name__ == "__main__":
