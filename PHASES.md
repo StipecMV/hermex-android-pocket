@@ -1182,3 +1182,29 @@ worktrees `wt-t75-281/287/225/test/arch` are clean and reusable; keep branches c
 #160–#163 slices. #275 still waits on the attended `hermes-relay.service` restart — do not
 report 2.2.0 as unblocked and #113 stays blocked on #275. Do not redo #291/#292/#293.
 
+**Tick 76 (2026-12-11 00:12 CET, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160, S3's #161/#162 `doing`, S4's #157/#163 `doing`),
+so no phase and no sprint qualifies. Newest release stays `android-v1.1.20` (versionCode 51, APK +
+AAB, prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51, the tag `android-v1.1.20`
+exists on the remote (no `1.1.21` tag) — no duplicate bump. **Master** `41b9ed4c` == `origin/master`
+(fresh fetch this tick); the newest *code* merge `bcc74685` (#293, #283) has no `android-ci.yml` run
+yet — pushes to `master` only ran through `3a5e6675` (#292, success); the tip commits are docs-only
+and produce no run by path filter, so this is not a red `master`, just an unmeasured one — it opens
+no release either, because the queue is empty. **#275 still stands the 2.2.0 gate down, re-measured
+live at 00:12 CET:** `hermes-relay.service` is the same 2026-12-02 12:57 process, its journal still
+emits the old `relay: POST -> 400` line (00:02, every second), and `~/.hermes/state/hermes-relay-state.json`
+is still absent — zero installs registered, the merged logging fix `493a0bd1` is still not deployed,
+and an unattended restart is refused by the cron harness. Board: 0 closed issues carry a live
+`status:` label (4-label audit clean, #283 correctly `status:done` after #293), all 17 open issues
+carry a milestone, dependency audit clean — #113 correctly blocked on #275, #152 on dependency
+approval; #53/#62 `status:todo` (#181 landed); #158/#146/#147/#181 closed. One open PR — draft
+**#294** (#157 screen input WIP; `MERGEABLE`, Android CI red on the uncompiled rescue commit — job
+A's to finish, not a gate item). Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`; the vendored tree
+was diff-verified clean at tick 75 (not re-diffed this tick). Nothing to unblock. **Decision for the
+user (unchanged since tick 71; tick 75 already surfaced it): restart `hermes-relay.service`
+(`systemctl --user restart hermes-relay.service`) so the gate can measure a real 201 against the
+production relay; otherwise no decision needed.** 2.2.0 stays gated by #275, #53's expression
+sites, #62's checklist and F8 reaching done. Do not redo merged rows (#291/#292/#293).
+
