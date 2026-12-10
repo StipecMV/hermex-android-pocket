@@ -1135,3 +1135,27 @@ to merge. Nothing to unblock: #113 correctly blocked on #275, #152 on dependency
 `status:todo`. Decision for the user: restart `hermes-relay.service` so the gate can measure a real
 201; otherwise no decision needed.
 
+**Tick 75 (2026-12-10 23:47 CET, job B — resumed tick after the personal-go provider outage):**
+release gate — **queue empty, no release cut**. Every `done` row still carries a `released <tag>`
+marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9, F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with
+F4 wiring 1.1.20, F7→1.1.17–1.1.19); F8/F9 stay `in progress` (S2's #160, S3's #161/#162 `doing`,
+S4's #157 `doing`/#163 `doing`), so no phase and no sprint qualifies. This tick confirms the
+resume facts from the job prompt rather than trusting them: `origin/master` tip **3a5e6675**
+(merge #292) on `6dd5d83e` (merge #291) — #291/#292 merged, not redone; Android CI on both code
+merges = **success** (the only failure at the tip is the `Upstream watch from master` workflow,
+not `android-ci.yml`); newest release stays `android-v1.1.20` (versionCode 51, APK + AAB,
+prerelease); `android/app/build.gradle.kts` is already `1.1.20`/51 and the tag exists — no
+duplicate bump. **Open `priority:release-fix` #275 still stands the 2.2.0 gate down, re-measured
+live this tick:** `hermes-relay.service` is still the 2026-12-02 12:57 process (new logging fix
+`493a0bd1` merged but not deployed — an unattended cron restart is refused), and
+`~/.hermes/state/hermes-relay-state.json` is still absent (zero installs ever registered, so every
+push stays `404 unknown_install` behind the 400s); #275 needs the attended restart plus a real-201
+acceptance before #113's device test. Board: 0 closed issues carry a live `status:` label, all 17
+open issues carry a milestone, dependency audit clean — #113 correctly blocked on #275, #152 on
+dependency approval; #53/#62 `status:todo` (#181 landed); #158/#146/#147 closed. Reference honest:
+`UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq HermesMobile ...`
+clean (exit 0). Nothing to unblock. **Decision for the user (unchanged since tick 71): restart
+`hermes-relay.service` (`systemctl --user restart hermes-relay.service`) so the gate can measure a
+real 201 and close #275; otherwise no decision needed.** 2.2.0 stays gated by #275, #53's
+expression sites, #62's checklist and F8 reaching done. Do not redo merged rows (#291/#292).
+
