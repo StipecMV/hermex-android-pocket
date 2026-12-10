@@ -69,6 +69,20 @@ class FakeSender(hermes_relay.FcmSender):
         return "fake-%d" % len(self.sent)
 
 
+def plugin_result(payload) -> str:
+    """``hermex_push.relay._result`` (0.7.0) applied to the decoded relay body.
+
+    The plugin reads only the ``result`` key of the raw body and hands that word to
+    ``on_result`` on a 2xx; anything else decodes to ``""``. Mirrored here so the
+    tests assert against the decoder's contract, not a hand-written expectation.
+    """
+    try:
+        result = payload.get("result")
+    except AttributeError:
+        return ""
+    return result if isinstance(result, str) else ""
+
+
 class RelayTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self._directory = tempfile.TemporaryDirectory()
@@ -939,13 +953,54 @@ class NotifyPathTest(RelayTestCase):
         status, response = self.call(
             "POST", "/installs/%s/notify" % INSTALL_KEY, body
         )
-        self.assertEqual(202, status, response)
+        self.assertEqual(200, status, response)
+        self.assertIsNotNone(response)
+        assert response is not None
+        self.assertEqual("accepted", plugin_result(response))
         self.assertEqual(1, response["accepted"])
+        self.assertEqual(["fake-1"], response["message_ids"])
         message = self.sender.sent[0]
         self.assertEqual(DEVICE_TOKEN, message["token"])
         self.assertEqual(SEALED, message["data"]["sealed"])
         self.assertEqual("reply", message["data"]["kind"])
         self.assertEqual("s1", message["data"]["session_id"])
+
+    def test_notify_sealed_body_stays_the_push_body(self) -> None:
+        """#281: `/notify` answers in the plugin's shape, `/push` keeps its 202 one.
+
+        Same sealed body, both routes: `/notify` is the plugin's path, so it answers
+        the `result` word with 200; `/push` is the Android client's path, so it keeps
+        the documented 202 body with no word at all.
+        """
+        body = {
+            "v": 1,
+            "kind": "reply",
+            "event_id": "e1",
+            "thread_id": "t1",
+            "collapse_id": "c1",
+            "session_id": "s1",
+            "source": "webui",
+            "is_subagent": False,
+            "sent_at": 1700000000,
+            "sealed": SEALED,
+        }
+        notify_status, notify_response = self.call(
+            "POST", "/installs/%s/notify" % INSTALL_KEY, body
+        )
+        push_status, push_response = self.call("POST", self.push_path(), body)
+        self.assertEqual(200, notify_status, notify_response)
+        self.assertIsNotNone(notify_response)
+        assert notify_response is not None
+        self.assertEqual("accepted", plugin_result(notify_response))
+        self.assertEqual(1, notify_response["accepted"])
+        self.assertEqual(1, len(notify_response["message_ids"]))
+        self.assertEqual(202, push_status, push_response)
+        self.assertIsNotNone(push_response)
+        assert push_response is not None
+        self.assertEqual("", plugin_result(push_response))
+        self.assertNotIn("result", push_response)
+        self.assertEqual(1, push_response["accepted"])
+        self.assertEqual(1, len(push_response["message_ids"]))
 
     def test_notify_without_a_registered_device_is_unknown_install(self) -> None:
         status, response = self.call(
@@ -954,7 +1009,23 @@ class NotifyPathTest(RelayTestCase):
             {"kind": "reply", "session_id": "s", "sealed": SEALED},
         )
         self.assertEqual(404, status, response)
+        self.assertIsNotNone(response)
+        assert response is not None
         self.assertEqual("unknown_install", response["error"])
+        self.assertEqual("unknown_install", plugin_result(response))
+
+    def test_notify_sender_failure_is_delivery_retry(self) -> None:
+        self.sender.fail = True
+        status, response = self.call(
+            "POST",
+            "/installs/%s/notify" % INSTALL_KEY,
+            {"kind": "reply", "session_id": "s", "sealed": SEALED},
+        )
+        self.assertEqual(503, status, response)
+        self.assertIsNotNone(response)
+        assert response is not None
+        self.assertEqual("push_unavailable", response["error"])
+        self.assertEqual("delivery_retry", plugin_result(response))
 
 
 class ProgressNotifyTest(RelayTestCase):
