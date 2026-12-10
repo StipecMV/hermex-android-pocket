@@ -190,6 +190,14 @@ sealed class Endpoint(
     data object GitCommitSelected : Endpoint("/api/git/commit-selected")
     data object GitCommitMessage : Endpoint("/api/git/commit-message")
     data object GitCommitMessageSelected : Endpoint("/api/git/commit-message-selected")
+    /**
+     * The checked-out branch's pull request (#1391, iOS `HermesREST.gitShipInfo`):
+     * `GET /api/git/review/ship-info?path=<repository>`, asking the host's `gh`.
+     */
+    data class GitShipInfo(val repository: String) : Endpoint(
+        "/api/git/review/ship-info",
+        listOf("path" to repository),
+    )
     data object Models : Endpoint("/api/models")
     data object ModelsLive : Endpoint("/api/models/live")
     data object Commands : Endpoint("/api/commands")

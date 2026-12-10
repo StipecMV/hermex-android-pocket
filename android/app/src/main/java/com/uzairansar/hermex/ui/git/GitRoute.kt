@@ -1,5 +1,8 @@
 package com.uzairansar.hermex.ui.git
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,10 +32,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +51,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.core.model.GitDiffResponse
 import com.uzairansar.hermex.core.model.GitFileChange
+import com.uzairansar.hermex.core.model.GitPullRequest
+import com.uzairansar.hermex.core.model.GitPullRequestState
 import com.uzairansar.hermex.data.repository.GitRepository
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
@@ -72,6 +81,18 @@ fun GitRoute(
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+
+    // Pull-request reads mirror iOS: opening the Git screen refreshes (60s freshness inside),
+    // leaving it suspends any read in flight so its answer never lands.
+    LaunchedEffect(viewModel) {
+        viewModel.resumePullRequestReads()
+        viewModel.refreshPullRequest()
+    }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.suspendPullRequestReads() }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -88,6 +109,16 @@ fun GitRoute(
                 onRefresh = viewModel::refresh,
             )
             StatusLines(notice = state.notice, error = state.error)
+            state.visiblePullRequest?.let { pullRequest ->
+                PullRequestBar(
+                    pullRequest = pullRequest,
+                    onOpen = { runCatching { uriHandler.openUri(pullRequest.url) } },
+                    onCopy = {
+                        copyText(context, pullRequest.url)
+                        viewModel.notePullRequestLinkCopied()
+                    },
+                )
+            }
             RemoteActionsBar(
                 enabled = !state.isMutating,
                 onFetch = viewModel::fetch,
@@ -198,6 +229,48 @@ private fun GitHeader(
         }
         HermexIconButton(localizedString("Refresh"), "↻", onRefresh)
     }
+}
+
+@Composable
+private fun PullRequestBar(
+    pullRequest: GitPullRequest,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    // iOS GitActionsMenuButton PR section, shown first: "Pull Request #<number>" (the number as
+    // a string, no grouping), the state title when present, then "Copy Link".
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HermexPillButton(
+            localizedString("Pull Request #%@", pullRequest.number.toString()),
+            onOpen,
+            filled = true,
+        )
+        pullRequest.state?.let { state ->
+            Text(
+                localizedString(
+                    when (state) {
+                        GitPullRequestState.OPEN -> "Open"
+                        GitPullRequestState.MERGED -> "Merged"
+                        GitPullRequestState.CLOSED -> "Closed"
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        HermexPillButton(localizedString("Copy Link"), onCopy)
+    }
+}
+
+private fun copyText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(text, text))
 }
 
 @Composable
