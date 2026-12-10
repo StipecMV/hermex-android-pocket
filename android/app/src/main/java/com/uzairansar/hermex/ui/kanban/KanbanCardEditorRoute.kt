@@ -51,6 +51,7 @@ import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.theme.hermexGlass
+import java.util.Locale
 
 @Composable
 internal fun KanbanCardEditorRoute(
@@ -103,13 +104,13 @@ internal fun KanbanCardEditorRoute(
         ) {
             HermexIconButton(localizedString("Cancel"), "‹", onCancel, enabled = !state.isInFlight)
             Text(
-                localizedString(if (mode is KanbanCardEditorMode.Edit) "Edit Card" else "New Card"),
+                if (mode is KanbanCardEditorMode.Edit) localizedString("Edit Card") else localizedString("New Card"),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
             )
             HermexPillButton(
-                localizedString(if (mode is KanbanCardEditorMode.Edit) "Save" else "Create"),
+                if (mode is KanbanCardEditorMode.Edit) localizedString("Save") else localizedString("Create"),
                 model::requestSave,
                 filled = true,
                 enabled = state.canSubmit,
@@ -211,7 +212,7 @@ internal fun KanbanCardEditorContent(
                             selected = draft.status == status,
                             onClick = { onDraft { it.copy(status = status) } },
                             enabled = enabled && status in KanbanCardEditorViewModel.CREATE_STATUSES,
-                            label = { Text(localizedString(kanbanStatusTitleKey(status))) },
+                            label = { Text(localizedKanbanStatusTitle(status)) },
                             modifier = Modifier.testTag("kanban_editor_status_$status"),
                         )
                     }
@@ -264,9 +265,9 @@ internal fun KanbanCardEditorContent(
                 val createEnabled = enabled && mode == KanbanCardEditorMode.Create
                 EditorChoice(
                     label = localizedString("Workspace"),
-                    value = localizedString(workspaceTitle(draft.workspaceKind)),
+                    value = localizedWorkspaceTitle(draft.workspaceKind),
                     options = KanbanCardEditorViewModel.WORKSPACE_KINDS,
-                    optionTitle = { localizedString(workspaceTitle(it)) },
+                    optionTitle = { localizedWorkspaceTitle(it) },
                     enabled = createEnabled,
                     testTag = "kanban_editor_workspace",
                     onSelect = { selected -> onDraft { it.copy(workspaceKind = selected) } },
@@ -351,7 +352,7 @@ private fun EditorSubmissionSection(
 ) {
     when (val submission = state.submission) {
         is KanbanCardEditorSubmission.ValidationFailed -> EditorNotice(
-            localizedString(editorValidationMessage(submission.field)),
+            localizedEditorValidationMessage(submission.field),
             error = true,
         )
         KanbanCardEditorSubmission.Saving -> EditorNotice(localizedString("Saving"))
@@ -368,7 +369,7 @@ private fun EditorSubmissionSection(
             Text(localizedString("This Card changed on the server after the editor opened. Your draft has been preserved."))
             state.remoteCard?.let { remote ->
                 EditorValue(localizedString("Server Title"), remote.title ?: localizedString("Untitled Task"))
-                EditorValue(localizedString("Server Status"), localizedString(kanbanStatusTitleKey(remote.status.orEmpty())))
+                EditorValue(localizedString("Server Status"), localizedKanbanStatusTitle(remote.status.orEmpty()))
             }
             HermexPillButton(localizedString("Reload Server Version"), onReload)
             HermexPillButton(localizedString("Review and Overwrite"), onOverwrite, filled = true)
@@ -449,17 +450,36 @@ private fun EditorValue(label: String, value: String) {
     }
 }
 
-private fun workspaceTitle(kind: String): String = when (kind) {
-    "worktree" -> "Worktree"
-    "dir" -> "Directory"
-    else -> "Scratch"
+@Composable
+internal fun localizedKanbanStatusTitle(status: String): String = when (status.trim().lowercase(Locale.ROOT)) {
+    "triage" -> localizedString("Triage")
+    "todo" -> localizedString("To Do")
+    "blocked" -> localizedString("Blocked")
+    "ready" -> localizedString("Ready")
+    "running" -> localizedString("Running")
+    "done" -> localizedString("Done")
+    "archived" -> localizedString("Archived")
+    else -> {
+        val trimmed = status.trim()
+        // Dynamic by design: an unknown server-provided status has no catalogue key;
+        // it is shown as-is, exactly as kanbanStatusTitleKey's else-branch behaved.
+        if (trimmed.isEmpty()) localizedString("Unknown Status") else localizedString(trimmed)
+    }
 }
 
-private fun editorValidationMessage(field: KanbanCardEditorField): String = when (field) {
-    KanbanCardEditorField.Title -> "Title is required."
-    KanbanCardEditorField.Priority -> "Priority must be a whole number from -100 through 100."
-    KanbanCardEditorField.Status -> "Choose a supported Status."
-    KanbanCardEditorField.WorkspacePath -> "Workspace path is required for this workspace kind."
-    KanbanCardEditorField.MaximumRuntime -> "Maximum Runtime must be a whole number of seconds greater than 0."
-    KanbanCardEditorField.Prerequisite -> "Choose a valid Prerequisite."
+@Composable
+private fun localizedWorkspaceTitle(kind: String): String = when (kind) {
+    "worktree" -> localizedString("Worktree")
+    "dir" -> localizedString("Directory")
+    else -> localizedString("Scratch")
+}
+
+@Composable
+private fun localizedEditorValidationMessage(field: KanbanCardEditorField): String = when (field) {
+    KanbanCardEditorField.Title -> localizedString("Title is required.")
+    KanbanCardEditorField.Priority -> localizedString("Priority must be a whole number from -100 through 100.")
+    KanbanCardEditorField.Status -> localizedString("Choose a supported Status.")
+    KanbanCardEditorField.WorkspacePath -> localizedString("Workspace path is required for this workspace kind.")
+    KanbanCardEditorField.MaximumRuntime -> localizedString("Maximum Runtime must be a whole number of seconds greater than 0.")
+    KanbanCardEditorField.Prerequisite -> localizedString("Choose a valid Prerequisite.")
 }
