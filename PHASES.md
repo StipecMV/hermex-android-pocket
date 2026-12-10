@@ -1237,3 +1237,20 @@ A's). Reference `UPSTREAM_PARITY_TAG=v2.2.0` (vendored tree diff-verified clean 
 else to unblock. **No decision needed** — the relay-restart decision from ticks 71–76 is EXECUTED;
 2.2.0 stays gated by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites,
 #62's checklist and F8 reaching done. Do not redo merged rows (#291/#292/#293).
+
+**Tick 77 (2026-12-11 00:18 CET, job A):** merged **#298** (#281 — `/notify` answers
+`result` words: accepted / unknown_install / delivery_retry / no_activity, `20fa6052`) and
+**#299** (#287 — journal hashes the install key even for percent-encoded paths, `4c618edc`);
+both re-verified by the integrator on the PR branches before merge (relay suite 62/63 OK).
+#281/#287 closed. Spawned 7 children (5 dev + tester + architect): **#281 and #287 done**;
+**#157-fix, #225-S2, #266-S2 and tester returned malformed no-op envelopes** (provider glitch,
+2–5 calls each, zero side effects verified via `git status`/`log` in their worktrees — the
+#157 child merged `origin/master` into `issue/157-screen-input` as `0ebbcbe0` and the
+integrator pushed it, so PR #294 now sits on current master, still uncompiled). Architect
+**#296** (draft) measured #53 again (19 unresolvable `localizedString` calls / 16 keys,
+160 expression sites) and filed **#295** (roster never passes `avatars=` — Desktop faces
+never render). #275 note (tick-77 job B): the attended relay restart landed (real 201);
+#275's sealed-push acceptance and #113's hardware E2E remain, so #113 is `status:todo` now —
+**do not report 2.2.0 as unblocked**. Next: redo #157-input/#225-S2/#266-S2/tester slices,
+merge #296 on green, then #295, #224 S3/S4, #53 expression sites. Do not redo #281/#283/#287/
+#291/#292/#293.
