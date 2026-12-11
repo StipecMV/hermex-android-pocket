@@ -255,4 +255,43 @@ class HermesProfileCallsTest {
         val odd = HermesProfileCalls.decodeApplied(Json.parseToJsonElement("""{"applied":"nonsense"}"""))
         assertTrue(odd.fields.isEmpty())
     }
+
+    @Test
+    fun setAssetReplaceCarriesTheAvatarDataUrl() {
+        val request = HermesProfileCalls.setAvatarRequest("review", "data:image/png;base64,AAAA")
+
+        assertEquals("profiles.set_asset", request.method)
+        assertEquals(
+            """{"name":"review","asset":"avatar","data":"data:image/png;base64,AAAA"}""",
+            params(request.params),
+        )
+    }
+
+    @Test
+    fun setAssetClearCarriesTheClearFlag() {
+        val request = HermesProfileCalls.clearAvatarRequest("review")
+
+        assertEquals("profiles.set_asset", request.method)
+        assertEquals("""{"name":"review","asset":"avatar","clear":true}""", params(request.params))
+    }
+
+    @Test
+    fun aPayloadOverTheThreeMegabyteCapIsRefusedHereNotOnTheWire() {
+        val tooBig = "data:image/png;base64," + "A".repeat(HermesProfileCalls.MAX_AVATAR_DATA_BYTES)
+        assertFalse(HermesProfileCalls.isAvatarDataAdmissible(tooBig))
+        assertTrue(runCatching { HermesProfileCalls.setAvatarRequest("review", tooBig) }.isFailure)
+        assertTrue(runCatching { HermesProfileCalls.setAvatarRequest("", "data:image/png;base64,AA") }.isFailure)
+    }
+
+    @Test
+    fun onlyAnOkAvatarAnswerCountsAsWritten() {
+        fun decode(body: String) = HermesProfileCalls.decodeAssetSet(Json.parseToJsonElement(body))
+
+        assertTrue(decode("""{"ok":true,"asset":"avatar"}""")?.isAvatar == true)
+        // Another asset name, a missing flag, a bare object, or a non-object all write nothing.
+        assertFalse(decode("""{"ok":true,"asset":"banner"}""")?.isAvatar == true)
+        assertNull(decode("""{"asset":"avatar"}"""))
+        assertNull(decode("""{}"""))
+        assertNull(HermesProfileCalls.decodeAssetSet(null))
+    }
 }
