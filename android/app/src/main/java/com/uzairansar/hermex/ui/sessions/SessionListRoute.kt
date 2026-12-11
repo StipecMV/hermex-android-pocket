@@ -385,7 +385,7 @@ fun SessionListRoute(
             // Group rooms are the roster's second half (#225 S2): the host's `groups.list`
             // answer, drawn as rows above the bots; S3's tiles/creator polish comes later.
             rooms = state.botRooms,
-            onOpenRoom = onOpenRoom,
+            onOpenRoom = { room -> onOpenRoom(room.id) },
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,

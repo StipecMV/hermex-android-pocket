@@ -787,10 +787,6 @@ private fun BotRoomComposer(
     }
 }
 
-private fun kotlinx.serialization.json.JsonObject.text(key: String): String? =
-    (get(key) as? kotlinx.serialization.json.JsonPrimitive)
-        ?.contentOrNull?.takeIf { it.isNotEmpty() }
-
 private fun shortTime(epochSeconds: Double): String =
     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date((epochSeconds * 1000).toLong()))
 

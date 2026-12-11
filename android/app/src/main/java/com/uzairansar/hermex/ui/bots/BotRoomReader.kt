@@ -250,7 +250,7 @@ class BotRoomReader(
             val body = result as? JsonObject ?: throw BotRoomReaderFailure.Unsupported
             val event = body["event"] as? JsonObject
             val payload = event?.get("payload") as? JsonObject
-            if (!body.literalFlag("accepted") ||
+            if (body.literalFlag("accepted") != true ||
                 body.text("client_event_id") != request.eventId ||
                 event?.text("room_id") != current.room.id ||
                 event?.text("kind") != BotRoomEvent.KIND_MESSAGE_USER ||
@@ -303,7 +303,7 @@ class BotRoomReader(
                 action.isDiscard -> "discarded"
                 else -> "approved"
             }
-            if (!body.literalFlag(acknowledged)) throw BotRoomReaderFailure.Unsupported
+            if (body.literalFlag(acknowledged) != true) throw BotRoomReaderFailure.Unsupported
         })
     }
 
@@ -391,9 +391,9 @@ class BotRoomReader(
         val updated = (value["room"] as? JsonObject)?.let(BotGroupRoom::fromJson)
             ?: throw BotRoomReaderFailure.Unsupported
         if (updated.id != currentRoomId()) throw BotRoomReaderFailure.Unsupported
-        if (revision != stateRevision) return current().room.latestSeq
+        if (revision != stateRevision) return cur().room.latestSeq
         if (updated.disbanded) throw RoomFailure(BotRoomFailure(4114))
-        if (!renaming && updated != current().room) {
+        if (!renaming && updated != cur().room) {
             _state.update { it?.copy(room = updated) }
         }
         val nextStatus = (value["driver_status"] as? JsonObject)
@@ -419,7 +419,7 @@ class BotRoomReader(
     ): List<JsonObject> {
         var cursor = since
         val pages = mutableListOf<JsonObject>()
-        val pageLimit = current().capabilities.pageLimit
+        val pageLimit = cur().capabilities.pageLimit
         while (true) {
             val limit = minOf(pageLimit, through?.let { maxOf(1, it - cursor) } ?: pageLimit)
             val page = callObject(wire, HermesRoomCalls.logRequest(currentRoomId(), cursor, limit))
@@ -620,8 +620,3 @@ sealed class BotRoomReaderFailure(message: String) : RuntimeException(message) {
 
 private fun JsonObject.literalFlag(key: String): Boolean? =
     (get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
-
-private fun JsonObject.text(key: String): String? =
-    (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-
-private fun JsonObject.int(key: String): Int? = (get(key) as? JsonPrimitive)?.intOrNull
