@@ -294,6 +294,34 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun logoutIsBoundedByTheBestEffortTimeout() = runBlocking {
+        // iOS `AuthManager.attemptBestEffortServerLogout` waits at most `logoutTimeout`
+        // (5 s) so an unreachable server never blocks local sign-out (#249).
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                json("""{"ok":true}""").newBuilder()
+                    .bodyDelay(3, java.util.concurrent.TimeUnit.SECONDS)
+                    .build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"))
+            val repository = authRepository(registry, secretStore, logoutTimeoutMillis = 100)
+
+            val started = System.nanoTime()
+            repository.logout()
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+            assertTrue(repository.state.value is AuthState.LoggedOut)
+            assertTrue("logout took ${elapsedMs}ms; the best-effort request must be bounded", elapsedMs < 2_000)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun runtimeUnauthorizedLogsOutOnlyMatchingActiveServer() = runBlocking {
         val activeServer = MockWebServer()
         val otherServer = MockWebServer()
@@ -819,6 +847,7 @@ class AuthRepositoryTest {
         secretStore: SecretStore,
         cookieJar: PersistentCookieJar = PersistentCookieJar(secretStore),
         clearCachedServer: suspend (String) -> Unit = {},
+        logoutTimeoutMillis: Long = AuthRepository.DEFAULT_LOGOUT_TIMEOUT_MILLIS,
     ): AuthRepository {
         val okHttpClient = OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -841,6 +870,7 @@ class AuthRepositoryTest {
             },
             cookieJar = cookieJar,
             clearCachedServer = clearCachedServer,
+            logoutTimeoutMillis = logoutTimeoutMillis,
         )
     }
 
