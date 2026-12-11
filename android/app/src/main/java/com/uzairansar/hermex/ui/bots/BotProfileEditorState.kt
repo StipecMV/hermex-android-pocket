@@ -101,9 +101,15 @@ class BotProfileEditorState(
         Skills,
         Toolsets,
         McpServers,
+
+        /**
+         * The avatar photo asset (iOS `Field.avatar`): written *after* the look by its own
+         * `profiles.set_asset` call, so it is never part of the `profiles.configure` block.
+         */
+        Avatar,
         ;
 
-        /** The key the host reports this section under in `applied`. */
+        /** The key the host reports this section under in `applied`; avatar has none. */
         val wireKey: String
             get() = when (this) {
                 Title, Appearance -> "ui_meta"
@@ -112,6 +118,7 @@ class BotProfileEditorState(
                 Skills -> "skills"
                 Toolsets -> "toolsets"
                 McpServers -> "mcp_servers"
+                Avatar -> ""
             }
 
         /** True for the sections written as one `ui_meta` block, under one revision. */
@@ -120,6 +127,16 @@ class BotProfileEditorState(
         /** True for the three lists the Capabilities card edits. */
         val isCapability: Boolean
             get() = this == Skills || this == Toolsets || this == McpServers
+
+        /** True for the photo asset, which is not part of `profiles.configure`. */
+        val isAvatar: Boolean get() = this == Avatar
+    }
+
+    /** iOS `AvatarChange`: nothing to write, a new photo, or clear the stored one. */
+    private sealed interface PhotoChange {
+        data object Unchanged : PhotoChange
+        data class Replace(val dataUrl: String) : PhotoChange
+        data object Remove : PhotoChange
     }
 
     /** What one field's last save did (iOS `BotProfileEditor.Outcome`). */
@@ -153,6 +170,8 @@ class BotProfileEditorState(
         val model: String? = null,
         /** The provider half of that pair; both are required before the Model row names one. */
         val modelProvider: String? = null,
+        /** The chosen or host photo as a `data:image/…` URL; the preview draws it over the mark. */
+        val photoDataUrl: String? = null,
         val status: Status = Status.Idle,
         val outcomes: Map<Field, Outcome> = emptyMap(),
         val isSaving: Boolean = false,
@@ -168,6 +187,9 @@ class BotProfileEditorState(
         val skills: List<HermesProfileCapability> = emptyList(),
         val toolsets: List<HermesProfileCapability> = emptyList(),
         val mcpServers: List<HermesProfileCapability> = emptyList(),
+        /** The photo this draft shows; null when the bot keeps its drawn face. */
+        val photoDataUrl: String? = null,
+        val photoChange: PhotoChange = PhotoChange.Unchanged,
     ) {
         fun text(field: Field): String = when (field) {
             Field.Title -> title
@@ -292,6 +314,46 @@ class BotProfileEditorState(
     fun resetAppearance() = editAppearance { it.reset() }
 
     /**
+     * iOS `selectAvatar(_ data: Data)`: the picked photo becomes the face. The look flips to
+     * `custom`/`photo` in the same draft, so a Save writes the look first and the bytes second.
+     */
+    fun selectAvatar(dataUrl: String) {
+        if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
+        if (!HermesProfileCalls.isAvatarDataAdmissible(dataUrl)) return
+        draft = draft.copy(
+            photoDataUrl = dataUrl,
+            photoChange = PhotoChange.Replace(dataUrl),
+            appearance = draft.appearance.withPhoto(),
+        )
+        _ui.update {
+            it.copy(
+                appearance = draft.appearance,
+                photoDataUrl = draft.photoDataUrl,
+                outcomes = it.outcomes - Field.Appearance - Field.Avatar,
+                isDirty = draft != saved,
+            )
+        }
+    }
+
+    /** iOS `removeAvatar`: the drawn face returns; the asset is cleared on Save. */
+    fun removeAvatar() {
+        if (_ui.value.status != Status.Loaded || _ui.value.isSaving) return
+        draft = draft.copy(
+            photoDataUrl = null,
+            photoChange = PhotoChange.Remove,
+            appearance = draft.appearance.withRemovedPhoto(),
+        )
+        _ui.update {
+            it.copy(
+                appearance = draft.appearance,
+                photoDataUrl = draft.photoDataUrl,
+                outcomes = it.outcomes - Field.Appearance - Field.Avatar,
+                isDirty = draft != saved,
+            )
+        }
+    }
+
+    /**
      * Grants or revokes one capability (iOS `setEnabled`). A toolset can never be switched off
      * by this control while it is the last enabled one — iOS guards it on the same condition,
      * because a Profile with no toolsets cannot run anything.
@@ -350,6 +412,7 @@ class BotProfileEditorState(
     fun dirtyFields(): Set<Field> = Field.entries.filter { field ->
         when {
             field == Field.Appearance -> draft.appearance != saved.appearance
+            field.isAvatar -> draft.photoChange != PhotoChange.Unchanged
             field.isCapability -> draft.capabilities(field) != saved.capabilities(field)
             else -> draft.text(field) != saved.text(field)
         }
@@ -376,10 +439,13 @@ class BotProfileEditorState(
         val fields = dirtyFields()
         _ui.update { it.copy(isSaving = true, outcomes = it.outcomes - fields) }
         val lookField: Field? = fields.firstOrNull { it.isLook }
+        // iOS `save(fields:)`: the avatar is not part of `profiles.configure`; its bytes go in a
+        // second `profiles.set_asset` call once the look was applied.
+        val configured = fields - Field.Avatar
         val changes = HermesProfileChanges(
             name = seed.name,
-            description = draft.description.takeIf { Field.Description in fields },
-            soul = draft.instructions.takeIf { Field.Instructions in fields },
+            description = draft.description.takeIf { Field.Description in configured },
+            soul = draft.instructions.takeIf { Field.Instructions in configured },
             // Title and appearance are one block: whichever of them was edited, the look is sent
             // whole (title included) under the revision it was read at.
             look = draft.lookWrite(look).takeIf { lookField != null },
@@ -387,16 +453,80 @@ class BotProfileEditorState(
             // positive form for toolsets/MCP; an all-enabled toolset list is written as `[]`,
             // which is the host's own "no restriction" spelling.
             disabledSkills = draft.skills.filterNot { it.enabled }.map { it.id }
-                .takeIf { Field.Skills in fields },
+                .takeIf { Field.Skills in configured },
             enabledToolsets = draft.toolsets.filter { it.enabled }.map { it.id }
-                .takeIf { Field.Toolsets in fields }
+                .takeIf { Field.Toolsets in configured }
                 ?.let { enabled -> if (enabled.size == draft.toolsets.size) emptyList() else enabled },
             enabledMcpServers = draft.mcpServers.filter { it.enabled }.map { it.id }
-                .takeIf { Field.McpServers in fields },
+                .takeIf { Field.McpServers in configured },
         )
-        when (val reply = wire.call(HermesProfileCalls.configureRequest(changes))) {
-            is BotProfileReply.Refused -> markFailed(fields, reply.message)
-            is BotProfileReply.Answered -> applyReply(fields, reply.result)
+        val configuredOutcomes = if (configured.isEmpty()) {
+            emptyMap()
+        } else {
+            when (val reply = wire.call(HermesProfileCalls.configureRequest(changes))) {
+                is BotProfileReply.Refused -> return markFailed(fields, reply.message)
+                is BotProfileReply.Answered -> applyReply(configured, reply.result)
+            }
+        }
+        if (Field.Avatar in fields) {
+            // iOS: the asset is written only when the look block was not refused.
+            val appearanceApplied = Field.Appearance !in configured ||
+                configuredOutcomes[Field.Appearance] == Outcome.Saved
+            saveAvatar(appliedLook = appearanceApplied, configured = configuredOutcomes)
+        } else {
+            finishSave(configuredOutcomes)
+        }
+    }
+
+    /**
+     * Writes the photo asset (iOS `saveAvatar(_:owner:)`): a replace carries the `data:` URL, a
+     * clear carries `{clear: true}`. Only `{ok: true, asset: "avatar"}` moves the look and the
+     * cached face; anything else leaves both untouched and marks the section failed.
+     */
+    private suspend fun saveAvatar(appliedLook: Boolean, configured: Map<Field, Outcome>) {
+        val change = draft.photoChange
+        if (change == PhotoChange.Unchanged) return finishSave(configured)
+        // iOS: the asset is written only when the appearance block was also accepted.
+        if (!appliedLook) {
+            return finishSave(configured + (Field.Avatar to Outcome.Failed(NEEDS_ATTENTION)))
+        }
+        val request = when (change) {
+            is PhotoChange.Replace -> HermesProfileCalls.setAvatarRequest(seed.name, change.dataUrl)
+            PhotoChange.Remove -> HermesProfileCalls.clearAvatarRequest(seed.name)
+            PhotoChange.Unchanged -> return finishSave(configured)
+        }
+        val outcome = when (val reply = wire.call(request)) {
+            is BotProfileReply.Refused -> Outcome.Failed(reply.message)
+            is BotProfileReply.Answered -> {
+                val result = HermesProfileCalls.decodeAssetSet(reply.result)
+                if (result?.isAvatar == true) {
+                    saved = saved.copy(photoDataUrl = draft.photoDataUrl, photoChange = PhotoChange.Unchanged)
+                    draft = draft.copy(photoChange = PhotoChange.Unchanged)
+                    Outcome.Saved
+                } else {
+                    Outcome.Failed(FAILED)
+                }
+            }
+        }
+        finishSave(configured + (Field.Avatar to outcome))
+    }
+
+    /** Publishes the section outcomes and the settled draft as the sheet's state. */
+    private fun finishSave(outcomes: Map<Field, Outcome>) {
+        _ui.update {
+            it.copy(
+                title = draft.title,
+                description = draft.description,
+                instructions = draft.instructions,
+                appearance = draft.appearance,
+                photoDataUrl = draft.photoDataUrl,
+                skills = draft.skills,
+                toolsets = draft.toolsets,
+                mcpServers = draft.mcpServers,
+                outcomes = it.outcomes + outcomes,
+                isSaving = false,
+                isDirty = dirtyFields().isNotEmpty(),
+            )
         }
     }
 
@@ -412,7 +542,7 @@ class BotProfileEditorState(
         _ui.update { it.copy(isSaving = false, outcomes = it.outcomes + uncertain) }
     }
 
-    private fun applyReply(fields: Set<Field>, result: JsonElement?) {
+    private fun applyReply(fields: Set<Field>, result: JsonElement?): Map<Field, Outcome> {
         val applied = HermesProfileCalls.decodeApplied(result)
         val outcomes = fields.associateWith { field ->
             when {
@@ -427,21 +557,7 @@ class BotProfileEditorState(
         // One block was written: keep the local copy of it in step with what the host took.
         if (savedFields.any { it.isLook }) look = draft.lookWrite(look)
         applied.lookRevision?.let { revision -> look = look.copy(revision = revision) }
-        _ui.update {
-            it.copy(
-                title = draft.title,
-                description = draft.description,
-                instructions = draft.instructions,
-                appearance = draft.appearance,
-                skills = draft.skills,
-                toolsets = draft.toolsets,
-                mcpServers = draft.mcpServers,
-                outcomes = it.outcomes + outcomes,
-                isSaving = false,
-                // A saved section's baseline moved, so only the refused ones stay dirty.
-                isDirty = dirtyFields().isNotEmpty(),
-            )
-        }
+        return outcomes
     }
 
     /**
@@ -482,6 +598,9 @@ class BotProfileEditorState(
     private companion object {
         const val WRONG_IDENTITY = "This bot answered with a different Profile."
         const val FAILED = "Failed"
+
+        /** iOS's `Needs Attention` on the avatar when the look half of the write was refused. */
+        const val NEEDS_ATTENTION = "Needs Attention"
         const val CONFLICT = "Another device changed this bot's look. Reopen the editor to see it."
         const val UNCERTAIN = "Outcome Uncertain"
     }

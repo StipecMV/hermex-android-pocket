@@ -1,5 +1,8 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,10 +30,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.ui.localization.localizedString
 import kotlinx.coroutines.launch
 
@@ -151,6 +156,24 @@ private fun EditorFields(
     onEditModel: (() -> Unit)?,
 ) {
     val enabled = !ui.isSaving
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var photoError by remember { mutableStateOf<String?>(null) }
+    // A `localizedString` helper cannot be called from a launcher callback, so read the copy now.
+    val photoErrorMessage = localizedString("Could not decode this image.")
+    // iOS `photosPicker(isPresented:...)` on the hero avatar: one image, encoded by
+    // `BotAvatarPhoto` into the `data:` URL the host's asset cap admits.
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val dataUrl = BotAvatarPhoto.dataUrl(context, uri)
+            if (dataUrl != null && HermesProfileCalls.isAvatarDataAdmissible(dataUrl)) {
+                state.selectAvatar(dataUrl)
+            } else {
+                photoError = photoErrorMessage
+            }
+        }
+    }
 
     SectionLabel(localizedString("Identity"))
     OutlinedTextField(
@@ -175,8 +198,21 @@ private fun EditorFields(
         onColor = state::setColor,
         onExpression = state::setExpression,
         onReset = state::resetAppearance,
+        photoDataUrl = ui.photoDataUrl,
+        onChoosePhoto = {
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onRemovePhoto = state::removeAvatar,
     )
     FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Appearance])
+    FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Avatar])
+    if (photoError != null) {
+        Text(
+            photoError.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 
     SectionLabel(localizedString("Description"))
     OutlinedTextField(

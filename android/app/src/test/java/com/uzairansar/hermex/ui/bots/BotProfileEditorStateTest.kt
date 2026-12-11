@@ -482,4 +482,83 @@ class BotProfileEditorStateTest {
         assertEquals("""[]""", wire.last.params["enabled_mcp_servers"].toString())
         assertFalse(editor.ui.value.isDirty)
     }
+
+    @Test
+    fun aChosenPhotoWritesTheLookThenTheAssetAndClearsBothOutcomes() = runBlocking {
+        val wire = FakeWire(
+            answered(describeBody),
+            // One `profiles.configure` for the look (title/appearance block), then the asset.
+            answered("""{"applied":{"ui_meta":true,"ui_meta_revisions":{"hermes-bots":4}}}"""),
+            answered("""{"ok":true,"asset":"avatar"}"""),
+        )
+        val editor = state(wire)
+        editor.load()
+
+        editor.selectAvatar("data:image/png;base64,AAAA")
+        // The look flipped to a photo face in the same draft, so both sections are dirty.
+        assertEquals(setOf(BotProfileEditorState.Field.Appearance, BotProfileEditorState.Field.Avatar), editor.dirtyFields())
+        assertEquals("photo", editor.ui.value.appearance.imageKind)
+
+        editor.save()
+
+        // Two writes, in iOS's order: the look block first, then `profiles.set_asset`.
+        assertEquals(HermesMethod.ProfilesSetAsset, wire.last.method)
+        val asset = wire.last.params
+        assertEquals("review", asset["name"]?.jsonPrimitive?.content)
+        assertEquals("avatar", asset["asset"]?.jsonPrimitive?.content)
+        assertEquals("data:image/png;base64,AAAA", asset["data"]?.jsonPrimitive?.content)
+        // The configure call carried no photo bytes; it is the look alone.
+        val configure = wire.requests[wire.requests.size - 2]
+        assertEquals(HermesMethod.ProfilesConfigure, configure.method)
+        assertFalse(configure.params.containsKey("data"))
+
+        assertEquals(BotProfileEditorState.Outcome.Saved, editor.ui.value.outcomes[BotProfileEditorState.Field.Avatar])
+        assertEquals(BotProfileEditorState.Outcome.Saved, editor.ui.value.outcomes[BotProfileEditorState.Field.Appearance])
+        assertFalse(editor.ui.value.isDirty)
+        assertTrue(editor.savedSomething())
+    }
+
+    @Test
+    fun removingThePhotoWritesAClearAndDropsTheBytes() = runBlocking {
+        val wire = FakeWire(
+            answered(describeBody),
+            answered("""{"applied":{"ui_meta":true}}"""),
+            answered("""{"ok":true,"asset":"avatar"}"""),
+        )
+        val editor = state(
+            wire,
+            seed = seed(uiMeta = """{"hermes-bots":{"title":"Reviewer","custom":true,"imageKind":"photo"}}"""),
+        )
+        editor.load()
+
+        editor.removeAvatar()
+        assertEquals("shape", editor.ui.value.appearance.imageKind)
+
+        editor.save()
+
+        assertEquals(HermesMethod.ProfilesSetAsset, wire.last.method)
+        assertEquals(true, wire.last.params["clear"]?.jsonPrimitive?.content?.toBoolean())
+        assertFalse(wire.last.params.containsKey("data"))
+        assertFalse(editor.ui.value.isDirty)
+    }
+
+    @Test
+    fun aRefusedAssetLeavesTheLookAndThePhotoUntouched() = runBlocking {
+        val wire = FakeWire(
+            answered(describeBody),
+            answered("""{"applied":{"ui_meta":true}}"""),
+            // `{ok: true}` without the avatar name is not a write (iOS `saveAvatar`'s guard).
+            answered("""{"ok":true,"asset":"banner"}"""),
+        )
+        val editor = state(wire)
+        editor.load()
+
+        editor.selectAvatar("data:image/png;base64,AAAA")
+        editor.save()
+
+        assertTrue(editor.ui.value.outcomes[BotProfileEditorState.Field.Avatar] is BotProfileEditorState.Outcome.Failed)
+        // The photo half stays dirty so the user's choice is not silently dropped.
+        assertEquals(setOf(BotProfileEditorState.Field.Avatar), editor.dirtyFields())
+        assertEquals("data:image/png;base64,AAAA", editor.ui.value.photoDataUrl)
+    }
 }

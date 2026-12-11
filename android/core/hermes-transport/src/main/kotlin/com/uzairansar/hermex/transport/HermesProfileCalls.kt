@@ -51,6 +51,66 @@ object HermesProfileCalls {
     }
 
     /**
+     * The avatar asset's wire name: the only asset Hermex reads (iOS `HermesCall.swift:651-654`).
+     */
+    const val AVATAR_ASSET = "avatar"
+
+    /**
+     * The largest `data:` a `profiles.set_asset` replace may carry (iOS `HermesCall.admit`,
+     * `:896-899`): base64 for the server's 2 MB decoded cap, with small data-URL headroom.
+     * Counted in UTF-8 bytes, as iOS counts `data.utf8.count`.
+     */
+    const val MAX_AVATAR_DATA_BYTES = 3_000_000
+
+    /** True when a replace of [data] meets iOS `HermesCall.admit` for `.profilesSetAsset`. */
+    fun isAvatarDataAdmissible(data: String): Boolean =
+        data.isNotEmpty() && data.toByteArray(Charsets.UTF_8).size <= MAX_AVATAR_DATA_BYTES
+
+    /** `profiles.set_asset` with an avatar `data:` URL (iOS `case .profilesSetAsset(let name, .replace(let data))`). */
+    fun setAvatar(name: String, data: String): JsonObject = buildJsonObject {
+        put("name", name)
+        put("asset", AVATAR_ASSET)
+        put("data", data)
+    }
+
+    /** `profiles.set_asset` clearing the avatar (iOS `case .profilesSetAsset(let name, .clear)`). */
+    fun clearAvatar(name: String): JsonObject = buildJsonObject {
+        put("name", name)
+        put("asset", AVATAR_ASSET)
+        put("clear", true)
+    }
+
+    /**
+     * The replace call as the transport sends it; a payload over the cap (or a blank name or
+     * data) is refused here rather than on the wire, the same guard iOS keeps in `admit()`.
+     */
+    fun setAvatarRequest(name: String, data: String): HermesHostRequest {
+        require(name.isNotEmpty() && isAvatarDataAdmissible(data)) {
+            "a profiles.set_asset this app must never send: name=$name bytes=${data.toByteArray(Charsets.UTF_8).size}"
+        }
+        return HermesHostRequest(HermesMethod.ProfilesSetAsset, setAvatar(name, data))
+    }
+
+    /** The clear call as the transport sends it; a blank name is refused here, as iOS keeps it. */
+    fun clearAvatarRequest(name: String): HermesHostRequest {
+        require(name.isNotEmpty()) { "profiles.set_asset needs a Profile name" }
+        return HermesHostRequest(HermesMethod.ProfilesSetAsset, clearAvatar(name))
+    }
+
+    /**
+     * A `profiles.set_asset` answer (iOS `BotProfileEditor.saveAvatar`, `:447`): only
+     * `{ok: true, asset: "avatar"}` means the host wrote the asset; anything else — a missing
+     * flag, another asset name, a non-object — writes nothing, so the look and the cached face
+     * must not move.
+     */
+    fun decodeAssetSet(result: JsonElement?): HermesAvatarAssetResult? {
+        val payload = result as? JsonObject ?: return null
+        if (payload["ok"].flag() != true) return null
+        val asset = payload.text("asset") ?: return null
+        return HermesAvatarAssetResult(asset = asset)
+    }
+
+    /**
      * A `profiles.describe` answer as the editor needs it (iOS `BotProfileDetails`). Every field
      * is optional on the wire: a missing `description` or `soul` reads as empty, a missing model
      * pair as no model, and a host that names another Profile yields null instead of a draft
@@ -318,6 +378,15 @@ data class HermesProfileApplied(
     val lookRevision: Int? = null,
 ) {
     fun applied(key: String): Boolean = key in fields
+}
+
+/** What a `profiles.set_asset` answer says landed (iOS `saveAvatar`'s `ok` + `asset` guard). */
+data class HermesAvatarAssetResult(
+    /** The asset the host wrote; `"avatar"` is the only one Hermex acknowledges. */
+    val asset: String,
+) {
+    /** True only for the avatar asset: any other name left the look and the cache untouched. */
+    val isAvatar: Boolean get() = asset == HermesProfileCalls.AVATAR_ASSET
 }
 
 private fun List<String>.toStringList(): JsonArray = JsonArray(map(::JsonPrimitive))
