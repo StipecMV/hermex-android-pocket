@@ -15,6 +15,8 @@ object HermesMethod {
     const val ProfilesDescribe = "profiles.describe"
     /** iOS `HermesCall.profilesConfigure`: the one persona write (description, soul, look). */
     const val ProfilesConfigure = "profiles.configure"
+    /** iOS `HermesCall.profilesSetAsset`: the avatar photo asset (`HermesCall.swift:651-654`). */
+    const val ProfilesSetAsset = "profiles.set_asset"
 
     const val SessionList = "session.list"
     const val SessionCreate = "session.create"
