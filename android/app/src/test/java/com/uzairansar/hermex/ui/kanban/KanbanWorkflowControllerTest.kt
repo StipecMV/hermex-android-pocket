@@ -196,6 +196,7 @@ class KanbanWorkflowControllerTest {
     private fun TestScope.harness(
         repository: FakeWorkflowDataSource,
         cards: List<KanbanCardSummary> = listOf(card("CARD-1", "todo")),
+        backend: KanbanBackend = KanbanBackend.Webui,
     ): Harness {
         val harness = Harness(snapshot(cards))
         harness.controller = KanbanWorkflowController(
@@ -240,6 +241,7 @@ class KanbanWorkflowControllerTest {
         }
         val detailResults = ArrayDeque<Result<KanbanCardDetailEnvelope>>()
         val statusCalls = mutableListOf<Pair<String, String>>()
+        val statusResults = mutableListOf<Triple<String, String, String?>>()
         var detailCalls = 0
         var removeCalls = 0
 
@@ -251,8 +253,14 @@ class KanbanWorkflowControllerTest {
             detailCalls += 1
             return detailResults.removeFirst().getOrThrow()
         }
-        override suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope {
+        override suspend fun setCardStatus(
+            cardId: String,
+            board: String,
+            status: String,
+            result: String?,
+        ): KanbanCardMutationEnvelope {
             statusCalls += cardId to status
+            statusResults += Triple(cardId, status, result)
             return statusLoader(cardId, status)
         }
         override suspend fun blockCard(cardId: String, board: String, reason: String?): KanbanCardMutationEnvelope {

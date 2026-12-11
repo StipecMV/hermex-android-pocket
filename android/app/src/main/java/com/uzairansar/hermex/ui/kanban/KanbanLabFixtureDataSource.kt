@@ -263,8 +263,12 @@ internal class KanbanLabFixtureDataSource(
         return KanbanCardMutationEnvelope(card = edited, readOnly = scenario == "read-only")
     }
 
-    override suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope =
-        updateStatus(cardId, board, status)
+    override suspend fun setCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String?,
+    ): KanbanCardMutationEnvelope = updateStatus(cardId, board, status)
 
     override suspend fun blockCard(
         cardId: String,

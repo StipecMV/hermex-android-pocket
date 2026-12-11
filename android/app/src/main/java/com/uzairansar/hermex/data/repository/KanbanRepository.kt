@@ -183,8 +183,13 @@ class KanbanRepository(
         validateMutationCard(it, expectedCardId = cardId)
     }
 
-    override suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope =
-        client.setKanbanCardStatus(cardId, board, status).also { envelope ->
+    override suspend fun setCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String?,
+    ): KanbanCardMutationEnvelope =
+        client.setKanbanCardStatus(cardId, board, status, result).also { envelope ->
             if (envelope.readOnly != true) {
                 validateMutationCard(envelope, expectedCardId = cardId)
                 if (envelope.card?.status?.trim() != status.trim()) throw KanbanContractViolation.MissingCardStatus
