@@ -616,12 +616,17 @@ class HermesApiClient(
             json.encodeToString(payload).toRequestBody(jsonMediaType),
         )
     }
-    suspend fun setKanbanCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope {
+    suspend fun setKanbanCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String? = null,
+    ): KanbanCardMutationEnvelope {
         require(status.trim().lowercase() != "running") { "Running status requires the dispatcher." }
         return request(
             Endpoint.KanbanCard(cardId, board),
             "PATCH",
-            json.encodeToString(KanbanStatusRequestBody(status)).toRequestBody(jsonMediaType),
+            json.encodeToString(KanbanStatusRequestBody(status, result)).toRequestBody(jsonMediaType),
         )
     }
     suspend fun blockKanbanCard(cardId: String, board: String, reason: String?): KanbanCardMutationEnvelope =

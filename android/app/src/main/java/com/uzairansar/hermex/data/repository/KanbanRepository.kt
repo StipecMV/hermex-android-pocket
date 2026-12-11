@@ -66,7 +66,12 @@ interface KanbanBrowseDataSource {
     suspend fun editCard(cardId: String, board: String, body: KanbanEditCardRequestBody): KanbanCardMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card editing is unavailable.")
 
-    suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope =
+    suspend fun setCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String? = null,
+    ): KanbanCardMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card workflow is unavailable.")
 
     suspend fun blockCard(cardId: String, board: String, reason: String?): KanbanCardMutationEnvelope =

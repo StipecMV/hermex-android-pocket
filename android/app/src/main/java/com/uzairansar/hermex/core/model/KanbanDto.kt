@@ -465,6 +465,11 @@ data class KanbanEditCardRequestBody(
 @Serializable
 data class KanbanStatusRequestBody(
     val status: String,
+    /**
+     * What was done, which a Hermes host needs to complete a Card outside Review (iOS
+     * `KanbanCardStatusRequest.result`, `Models/Kanban.swift:100`). webui never sends it.
+     */
+    val result: String? = null,
 )
 
 @Serializable
