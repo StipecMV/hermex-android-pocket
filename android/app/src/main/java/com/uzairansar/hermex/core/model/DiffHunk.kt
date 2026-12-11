@@ -9,6 +9,7 @@ data class DiffHunk(
     val patchCount: Int,
     val newStart: Int?,
     val newCount: Int?,
+    val wordDiffRanges: Map<Int, List<IntRange>> = emptyMap(),
 ) {
     val additions: Int get() = lines.count { it.kind == DiffLineKind.Addition }
     val deletions: Int get() = lines.count { it.kind == DiffLineKind.Deletion }
