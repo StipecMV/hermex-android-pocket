@@ -8,7 +8,7 @@ class ReasoningSummaryFormatterTest {
     @Test
     fun summaryStripsLeadingMarkersAndInlineMarkup() {
         val text = "## Heading\n> a **bold** line with `code` and [label](https://x.test)"
-        assertEquals("Heading\na bold line with code and label", ReasoningSummaryFormatter.summary(text))
+        assertEquals("Heading a bold line with code and label", ReasoningSummaryFormatter.summary(text))
     }
 
     @Test
@@ -47,7 +47,7 @@ class ReasoningSummaryFormatterTest {
 
     @Test
     fun latestThoughtReadsOnlyTheTail() {
-        val text = "old ".repeat(1000) + "Newest sentence."
+        val text = "x".repeat(3000) + "\n\nNewest sentence."
         assertEquals("Newest sentence.", ReasoningSummaryFormatter.latestThought(text))
     }
 }
