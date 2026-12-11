@@ -1126,6 +1126,7 @@ fun ChatRoute(
                         item("live-reasoning") {
                             ReasoningAccessoryCard(
                                 text = state.liveReasoning,
+                                isLive = true,
                                 startsExpanded = chatDisplaySettings.thinkingCardsStartExpanded,
                             )
                         }
@@ -4181,6 +4182,7 @@ private fun AssistantMessageRow(
             reasoningTexts.forEach { reasoningText ->
                 ReasoningAccessoryCard(
                     text = reasoningText,
+                    isLive = false,
                     startsExpanded = thinkingCardsStartExpanded,
                 )
             }
@@ -5366,16 +5368,14 @@ private fun CompressionReferenceMarkerCard(card: CompressionReferenceCard) {
 @Composable
 private fun ReasoningAccessoryCard(
     text: String,
+    isLive: Boolean,
     startsExpanded: Boolean = false,
 ) {
     val trimmed = text.trim()
     if (trimmed.isEmpty()) return
     var userToggledExpansion by remember { mutableStateOf<Boolean?>(null) }
     val expanded = userToggledExpansion ?: startsExpanded
-    val summary = trimmed
-        .replace('\n', ' ')
-        .trim()
-        .let { if (it.length <= 80) it else "${it.take(80)}..." }
+    val summary = if (isLive) ReasoningSummaryFormatter.latestThought(trimmed) else ReasoningSummaryFormatter.summary(trimmed)
 
     Column(
         modifier = Modifier
@@ -5403,7 +5403,7 @@ private fun ReasoningAccessoryCard(
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary),
             )
             Text(
-                localizedString("Thinking"),
+                localizedString(if (isLive) "Thinking" else "Thought"),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
