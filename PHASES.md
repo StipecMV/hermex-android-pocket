@@ -1360,3 +1360,5 @@ HermesMobile ...` clean (exit 0, re-verified this tick). Nothing to unblock. **N
 2.2.0 stays gated by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites,
 #62's checklist and F8 reaching done. Do not redo merged rows
 (#291/#292/#293/#294/#297/#298/#299/#300/#301/#296).
+
+**Tick 82 (2026-12-11 01:5x CET, job A):** 0 open PRs (nothing to merge; #302/#303/#304/#308/#309 merged in tick 81, master `9c2c5fcf`, clean tree). Spawned 5 children for #307 (screen focus), #306 (screen input tests), #295 (roster avatars), tester, architect — all five returned empty/malformed envelopes with **zero commits and zero PRs** (verified `git status`/`git log origin/master..HEAD` in every `wt-t82-*` and `wt-t81-295b` worktree: all clean at `9c2c5fcf`). So tick 82 shipped nothing; #307/#306/#305/#295 stay `status:todo`. `#225` S2 WIP (`issue/225-room-screen` 2a98ced9) and `#266` S2 remain unfinished. #275 unchanged (sealed-push acceptance open; never report fixed). Next: retry #307 + #306 + #295 slices, keep #225/#266 finish in queue, then #224 S4 / #53 sweep. Do not redo #291-#309 merged rows.
