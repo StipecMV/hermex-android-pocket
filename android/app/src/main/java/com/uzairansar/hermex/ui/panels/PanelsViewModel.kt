@@ -60,6 +60,40 @@ data class CronDeliverPickerOption(
     val isCustom: Boolean,
 )
 
+internal fun taskSkillsToggled(skillsText: String, name: String): String {
+    val target = name.trim()
+    if (target.isEmpty()) return skillsText
+    val current = skillsText
+        .split(',', '\n')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    val next = if (target in current) {
+        current.toMutableList().apply { remove(target) }
+    } else {
+        current + target
+    }
+    return next.joinToString(", ")
+}
+
+internal fun taskSkillsPickerRows(
+    skills: List<SkillSummary>,
+    selection: List<String>,
+): List<SkillSummary> {
+    val known = skills.mapNotNull { it.name?.trim()?.takeIf { name -> name.isNotEmpty() } }.toSet()
+    val missing = selection.filter { it !in known }
+    if (missing.isEmpty()) return skills
+    return missing.map { SkillSummary(name = it) } + skills
+}
+
+internal fun filterTaskSkills(skills: List<SkillSummary>, query: String): List<SkillSummary> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return skills
+    return skills.filter { skill ->
+        listOfNotNull(skill.name, skill.category, skill.description)
+            .any { it.contains(trimmed, ignoreCase = true) }
+    }
+}
+
 internal fun cronDeliverPickerOptions(
     serverOptions: List<CronDeliveryPlatform>?,
     currentValue: String,
@@ -112,6 +146,7 @@ data class PanelsUiState(
     val isLoadingCronOutput: Boolean = false,
     val pendingDeleteCron: CronJob? = null,
     val skills: List<SkillSummary> = emptyList(),
+    val isLoadingSkills: Boolean = false,
     val skillSearchText: String = "",
     val togglingSkillNames: Set<String> = emptySet(),
     val selectedSkillName: String? = null,
@@ -317,6 +352,33 @@ class PanelsViewModel(
                     _state.update { it.copy(isLoading = false) }
                 }
             }
+        }
+    }
+
+    fun refreshSkills() {
+        if (_state.value.isLoadingSkills) return
+        _state.update { it.copy(isLoadingSkills = true, refreshErrors = it.refreshErrors - "Skills") }
+        viewModelScope.launch {
+            runSuspendCatching { repository.skills() }
+                .onSuccess { skills ->
+                    _state.update {
+                        it.copy(
+                            skills = skills,
+                            isLoadingSkills = false,
+                            refreshErrors = it.refreshErrors - "Skills",
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) return@onFailure
+                    _state.update {
+                        it.copy(
+                            isLoadingSkills = false,
+                            refreshErrors = it.refreshErrors +
+                                ("Skills" to (error.message ?: "Could not load skills.")),
+                        )
+                    }
+                }
         }
     }
 
