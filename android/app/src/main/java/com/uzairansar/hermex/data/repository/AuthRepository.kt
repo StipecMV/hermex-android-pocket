@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
@@ -390,7 +389,7 @@ class AuthRepository(
             try {
                 // Best-effort like iOS `attemptBestEffortServerLogout` (#249): an unreachable or
                 // slow server must never block local sign-out, so the request is bounded.
-                withTimeoutOrNull(logoutTimeoutMillis) { client.logout() }
+                client.logout(timeoutMillis = logoutTimeoutMillis)
             } catch (error: CancellationException) {
                 cancellation = error
             } catch (_: Throwable) {

@@ -217,7 +217,16 @@ class HermesApiClient(
                 throw ApiError.Decoding(error)
             }
         }
-    suspend fun logout(): LoginResponse = post(Endpoint.Logout, EmptyBody())
+    /**
+     * `POST /api/logout`, bounded by [timeoutMillis] when given.
+     *
+     * iOS `attemptBestEffortServerLogout` cancels the logout *task* after `logoutTimeout`
+     * (`AuthManager.swift:706-725`). Cancelling the coroutine alone is not enough: the pending
+     * `awaitResponse()` only resumes after the body read, so a slow server would still block
+     * sign-out. OkHttp's `callTimeout` cancels the call itself, the same mechanism.
+     */
+    suspend fun logout(timeoutMillis: Long? = null): LoginResponse =
+        post(Endpoint.Logout, EmptyBody(), timeoutMillis = timeoutMillis)
     suspend fun sessions(includeArchived: Boolean = false, archivedLimit: Int? = null): SessionsResponse =
         get(Endpoint.Sessions(includeArchived, archivedLimit))
 
@@ -767,21 +776,33 @@ class HermesApiClient(
         body: Body,
         timeoutSeconds: Long? = null,
         bodyJson: Json = json,
-    ): Response = request(endpoint, "POST", bodyJson.encodeToString(body).toRequestBody(jsonMediaType), timeoutSeconds)
+        timeoutMillis: Long? = null,
+    ): Response = request(
+        endpoint = endpoint,
+        method = "POST",
+        encodedBody = bodyJson.encodeToString(body).toRequestBody(jsonMediaType),
+        timeoutSeconds = timeoutSeconds,
+        timeoutMillis = timeoutMillis,
+    )
 
     private suspend inline fun <reified Response : Any> request(
         endpoint: Endpoint,
         method: String,
         encodedBody: okhttp3.RequestBody?,
         timeoutSeconds: Long? = null,
+        timeoutMillis: Long? = null,
     ): Response {
         val builder = requestBuilder(endpoint)
             .method(method, encodedBody)
             .header("Accept", "application/json")
         val request = builder.build()
-        val callClient = timeoutSeconds?.let {
-            client.newBuilder().callTimeout(it.seconds.inWholeMilliseconds, java.util.concurrent.TimeUnit.MILLISECONDS).build()
-        } ?: client
+        val callClient = when {
+            timeoutMillis != null ->
+                client.newBuilder().callTimeout(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+            timeoutSeconds != null ->
+                client.newBuilder().callTimeout(timeoutSeconds * 1_000L, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+            else -> client
+        }
         return executeAndDecode(callClient.newCall(request))
     }
 
