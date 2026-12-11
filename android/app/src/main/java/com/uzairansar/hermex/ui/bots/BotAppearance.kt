@@ -53,6 +53,12 @@ data class BotAppearance(
     fun withExpression(expression: BotAvatarExpression): BotAppearance =
         copy(expression = expression.raw.takeIf { expression != BotAvatarExpression.Neutral })
 
+    /** iOS `selectAvatar`: a chosen photo makes the face custom and `imageKind = "photo"`. */
+    fun withPhoto(): BotAppearance = copy(custom = true, imageKind = PHOTO_KIND)
+
+    /** iOS `removeAvatar`: the drawn face returns (`imageKind = "shape"`), the photo is gone. */
+    fun withRemovedPhoto(): BotAppearance = copy(custom = true, imageKind = DRAWN_KIND)
+
     /** iOS `resetAppearance`: every key this slice owns goes back to Desktop's default. */
     fun reset(): BotAppearance = Default
 
@@ -66,8 +72,11 @@ data class BotAppearance(
     )
 
     companion object {
-        /** `imageKind` for a face this build drew; `photo` belongs to the asset slice. */
+        /** `imageKind` for a face this build drew. */
         const val DRAWN_KIND = "shape"
+
+        /** `imageKind` for an uploaded photo (`profiles.set_asset` carries the bytes). */
+        const val PHOTO_KIND = "photo"
 
         val Default = BotAppearance()
 

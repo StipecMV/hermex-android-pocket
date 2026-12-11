@@ -89,7 +89,7 @@ private fun botColor(id: String): Color {
  * does, without allocating the full-size bitmap. A payload Android cannot decode returns null and
  * the row keeps its letter tile — the same fallback iOS uses for a non-image asset.
  */
-private fun decodeThumbnail(bytes: ByteArray, maxPixelSize: Int): Bitmap? {
+internal fun decodeThumbnail(bytes: ByteArray, maxPixelSize: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

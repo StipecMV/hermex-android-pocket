@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -34,7 +35,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,20 +69,58 @@ internal fun BotAppearanceSection(
     onColor: (BotAvatarColor) -> Unit,
     onExpression: (BotAvatarExpression) -> Unit,
     onReset: () -> Unit,
+    photoDataUrl: String? = null,
+    onChoosePhoto: () -> Unit = {},
+    onRemovePhoto: () -> Unit = {},
 ) {
     val mark = BotAvatarMark.resolve(profile, appearance)
+    // iOS `identityHeader`: an uploaded photo replaces the drawn face; the mark is the fallback.
+    val photo = remember(photoDataUrl) { BotAvatarPolicy.parseDataUrl(photoDataUrl) }
+    val photoBitmap = remember(photo) {
+        photo?.let { decodeThumbnail(it.bytes, BotAvatarStore.MaxPixelSize) }
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotAvatarMarkView(
-            shape = mark.shape,
-            colorHex = mark.colorHex,
-            expression = appearance.expressionValue,
-            size = 96.dp,
-            modifier = Modifier.testTag("bot_appearance_preview"),
-        )
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .testTag("bot_appearance_photo"),
+            )
+        } else {
+            BotAvatarMarkView(
+                shape = mark.shape,
+                colorHex = mark.colorHex,
+                expression = appearance.expressionValue,
+                size = 96.dp,
+                modifier = Modifier.testTag("bot_appearance_preview"),
+            )
+        }
+
+        // iOS `photoMenu` on the hero avatar: choose a photo, and remove it while one is set.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HermexPillButton(
+                label = localizedString(if (photoBitmap != null) "Change Photo" else "Choose Photo"),
+                onClick = onChoosePhoto,
+                enabled = enabled,
+                modifier = Modifier.testTag("bot_appearance_choose_photo"),
+            )
+            if (photoBitmap != null) {
+                HermexPillButton(
+                    label = localizedString("Remove Photo"),
+                    onClick = onRemovePhoto,
+                    enabled = enabled,
+                    modifier = Modifier.testTag("bot_appearance_remove_photo"),
+                )
+            }
+        }
 
         BotAppearanceShapeRow(
             mark = mark,
