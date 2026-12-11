@@ -111,7 +111,9 @@ object BotRosterActions {
             mayEdit = mayEdit,
             mayDelete = mayDelete(bot, editing, live),
             pinVerb = if (bot.pinned) "Unpin" else "Pin",
-            hideVerb = if (bot.hidden) "Unhide" else if (bot.sectionId != null) "Hide" else "Hide bot",
+            // The menu names the bot form (iOS `organizeMenu` says \"Hide bot\");
+            // the trailing swipe's shorter \"Hide\"/\"Unhide\" is its own label.
+            hideVerb = if (bot.hidden) "Unhide" else "Hide bot",
             sections = sectionNames,
             inOwnSection = filed && sectionNames.any { it.id == bot.sectionId },
             filed = bot.sectionId != null,
