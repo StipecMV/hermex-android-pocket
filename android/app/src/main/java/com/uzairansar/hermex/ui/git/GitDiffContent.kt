@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +51,13 @@ fun HermexGitDiffContent(diff: GitDiffResponse) {
         diff.diff.isNullOrBlank() -> Text(localizedString("No changes."), style = MaterialTheme.typography.bodySmall)
         else -> {
             val hunks by produceState<List<DiffHunk>?>(initialValue = null, diff.diff) {
-                value = withContext(Dispatchers.Default) { DiffHunkParser.parse(diff.diff.orEmpty()) }
+                value = withContext(Dispatchers.Default) {
+                    val parsed = DiffHunkParser.parse(diff.diff.orEmpty())
+                    val annotations = parsed.map { ReviewWordDiff.annotate(it.lines) }
+                    parsed.mapIndexed { index, hunk ->
+                        hunk.copy(wordDiffRanges = annotations[index])
+                    }
+                }
             }
             val resolvedHunks = hunks
             if (resolvedHunks == null) {
@@ -99,7 +107,9 @@ fun HermexGitDiffContent(diff: GitDiffResponse) {
                         )
                         if (hunk.id !in collapsedHunks) {
                             val remaining = (MAX_RENDERED_DIFF_LINES - renderedLineCount).coerceAtLeast(0)
-                            hunk.lines.take(remaining).forEach { line -> HermexDiffLineRow(line) }
+                            hunk.lines.take(remaining).forEachIndexed { lineIndex, line ->
+                                HermexDiffLineRow(line, hunk.wordDiffRanges[lineIndex].orEmpty())
+                            }
                             renderedLineCount += minOf(hunk.lines.size, remaining)
                         }
                     }
@@ -145,7 +155,7 @@ private fun HermexDiffHunkHeader(
 private const val MAX_RENDERED_DIFF_LINES = 2_000
 
 @Composable
-private fun HermexDiffLineRow(line: DiffLine) {
+private fun HermexDiffLineRow(line: DiffLine, wordDiffRanges: List<IntRange> = emptyList()) {
     val rowColor = when (line.kind) {
         DiffLineKind.Addition -> Color(0xFF34C759).copy(alpha = 0.16f)
         DiffLineKind.Deletion -> Color(0xFFFF3B30).copy(alpha = 0.16f)
@@ -173,14 +183,42 @@ private fun HermexDiffLineRow(line: DiffLine) {
             color = MaterialTheme.colorScheme.secondary,
             maxLines = 1,
         )
-        Text(
-            text = line.text.ifEmpty { " " },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (line.kind == DiffLineKind.Context) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Visible,
-        )
+        if (wordDiffRanges.isEmpty()) {
+            Text(
+                text = line.text.ifEmpty { " " },
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (line.kind == DiffLineKind.Context) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Visible,
+            )
+        } else {
+            val highlightColor = when (line.kind) {
+                DiffLineKind.Addition -> Color(0xFF34C759).copy(alpha = 0.45f)
+                DiffLineKind.Deletion -> Color(0xFFFF3B30).copy(alpha = 0.45f)
+                DiffLineKind.Context -> Color.Transparent
+            }
+            val offset = ReviewWordDiff.contentOffset(line)
+            val annotated = buildAnnotatedString {
+                append(line.text.ifEmpty { " " })
+                wordDiffRanges.forEach { range ->
+                    val start = (offset + range.first).coerceIn(0, line.text.length)
+                    val end = (offset + range.last + 1).coerceIn(start, line.text.length)
+                    if (end > start) {
+                        addStyle(SpanStyle(background = highlightColor), start, end)
+                    }
+                }
+            }
+            Text(
+                text = annotated,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (line.kind == DiffLineKind.Context) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Visible,
+            )
+        }
     }
 }
