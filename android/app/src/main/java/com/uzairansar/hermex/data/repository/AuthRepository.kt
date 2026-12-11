@@ -63,6 +63,8 @@ class AuthRepository(
     private val probeClientFactory: (okhttp3.HttpUrl, List<CustomHeader>) -> HermesApiClient = { url, _ -> clientFactory(url) },
     private val cookieJar: PersistentCookieJar,
     private val clearCachedServer: suspend (String) -> Unit = {},
+    /** Bound on the best-effort server logout (iOS `AuthManager.logoutTimeout`). */
+    private val logoutTimeoutMillis: Long = DEFAULT_LOGOUT_TIMEOUT_MILLIS,
 ) {
     private val authGenerations = ConcurrentHashMap<String, AtomicLong>()
     private val accountSelectionGeneration = AtomicLong()
@@ -385,7 +387,9 @@ class AuthRepository(
             val client = clientFactory(server)
             var cancellation: CancellationException? = null
             try {
-                client.logout()
+                // Best-effort like iOS `attemptBestEffortServerLogout` (#249): an unreachable or
+                // slow server must never block local sign-out, so the request is bounded.
+                client.logout(timeoutMillis = logoutTimeoutMillis)
             } catch (error: CancellationException) {
                 cancellation = error
             } catch (_: Throwable) {
@@ -536,6 +540,9 @@ class AuthRepository(
         authGenerations.getOrPut(ServerRegistry.normalizedId(server)) { AtomicLong(0) }
 
     companion object {
+        /** iOS `AuthManager.logoutTimeout` defaults to five seconds. */
+        const val DEFAULT_LOGOUT_TIMEOUT_MILLIS = 5_000L
+
         fun normalizeServerUrl(input: String): okhttp3.HttpUrl {
             val trimmed = input.trim()
             val withScheme = if (trimmed.contains("://")) {
