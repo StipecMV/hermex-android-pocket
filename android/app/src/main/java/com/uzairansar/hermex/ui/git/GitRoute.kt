@@ -253,13 +253,11 @@ private fun PullRequestBar(
         )
         pullRequest.state?.let { state ->
             Text(
-                localizedString(
-                    when (state) {
-                        GitPullRequestState.OPEN -> "Open"
-                        GitPullRequestState.MERGED -> "Merged"
-                        GitPullRequestState.CLOSED -> "Closed"
-                    },
-                ),
+                when (state) {
+                    GitPullRequestState.OPEN -> localizedString("Open")
+                    GitPullRequestState.MERGED -> localizedString("Merged")
+                    GitPullRequestState.CLOSED -> localizedString("Closed")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )

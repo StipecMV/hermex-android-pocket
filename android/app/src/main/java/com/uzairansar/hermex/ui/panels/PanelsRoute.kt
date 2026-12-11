@@ -1083,7 +1083,7 @@ private fun CronRow(
                 HermexPillButton(localizedString("Details"), onDetails, enabled = !isMutating, filled = true)
                 HermexPillButton(localizedString("Edit"), onEdit, enabled = !isMutating)
                 HermexPillButton(localizedString("Run"), onRun, enabled = !isMutating)
-                HermexPillButton(localizedString(if (job.isPaused) "Resume" else "Pause"), onPauseResume, enabled = !isMutating)
+                HermexPillButton(if (job.isPaused) localizedString("Resume") else localizedString("Pause"), onPauseResume, enabled = !isMutating)
                 HermexPillButton(localizedString("Output"), onOutput, enabled = !isMutating)
                 HermexPillButton(localizedString("Delete"), onDelete, enabled = !isMutating)
             }
@@ -1167,7 +1167,7 @@ private fun TaskDetailSheet(
             ) {
                 HermexPillButton(localizedString("Refresh"), onRefreshOutput, enabled = !isLoadingOutput)
                 HermexPillButton(localizedString("Run Now"), onRun, enabled = !isMutating)
-                HermexPillButton(localizedString(if (job.isPaused) "Resume" else "Pause"), onPauseResume, enabled = !isMutating)
+                HermexPillButton(if (job.isPaused) localizedString("Resume") else localizedString("Pause"), onPauseResume, enabled = !isMutating)
                 HermexPillButton(localizedString("Edit"), onEdit, enabled = !isMutating)
                 HermexPillButton(localizedString("Delete"), onDelete, enabled = !isMutating)
                 HermexPillButton(localizedString("Done"), onDismiss, enabled = true, filled = true)
@@ -1578,7 +1578,7 @@ private fun TaskEditorDialog(
         shape = HermexGlassShape,
         containerColor = Color.Transparent,
         onDismissRequest = onDismiss,
-        title = { Text(localizedString(if (draft.isEditing) "Edit Task" else "New Task")) },
+        title = { Text(if (draft.isEditing) localizedString("Edit Task") else localizedString("New Task")) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1704,7 +1704,7 @@ private fun TaskEditorDialog(
                 onClick = onSave,
                 enabled = !isMutating && draft.prompt.isNotBlank() && draft.schedule.isNotBlank(),
             ) {
-                Text(localizedString(if (draft.isEditing) "Save" else "Create"))
+                Text(if (draft.isEditing) localizedString("Save") else localizedString("Create"))
             }
         },
         dismissButton = {

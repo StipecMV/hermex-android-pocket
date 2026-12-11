@@ -459,7 +459,7 @@ private fun EmptyWorkspace(query: String, currentPath: String?) {
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary),
         )
         Spacer(Modifier.height(18.dp))
-        Text(localizedString(if (query.isBlank()) "No Files" else "No Matches"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (query.isBlank()) localizedString("No Files") else localizedString("No Matches"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
             if (query.isBlank()) "" else localizedString("Try a different file name or path."),
             style = MaterialTheme.typography.bodySmall,
