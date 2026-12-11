@@ -1331,3 +1331,32 @@ sweeps, #302/#304 #161 slices, #303 #224 S3 — job A's, not gate items). Refere
 clean (exit 0). Nothing to unblock. **No decision needed**; 2.2.0 stays gated by #275's sealed-push
 acceptance, #113's hardware E2E, #53's expression sites, #62's checklist and F8 reaching done. Do
 not redo merged rows (#291/#292/#293/#294/#298/#299/#296).
+
+**Tick 81 (2026-12-11 01:22 CET, job B):** release gate — **queue empty, no release cut**. Every
+`done` row still carries its `released <tag>` marker (F0→1.1.3.1, F1→1.1.4, F2→1.1.4–1.1.9,
+F3→1.1.15 + wiring 1.1.20, F4/F5/F6→1.1.16 with F4 wiring 1.1.20, F7→1.1.17–v1.1.19); F8/F9 stay
+`in progress` and no sprint is closed (S2's #160, S3's #161/#162, S4's #157/#163 all `doing`; new
+F8 rows #305–#307 `status:todo`), so no phase and no sprint qualifies. Newest release stays
+`android-v1.1.20` (versionCode 51, APK + AAB, prerelease); `android/app/build.gradle.kts` is already
+`1.1.20`/51 and only the `android-v1.1.20` tag exists in the 1.1.2x range — no duplicate bump.
+**Master** `fd2bd878` == `origin/master` (fresh fetch this tick, clean tree); since tick 80 the merges
+**#300** (#53 expression sweep, `90ae38fc`), **#297** (branch-PR link, `dfede31d`) and **#301** (#53
+kanban sweep, `fd2bd878`) landed; Android CI on `fd2bd878` (run `48679134305`) was still
+`in_progress` at tick close, the two intermediate pushes were cancelled as superseded in the same
+concurrency group (expected), and the last completed code run `19bed3f1` (#294) = **success**, so
+nothing is red. **#275 still stands the 2.2.0 gate down, re-measured live at 01:22 CET:**
+`hermes-relay.service` is still PID 3471230 since 2026-12-11 00:11:19, `GET /healthz` 200, journal
+shows the new format (`POST -> 200`, one `/notify -> 404 unknown_install` naming path + peer; the
+400 flood never came back), and the state file still holds exactly one install with **zero devices**
+— the sealed-push acceptance (`message_ids`, which needs the S26 paired) is still outstanding, so
+#275 stays open with `priority:release-fix`; the attended-restart decision from ticks 71–76 is
+executed, no re-ask. Board: 18 open issues, all with a milestone; 0 closed issues carry a live
+`status:` label; dependency audit clean — #113 correctly `status:todo` (hardware E2E), #53/#62
+`status:todo` (#181 landed), #152 correctly blocked on dependency approval; #158/#146/#147/#181
+closed. Five open PRs, all draft + `MERGEABLE` (#302/#304 #161 slices, #303 #224 S3, #308 tick-81
+architect, #309 tick-81 tester — job A's, not gate items); #294/#297/#300/#301 are merged.
+Reference honest: `UPSTREAM_PARITY_TAG=v2.2.0`, `.codex-tmp/ios-2.2` describes `v2.2.0`, `diff -rq
+HermesMobile ...` clean (exit 0, re-verified this tick). Nothing to unblock. **No decision needed**;
+2.2.0 stays gated by #275's sealed-push acceptance, #113's hardware E2E, #53's expression sites,
+#62's checklist and F8 reaching done. Do not redo merged rows
+(#291/#292/#293/#294/#297/#298/#299/#300/#301/#296).
