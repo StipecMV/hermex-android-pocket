@@ -1,9 +1,15 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +21,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -45,7 +64,22 @@ import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 
 /**
- * The Bot Mode roster (iOS `BotsInboxView`, commit `2edc8166`). The gate is default-off, so
+ * The roster's row actions, as the caller draws them (iOS `organizeMenu` +
+ * swipe actions, `BotsInboxView.swift:397-435,613-671`). [pending] names the
+ * bots with a write in flight, so their rows offer nothing until the reply
+ * lands — the Compose twin of iOS's `editing` set. [onWrite] carries a
+ * [BotRosterWrite.Configure] to the caller's session;
+ * [onDeleteRequest] fires only when the caller declares it can carry the
+ * S4 delete.
+ */
+data class BotRowActionCallbacks(
+    val onWrite: (BotRosterWrite.Configure) -> Unit = {},
+    val onDeleteRequest: (String) -> Unit = {},
+    val pending: Set<String> = emptySet(),
+)
+
+/**
+ * The Bots roster (iOS `BotsInboxView`, commit `2edc8166`). The gate is default-off, so
  * this screen is reachable only from Settings' Preview card and the Sessions/Bots switch.
  *
  * The roster draws Desktop's organization (`BotsInboxView.swift:229-256,360-384`): pinned bots
@@ -59,10 +93,19 @@ import com.uzairansar.hermex.ui.theme.HermexIconButton
  * activity the user has just read. [returnedFrom] names the bot the user opened last; the
  * refreshed roster marks its activity seen once and the route clears the latch.
  *
- * A long press is the roster's other action, exactly where iOS puts its row menu: `Edit` opens
- * that bot's persona editor (`BotsInboxView.swift:622-628`). It is offered only when
- * [canEditBots] — a host with no gateway has no `profiles.configure` to carry the save, so the
- * row shows no action it could not keep.
+ * A long press opens the row's menu where iOS puts it (`organizeMenu`, `:613-671`):
+ * Edit, Pin/Unpin, Hide/Unhide, Move to Section, Duplicate, and Delete where the
+ * caller can carry it. Swipes mirror the menu's reversible writes (leading
+ * Pin/Unpin; trailing Hide/Unhide then Delete), never full-swipe. The write
+ * decisions are [BotRosterActions]'s; this screen only draws them.
+ *
+ * Edit is offered only when [canEditBots] — a host with no gateway has no
+ * `profiles.configure` to carry the save, so the row shows no action it could not keep.
+ *
+ * The Delete confirmation is iOS's (`:698-706`): "Delete Bot", "Hide Instead",
+ * "Cancel". Android has no delete endpoint yet (#224 S4), so [deleteAvailable]
+ * is false at the only production call site and the menu hides Delete; the
+ * copy and the Hide-Instead path still ship so S4 only flips the flag.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -80,6 +123,19 @@ fun BotsPreviewScreen(
     /** True when the host carries `profiles.describe`/`configure` (a dashboard's gateway). */
     canEditBots: Boolean = false,
     onEditBot: (BotSummary) -> Unit = {},
+    /** The row actions' write/delete seams; see [BotRowActionCallbacks]. */
+    rowActions: BotRowActionCallbacks = BotRowActionCallbacks(),
+    /** True only when the caller can carry `DELETE /api/profiles/{name}` (S4). */
+    deleteAvailable: Boolean = false,
+    /** One-line notice after a roster write or a refused duplicate (iOS `notice`). */
+    notice: String? = null,
+    /** The bot the Duplicate sheet creates from; null when no sheet is open. */
+    duplicateSource: BotSummary? = null,
+    onDuplicateSheetOpen: (BotSummary) -> Unit = {},
+    onDuplicateSheetDismiss: () -> Unit = {},
+    onDuplicateConfirm: (BotDuplicatePrefill, String) -> Unit = { _, _ -> },
+    /** True while a duplicate create is in flight. */
+    isDuplicating: Boolean = false,
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -88,8 +144,16 @@ fun BotsPreviewScreen(
     // Session-only, like iOS's `showsHidden`: neither a reveal nor a search outlives the screen.
     var showsHidden by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // The bot whose row menu is open, and the bot the Delete confirmation
+    // names (iOS `deleting`, BotsInboxView.swift:31).
+    var menuBotId by remember { mutableStateOf<String?>(null) }
+    var deletingBot by remember { mutableStateOf<BotSummary?>(null) }
+    // The bot a "New Section" alert is filing, with the name being typed.
+    var filingBot by remember { mutableStateOf<BotSummary?>(null) }
+    var newSectionName by remember { mutableStateOf("") }
     val rows = remember(bots, query, showsHidden) { BotRosterLayout.rows(bots, query, showsHidden) }
     val sections = remember(bots, showsHidden) { BotRosterLayout.sections(bots, showsHidden) }
+    val sectionNames = remember(bots) { BotRosterLayout.sectionNames(bots) }
     val hiddenCount = remember(bots) { BotRosterLayout.hiddenCount(bots) }
     val isSearching = query.isNotEmpty()
     val headed = sections.any { it.name != null }
@@ -196,6 +260,18 @@ fun BotsPreviewScreen(
                         onOpen = { onOpenBot(bot) },
                         canEdit = canEditBots,
                         onEdit = { onEditBot(bot) },
+                        actions = BotRosterActions.actions(bot, rowActions.pending, live = canEditBots, sectionNames),
+                        menuOpen = menuBotId == bot.id,
+                        onMenuOpen = { menuBotId = bot.id },
+                        onMenuDismiss = { menuBotId = null },
+                        onWrite = rowActions.onWrite,
+                        onDuplicate = { onDuplicateSheetOpen(bot) },
+                        onDeleteRequest = { deletingBot = bot },
+                        deleteAvailable = deleteAvailable,
+                        onNewSection = { candidate ->
+                            newSectionName = ""
+                            filingBot = candidate
+                        },
                     )
                 }
             }
@@ -237,6 +313,18 @@ fun BotsPreviewScreen(
                         onOpen = { onOpenBot(bot) },
                         canEdit = canEditBots,
                         onEdit = { onEditBot(bot) },
+                        actions = BotRosterActions.actions(bot, rowActions.pending, live = canEditBots, sectionNames),
+                        menuOpen = menuBotId == bot.id,
+                        onMenuOpen = { menuBotId = bot.id },
+                        onMenuDismiss = { menuBotId = null },
+                        onWrite = rowActions.onWrite,
+                        onDuplicate = { onDuplicateSheetOpen(bot) },
+                        onDeleteRequest = { deletingBot = bot },
+                        deleteAvailable = deleteAvailable,
+                        onNewSection = { candidate ->
+                            newSectionName = ""
+                            filingBot = candidate
+                        },
                     )
                 }
             }
@@ -262,6 +350,186 @@ fun BotsPreviewScreen(
                 }
             }
         }
+    }
+    // The write's notice (iOS `notice`): one line under the list, dismissed by
+    // tapping it. The caller sets it; this screen owns only drawing it.
+    if (notice != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("bots_notice"),
+        ) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    // Delete's confirmation (iOS `:698-706`): Delete Bot, Hide Instead, Cancel.
+    // Shown only when the caller can carry the delete; "Hide Instead" goes
+    // through the same look write as the menu's Hide, so it works today.
+    deletingBot?.let { victim ->
+        AlertDialog(
+            onDismissRequest = { deletingBot = null },
+            title = { Text(localizedString("Delete “%@”?", victim.name)) },
+            text = {
+                Text(
+                    localizedString(
+                        "Deletes this bot’s Profile on %@: its instructions, settings, skills, saved keys and chat history. Drafts on this phone are removed too. This cannot be undone. Hiding keeps everything and only removes it from the list.",
+                        localizedString("Hermes"),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingBot = null
+                        rowActions.onDeleteRequest(victim.id)
+                    },
+                ) {
+                    Text(localizedString("Delete Bot"))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            deletingBot = null
+                            rowActions.onWrite(BotRosterActions.hideInstead(victim))
+                        },
+                    ) {
+                        Text(localizedString("Hide Instead"))
+                    }
+                    TextButton(onClick = { deletingBot = null }) {
+                        Text(localizedString("Cancel"))
+                    }
+                }
+            },
+        )
+    }
+    // "New Section" (iOS `:727-740`): a blank name writes nothing, an exact
+    // match joins that section — both guards live in BotRosterActions.
+    filingBot?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { filingBot = null },
+            title = { Text(localizedString("New Section")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newSectionName,
+                        onValueChange = { newSectionName = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bots_new_section_name"),
+                        label = { Text(localizedString("Section name")) },
+                        singleLine = true,
+                    )
+                    Text(
+                        localizedString("Move “%@” into a new section.", candidate.name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newSectionName.isNotBlank(),
+                    onClick = {
+                        filingBot = null
+                        BotRosterActions.moveToNewSection(
+                            candidate,
+                            newSectionName,
+                            sectionNames,
+                            newSectionId(),
+                        )?.let(rowActions.onWrite)
+                    },
+                ) {
+                    Text(localizedString("Move"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { filingBot = null }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+        )
+    }
+    // Duplicate's prefilled sheet (iOS `BotCreateView(creator: .duplicate)`):
+    // the title field opens with "<name> copy", the role with the source's
+    // description, and the fact-line names what the host clones. The create
+    // itself is the caller's seam (S4 carries the full BotCreator).
+    duplicateSource?.let { source ->
+        val prefill = remember(source.id) { BotDuplicate.prefill(source) }
+        var title by remember(source.id) { mutableStateOf(prefill.title) }
+        val rosterIds = remember(bots) { bots.map { it.id }.toSet() }
+        val problem = BotDuplicate.nameProblem(title, rosterIds)
+        val slug = BotDuplicate.slug(title)
+        AlertDialog(
+            onDismissRequest = onDuplicateSheetDismiss,
+            title = { Text(localizedString("Duplicate Bot")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bots_duplicate_title"),
+                        label = { Text(localizedString("Name your bot")) },
+                        singleLine = true,
+                        enabled = !isDuplicating,
+                        isError = problem != null,
+                        supportingText = {
+                            when {
+                                problem != null -> Text(localizedString(problem, slug ?: title.trim()))
+                                slug != null -> Text(slug)
+                                else -> null
+                            }
+                        },
+                    )
+                    prefill.role?.let { role ->
+                        Text(
+                            role,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        localizedString(
+                            "Copies %@’s instructions, settings and skills. Its chat stays with the original.",
+                            source.name,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = BotDuplicate.canCreate(title, rosterIds) && !isDuplicating,
+                    onClick = { onDuplicateConfirm(prefill, title.trim()) },
+                ) {
+                    if (isDuplicating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(localizedString("Duplicate"))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDuplicateSheetDismiss,
+                    enabled = !isDuplicating,
+                ) {
+                    Text(localizedString("Close"))
+                }
+            },
+        )
     }
 }
 
@@ -349,8 +617,19 @@ private fun BotHeroTile(
  * unread row carries a dot the way the inbox does, keyed on the canonical chat's last activity;
  * a hidden row is dimmed to 50 %, as iOS draws it (`BotsInboxView.swift:381`).
  *
- * A tap opens the bot's chat; a long press is `Edit` (iOS's `organizeMenu` Edit item), offered
- * only when the host can carry the persona write.
+ * A tap opens the bot's chat. The row's actions (iOS `:397-435,613-671`):
+ *
+ *  - long press opens [BotRowActionsMenu] (Edit, Pin/Unpin, Hide/Unhide,
+ *    Move to Section, Duplicate, Delete where carried). Edit is offered
+ *    only when [canEdit] — a host with no gateway has no
+ *    `profiles.configure` to carry it, so the row shows no action it could
+ *    not keep;
+ *  - swipes mirror the reversible writes: leading Pin/Unpin, trailing
+ *    Hide/Unhide then Delete — never full-swipe, because Delete confirms
+ *    and Pin is a server write, so nothing fires from a flick.
+ *
+ * While a write for this bot is in flight ([BotRowActions.mayEdit] false)
+ * the menu items and swipe actions are inert, as iOS disables them.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -362,46 +641,382 @@ private fun BotRow(
     onOpen: () -> Unit,
     canEdit: Boolean,
     onEdit: () -> Unit,
+    actions: BotRowActions,
+    menuOpen: Boolean,
+    onMenuOpen: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onWrite: (BotRosterWrite.Configure) -> Unit,
+    onDuplicate: () -> Unit,
+    onDeleteRequest: () -> Unit,
+    deleteAvailable: Boolean,
+    onNewSection: (BotSummary) -> Unit,
 ) {
     val unreadLabel = localizedString("Unread")
-    val editLabel = localizedString("Edit")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (dimmed) 0.5f else 1f)
-            .combinedClickable(
-                onLongClickLabel = editLabel.takeIf { canEdit },
-                onLongClick = if (canEdit) onEdit else null,
-                onClick = onOpen,
-            )
-            .padding(vertical = 10.dp)
-            .testTag("bot_row_${bot.id}"),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    BotRowSwipeContainer(
+        bot = bot,
+        actions = actions,
+        canSwipe = canEdit,
+        deleteAvailable = deleteAvailable,
+        onPinToggle = { onWrite(BotRosterActions.setPinned(bot, pinned = !bot.pinned)) },
+        onHideToggle = { onWrite(BotRosterActions.setHidden(bot, hidden = !bot.hidden)) },
+        onDeleteRequest = onDeleteRequest,
     ) {
-        BotAvatarTile(bot = bot, avatar = avatar)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (dimmed) 0.5f else 1f)
+                    .combinedClickable(
+                        onLongClickLabel = localizedString("Edit").takeIf { canEdit },
+                        onLongClick = if (canEdit) onMenuOpen else null,
+                        onClick = onOpen,
+                    )
+                    .padding(vertical = 10.dp)
+                    .testTag("bot_row_${bot.id}"),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BotAvatarTile(bot = bot, avatar = avatar)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        bot.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        bot.description ?: bot.id,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isUnread) {
+                    BotUnreadDot(unreadLabel)
+                }
+            }
+            if (menuOpen) {
+                BotRowActionsMenu(
+                    bot = bot,
+                    actions = actions,
+                    canEdit = canEdit,
+                    deleteAvailable = deleteAvailable,
+                    onDismiss = onMenuDismiss,
+                    onEdit = {
+                        onMenuDismiss()
+                        onEdit()
+                    },
+                    onWrite = { write ->
+                        onMenuDismiss()
+                        onWrite(write)
+                    },
+                    onDuplicate = {
+                        onMenuDismiss()
+                        onDuplicate()
+                    },
+                    onDelete = {
+                        onMenuDismiss()
+                        onDeleteRequest()
+                    },
+                    onNewSection = {
+                        onMenuDismiss()
+                        onNewSection(bot)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The long-press menu (iOS `organizeMenu`, `BotsInboxView.swift:613-671`):
+ * Edit, Pin/Unpin, Hide bot/Unhide, Move to Section (the bot's own section
+ * inert, New Section..., Remove from Section only while filed), Duplicate,
+ * and Delete where the caller can carry it. Screen is iOS's display entry
+ * and has no Android counterpart in the roster, so it is not drawn.
+ */
+@Composable
+private fun BotRowActionsMenu(
+    bot: BotSummary,
+    actions: BotRowActions,
+    canEdit: Boolean,
+    deleteAvailable: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onWrite: (BotRosterWrite.Configure) -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onNewSection: () -> Unit,
+) {
+    var sectionMenuOpen by remember(bot.id) { mutableStateOf(false) }
+    DropdownMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("bot_row_menu_${bot.id}"),
+    ) {
+        if (canEdit) {
+            DropdownMenuItem(
+                text = { Text(localizedString("Edit")) },
+                enabled = actions.mayEdit,
+                onClick = onEdit,
+                modifier = Modifier.testTag("bot_row_menu_edit_${bot.id}"),
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(localizedString(actions.pinVerb)) },
+            enabled = actions.mayEdit,
+            onClick = { onWrite(BotRosterActions.setPinned(bot, pinned = !bot.pinned)) },
+            modifier = Modifier.testTag("bot_row_menu_pin_${bot.id}"),
+        )
+        DropdownMenuItem(
+            text = { Text(localizedString(actions.hideVerb)) },
+            enabled = actions.mayEdit,
+            onClick = { onWrite(BotRosterActions.setHidden(bot, hidden = !bot.hidden)) },
+            modifier = Modifier.testTag("bot_row_menu_hide_${bot.id}"),
+        )
+        // Move to Section: every named section (the bot's own inert), then
+        // New Section..., and Remove only while filed (iOS `:645-671`).
+        Box {
+            DropdownMenuItem(
+                text = { Text(localizedString("Move to Section")) },
+                enabled = actions.mayEdit,
+                onClick = { sectionMenuOpen = true },
+                modifier = Modifier.testTag("bot_row_menu_section_${bot.id}"),
+            )
+            DropdownMenu(
+                expanded = sectionMenuOpen,
+                onDismissRequest = { sectionMenuOpen = false },
+            ) {
+                actions.sections.forEach { section ->
+                    val own = section.id == bot.sectionId && bot.sectionName != null
+                    DropdownMenuItem(
+                        // A Desktop name is the user's own text, never a catalog key.
+                        text = { Text(section.name) },
+                        enabled = actions.mayEdit && !own,
+                        onClick = {
+                            sectionMenuOpen = false
+                            BotRosterActions.moveToSection(bot, section)?.let(onWrite)
+                        },
+                        modifier = Modifier.testTag("bot_row_menu_section_${section.id}_${bot.id}"),
+                    )
+                }
+                if (actions.sections.isNotEmpty()) {
+                    HorizontalDivider()
+                }
+                DropdownMenuItem(
+                    text = { Text(localizedString("New Section...")) },
+                    enabled = actions.mayEdit,
+                    onClick = {
+                        sectionMenuOpen = false
+                        onNewSection()
+                    },
+                    modifier = Modifier.testTag("bot_row_menu_new_section_${bot.id}"),
+                )
+                if (actions.filed) {
+                    DropdownMenuItem(
+                        text = { Text(localizedString("Remove from Section")) },
+                        enabled = actions.mayEdit,
+                        onClick = { onWrite(BotRosterActions.removeFromSection(bot)) },
+                        modifier = Modifier.testTag("bot_row_menu_remove_section_${bot.id}"),
+                    )
+                }
+            }
+        }
+        DropdownMenuItem(
+            text = { Text(localizedString("Duplicate")) },
+            enabled = actions.mayEdit,
+            onClick = onDuplicate,
+            modifier = Modifier.testTag("bot_row_menu_duplicate_${bot.id}"),
+        )
+        if (deleteAvailable && actions.mayDelete) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        localizedString("Delete"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+                onClick = onDelete,
+                modifier = Modifier.testTag("bot_row_menu_delete_${bot.id}"),
+            )
+        }
+    }
+}
+
+/** Desktop's section id format (`BotInbox.swift:596-601`). */
+private fun newSectionId(): String {
+    val alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+    val millis = System.currentTimeMillis().toString(36)
+    val suffix = buildString(5) {
+        repeat(5) { append(alphabet[kotlin.random.Random.nextInt(alphabet.length)]) }
+    }
+    return "sec-$millis-$suffix"
+}
+
+/**
+ * The roster row's swipes (iOS `BotsInboxView.swift:397-435`): leading
+ * Pin/Unpin, trailing Hide/Unhide then Delete — Hide sits at the edge and
+ * Delete behind it, so the first thing a short swipe reaches is the
+ * reversible one. Never full-swipe: Delete confirms and Pin is a server
+ * write, so nothing fires from a flick. Android has no swipe-actions
+ * primitive, so this is the same draggable-translation pattern
+ * `SessionSwipeContainer` uses, extended to both edges.
+ *
+ * Disabled while the bot may not be edited (no gateway, or a write for it
+ * is already in flight), exactly where iOS disables its buttons.
+ */
+@Composable
+private fun BotRowSwipeContainer(
+    bot: BotSummary,
+    actions: BotRowActions,
+    canSwipe: Boolean,
+    deleteAvailable: Boolean,
+    onPinToggle: () -> Unit,
+    onHideToggle: () -> Unit,
+    onDeleteRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val enabled = canSwipe && actions.mayEdit
+    val revealWidthPx = with(LocalDensity.current) { 168.dp.toPx() }
+    val viewConfiguration = LocalViewConfiguration.current
+    val swipeViewConfiguration = remember(viewConfiguration) {
+        object : ViewConfiguration by viewConfiguration {
+            override val touchSlop: Float = viewConfiguration.touchSlop * 0.55f
+        }
+    }
+    var offsetPx by remember(bot.id) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(enabled) {
+        if (!enabled) offsetPx = 0f
+    }
+
+    CompositionLocalProvider(LocalViewConfiguration provides swipeViewConfiguration) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (offsetPx > 0.5f) {
+                Row(
+                    modifier = Modifier.matchParentSize(),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BotSwipeAction(
+                        label = localizedString(actions.pinVerb),
+                        color = Color(0xFFFF9500),
+                        testTag = "bot_swipe_pin_${bot.id}",
+                        onClick = {
+                            offsetPx = 0f
+                            onPinToggle()
+                        },
+                    )
+                }
+            }
+            if (offsetPx < -0.5f) {
+                Row(
+                    modifier = Modifier.matchParentSize(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (deleteAvailable && actions.mayDelete) {
+                        BotSwipeAction(
+                            label = localizedString("Delete"),
+                            color = Color(0xFFFF3B30),
+                            testTag = "bot_swipe_delete_${bot.id}",
+                            onClick = {
+                                offsetPx = 0f
+                                onDeleteRequest()
+                            },
+                        )
+                    }
+                    BotSwipeAction(
+                        label = localizedString(if (bot.hidden) "Unhide" else "Hide"),
+                        color = Color(0xFF8E8E93),
+                        testTag = "bot_swipe_hide_${bot.id}",
+                        onClick = {
+                            offsetPx = 0f
+                            onHideToggle()
+                        },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { translationX = offsetPx }
+                    .draggable(
+                        enabled = enabled,
+                        orientation = Orientation.Horizontal,
+                        state = rememberDraggableState { delta ->
+                            offsetPx = (offsetPx + delta).coerceIn(-revealWidthPx, revealWidthPx)
+                        },
+                        onDragStopped = { velocity ->
+                            val targetOffset = when {
+                                velocity < -250f -> -revealWidthPx
+                                velocity > 250f -> revealWidthPx
+                                offsetPx <= -revealWidthPx * 0.18f -> -revealWidthPx
+                                offsetPx >= revealWidthPx * 0.18f -> revealWidthPx
+                                else -> 0f
+                            }
+                            animate(
+                                initialValue = offsetPx,
+                                targetValue = targetOffset,
+                                initialVelocity = velocity,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium,
+                                ),
+                            ) { value, _ ->
+                                offsetPx = value
+                            }
+                        },
+                    ),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+/** One swipe-revealed action: a coloured circle over its label (iOS tinted button). */
+@Composable
+private fun BotSwipeAction(
+    label: String,
+    color: Color,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(color)
+                .testTag("${testTag}_circle"),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
-                bot.name,
-                style = MaterialTheme.typography.bodyLarge,
+                label.take(1),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                bot.description ?: bot.id,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
-        if (isUnread) {
-            BotUnreadDot(unreadLabel)
-        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
     }
 }
 
