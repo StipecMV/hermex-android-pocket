@@ -9,6 +9,7 @@ import com.uzairansar.hermex.core.model.GitCommitResponse
 import com.uzairansar.hermex.core.model.GitDiffResponse
 import com.uzairansar.hermex.core.model.GitFileChange
 import com.uzairansar.hermex.core.model.GitMutationResponse
+import com.uzairansar.hermex.core.model.GitPullRequest
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -70,12 +71,21 @@ data class GitUiState(
     val pendingDiscardDeletesFiles: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
-)
+    /** The last pull-request answer (#1391); shown only via [visiblePullRequest]'s branch gate. */
+    val pullRequest: GitPullRequest? = null,
+    /** The branch [pullRequest] was read on; a switch drops the link at once (iOS parity). */
+    val pullRequestBranch: String? = null,
+) {
+    /** The current branch's pull request; nil when read on another branch (iOS `pullRequest`). */
+    val visiblePullRequest: GitPullRequest?
+        get() = if (pullRequestBranch != null && pullRequestBranch == branch) pullRequest else null
+}
 
 class GitViewModel(
     private val sessionId: String,
     private val repository: GitRepository,
     private val savedStateHandle: SavedStateHandle? = null,
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _state = MutableStateFlow(
         GitUiState(
@@ -92,6 +102,12 @@ class GitViewModel(
     private var diffJob: Job? = null
     private var refreshJob: Job? = null
     private var refreshGeneration = 0L
+    // Pull request (#1391), mirroring iOS `GitWorkspaceViewModel.refreshPullRequest`:
+    // 60s freshness, one read in flight, a generation so only the latest read lands.
+    private var pullRequestJob: Job? = null
+    private var pullRequestGeneration = 0L
+    private var pullRequestFreshUntilMs: Long = 0L
+    private var pullRequestReadsSuspended = false
 
     init {
         refresh()
@@ -143,12 +159,71 @@ class GitViewModel(
                             ?.let { path -> files.firstOrNull { it.serverPath() == path } }
                             ?.let(::selectFile)
                     }
+                    // A branch switch can change the PR; the first load reads it (iOS force after switch).
+                    val branchChanged = _state.value.pullRequestBranch != null && _state.value.pullRequestBranch != current
+                    refreshPullRequest(force = branchChanged)
+                    if (_state.value.pullRequestBranch == null) refreshPullRequest()
                 }
                 .onFailure { error ->
                     if (error is CancellationException || generation != refreshGeneration) return@onFailure
                     _state.update { it.copy(isLoading = false, error = error.friendlyGitMessage("Could not load git status.")) }
                 }
         }
+    }
+
+    /**
+     * Reads the branch's pull request in the background, apart from status/branches, mirroring
+     * iOS `refreshPullRequest(force:)`: without `force` a read in flight or one from the last
+     * [PULL_REQUEST_FRESHNESS_MS] stands; `force` re-reads after a branch switch or a push.
+     * Repository root comes from the webui `git-info` repo path; a blank root, out-of-screen
+     * suspension, or a failed read shows no link. The answer belongs to the branch read on.
+     */
+    fun refreshPullRequest(force: Boolean = false) {
+        if (pullRequestReadsSuspended) return
+        val branch = _state.value.branch ?: return
+        if (!force) {
+            if (pullRequestJob?.isActive == true) return
+            if (nowMs() < pullRequestFreshUntilMs && _state.value.pullRequestBranch == branch) return
+        }
+        pullRequestJob?.cancel()
+        val generation = ++pullRequestGeneration
+        pullRequestJob = viewModelScope.launch {
+            val root = runSuspendCatching { repository.info(sessionId) }.getOrNull()
+                ?.repo?.trim()?.takeIf { it.isNotEmpty() }
+            val pullRequest = if (root == null) null else repository.pullRequest(root)
+            if (generation != pullRequestGeneration) return@launch
+            pullRequestJob = null
+            pullRequestFreshUntilMs = nowMs() + PULL_REQUEST_FRESHNESS_MS
+            _state.update { it.copy(pullRequest = pullRequest, pullRequestBranch = branch) }
+        }
+    }
+
+    /**
+     * Stops a read still out so its answer never lands, and starts none until
+     * [resumePullRequestReads]; the last answer stands (iOS `suspendPullRequestReads`, at
+     * `onCleared`/off-screen granularity this screen's lifecycle offers).
+     */
+    fun suspendPullRequestReads() {
+        pullRequestReadsSuspended = true
+        pullRequestFreshUntilMs = 0L
+        pullRequestJob?.cancel()
+        pullRequestJob = null
+        pullRequestGeneration++
+    }
+
+    /** Lets reads start again once the Git screen is back (iOS `resumePullRequestReads`). */
+    fun resumePullRequestReads() {
+        pullRequestReadsSuspended = false
+    }
+
+    /** Copy Link feedback: iOS copies to the pasteboard silently; the screen shows "Copied". */
+    fun notePullRequestLinkCopied() {
+        _state.update { it.copy(notice = "Copied") }
+    }
+
+    override fun onCleared() {
+        suspendPullRequestReads()
+        super.onCleared()
     }
 
     fun updateNewBranchName(value: String) {
@@ -441,6 +516,8 @@ class GitViewModel(
                     )
                 }
                 savedStateHandle?.set(SAVED_COMMIT_MESSAGE, "")
+                // Commit & push can create the branch's PR (iOS force after push).
+                if (shouldPush && pushError == null) refreshPullRequest(force = true)
                 refresh(clearNotice = false, clearError = false)
             }.onFailure { error ->
                 _state.update { it.copy(isMutating = false, error = error.friendlyGitMessage("Could not commit changes.")) }
@@ -511,6 +588,8 @@ class GitViewModel(
                     val responseError = response.failureMessage("The server rejected this git action.")
                     if (responseError == null) {
                         _state.update { it.copy(isMutating = false, notice = response.message ?: success, diff = null) }
+                        // A push can create/update the branch's PR (iOS force after push).
+                        if (success == "Pushed") refreshPullRequest(force = true)
                         refresh(clearNotice = false)
                     } else {
                         _state.update { it.copy(isMutating = false, error = responseError) }
@@ -578,6 +657,8 @@ class GitViewModel(
         const val SAVED_COMMIT_MESSAGE = "git_commit_message"
         const val SAVED_NEW_BRANCH_NAME = "git_new_branch_name"
         const val SAVED_PUSH_AFTER_COMMIT = "git_push_after_commit"
+        /** How long a pull-request read stands before opening again reads it (iOS 60s). */
+        const val PULL_REQUEST_FRESHNESS_MS = 60_000L
     }
 }
 
