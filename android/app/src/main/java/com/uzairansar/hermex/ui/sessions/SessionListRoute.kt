@@ -113,6 +113,8 @@ import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.ui.bots.BotDuplicate
+import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
 import com.uzairansar.hermex.ui.bots.BotModeGate
 import com.uzairansar.hermex.ui.bots.BotModelCatalog
 import com.uzairansar.hermex.ui.bots.BotModelEditor
@@ -120,8 +122,14 @@ import com.uzairansar.hermex.ui.bots.BotModelSheet
 import com.uzairansar.hermex.ui.bots.BotProfileEditorSheet
 import com.uzairansar.hermex.ui.bots.BotProfileSeed
 import com.uzairansar.hermex.ui.bots.BotRoster
+import com.uzairansar.hermex.ui.bots.BotRosterActions
+import com.uzairansar.hermex.ui.bots.BotRosterWrite
+import com.uzairansar.hermex.ui.bots.BotRosterWriteOutcome
+import com.uzairansar.hermex.ui.bots.BotRowActionCallbacks
+import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
 import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
+import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
@@ -236,6 +244,81 @@ fun SessionListRoute(
     var editingBotModelId by rememberSaveable { mutableStateOf<String?>(null) }
     // A webui has no `/api/ws`, so there is no `profiles.configure` to carry a persona save.
     val canEditBots = remember(loggedIn.server) { container.canEditBotProfiles(loggedIn.server) }
+    // The roster row actions' state (#224 S3), iOS `BotInbox.editing`/`notice`:
+    // `pendingRosterWrites` names the bots with a write in flight (their rows
+    // offer nothing until the reply lands), and `rosterNotice` is the one line
+    // a write leaves behind. The writes ride one roster-scoped socket session —
+    // the same HostProfileSession the persona editor opens per sheet — opened
+    // lazily on the first write and closed when the roster goes away.
+    var pendingRosterWrites by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var rosterNotice by remember { mutableStateOf<String?>(null) }
+    var duplicatingBot by remember { mutableStateOf<BotSummary?>(null) }
+    var isDuplicating by remember { mutableStateOf(false) }
+    val rosterScope = rememberCoroutineScope()
+    val rosterContext = LocalContext.current
+    val rosterWriteSession = remember(loggedIn.server, canEditBots) {
+        if (canEditBots) container.botProfileEditor(loggedIn.server) else null
+    }
+    DisposableEffect(rosterWriteSession) {
+        onDispose { rosterWriteSession?.close() }
+    }
+    fun rosterWriteOutcomeNotice(outcome: BotRosterWriteOutcome): String? = when (outcome) {
+        BotRosterWriteOutcome.Applied -> null
+        BotRosterWriteOutcome.Conflict ->
+            "This bot changed in Hermes Desktop. The list was refreshed; try again."
+        BotRosterWriteOutcome.NotApplied, is BotRosterWriteOutcome.Refused ->
+            "Hermes did not save this change."
+    }
+    fun performRosterWrite(write: BotRosterWrite.Configure) {
+        val session = rosterWriteSession ?: return
+        if (write.botId in pendingRosterWrites) return
+        rosterNotice = null
+        pendingRosterWrites = pendingRosterWrites + write.botId
+        rosterScope.launch {
+            try {
+                val reply = session.call(HermesProfileCalls.configureRequest(write.changes))
+                rosterNotice = rosterWriteOutcomeNotice(BotRosterActions.outcome(reply))
+            } finally {
+                pendingRosterWrites = pendingRosterWrites - write.botId
+                // Every outcome reloads: applied rows re-read their look, a
+                // conflict shows fresh state, a refusal leaves the roster as-is.
+                viewModel.refreshProfiles()
+            }
+        }
+    }
+    fun confirmBotDuplicate(prefill: BotDuplicatePrefill, title: String) {
+        // Localized through the Context overload: this runs from a callback,
+        // not composition, and the string is captured before the coroutine.
+        val failedNotice = rosterContext.localizedString("Hermes did not save this change.")
+        val slug = BotDuplicate.slug(title) ?: return
+        isDuplicating = true
+        rosterNotice = null
+        rosterScope.launch {
+            try {
+                val response = container.panelsRepository(loggedIn.server).createProfile(
+                    name = slug,
+                    cloneConfig = true,
+                    defaultModel = null,
+                    modelProvider = null,
+                    baseUrl = null,
+                    apiKey = null,
+                )
+                if (response.error.isNullOrBlank() && response.ok == true) {
+                    duplicatingBot = null
+                    viewModel.refreshProfiles()
+                } else {
+                    // The REST create cannot clone a *named* source yet (#224
+                    // S4 carries `clone_from`), so do not claim it copied this
+                    // bot; say the write did not land.
+                    rosterNotice = failedNotice
+                }
+            } catch (error: Exception) {
+                rosterNotice = error.message ?: failedNotice
+            } finally {
+                isDuplicating = false
+            }
+        }
+    }
     // The `/api/models` + `/api/providers` catalog the Default Model sheet groups; a failed
     // read leaves the shared picker's empty state, as iOS shows when `configuredModelOptions`
     // cannot be read (`BotProfileEditor.load`).
@@ -397,6 +480,21 @@ fun SessionListRoute(
                     ?.let(BotProfileSeed::from)
                     ?.let { seed -> editingBotSeed = seed }
             },
+            rowActions = BotRowActionCallbacks(
+                onWrite = ::performRosterWrite,
+                pending = pendingRosterWrites,
+            ),
+            // No DELETE /api/profiles endpoint yet (#224 S4): the menu hides
+            // Delete, and Hide Instead (which needs none) carries the confirm.
+            deleteAvailable = false,
+            notice = rosterNotice,
+            duplicateSource = duplicatingBot,
+            onDuplicateSheetOpen = { bot -> duplicatingBot = bot },
+            onDuplicateSheetDismiss = {
+                if (!isDuplicating) duplicatingBot = null
+            },
+            onDuplicateConfirm = { prefill, title -> confirmBotDuplicate(prefill, title) },
+            isDuplicating = isDuplicating,
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
