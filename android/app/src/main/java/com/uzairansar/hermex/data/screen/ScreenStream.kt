@@ -58,6 +58,9 @@ internal class ScreenStream(
         }
     }
 
+    /** Sends input the session has batched (`RFBClient.swift:66-69`'s `send`). */
+    suspend fun send(bytes: ByteArray) = socket.send(bytes)
+
     private suspend fun read() {
         while (true) {
             currentCoroutineContext().ensureActive()
