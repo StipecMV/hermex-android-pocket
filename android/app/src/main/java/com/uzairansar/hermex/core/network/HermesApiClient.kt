@@ -549,6 +549,8 @@ class HermesApiClient(
         post(Endpoint.CronUpdate, request, bodyJson = cronMutationJson)
     suspend fun deleteCron(jobId: String): CronMutationResponse = post(Endpoint.CronDelete, CronJobIdRequest(jobId))
     suspend fun runCron(jobId: String): CronMutationResponse = post(Endpoint.CronRun, CronJobIdRequest(jobId))
+    suspend fun cronRunDetail(jobId: String, filename: String): CronRunDetailResponse =
+        get(Endpoint.CronRunDetail(jobId, filename))
     suspend fun pauseCron(jobId: String, reason: String? = null): CronMutationResponse = post(Endpoint.CronPause, CronJobIdRequest(jobId, reason))
     suspend fun resumeCron(jobId: String): CronMutationResponse = post(Endpoint.CronResume, CronJobIdRequest(jobId))
     suspend fun cronStatus(jobId: String? = null): CronStatusResponse = get(Endpoint.CronStatus(jobId))
