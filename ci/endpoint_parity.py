@@ -283,7 +283,15 @@ def ios_paths(root: Path = ROOT) -> tuple[set[str], list[str]]:
     builders, problems = discover_route_builders(routes, constants)
     expanded, call_problems = expanded_route_paths(routes, builders)
     paths = {normalize_dynamic_path(path) for path in re.findall(r'return\s+"(/[^"]+)"', catalogue)}
-    return paths | expanded, problems + call_problems
+    # Dynamic REST literals built inside HermesREST.send(...) via
+    # ``Self.pathQuery(base, "<route>", ...)`` never appear in Endpoints.swift.
+    # e.g. gitShipInfo -> "api/git/review/ship-info" (HermesREST.swift:708).
+    # Reading only the catalogue understates the iOS set by every such path.
+    dynamic = {
+        normalize_dynamic_path("/" + route)
+        for route in re.findall(r'Self\.pathQuery\(\s*base\s*,\s*"([^"]+)"', routes)
+    }
+    return paths | expanded | dynamic, problems + call_problems
 
 
 def paths_from_ios(root: Path = ROOT) -> set[str]:

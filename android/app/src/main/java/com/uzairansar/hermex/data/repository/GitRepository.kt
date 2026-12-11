@@ -2,6 +2,7 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.*
 import com.uzairansar.hermex.core.network.HermesApiClient
+import kotlinx.coroutines.CancellationException
 
 class GitRepository(private val client: HermesApiClient) {
     suspend fun info(sessionId: String): GitInfoResponse = client.gitInfo(sessionId)
@@ -35,4 +36,21 @@ class GitRepository(private val client: HermesApiClient) {
     suspend fun commitMessage(sessionId: String): GitCommitMessageResponse = client.gitCommitMessage(sessionId)
     suspend fun commitMessageSelected(sessionId: String, paths: List<String>): GitCommitMessageResponse =
         client.gitCommitMessageSelected(sessionId, paths)
+
+    /**
+     * The checked-out branch's pull request (#1391) for [repositoryRoot], read via ship-info.
+     * Mirrors iOS `try?`: a failed, timed-out or unreachable read (e.g. a webui host without the
+     * ship-info route) shows no link, so every failure degrades to null.
+     */
+    suspend fun pullRequest(repositoryRoot: String): GitPullRequest? {
+        val root = repositoryRoot.trim()
+        if (root.isEmpty()) return null
+        return try {
+            gitPullRequest(client.gitShipInfo(root).pr)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
 }

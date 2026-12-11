@@ -5,6 +5,13 @@
   },
   "ios_pending_port": {
     "/api/crons/recent": "Exists at v2.2.0; the cron surface does not exist on Android yet (P1 wire shape in docs/porting/reference-rebaseline.md).",
-    "/api/provider/quota": "Exists at v2.2.0; provider quota is part of the P1 wire shape and has no Android caller yet."
+    "/api/provider/quota": "Exists at v2.2.0; provider quota is part of the P1 wire shape and has no Android caller yet.",
+    "/api/files/read": "Exists at v2.2.0 via HermesREST.pathQuery (filesRead); no Android endpoint yet. Surfaced when the gate began reading dynamic pathQuery literals (#161 prlink fix, #231).",
+    "/api/fs/git-root": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
+    "/api/git/file-diff": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
+    "/api/git/review/commit-context": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
+    "/api/git/review/diff": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
+    "/api/git/review/list": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
+    "/api/git/review/rev-parse": "Exists at v2.2.0 via HermesREST.pathQuery; no Android endpoint yet (#231)."
   }
 }

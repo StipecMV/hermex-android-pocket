@@ -2463,6 +2463,19 @@ data class GitCommitMessageResponse(
     val error: String? = null,
 )
 
+/** `GET /api/git/review/ship-info?path=` answer (#1391): the branch's PR as `gh` names it. */
+@Serializable
+data class GitShipInfoResponse(
+    val pr: GitPullRequestDto? = null,
+)
+
+@Serializable
+data class GitPullRequestDto(
+    val number: Int? = null,
+    val url: String? = null,
+    val state: String? = null,
+)
+
 /**
  * One row of the Hermes host's `GET /api/sessions/{key}?profile=`: the fields a Move to Hermes
  * reconcile reads as a chat's snapshot. The host answers the row at the top level (iOS

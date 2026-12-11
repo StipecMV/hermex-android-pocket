@@ -625,9 +625,9 @@ fun SessionListRoute(
                 pendingShortcutAction = null
                 shortcutConsumed = true
             },
-            title = { Text(localizedString(if (isVoice) "Voice input" else "New Chat")) },
+            title = { Text(if (isVoice) localizedString("Voice input") else localizedString("New Chat")) },
             text = {
-                Text(localizedString(if (isVoice) "Voice input" else "New Chat"))
+                Text(if (isVoice) localizedString("Voice input") else localizedString("New Chat"))
             },
             confirmButton = {
                 TextButton(
@@ -770,13 +770,11 @@ private fun ScheduledSessionsDisclosureHeader(
     searchIsActive: Boolean,
     onToggle: () -> Unit,
 ) {
-    val accessibilityLabel = localizedString(
-        when {
-            searchIsActive -> "Scheduled sessions"
-            expanded -> "Collapse scheduled sessions"
-            else -> "Expand scheduled sessions"
-        },
-    )
+    val accessibilityLabel = when {
+        searchIsActive -> localizedString("Scheduled sessions")
+        expanded -> localizedString("Collapse scheduled sessions")
+        else -> localizedString("Expand scheduled sessions")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2096,7 +2094,7 @@ private fun SessionRow(
                 if (session.isSessionReadOnly) MiniBadge("Read-only", tint = MaterialTheme.colorScheme.secondary)
                 HermexPillButton(localizedString("Copy Full Title"), onCopyTitle, enabled = true)
                 HermexPillButton(
-                    localizedString(if (isUnread) "Mark as Read" else "Mark as Unread"),
+                    if (isUnread) localizedString("Mark as Read") else localizedString("Mark as Unread"),
                     onToggleUnread,
                     enabled = canToggleUnread,
                 )
@@ -2105,8 +2103,8 @@ private fun SessionRow(
                     onCopyDeepLink,
                     enabled = !isMutating && !isViewingCachedData && session.sessionId != null,
                 )
-                HermexPillButton(localizedString(if (session.pinned == true) "Unpin" else "Pin"), onPin, enabled = mutationActionsEnabled)
-                HermexPillButton(localizedString(if (session.archived == true) "Restore" else "Archive"), onArchive, enabled = mutationActionsEnabled)
+                HermexPillButton(if (session.pinned == true) localizedString("Unpin") else localizedString("Pin"), onPin, enabled = mutationActionsEnabled)
+                HermexPillButton(if (session.archived == true) localizedString("Restore") else localizedString("Archive"), onArchive, enabled = mutationActionsEnabled)
                 HermexPillButton(localizedString("Rename"), onRename, enabled = mutationActionsEnabled)
                 HermexPillButton(localizedString("Branch"), onBranch, enabled = mutationActionsEnabled)
                 HermexPillButton(localizedString("Duplicate"), onDuplicate, enabled = mutationActionsEnabled && !isViewingCachedData && !session.requiresExternalImport && session.sessionId != null)
@@ -2167,7 +2165,7 @@ private fun SessionSwipeContainer(
                         },
                     )
                     SwipeAction(
-                        label = localizedString(if (archived) "Restore" else "Archive"),
+                        label = if (archived) localizedString("Restore") else localizedString("Archive"),
                         iconRes = R.drawable.ic_hermex_archive_box,
                         color = Color(0xFFFF9500),
                         onClick = {
@@ -2247,7 +2245,7 @@ private fun SwipeAction(
                 colorFilter = ColorFilter.tint(Color.White),
             )
         }
-        Text(localizedString(label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
@@ -2273,7 +2271,7 @@ private fun SessionStateBadge(
     tint: Color,
 ) {
     Text(
-        localizedString(label),
+        label,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
         color = tint,
