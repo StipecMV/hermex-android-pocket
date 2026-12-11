@@ -193,6 +193,87 @@ class KanbanWorkflowControllerTest {
         assertEquals(KanbanCardMutationPhase.Failed, harness.controller.mutationState("CARD-1")?.phase)
     }
 
+    @Test
+    fun webuiCompletesWithoutResultAndSendsNoNote() = runTest {
+        val repository = FakeWorkflowDataSource()
+        val harness = harness(repository, cards = listOf(card("CARD-1", "todo")))
+        val target = card("CARD-1", "todo")
+
+        assertTrue(harness.controller.offersComplete(target))
+        assertFalse(harness.controller.offersComplete(card("CARD-2", "done")))
+        assertFalse(harness.controller.offersComplete(card("CARD-3", "archived")))
+        assertFalse(harness.controller.completionNeedsResult(target))
+
+        harness.controller.completeCard(target)
+        runCurrent()
+
+        assertEquals(listOf(Triple("CARD-1", "done", null)), repository.statusResults)
+    }
+
+    @Test
+    fun hermesGatesCompleteAndRequiresAResultOutsideReview() = runTest {
+        val repository = FakeWorkflowDataSource()
+        val harness = harness(
+            repository,
+            cards = listOf(
+                card("CARD-1", "triage"),
+                card("CARD-2", "ready"),
+                card("CARD-3", "running"),
+                card("CARD-4", "blocked"),
+                card("CARD-5", "review"),
+                card("CARD-6", "done"),
+            ),
+            backend = KanbanBackend.Hermes,
+        )
+
+        assertFalse(harness.controller.offersComplete(card("CARD-1", "triage")))
+        assertTrue(harness.controller.offersComplete(card("CARD-2", "ready")))
+        assertTrue(harness.controller.offersComplete(card("CARD-3", "running")))
+        assertTrue(harness.controller.offersComplete(card("CARD-4", "blocked")))
+        assertTrue(harness.controller.offersComplete(card("CARD-5", "review")))
+        assertFalse(harness.controller.offersComplete(card("CARD-6", "done")))
+        assertTrue(harness.controller.completionNeedsResult(card("CARD-2", "ready")))
+        assertFalse(harness.controller.completionNeedsResult(card("CARD-5", "review")))
+
+        harness.controller.completeCard(card("CARD-2", "ready"))
+        runCurrent()
+        assertTrue(repository.statusResults.isEmpty())
+
+        harness.controller.completeCard(card("CARD-2", "ready"), result = "  shipped  ")
+        runCurrent()
+        assertEquals(listOf(Triple("CARD-2", "done", "shipped")), repository.statusResults)
+
+        harness.controller.completeCard(card("CARD-5", "review"))
+        runCurrent()
+        assertEquals(Triple("CARD-5", "done", null), repository.statusResults.last())
+    }
+
+    @Test
+    fun hermesRetryKeepsTheCompletionResult() = runTest {
+        val repository = FakeWorkflowDataSource().apply {
+            statusLoader = { _, _ -> throw ApiError.Http(409, "conflict") }
+        }
+        val harness = harness(
+            repository,
+            cards = listOf(card("CARD-1", "ready")),
+            backend = KanbanBackend.Hermes,
+        )
+        val target = card("CARD-1", "ready")
+
+        harness.controller.completeCard(target, result = "done it")
+        runCurrent()
+        assertEquals(KanbanCardMutationPhase.Failed, harness.controller.mutationState("CARD-1")?.phase)
+
+        repository.statusLoader = { cardId, status -> mutation(cardId, status) }
+        harness.controller.retryMutation(target)
+        runCurrent()
+
+        assertEquals(
+            listOf(Triple("CARD-1", "done", "done it"), Triple("CARD-1", "done", "done it")),
+            repository.statusResults,
+        )
+    }
+
     private fun TestScope.harness(
         repository: FakeWorkflowDataSource,
         cards: List<KanbanCardSummary> = listOf(card("CARD-1", "todo")),
@@ -218,6 +299,7 @@ class KanbanWorkflowControllerTest {
             onStatusSucceeded = { _, _ -> Unit },
             onDetailRefresh = { harness.detailRefreshes += 1 },
             onCapabilityUnavailable = { harness.capabilityClosures += 1 },
+            backend = backend,
         )
         return harness
     }
