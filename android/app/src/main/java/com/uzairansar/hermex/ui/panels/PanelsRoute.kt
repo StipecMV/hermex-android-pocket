@@ -1014,7 +1014,7 @@ private fun CronRow(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CronJobMetadataRow("Schedule", job.scheduleText)
+            CronJobMetadataRow("Schedule", CronScheduleHumanizer.describeForUi(job.schedule?.displayText ?: job.scheduleText, job.scheduleText))
             CronJobMetadataRow("Next", job.nextRunAt.panelDateText() ?: "Not available")
             CronJobMetadataRow("Last", job.lastRunAt.panelDateText() ?: "Never")
             runningElapsed?.let { CronJobMetadataRow("Elapsed", elapsedText(it)) }
@@ -1147,7 +1147,7 @@ private fun TaskDetailSheet(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 PanelSubsection(localizedString("Details")) {
-                    CronJobMetadataRow("Schedule", job.scheduleText)
+                    CronJobMetadataRow("Schedule", CronScheduleHumanizer.describeForUi(job.schedule?.displayText ?: job.scheduleText, job.scheduleText))
                     CronJobMetadataRow("Next", job.nextRunAt.panelDateText() ?: "Not available")
                     CronJobMetadataRow("Last", job.lastRunAt.panelDateText() ?: "Never")
                     runningElapsed?.let { CronJobMetadataRow("Elapsed", elapsedText(it)) }
