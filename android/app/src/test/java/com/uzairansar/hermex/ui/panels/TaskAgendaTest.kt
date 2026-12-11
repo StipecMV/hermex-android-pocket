@@ -143,7 +143,7 @@ class TaskAgendaTest {
         val sections = taskAgendaSections(jobs, emptySet(), TaskFilter.All, nowMillis, zone)
 
         assertEquals(
-            listOf(TaskAgendaGroup.LaterToday, TaskAgendaGroup.Paused, TaskAgendaGroup.Later),
+            listOf(TaskAgendaGroup.LaterToday, TaskAgendaGroup.Later, TaskAgendaGroup.Paused),
             sections.map { it.group },
         )
         assertEquals(listOf("today-a", "today-b"), sections.first().jobs.map { it.jobId })
