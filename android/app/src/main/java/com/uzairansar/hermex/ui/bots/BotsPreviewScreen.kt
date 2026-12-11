@@ -80,6 +80,9 @@ fun BotsPreviewScreen(
     /** True when the host carries `profiles.describe`/`configure` (a dashboard's gateway). */
     canEditBots: Boolean = false,
     onEditBot: (BotSummary) -> Unit = {},
+    /** The host's group rooms (#225 S2), from S1's `groups.list` read; empty hides the section. */
+    rooms: List<BotGroupRoom> = emptyList(),
+    onOpenRoom: (BotGroupRoom) -> Unit = {},
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
