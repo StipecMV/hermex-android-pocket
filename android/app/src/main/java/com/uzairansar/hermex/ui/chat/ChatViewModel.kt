@@ -573,6 +573,25 @@ data class ChatUiState(
 
     val isUploadingAttachment: Boolean
         get() = attachmentUploadsInFlight > 0
+
+    /**
+     * Stop asks first only when it would lose something: the host's queued prompt, or an open
+     * request the stop would deny (iOS `ChatViewModel.stopNeedsConfirmation` →
+     * `HermesChatTurnCoordinator.stopNeedsConfirmation`, `HermesChatTurnCoordinator.swift:459`).
+     * A Desktop task loses nothing — the host carries on without it — and a webui session has
+     * no host turn, so neither asks.
+     */
+    val stopNeedsConfirmation: Boolean
+        get() = isHostSessionCanonical && (queuedPrompts.isNotEmpty() || stopWithdrawsAnswers)
+
+    /** A stop would withdraw something only this chat's user could still give (iOS
+     * `HermesChatRequests.stopWithdrawsAnswers`, `HermesChatRequests.swift:115-120`). */
+    private val stopWithdrawsAnswers: Boolean
+        get() {
+            if (pendingApproval != null || pendingClarification != null) return true
+            val pending = pendingServerRequest?.pending ?: return false
+            return pending !is BotPendingRequest.DesktopTask
+        }
 }
 
 class ChatViewModel internal constructor(
