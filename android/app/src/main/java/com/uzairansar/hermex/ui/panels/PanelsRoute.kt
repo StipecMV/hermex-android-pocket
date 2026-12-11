@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -431,7 +432,11 @@ fun PanelsRoute(
         TaskEditorDialog(
             draft = draft,
             deliveryOptions = state.cronDeliveryOptions,
+            skills = state.skills,
+            isLoadingSkills = state.isLoadingSkills || state.isLoading,
+            skillsError = state.refreshErrors["Skills"],
             isMutating = state.isMutating,
+            onRetrySkills = viewModel::refreshSkills,
             onDraftChange = viewModel::updateTaskDraft,
             onDismiss = viewModel::dismissTaskEditor,
             onSave = viewModel::saveTaskDraft,
@@ -1561,12 +1566,17 @@ private fun ActivityPanelRow(title: String, value: String, detail: String) {
 private fun TaskEditorDialog(
     draft: CronTaskDraft,
     deliveryOptions: List<CronDeliveryPlatform>?,
+    skills: List<SkillSummary>,
+    isLoadingSkills: Boolean,
+    skillsError: String?,
     isMutating: Boolean,
+    onRetrySkills: () -> Unit,
     onDraftChange: (CronTaskDraft) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
     var deliveryMenuExpanded by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
+    var skillsPickerOpen by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
     val deliverLabel = localizedString("Deliver")
     val pickerOptions = cronDeliverPickerOptions(
         serverOptions = deliveryOptions,
@@ -1660,13 +1670,13 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = draft.skillsText,
-                    onValueChange = { onDraftChange(draft.copy(skillsText = it)) },
-                    label = { Text(localizedString("Skills")) },
-                    minLines = 1,
-                    maxLines = 3,
+                TaskSkillsRow(
+                    selection = draft.skills,
+                    errorMessage = skillsError,
+                    isLoading = isLoadingSkills,
                     enabled = !isMutating,
+                    onOpen = { skillsPickerOpen = true },
+                    onRetry = onRetrySkills,
                 )
                 OutlinedTextField(
                     value = draft.model,
@@ -1711,6 +1721,209 @@ private fun TaskEditorDialog(
             TextButton(onClick = onDismiss) { Text(localizedString("Cancel")) }
         },
     )
+
+    if (skillsPickerOpen) {
+        TaskSkillsPickerDialog(
+            skills = skills,
+            selection = draft.skills,
+            isLoading = isLoadingSkills,
+            errorMessage = skillsError,
+            isMutating = isMutating,
+            onRetry = onRetrySkills,
+            onToggle = { name ->
+                onDraftChange(draft.copy(skillsText = taskSkillsToggled(draft.skillsText, name)))
+            },
+            onClear = { onDraftChange(draft.copy(skillsText = "")) },
+            onDismiss = { skillsPickerOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun TaskSkillsRow(
+    selection: List<String>,
+    errorMessage: String?,
+    isLoading: Boolean,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val label = localizedString("Skills")
+    val value = if (selection.isEmpty()) localizedString("None") else selection.joinToString(", ")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = {},
+                label = { Text(label) },
+                trailingIcon = { Text("v") },
+                singleLine = false,
+                readOnly = true,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clickable(enabled = enabled, role = Role.Button) { onOpen() }
+                    .semantics { contentDescription = label },
+            )
+        }
+        if (errorMessage != null && !isLoading) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    errorMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRetry) { Text(localizedString("Try Again")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSkillsPickerDialog(
+    skills: List<SkillSummary>,
+    selection: List<String>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    isMutating: Boolean,
+    onRetry: () -> Unit,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var customSkillName by rememberSaveable { mutableStateOf("") }
+    val rows = filterTaskSkills(
+        taskSkillsPickerRows(skills, selection),
+        searchText,
+    )
+    val customName = customSkillName.trim()
+    val canAddCustom = customName.isNotEmpty() && customName !in selection && !isMutating
+
+    AlertDialog(
+        modifier = Modifier.panelDialogChrome(),
+        shape = HermexGlassShape,
+        containerColor = Color.Transparent,
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Task Skills")) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SkillSearchField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                )
+                if (selection.isNotEmpty()) {
+                    TextButton(onClick = onClear, enabled = !isMutating) {
+                        Text(localizedString("None"))
+                    }
+                }
+                when {
+                    skills.isEmpty() && isLoading -> {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                        Text(localizedString("Loading skills..."), style = MaterialTheme.typography.bodySmall)
+                    }
+                    skills.isEmpty() && errorMessage != null -> {
+                        Text(localizedString("Could Not Load Skills"), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = onRetry) { Text(localizedString("Try Again")) }
+                    }
+                    rows.isEmpty() && searchText.isNotBlank() -> {
+                        Text(
+                            localizedStringFormat("No skills match \"%@\".", searchText.trim()),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    skills.isEmpty() -> {
+                        Text(localizedString("No skills available"), fontWeight = FontWeight.SemiBold)
+                    }
+                    else -> rows.forEach { skill ->
+                        TaskSkillRow(
+                            skill = skill,
+                            selected = (skill.name?.trim() ?: "") in selection,
+                            enabled = !isMutating,
+                            onToggle = onToggle,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customSkillName,
+                    onValueChange = { customSkillName = it },
+                    label = { Text(localizedString("Skill name")) },
+                    singleLine = true,
+                    enabled = !isMutating,
+                )
+                TextButton(
+                    onClick = {
+                        if (canAddCustom) {
+                            onToggle(customName)
+                            customSkillName = ""
+                        }
+                    },
+                    enabled = canAddCustom,
+                ) {
+                    Text(localizedString("Add skill"))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+        },
+    )
+}
+
+@Composable
+private fun TaskSkillRow(
+    skill: SkillSummary,
+    selected: Boolean,
+    enabled: Boolean,
+    onToggle: (String) -> Unit,
+) {
+    val name = skill.name?.trim().orEmpty()
+    val detail = skill.description?.trim()?.takeIf { it.isNotEmpty() }
+        ?: skill.category?.trim()?.takeIf { it.isNotEmpty() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled && name.isNotEmpty(), role = Role.Button) { onToggle(name) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = selected,
+            onCheckedChange = { if (enabled && name.isNotEmpty()) onToggle(name) },
+            enabled = enabled && name.isNotEmpty(),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name.ifEmpty { localizedString("None") }, fontWeight = FontWeight.Medium)
+            if (detail != null) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
