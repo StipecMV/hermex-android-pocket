@@ -48,9 +48,11 @@ import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 /**
@@ -788,7 +790,7 @@ private fun BotRoomComposer(
 }
 
 private fun shortTime(epochSeconds: Double): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date((epochSeconds * 1000).toLong()))
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli((epochSeconds * 1000).toLong()))
 
 private fun relativeTime(epochSeconds: Double): String {
     val now = System.currentTimeMillis()
