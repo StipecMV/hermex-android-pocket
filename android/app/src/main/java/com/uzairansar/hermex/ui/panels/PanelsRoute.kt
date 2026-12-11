@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -148,8 +149,10 @@ fun PanelsRoute(
     val headerSubtitle = focusedSection?.let { "Server Panels" } ?: "Insights, tasks, skills, and memory"
 
     var taskFilterName by rememberSaveable { mutableStateOf(TaskFilter.All.name) }
+    var isShowingAllRecentRuns by rememberSaveable { mutableStateOf(false) }
     val selectedTaskFilter = TaskFilter.entries.firstOrNull { it.name == taskFilterName } ?: TaskFilter.All
     val runningJobIds = state.runningCrons.keys
+    val recentTaskRuns = recentRuns(state.crons)
     val taskSections = taskAgendaSections(
         jobs = state.crons,
         runningJobIds = runningJobIds,
@@ -232,6 +235,16 @@ fun PanelsRoute(
                                         state.runningCrons.runningElapsedFor(job) != null || job.running == true
                                     },
                                 )
+                            }
+                            if (recentTaskRuns.isNotEmpty()) {
+                                item {
+                                    TaskRecentRunsSection(
+                                        runs = recentTaskRuns,
+                                        showingAll = isShowingAllRecentRuns,
+                                        onToggleShowAll = { isShowingAllRecentRuns = !isShowingAllRecentRuns },
+                                        onOpen = viewModel::openCronDetail,
+                                    )
+                                }
                             }
                             item {
                                 TaskFilterPicker(
@@ -783,6 +796,80 @@ private fun RunningTasksCard(count: Int) {
             style = MaterialTheme.typography.titleLarge,
             color = PanelSecondaryText,
         )
+    }
+}
+
+@Composable
+private fun TaskRecentRunsSection(
+    runs: List<RecentRun>,
+    showingAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    onOpen: (CronJob) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        PanelSectionLabel("Ran Recently")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .hermexGlass(
+                    shape = HermexGlassShape,
+                    castsShadow = false,
+                    surfaceLevel = HermexSurfaceLevel.Raised,
+                )
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            recentRunsVisible(runs, showingAll).forEachIndexed { index, run ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(run.job) }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(
+                                color = if (run.didFail) MaterialTheme.colorScheme.error else Color(0xFF34C759),
+                                shape = CircleShape,
+                            ),
+                    )
+                    Text(
+                        run.displayName,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PanelPrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        run.completedAt.relativeTimeAgoText(context),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PanelSecondaryText,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (runs.size > COMPACT_RECENT_RUN_COUNT) {
+                TextButton(
+                    onClick = onToggleShowAll,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(
+                        if (showingAll) {
+                            localizedString("Show Less")
+                        } else {
+                            localizedStringFormat("Show All (%lld)", runs.size)
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
