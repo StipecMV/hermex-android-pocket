@@ -540,7 +540,7 @@ private fun KanbanTopBar(
             }
         }
         HermexIconButton(
-            localizedString(if (isSelectingCards) "Cancel" else "Select Cards"),
+            if (isSelectingCards) localizedString("Cancel") else localizedString("Select Cards"),
             if (isSelectingCards) "×" else "✓",
             onToggleSelectingCards,
             enabled = !boardWriteInProgress && (canSelectCards || isSelectingCards),
@@ -554,13 +554,11 @@ private fun KanbanTopBar(
             modifier = Modifier.testTag("kanban_new_card"),
         )
         HermexIconButton(
-            localizedString(
-                when {
-                    dispatcherNeedsAttention -> "Dispatcher, attention required"
-                    dispatcherHasResult -> "Dispatcher, result available"
-                    else -> "Dispatcher"
-                },
-            ),
+            when {
+                dispatcherNeedsAttention -> localizedString("Dispatcher, attention required")
+                dispatcherHasResult -> localizedString("Dispatcher, result available")
+                else -> localizedString("Dispatcher")
+            },
             if (dispatcherNeedsAttention) "!" else "⚡",
             onShowDispatcher,
             enabled = state.availability == KanbanAvailability.Content,
@@ -808,9 +806,11 @@ private fun KanbanCompatibilityBanner(warnings: List<KanbanCompatibilityWarning>
 
 @Composable
 private fun KanbanBulkProgressBanner(phase: KanbanBulkActionPhase) {
-    val message = localizedString(
-        if (phase == KanbanBulkActionPhase.Submitting) "Updating task..." else "Checking Result",
-    )
+    val message = if (phase == KanbanBulkActionPhase.Submitting) {
+        localizedString("Updating task...")
+    } else {
+        localizedString("Checking Result")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -859,7 +859,7 @@ private fun KanbanBulkSummaryBanner(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                localizedString(if (needsAttention) "Needs Attention" else "Complete"),
+                if (needsAttention) localizedString("Needs Attention") else localizedString("Complete"),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -869,7 +869,7 @@ private fun KanbanBulkSummaryBanner(
         Text(resultDescription, style = MaterialTheme.typography.bodySmall)
         summary.needsAttention.forEach { member ->
             Text(
-                "${member.cardTitle} · ${localizedString(if (member.outcome == KanbanBulkMemberOutcome.Failed) "Failed" else "Outcome Uncertain")}",
+                "${member.cardTitle} · ${if (member.outcome == KanbanBulkMemberOutcome.Failed) localizedString("Failed") else localizedString("Outcome Uncertain")}",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("kanban_bulk_member_${member.cardId}"),
             )
@@ -1237,7 +1237,7 @@ internal fun KanbanArchiveUndoBanner(
             HermexPillButton(localizedString("Refresh"), onCheck, modifier = Modifier.testTag("kanban_archive_check"))
         } else {
             HermexPillButton(
-                localizedString(if (recoveryPhase == KanbanCardMutationPhase.Failed) "Try Again" else "Undo"),
+                if (recoveryPhase == KanbanCardMutationPhase.Failed) localizedString("Try Again") else localizedString("Undo"),
                 onUndo,
                 modifier = Modifier.testTag("kanban_archive_undo_action"),
             )
@@ -1251,7 +1251,7 @@ private fun KanbanEmptyState(hasFilters: Boolean, onClearFilters: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(localizedString("No Results"), style = MaterialTheme.typography.titleLarge)
             Text(
-                localizedString(if (hasFilters) "Clear Filters" else "Refresh"),
+                if (hasFilters) localizedString("Clear Filters") else localizedString("Refresh"),
                 color = MaterialTheme.colorScheme.secondary,
             )
             if (hasFilters) HermexPillButton(localizedString("Clear Filters"), onClearFilters)
@@ -1568,7 +1568,7 @@ private fun KanbanDispatchSummary(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(localizedString(if (dispatch.mode == KanbanDispatchMode.Preview) "Preview Dispatch" else "Run Dispatcher"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text(if (dispatch.mode == KanbanDispatchMode.Preview) localizedString("Preview Dispatch") else localizedString("Run Dispatcher"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             if (!dispatch.isInFlight && dispatch.phase != KanbanDispatchPhase.OutcomeUncertain) {
                 HermexPillButton(localizedString("Dismiss"), onDismiss)
             }
@@ -1966,7 +1966,7 @@ private fun KanbanBoardEditorContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(localizedString(if (isEditing) "Edit" else "Create"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text(if (isEditing) localizedString("Edit") else localizedString("Create"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             HermexPillButton(localizedString("Cancel"), onCancel, enabled = !managementState.blocksWrites)
             Spacer(Modifier.size(8.dp))
             HermexPillButton(
@@ -2043,7 +2043,7 @@ private fun KanbanBoardEditorContent(
             managementState.mutation.let { mutation ->
                 if (mutation.phase in setOf(KanbanCardMutationPhase.Failed, KanbanCardMutationPhase.OutcomeUncertain)) {
                     Text(
-                        localizedString(if (mutation.phase == KanbanCardMutationPhase.Failed) "Failed" else "Outcome Uncertain"),
+                        if (mutation.phase == KanbanCardMutationPhase.Failed) localizedString("Failed") else localizedString("Outcome Uncertain"),
                         color = MaterialTheme.colorScheme.error,
                     )
                     Text(localizedString("Refresh the Board before trying again."), style = MaterialTheme.typography.bodySmall)
