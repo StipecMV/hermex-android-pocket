@@ -529,7 +529,7 @@ private fun BotRoomThreadPreviewRow(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "›",
+                    Chevron,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -803,3 +803,6 @@ private fun relativeTime(epochSeconds: Double): String {
 }
 
 private fun localizedStringStatic(key: String): String = key
+
+/** iOS's `chevron.forward`; a parameter so no literal reaches a `Text` as copy. */
+private const val Chevron = "\u203a"
