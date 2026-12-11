@@ -33,6 +33,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
@@ -146,6 +147,16 @@ fun PanelsRoute(
     val headerTitle = focusedSection?.panelTitle() ?: "Server Panels"
     val headerSubtitle = focusedSection?.let { "Server Panels" } ?: "Insights, tasks, skills, and memory"
 
+    var taskFilterName by rememberSaveable { mutableStateOf(TaskFilter.All.name) }
+    val selectedTaskFilter = TaskFilter.entries.firstOrNull { it.name == taskFilterName } ?: TaskFilter.All
+    val runningJobIds = state.runningCrons.keys
+    val taskSections = taskAgendaSections(
+        jobs = state.crons,
+        runningJobIds = runningJobIds,
+        filter = selectedTaskFilter,
+        nowMillis = System.currentTimeMillis(),
+    )
+
     LaunchedEffect(viewModel) {
         viewModel.refresh()
     }
@@ -222,23 +233,41 @@ fun PanelsRoute(
                                     },
                                 )
                             }
-                            item { PanelSectionLabel(localizedString("Scheduled Jobs")) }
+                            item {
+                                TaskFilterPicker(
+                                    selected = selectedTaskFilter,
+                                    counts = TaskFilter.entries.associateWith {
+                                        taskFilterCount(state.crons, it, runningJobIds)
+                                    },
+                                    onSelect = { taskFilterName = it.name },
+                                )
+                            }
                             if (state.crons.isEmpty()) {
                                 item { PanelEmptyCard(localizedString("No scheduled tasks.")) }
+                            } else if (taskSections.isEmpty()) {
+                                item {
+                                    PanelEmptyCard(
+                                        localizedString("No tasks match this filter."),
+                                        title = localizedString("No Matching Tasks"),
+                                    )
+                                }
                             } else {
-                                state.crons.forEach { job ->
-                                    item {
-                                        FocusedTaskCard(
-                                            job = job,
-                                            runningElapsed = state.runningCrons.runningElapsedFor(job),
-                                            isMutating = state.isMutating,
-                                            onDetails = { viewModel.openCronDetail(job) },
-                                            onEdit = { viewModel.openEditTask(job) },
-                                            onRun = { viewModel.runCron(job) },
-                                            onPauseResume = { viewModel.pauseOrResumeCron(job) },
-                                            onOutput = { viewModel.openCronDetail(job) },
-                                            onDelete = { viewModel.requestDeleteCron(job) },
-                                        )
+                                taskSections.forEach { section ->
+                                    item { PanelSectionLabel(section.group.title) }
+                                    section.jobs.forEach { job ->
+                                        item {
+                                            FocusedTaskCard(
+                                                job = job,
+                                                runningElapsed = state.runningCrons.runningElapsedFor(job),
+                                                isMutating = state.isMutating,
+                                                onDetails = { viewModel.openCronDetail(job) },
+                                                onEdit = { viewModel.openEditTask(job) },
+                                                onRun = { viewModel.runCron(job) },
+                                                onPauseResume = { viewModel.pauseOrResumeCron(job) },
+                                                onOutput = { viewModel.openCronDetail(job) },
+                                                onDelete = { viewModel.requestDeleteCron(job) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -754,6 +783,26 @@ private fun RunningTasksCard(count: Int) {
             style = MaterialTheme.typography.titleLarge,
             color = PanelSecondaryText,
         )
+    }
+}
+
+@Composable
+private fun TaskFilterPicker(
+    selected: TaskFilter,
+    counts: Map<TaskFilter, Int>,
+    onSelect: (TaskFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TaskFilter.entries.forEach { filter ->
+            FilterChip(
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                label = { Text(localizedStringFormat(filter.titleTemplate, counts[filter] ?: 0)) },
+            )
+        }
     }
 }
 
