@@ -306,7 +306,7 @@ private fun DescriptionSection(card: KanbanCardSummary) {
 private fun MetadataSection(card: KanbanCardSummary) {
     DetailSection(localizedString("Metadata")) {
         DetailValue(localizedString("Card ID"), card.cardId ?: localizedString("Unknown"), selectable = true)
-        DetailValue(localizedString("Status"), localizedString(kanbanStatusTitleKey(card.status.orEmpty())))
+        DetailValue(localizedString("Status"), localizedKanbanStatusTitle(card.status.orEmpty()))
         DetailValue(localizedString("Profile"), card.assignee ?: localizedString("Unassigned"))
         card.tenant?.takeIf(String::isNotBlank)?.let { DetailValue(localizedString("Tenant"), it, selectable = true) }
         card.priority?.let { DetailValue(localizedString("Priority"), "P$it") }
@@ -348,7 +348,7 @@ private fun CommentsSection(
             }
         } else {
             Text(
-                localizedString(if (state.isStale) "Offline Data" else "Read-only"),
+                if (state.isStale) localizedString("Offline Data") else localizedString("Read-only"),
                 color = MaterialTheme.colorScheme.secondary,
             )
         }
