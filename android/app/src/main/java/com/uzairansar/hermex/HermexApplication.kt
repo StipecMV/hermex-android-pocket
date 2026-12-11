@@ -15,6 +15,7 @@ import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotModelRepository
+import com.uzairansar.hermex.data.repository.BotRoomHost
 import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.ChatRepository
@@ -42,6 +43,7 @@ import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostProfileSession
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
+import com.uzairansar.hermex.data.transport.HermesSocketRoomHost
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.google.firebase.messaging.FirebaseMessaging
@@ -274,6 +276,18 @@ class AppContainer(private val application: Application) {
         return HermesSocketBotRooms(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
+    }
+
+    /**
+     * One group room's own socket (#225 S2): its own `/api/ws` connection, minted the same way
+     * the chat's is, so a room screen owns exactly the socket iOS `BotRoomReader` owns. The
+     * screen that opens the room closes it when it goes away; the socket dials on `open`, not
+     * here. Null for a server whose chat is SSE only — a webui has no `/api/ws` gateway.
+     */
+    fun botRoomHost(baseUrl: HttpUrl): BotRoomHost? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketRoomHost(hostSocketTransport(apiClient(baseUrl), baseUrl))
     }
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))

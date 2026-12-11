@@ -174,6 +174,8 @@ fun SessionListRoute(
     onOpenKanban: () -> Unit,
     onOpenSettings: () -> Unit,
     onNeedsOnboarding: () -> Unit,
+    /** Opens a group room (#225 S2): one room's screen over its own socket. */
+    onOpenRoom: (String) -> Unit = {},
 ) {
     val loggedIn = authState as? AuthState.LoggedIn
     if (loggedIn == null) {
@@ -191,6 +193,7 @@ fun SessionListRoute(
                     localSettingsRepository = container.localSettingsRepository,
                     serverId = loggedIn.server.toString(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
+                    botRooms = container.botRooms(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
@@ -204,6 +207,7 @@ fun SessionListRoute(
                     serverId = loggedIn.server.toString(),
                     savedStateHandle = extras.createSavedStateHandle(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
+                    botRooms = container.botRooms(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
@@ -461,6 +465,10 @@ fun SessionListRoute(
                 showsBots = false
             },
             onOpenBot = viewModel::openBotChat,
+            // Group rooms are the roster's second half (#225 S2): the host's `groups.list`
+            // answer, drawn as rows above the bots; S3's tiles/creator polish comes later.
+            rooms = state.botRooms,
+            onOpenRoom = { room -> onOpenRoom(room.id) },
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,
