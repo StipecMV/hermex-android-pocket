@@ -618,6 +618,12 @@ fun ChatRoute(
     var regenerateDiscardContext by remember { mutableStateOf<MessageActionContext?>(null) }
     var editMessageDraft by remember { mutableStateOf("") }
     var showsClearConversationConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showsStopConfirmation by rememberSaveable { mutableStateOf(false) }
+    val requestStop: () -> Unit = {
+        // iOS `ChatView.cancelStream` asks first only when the stop would discard a queued
+        // prompt or deny an open request; any other Stop cancels at once.
+        if (state.stopNeedsConfirmation) showsStopConfirmation = true else viewModel.cancel()
+    }
     var turnDiffPresentation by remember { mutableStateOf<TurnDiffPresentation?>(null) }
     var autoVoiceConsumed by rememberSaveable(sessionId, autoStartVoice) { mutableStateOf(false) }
     var topBarHeightPx by remember(sessionId) { mutableIntStateOf(0) }
@@ -1222,7 +1228,7 @@ fun ChatRoute(
                         onServerRequestApprove = viewModel::approveServerRequest,
                         onServerRequestAnswer = viewModel::answerServerRequestQuestions,
                         onServerRequestSkip = viewModel::skipServerRequest,
-                        onStopServerRequest = { viewModel.cancel() },
+                        onStopServerRequest = requestStop,
                         onRetryUploads = viewModel::retryPendingLocalUploads,
                         onDismissError = viewModel::clearError,
                         modifier = Modifier
@@ -1300,7 +1306,7 @@ fun ChatRoute(
                                 isReadingOlderTranscript = false
                                 viewModel.submitStreamingDraft(streamingSendBehavior)
                             },
-                            onCancel = viewModel::cancel,
+                            onCancel = requestStop,
                             onOpenModelPicker = { showsModelPicker = true },
                             onOpenProfilePicker = { showsProfilePicker = true },
                             onOpenReasoningPicker = { showsReasoningPicker = true },
@@ -1431,6 +1437,16 @@ fun ChatRoute(
             onConfirm = {
                 showsClearConversationConfirmation = false
                 viewModel.clearConversation()
+            },
+        )
+    }
+
+    if (showsStopConfirmation) {
+        StopConfirmationDialog(
+            onDismiss = { showsStopConfirmation = false },
+            onConfirm = {
+                showsStopConfirmation = false
+                viewModel.cancel()
             },
         )
     }
@@ -3987,6 +4003,28 @@ private fun DiscardLaterMessagesDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
+}
+
+@Composable
+private fun StopConfirmationDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Stop this response?")) },
+        text = { Text(localizedString("Queued messages are discarded and the pending approval is denied.")) },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(localizedString("Cancel"))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(localizedString("Stop"), color = MaterialTheme.colorScheme.error)
             }
         },
     )
