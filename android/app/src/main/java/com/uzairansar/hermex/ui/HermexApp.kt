@@ -49,6 +49,7 @@ import com.uzairansar.hermex.push.HostRelayPushSessionSource
 import com.uzairansar.hermex.push.RelayPushConversationResolver
 import com.uzairansar.hermex.push.RelayPushOpenTarget
 import com.uzairansar.hermex.push.RelayPushTap
+import com.uzairansar.hermex.ui.bots.BotRoomRoute
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
 import com.uzairansar.hermex.ui.kanban.KanbanLabRoute
@@ -381,6 +382,9 @@ fun HermexApp(
                                     popUpTo("sessions") { inclusive = true }
                                 }
                             },
+                            onOpenRoom = { roomId ->
+                                navController.navigateSingleTop("room/${Uri.encode(roomId)}")
+                            },
                         )
                     }
                     if (!usesRegularWidthLayout) {
@@ -498,6 +502,24 @@ fun HermexApp(
                             repository = container.gitRepository(server),
                             onBack = { navController.popBackStack() },
                         )
+                    }
+                }
+                composable(
+                    route = "room/{roomId}",
+                    arguments = listOf(navArgument("roomId") { type = NavType.StringType }),
+                ) { entry ->
+                    val loggedIn = authState as? AuthState.LoggedIn
+                    val rooms = loggedIn?.let { container.botRooms(it.server) }
+                    if (loggedIn != null && rooms != null) {
+                        BotRoomRoute(
+                            roomId = requireNotNull(entry.arguments?.getString("roomId")),
+                            rooms = rooms,
+                            hostFactory = { container.botRoomHost(loggedIn.server) },
+                            onBack = { navController.popBackStack() },
+                        )
+                    } else {
+                        // A host without rooms (a webui) has no screen to show: go back.
+                        LaunchedEffect(Unit) { navController.popBackStack() }
                     }
                 }
                 composable(
