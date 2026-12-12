@@ -923,6 +923,17 @@ class SessionListViewModel(
         viewModelScope.launch { localSettingsRepository.saveBotSeen(serverId, watermarks) }
     }
 
+    /**
+     * Drops this phone's seen mark for a bot the host no longer has (iOS
+     * `BotInbox.forget`'s `seen.removeValue(forKey:)` + `persistSeen`). The next
+     * roster read seeds the surviving bots as before; nothing is kept for [id].
+     */
+    fun forgetBot(id: String) {
+        val seen = _state.value.botSeen - id
+        _state.update { it.copy(botSeen = seen) }
+        persistBotSeen(seen)
+    }
+
     fun createSession(
         profile: String? = null,
         destination: SessionOpenDestination = SessionOpenDestination.Chat,

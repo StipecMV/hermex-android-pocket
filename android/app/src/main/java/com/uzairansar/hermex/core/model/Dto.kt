@@ -1818,6 +1818,17 @@ data class ProfileCreateResponse(
     val error: String? = null,
 )
 
+/**
+ * `DELETE /api/profiles/{name}`'s reply. iOS counts only a body with `ok` true as
+ * deleted (`BotClient.deleteProfile`, `BotClient.swift:114-119`); anything else
+ * leaves the bot in place.
+ */
+@Serializable
+data class ProfileDeleteResponse(
+    val ok: Boolean? = null,
+    val error: String? = null,
+)
+
 @Serializable
 data class ReasoningResponse(
     val effort: String? = null,

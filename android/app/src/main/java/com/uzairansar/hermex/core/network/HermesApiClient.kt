@@ -476,6 +476,15 @@ class HermesApiClient(
             apiKey = apiKey,
         ),
     )
+
+    /**
+     * Deletes one Profile on the host (iOS `BotClient.deleteProfile`,
+     * `BotClient.swift:114-119`): `DELETE /api/profiles/{name}`, whose body iOS
+     * reads only for `ok` true. The caller classifies a non-`ok` reply, so this
+     * hands the decoded body back rather than pretending the delete happened.
+     */
+    suspend fun deleteProfile(name: String): ProfileDeleteResponse =
+        request(Endpoint.DeleteProfile(name), "DELETE", encodedBody = null)
     suspend fun providers(): ProvidersResponse = get(Endpoint.Providers)
     suspend fun settings(): SettingsResponse = get(Endpoint.Settings)
     suspend fun updateSettings(showCliSessions: Boolean): SettingsResponse =

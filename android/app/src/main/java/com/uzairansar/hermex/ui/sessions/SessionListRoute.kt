@@ -112,7 +112,9 @@ import com.uzairansar.hermex.core.model.SessionExportFile
 import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
+import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
 import com.uzairansar.hermex.ui.bots.BotModeGate
@@ -283,6 +285,36 @@ fun SessionListRoute(
                 // Every outcome reloads: applied rows re-read their look, a
                 // conflict shows fresh state, a refusal leaves the roster as-is.
                 viewModel.refreshProfiles()
+            }
+        }
+    }
+    /**
+     * The S4 delete (iOS `BotInbox.delete`, `BotInbox.swift:539-557`): refuse while a write
+     * for this bot is already in flight, send the REST delete, then either forget the bot's
+     * local seen mark and reload the roster, or leave its row alone and report the outcome.
+     * A refused call says the bot is still there; a lost reply is reported as uncertain and
+     * is never retried on its own — the roster read the user can pull settles it.
+     */
+    fun performRosterDelete(botId: String) {
+        if (botId in pendingRosterWrites) return
+        rosterNotice = null
+        pendingRosterWrites = pendingRosterWrites + botId
+        rosterScope.launch {
+            try {
+                val result = runSuspendCatching {
+                    container.panelsRepository(loggedIn.server).deleteProfile(botId)
+                }
+                when (val outcome = BotRosterActions.deleteOutcome(result)) {
+                    BotDeleteOutcome.Deleted -> {
+                        viewModel.forgetBot(botId)
+                        viewModel.refreshProfiles()
+                    }
+                    else -> BotRosterActions.deleteNotice(outcome)?.let { notice ->
+                        rosterNotice = rosterContext.localizedString(notice)
+                    }
+                }
+            } finally {
+                pendingRosterWrites = pendingRosterWrites - botId
             }
         }
     }
@@ -482,11 +514,12 @@ fun SessionListRoute(
             },
             rowActions = BotRowActionCallbacks(
                 onWrite = ::performRosterWrite,
+                onDeleteRequest = ::performRosterDelete,
                 pending = pendingRosterWrites,
             ),
-            // No DELETE /api/profiles endpoint yet (#224 S4): the menu hides
-            // Delete, and Hide Instead (which needs none) carries the confirm.
-            deleteAvailable = false,
+            // S4 carries the REST delete, so the menu offers it wherever a bot may be edited;
+            // `BotRosterActions.mayDelete` still hides it for the built-in "default" Profile.
+            deleteAvailable = canEditBots,
             notice = rosterNotice,
             duplicateSource = duplicatingBot,
             onDuplicateSheetOpen = { bot -> duplicatingBot = bot },
