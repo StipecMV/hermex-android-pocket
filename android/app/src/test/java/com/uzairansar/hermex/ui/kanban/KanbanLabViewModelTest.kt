@@ -467,6 +467,7 @@ class KanbanLabViewModelTest {
             cardId: String,
             board: String,
             status: String,
+            result: String?,
         ): KanbanCardMutationEnvelope {
             statusCalls += 1
             statusFailure?.let { throw it }

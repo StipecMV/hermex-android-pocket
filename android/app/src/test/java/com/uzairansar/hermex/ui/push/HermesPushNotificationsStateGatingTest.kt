@@ -436,6 +436,9 @@ class HermesPushNotificationsStateGatingTest {
 
         override suspend fun provision(run: HermesPushRun, emit: (PushPairingEvent) -> Unit) = Unit
 
+        override suspend fun sendTestNotification(): com.uzairansar.hermex.push.PushRelayTestOutcome =
+            com.uzairansar.hermex.push.PushRelayTestOutcome.Delivered
+
         fun publish(next: PushPairingState) {
             _state.value = next
         }
