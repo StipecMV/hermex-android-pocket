@@ -418,7 +418,7 @@ internal fun HermesUpdateSection(
         AlertDialog(
             onDismissRequest = { isConfirmingUpdate = false },
             title = {
-                Text(localizedString(if (callout.movesBack) "Move Hermes Back?" else "Update Hermes?"))
+                Text(if (callout.movesBack) localizedString("Move Hermes Back?") else localizedString("Update Hermes?"))
             },
             text = {
                 Text(
@@ -439,7 +439,7 @@ internal fun HermesUpdateSection(
                         updateViewModel.apply()
                     },
                 ) {
-                    Text(localizedString(if (callout.movesBack) "Move Back" else "Update"))
+                    Text(if (callout.movesBack) localizedString("Move Back") else localizedString("Update"))
                 }
             },
             dismissButton = {
