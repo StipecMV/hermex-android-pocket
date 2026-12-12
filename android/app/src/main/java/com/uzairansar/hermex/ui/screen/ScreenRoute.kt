@@ -407,7 +407,7 @@ private fun ScreenHeader(
         if (control == ScreenSession.Control.Mine) {
             Box(Modifier.align(Alignment.CenterEnd)) {
                 HermexIconButton(
-                    label = localizedString(if (isTyping) "Hide Keyboard" else "Show Keyboard"),
+                    label = if (isTyping) localizedString("Hide Keyboard") else localizedString("Show Keyboard"),
                     symbol = "\u2328",
                     onClick = onToggleKeyboard,
                     tonalContainerColor = Color.Transparent,
@@ -432,7 +432,7 @@ private fun ScreenHeader(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                localizedString(if (showsRemove) "Remove from This Host" else "Stop Screen"),
+                                if (showsRemove) localizedString("Remove from This Host") else localizedString("Stop Screen"),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
