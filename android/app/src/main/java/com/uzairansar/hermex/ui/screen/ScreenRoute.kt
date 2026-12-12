@@ -274,13 +274,11 @@ internal fun ScreenRoute(
             text = {
                 // iOS names who loses it, because a stop takes a person's control with it.
                 Text(
-                    localizedString(
-                        if (control == ScreenSession.Control.Other) {
-                            "Someone holds this screen. They lose it at once, and everything open on it closes."
-                        } else {
-                            "Everything open on it closes, and the bot's next action that needs it starts it again."
-                        },
-                    ),
+                    if (control == ScreenSession.Control.Other) {
+                        localizedString("Someone holds this screen. They lose it at once, and everything open on it closes.")
+                    } else {
+                        localizedString("Everything open on it closes, and the bot's next action that needs it starts it again.")
+                    },
                 )
             },
             dismissButton = {
@@ -385,7 +383,10 @@ private fun ScreenHeader(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = localizedString(screenSubtitle(source)),
+                text = when (source) {
+                    ScreenSource.BotDesktop -> localizedString("Bot desktop")
+                    ScreenSource.HostDesktop -> localizedString("This computer's real desktop")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1,
@@ -406,7 +407,7 @@ private fun ScreenHeader(
         if (control == ScreenSession.Control.Mine) {
             Box(Modifier.align(Alignment.CenterEnd)) {
                 HermexIconButton(
-                    label = localizedString(if (isTyping) "Hide Keyboard" else "Show Keyboard"),
+                    label = if (isTyping) localizedString("Hide Keyboard") else localizedString("Show Keyboard"),
                     symbol = "\u2328",
                     onClick = onToggleKeyboard,
                     tonalContainerColor = Color.Transparent,
@@ -431,7 +432,7 @@ private fun ScreenHeader(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                localizedString(if (showsRemove) "Remove from This Host" else "Stop Screen"),
+                                if (showsRemove) localizedString("Remove from This Host") else localizedString("Stop Screen"),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
