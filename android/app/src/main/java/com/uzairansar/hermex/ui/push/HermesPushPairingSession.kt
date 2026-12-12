@@ -14,6 +14,7 @@ import com.uzairansar.hermex.push.PushPairingRead
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.PushRegistrationOutcome
+import com.uzairansar.hermex.push.PushRelayTestOutcome
 import com.uzairansar.hermex.push.PushRevocationOutcome
 import com.uzairansar.hermex.push.PushRouteMissing
 import kotlinx.coroutines.delay
@@ -77,6 +78,15 @@ interface HermesPushPairingSession {
     suspend fun provision(run: HermesPushRun, emit: (PushPairingEvent) -> Unit)
 
     /**
+     * Sends Settings' test notification through this server's relay (iOS
+     * `HermexPushProvisioner.sendTestNotification`). One call is one request, with no retry:
+     * each tap costs relay quota. A session with no stored pairing answers
+     * [PushRelayTestOutcome.UnusablePairing] and sends nothing; the screen only offers the
+     * tap while this server is paired.
+     */
+    suspend fun sendTestNotification(): PushRelayTestOutcome
+
+    /**
      * Stands in for the registrar until #50 lands it: no token, no host call, no store.
      * The policy then explains that this build cannot receive push instead of offering a
      * run that could not finish, and no screen state is ever persisted.
@@ -93,6 +103,9 @@ interface HermesPushPairingSession {
         }
 
         override suspend fun provision(run: HermesPushRun, emit: (PushPairingEvent) -> Unit) = Unit
+
+        override suspend fun sendTestNotification(): PushRelayTestOutcome =
+            PushRelayTestOutcome.UnusablePairing
     }
 
     /**
@@ -161,6 +174,17 @@ interface HermesPushPairingSession {
                 HermesPushRun.Disable -> disable(emit)
             }
         }
+
+        /**
+         * The test notification for this server (iOS `HermexPushProvisioner.sendTestNotification`):
+         * one sealed `reply` through the plugin's own `/notify` route, delegated to the registrar
+         * that owns the stored keys. A throw from the store becomes
+         * [PushRelayTestOutcome.Unreachable] rather than crashing Settings — the tap is a check,
+         * not a run the screen has to recover from.
+         */
+        override suspend fun sendTestNotification(): PushRelayTestOutcome =
+            runCatching { registrar.sendTestNotification(serverKey) }
+                .getOrDefault(PushRelayTestOutcome.Unreachable)
 
         /**
          * The enable run in the only order the machine allows: ask the host what it needs,

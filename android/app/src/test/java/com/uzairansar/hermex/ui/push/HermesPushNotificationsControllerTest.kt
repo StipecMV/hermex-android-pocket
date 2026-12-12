@@ -83,6 +83,16 @@ class HermesPushNotificationsControllerTest {
             runs += run
             script.forEach(emit)
         }
+
+        /** What the controller's test sends; a test can make it fail to assert the mapping. */
+        var testOutcome: com.uzairansar.hermex.push.PushRelayTestOutcome =
+            com.uzairansar.hermex.push.PushRelayTestOutcome.Delivered
+        var testSends = 0
+
+        override suspend fun sendTestNotification(): com.uzairansar.hermex.push.PushRelayTestOutcome {
+            testSends += 1
+            return testOutcome
+        }
     }
 
     private fun controller(

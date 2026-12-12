@@ -15,11 +15,45 @@ import kotlinx.serialization.json.put
  * the *path*, so no URL built here may be logged.
  */
 object PushRelayDeviceApi {
+    /**
+     * The relay's fixed test group: `"7e57"` repeated eight times, iOS `TestNotification.group`.
+     * A fresh event id keeps a second test from being deduplicated; the fixed thread and
+     * collapse ids make it replace the first banner instead of stacking.
+     */
+    val TEST_GROUP: String = "7e57".repeat(8)
+
     /** `POST` to register (or refresh) this device, `DELETE` …/{token} to revoke it. */
     fun devicesUrl(relayUrl: String, installKey: String): String? {
         if (!PushPairingKeys.isWellFormedInstallKey(installKey)) return null
         return PushRelayAddress.resolve(relayUrl, "installs/$installKey/devices")
     }
+
+    /** `POST .../installs/{install_key}/notify` — the plugin's own route, taken by the test. */
+    fun notifyUrl(relayUrl: String, installKey: String): String? {
+        if (!PushPairingKeys.isWellFormedInstallKey(installKey)) return null
+        return PushRelayAddress.resolve(relayUrl, "installs/$installKey/notify")
+    }
+
+    /**
+     * The strict test-notify body (iOS `TestNotification`): exactly the relay's nine keys,
+     * an unknown or missing one a 400. `source: other` makes a tap only open the app.
+     *
+     * [eventId] is the caller-minted UUID without dashes, lowercased; [sentAt] is epoch
+     * seconds. Both are parameters so the JVM suite can assert the exact body.
+     */
+    fun testNotificationBody(eventId: String, sentAt: Long, sealed: String): JsonObject =
+        buildJsonObject {
+            put("v", 1)
+            put("event_id", eventId)
+            put("thread_id", TEST_GROUP)
+            put("session_id", "hermex-test")
+            put("source", "other")
+            put("is_subagent", false)
+            put("sent_at", sentAt)
+            put("kind", "reply")
+            put("collapse_id", TEST_GROUP)
+            put("sealed", sealed)
+        }
 
     fun deviceUrl(relayUrl: String, installKey: String, deviceToken: String): String? {
         val devices = devicesUrl(relayUrl, installKey) ?: return null
