@@ -41,6 +41,7 @@ import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
+import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
 import com.uzairansar.hermex.data.transport.HermesSocketRoomHost
@@ -51,6 +52,7 @@ import com.uzairansar.hermex.push.HttpPushHostPreparing
 import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
+import com.uzairansar.hermex.ui.bots.BotAvatarStore
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
@@ -237,6 +239,23 @@ class AppContainer(private val application: Application) {
     fun canEditBotProfiles(baseUrl: HttpUrl): Boolean =
         ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl))) is
             ChatHostDecision.HostSocket
+
+    /**
+     * The one Desktop-avatar cache for the process (iOS `BotAvatarStore.shared`): the Bots roster
+     * paints from it, and [botAvatarSource] feeds it one host's `profiles.get_asset` answers.
+     */
+    val botAvatarStore = BotAvatarStore()
+
+    /**
+     * The Bots roster's avatar source for [baseUrl] (#295): `profiles.get_asset` over the host
+     * socket, the read iOS makes from `BotAvatarStore.refresh`. Null for a host with no
+     * `/api/ws` gateway (a webui), so the roster never asks for a face it cannot carry.
+     */
+    fun botAvatarSource(baseUrl: HttpUrl): BotAvatarStore.Source? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HostAvatarSource({ hostSocketTransport(apiClient(baseUrl), baseUrl) })
+    }
 
     /**
      * The Bot Mode persona editor's socket to this host, or null when the host has no `/api/ws`

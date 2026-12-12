@@ -276,6 +276,55 @@ class HermesProfileCallsTest {
     }
 
     @Test
+    fun getAvatarAsksOnlyForTheAvatarAsset() {
+        val request = HermesProfileCalls.getAvatarRequest("review")
+
+        assertEquals("profiles.get_asset", request.method)
+        assertEquals("profiles.get_asset", HermesMethod.ProfilesGetAsset)
+        assertEquals("""{"name":"review","asset":"avatar"}""", params(request.params))
+    }
+
+    @Test
+    fun aFoundImageDataUrlIsTheAvatar() {
+        val dataUrl = "data:image/png;base64,AAAA"
+
+        assertEquals(
+            dataUrl,
+            HermesProfileCalls.decodeAvatarAsset(Json.parseToJsonElement("""{"found":true,"data":"$dataUrl"}""")),
+        )
+    }
+
+    @Test
+    fun aNotFoundAnswerHasNoAvatar() {
+        assertNull(HermesProfileCalls.decodeAvatarAsset(Json.parseToJsonElement("""{"found":false,"data":"data:image/png;base64,AAAA"}""")))
+        assertNull(HermesProfileCalls.decodeAvatarAsset(Json.parseToJsonElement("""{"data":"data:image/png;base64,AAAA"}""")))
+        assertNull(HermesProfileCalls.decodeAvatarAsset(null))
+    }
+
+    @Test
+    fun anOversizedPayloadHasNoAvatar() {
+        val oversized = "data:image/png;base64," + "A".repeat(HermesProfileCalls.MAX_AVATAR_DATA_BYTES)
+
+        assertNull(
+            HermesProfileCalls.decodeAvatarAsset(
+                Json.parseToJsonElement("""{"found":true,"data":"$oversized"}"""),
+            ),
+        )
+    }
+
+    @Test
+    fun somethingThatIsNotADecodableImageDataUrlHasNoAvatar() {
+        fun decode(data: String) =
+            HermesProfileCalls.decodeAvatarAsset(Json.parseToJsonElement("""{"found":true,"data":"$data"}"""))
+
+        // A non-image MIME, a non-base64 header, a payload that does not decode, and a bare string.
+        assertNull(decode("data:application/octet-stream;base64,AAAA"))
+        assertNull(decode("data:image/png,AAAA"))
+        assertNull(decode("data:image/png;base64,@@@"))
+        assertNull(HermesProfileCalls.decodeAvatarAsset(Json.parseToJsonElement("""{"found":true,"data":42}""")))
+    }
+
+    @Test
     fun aPayloadOverTheThreeMegabyteCapIsRefusedHereNotOnTheWire() {
         val tooBig = "data:image/png;base64," + "A".repeat(HermesProfileCalls.MAX_AVATAR_DATA_BYTES)
         assertFalse(HermesProfileCalls.isAvatarDataAdmissible(tooBig))

@@ -244,6 +244,14 @@ fun SessionListRoute(
     var editingBotModelId by rememberSaveable { mutableStateOf<String?>(null) }
     // A webui has no `/api/ws`, so there is no `profiles.configure` to carry a persona save.
     val canEditBots = remember(loggedIn.server) { container.canEditBotProfiles(loggedIn.server) }
+    // Desktop avatars for the roster (#295): one process cache fed by the host's
+    // `profiles.get_asset`, painted per server exactly as iOS `BotAvatarStore.shared` is.
+    val avatarStore = container.botAvatarStore
+    val avatarSource = remember(loggedIn.server) { container.botAvatarSource(loggedIn.server) }
+    val avatarImages by avatarStore.images.collectAsStateWithLifecycle()
+    val rosterAvatars = avatarImages
+        .filterKeys { it.serverId == loggedIn.server.toString() }
+        .mapKeys { it.key.profileId }
     // The roster row actions' state (#224 S3), iOS `BotInbox.editing`/`notice`:
     // `pendingRosterWrites` names the bots with a write in flight (their rows
     // offer nothing until the reply lands), and `rosterNotice` is the one line
@@ -456,8 +464,16 @@ fun SessionListRoute(
         // The canonical chats live on the gateway roster, not the REST rows: read them when the
         // Bots screen opens, as iOS does when its inbox appears (`BotInbox.open`).
         LaunchedEffect(Unit) { viewModel.refreshBotChats() }
+        val roster = BotRoster.fromProfiles(state.profileOptions)
+        // The roster's Desktop faces (#295): read once per roster/open, then again when rows move.
+        // The source is null on a webui, which has no `/api/ws` gateway to carry the read.
+        LaunchedEffect(showsBots, state.profileOptions, avatarSource) {
+            val source = avatarSource ?: return@LaunchedEffect
+            avatarStore.refresh(loggedIn.server.toString(), roster, source)
+        }
         BotsPreviewScreen(
-            bots = BotRoster.fromProfiles(state.profileOptions),
+            bots = roster,
+            avatars = rosterAvatars,
             isLoading = state.isLoadingProfiles,
             error = state.profileError,
             onBack = {

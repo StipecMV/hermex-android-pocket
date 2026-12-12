@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.bots
 
 import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfileSummary
+import com.uzairansar.hermex.transport.HermesProfileLook
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -125,6 +126,11 @@ object BotRoster {
             uiMeta = row.uiMeta,
         )
         val canonical = row.canonicalSession
+        // The REST roster omits `has_avatar` (only gateway `profiles.list` rows carry it), so a
+        // stored `imageKind` — `"shape"` for a drawn face, `"photo"` for an upload — is the
+        // signal that Desktop has a face to read, mirroring iOS `BotProfile.hasAvatar`. Without
+        // it the refresh gate would filter every REST row out and no avatar would ever be read.
+        val imageKind = BotIdentity.text(look, HermesProfileLook.IMAGE_KIND_KEY)
         return BotSummary(
             id = id,
             name = identity.title,
@@ -133,7 +139,8 @@ object BotRoster {
             provider = row.provider?.trim()?.takeIf { it.isNotEmpty() },
             isActive = row.isActive == true,
             isDefault = row.isDefault == true,
-            hasAvatar = row.hasAvatar == true,
+            hasAvatar = row.hasAvatar == true ||
+                imageKind == BotAppearance.DRAWN_KIND || imageKind == BotAppearance.PHOTO_KIND,
             lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
             canonicalChatRoot = canonical?.id?.trim()?.takeIf { it.isNotEmpty() },
             canonicalChatTip = canonical?.resolvedId?.trim()?.takeIf { it.isNotEmpty() },
