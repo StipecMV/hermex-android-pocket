@@ -344,6 +344,14 @@ fun ChatRoute(
         isStreaming = state.isStreaming,
         latestMessageRole = state.messages.lastOrNull()?.role,
     )
+    val showsInlineCommit = ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
+        showsGitControls = chatDisplaySettings.showsChatGitControls,
+        hasRepository = gitState.hasRepository,
+        isStreaming = state.isStreaming,
+        latestMessageRole = state.messages.lastOrNull()?.role,
+        hasCommittableChanges = gitState.hasChanges,
+        isCommitting = gitState.isMutating,
+    )
     val streamingSendBehavior by remember(localSettingsRepository) {
         localSettingsRepository?.streamingSendBehavior ?: flowOf(StreamingSendBehavior.Steer)
     }.collectAsStateWithLifecycle(initialValue = StreamingSendBehavior.Steer)
@@ -1198,6 +1206,15 @@ fun ChatRoute(
                     state.waitingSend?.let { waiting ->
                         item(WaitingSend.ROW_ID) {
                             WaitingSendRow(message = waiting, onCancel = viewModel::cancelWaitingSend)
+                        }
+                    }
+                    if (showsInlineCommit) {
+                        item("inline-commit") {
+                            GitInlineCommitButton(
+                                phase = gitState.phase,
+                                isDisabled = state.isViewingCachedData,
+                                onClick = { gitViewModel?.quickCommit(push = true) },
+                            )
                         }
                     }
                     item("transcript-bottom-anchor") {
@@ -5590,6 +5607,48 @@ private fun CompletedToolActivityCard(
         tools = group.tools,
         startsExpanded = startsExpanded,
     )
+}
+
+@Composable
+private fun GitInlineCommitButton(
+    phase: ChatGitPhase?,
+    isDisabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val isRunning = phase != null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !isDisabled && !isRunning, onClick = onClick)
+            .hermexGlass(
+                shape = RoundedCornerShape(12.dp),
+                castsShadow = false,
+                surfaceLevel = HermexSurfaceLevel.Raised,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .semantics { contentDescription = "Commit and push" }
+            .testTag("chat_inline_commit"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isRunning) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            androidx.compose.material3.Icon(
+                painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_arrow_up),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        Text(
+            localizedString(phase?.inlineTitle ?: "Commit & Push"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
