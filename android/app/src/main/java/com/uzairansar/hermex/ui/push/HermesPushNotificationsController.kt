@@ -25,6 +25,7 @@ class HermesPushNotificationsController(
     private val requestNotificationPermission: () -> Unit = {},
 ) {
     private var hostStatus = HermesPushNotificationsPolicy.HostStatus.Unchecked
+    private var testStatus: HermesPushNotificationsPolicy.TestStatus? = null
     private val _dialog = MutableStateFlow<Dialog?>(null)
     private val _snapshot = MutableStateFlow(
         HermesPushNotificationsPolicy.snapshot(session.state.value, settings()),
@@ -76,6 +77,10 @@ class HermesPushNotificationsController(
                 run(HermesPushRun.Disable)
             }
 
+            // Settings' test (iOS `sendTestNotification`): one request, no retry, and the
+            // pairing machine never moves — the outcome is this screen's own status.
+            HermesPushNotificationsPolicy.Effect.SendTestNotification -> sendTestNotification()
+
             // A retry resumes the machine at the step that failed, so the work has to run
             // again: a failed enable reads the host first, a failed teardown redoes the plugin
             // or the relay call.
@@ -97,6 +102,22 @@ class HermesPushNotificationsController(
     fun onHostStatus(status: HermesPushNotificationsPolicy.HostStatus) {
         hostStatus = status
         publish()
+    }
+
+    /**
+     * Runs Settings' test notification on the screen's scope, showing "Sending…" while the
+     * one request is in flight and the policy's mapped status when it answers. A second tap
+     * while sending is dropped: one call is one request, and each costs relay quota.
+     */
+    private fun sendTestNotification() {
+        if (testStatus == HermesPushNotificationsPolicy.TestStatus.Sending) return
+        testStatus = HermesPushNotificationsPolicy.TestStatus.Sending
+        publish()
+        scope.launch {
+            val outcome = session.sendTestNotification()
+            testStatus = HermesPushNotificationsPolicy.testStatus(outcome)
+            publish()
+        }
     }
 
     private fun run(kind: HermesPushRun) {
@@ -122,7 +143,7 @@ class HermesPushNotificationsController(
     private fun publish() {
         _snapshot.value = HermesPushNotificationsPolicy
             .snapshot(session.state.value, settings())
-            .copy(dialog = _dialog.value)
+            .copy(dialog = _dialog.value, testStatus = testStatus)
     }
 
     private fun settings() = HermesPushNotificationsPolicy.Settings(
