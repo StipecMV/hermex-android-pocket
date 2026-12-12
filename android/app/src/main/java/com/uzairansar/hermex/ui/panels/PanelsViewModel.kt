@@ -8,6 +8,8 @@ import com.uzairansar.hermex.core.model.CronCreateRequest
 import com.uzairansar.hermex.core.model.CronDeliveryPlatform
 import com.uzairansar.hermex.core.model.CronJob
 import com.uzairansar.hermex.core.model.CronOutputResponse
+import com.uzairansar.hermex.core.model.CronRunDetailResponse
+import com.uzairansar.hermex.core.model.CronRunSummary
 import com.uzairansar.hermex.core.model.CronUpdateRequest
 import com.uzairansar.hermex.core.model.InsightsResponse
 import com.uzairansar.hermex.core.model.MemoryResponse
@@ -110,6 +112,16 @@ data class PanelsUiState(
     val selectedCronDetail: CronJob? = null,
     val selectedCronOutput: CronOutputResponse? = null,
     val isLoadingCronOutput: Boolean = false,
+    val selectedCronRuns: List<CronRunSummary> = emptyList(),
+    val cronRunTotal: Int? = null,
+    val cronRunOffset: Int = 0,
+    val isLoadingCronHistory: Boolean = false,
+    val isLoadingMoreCronHistory: Boolean = false,
+    val cronHistoryError: String? = null,
+    val selectedCronRun: CronRunSummary? = null,
+    val selectedCronRunOutput: CronRunDetailResponse? = null,
+    val isLoadingCronRunOutput: Boolean = false,
+    val cronRunOutputError: String? = null,
     val pendingDeleteCron: CronJob? = null,
     val skills: List<SkillSummary> = emptyList(),
     val skillSearchText: String = "",
@@ -131,7 +143,21 @@ data class PanelsUiState(
     val refreshErrors: Map<String, String> = emptyMap(),
     val notice: String? = null,
     val error: String? = null,
-)
+) {
+    val canLoadMoreCronRuns: Boolean
+        get() = cronRunHistoryCanLoadMore(cronRunOffset, cronRunTotal)
+
+    val remainingCronRunCount: Int
+        get() = cronRunHistoryRemainingCount(cronRunTotal, selectedCronRuns.size)
+}
+
+internal const val CRON_HISTORY_PAGE_SIZE = 50
+
+internal fun cronRunHistoryCanLoadMore(offset: Int, total: Int?): Boolean =
+    total != null && offset < total
+
+internal fun cronRunHistoryRemainingCount(total: Int?, loadedCount: Int): Int =
+    maxOf(0, (total ?: 0) - loadedCount)
 
 class PanelsViewModel(
     private val repository: PanelsRepository,
@@ -160,6 +186,10 @@ class PanelsViewModel(
     private var refreshJob: Job? = null
     private var refreshGeneration: Long = 0
     private var cronDetailJob: Job? = null
+    private var cronHistoryJob: Job? = null
+    private var cronHistoryGeneration: Long = 0
+    private var cronRunOutputJob: Job? = null
+    private var cronRunOutputToken: Long = 0
     private var skillDetailJob: Job? = null
     private var skillFileJob: Job? = null
 
@@ -379,36 +409,211 @@ class PanelsViewModel(
     fun openCronDetail(job: CronJob) {
         val id = job.serverJobId ?: return
         cronDetailJob?.cancel()
+        cronHistoryJob?.cancel()
+        cronRunOutputJob?.cancel()
+        cronRunOutputToken += 1
+        val historyGeneration = ++cronHistoryGeneration
         cronDetailJob = viewModelScope.launch {
             _state.update {
                 it.copy(
                     selectedCronDetail = job,
                     selectedCronOutput = null,
                     isLoadingCronOutput = true,
+                    selectedCronRuns = emptyList(),
+                    cronRunTotal = null,
+                    cronRunOffset = 0,
+                    isLoadingCronHistory = true,
+                    isLoadingMoreCronHistory = false,
+                    cronHistoryError = null,
+                    selectedCronRun = null,
+                    selectedCronRunOutput = null,
+                    isLoadingCronRunOutput = false,
+                    cronRunOutputError = null,
                     error = null,
                     notice = null,
                 )
             }
-            runSuspendCatching { repository.cronOutput(id) }
-                .onSuccess { output ->
-                    _state.update {
-                        if (it.selectedCronDetail?.stableId == id) {
-                            it.copy(selectedCronOutput = output, isLoadingCronOutput = false)
+            coroutineScope {
+                launch {
+                    runSuspendCatching { repository.cronOutput(id) }
+                        .onSuccess { output ->
+                            _state.update {
+                                if (it.selectedCronDetail?.stableId == id) {
+                                    it.copy(selectedCronOutput = output, isLoadingCronOutput = false)
+                                } else {
+                                    it
+                                }
+                            }
+                        }
+                        .onFailure { error ->
+                            if (error is CancellationException) return@onFailure
+                            _state.update {
+                                if (it.selectedCronDetail?.stableId == id) {
+                                    it.copy(isLoadingCronOutput = false, error = error.message ?: "Could not load task output.")
+                                } else {
+                                    it
+                                }
+                            }
+                        }
+                }
+                launch {
+                    fetchAndApplyFirstCronHistoryPage(jobId = id, generation = historyGeneration)
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchAndApplyFirstCronHistoryPage(jobId: String, generation: Long) {
+        val result = runSuspendCatching {
+            repository.cronHistory(jobId, offset = 0, limit = CRON_HISTORY_PAGE_SIZE)
+        }
+        if (generation != cronHistoryGeneration) return
+        _state.update { state ->
+            if (state.selectedCronDetail?.serverJobId != jobId) return@update state
+            result.fold(
+                onSuccess = { response ->
+                    state.copy(
+                        selectedCronRuns = response.runs.orEmpty().filter { !it.filename.isNullOrBlank() },
+                        cronRunTotal = response.total,
+                        cronRunOffset = CRON_HISTORY_PAGE_SIZE,
+                        isLoadingCronHistory = false,
+                        isLoadingMoreCronHistory = false,
+                        cronHistoryError = null,
+                    )
+                },
+                onFailure = { error ->
+                    state.copy(
+                        isLoadingCronHistory = false,
+                        isLoadingMoreCronHistory = false,
+                        cronHistoryError = error.message ?: "Could not load run history.",
+                    )
+                },
+            )
+        }
+    }
+
+    fun loadMoreCronHistory() {
+        val snapshot = _state.value
+        val jobId = snapshot.selectedCronDetail?.serverJobId ?: return
+        if (!snapshot.canLoadMoreCronRuns || snapshot.isLoadingCronHistory || snapshot.isLoadingMoreCronHistory) return
+
+        val offset = snapshot.cronRunOffset
+        val generation = cronHistoryGeneration
+        cronHistoryJob?.cancel()
+        cronHistoryJob = viewModelScope.launch {
+            _state.update { state ->
+                if (state.selectedCronDetail?.serverJobId != jobId) {
+                    state
+                } else {
+                    state.copy(isLoadingMoreCronHistory = true, cronHistoryError = null)
+                }
+            }
+            val result = runSuspendCatching {
+                repository.cronHistory(jobId, offset = offset, limit = CRON_HISTORY_PAGE_SIZE)
+            }
+            if (generation != cronHistoryGeneration) return@launch
+            _state.update { state ->
+                if (state.selectedCronDetail?.serverJobId != jobId) return@update state
+                result.fold(
+                    onSuccess = { response ->
+                        val seen = state.selectedCronRuns.mapNotNullTo(mutableSetOf()) { it.filename }
+                        val appended = response.runs.orEmpty().filter { run ->
+                            val filename = run.filename
+                            !filename.isNullOrBlank() && seen.add(filename)
+                        }
+                        state.copy(
+                            selectedCronRuns = state.selectedCronRuns + appended,
+                            cronRunTotal = response.total ?: state.cronRunTotal,
+                            cronRunOffset = offset + CRON_HISTORY_PAGE_SIZE,
+                            isLoadingMoreCronHistory = false,
+                            cronHistoryError = null,
+                        )
+                    },
+                    onFailure = { error ->
+                        state.copy(
+                            isLoadingMoreCronHistory = false,
+                            cronHistoryError = error.message ?: "Could not load run history.",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    fun retryCronHistory() {
+        val jobId = _state.value.selectedCronDetail?.serverJobId ?: return
+        cronHistoryJob?.cancel()
+        val generation = ++cronHistoryGeneration
+        cronHistoryJob = viewModelScope.launch {
+            _state.update { state ->
+                if (state.selectedCronDetail?.serverJobId != jobId) {
+                    state
+                } else {
+                    state.copy(isLoadingCronHistory = true, cronHistoryError = null)
+                }
+            }
+            fetchAndApplyFirstCronHistoryPage(jobId = jobId, generation = generation)
+        }
+    }
+
+    fun openCronRunOutput(run: CronRunSummary) {
+        val filename = run.filename?.takeIf { it.isNotBlank() } ?: return
+        val jobId = _state.value.selectedCronDetail?.serverJobId ?: return
+        cronRunOutputJob?.cancel()
+        val token = ++cronRunOutputToken
+        cronRunOutputJob = viewModelScope.launch {
+            _state.update { state ->
+                if (state.selectedCronDetail?.serverJobId != jobId) {
+                    state
+                } else {
+                    state.copy(
+                        selectedCronRun = run,
+                        selectedCronRunOutput = null,
+                        isLoadingCronRunOutput = true,
+                        cronRunOutputError = null,
+                    )
+                }
+            }
+            runSuspendCatching { repository.cronRunDetail(jobId, filename) }
+                .onSuccess { response ->
+                    _state.update { state ->
+                        if (token != cronRunOutputToken || state.selectedCronRun?.filename != filename) {
+                            state
                         } else {
-                            it
+                            state.copy(selectedCronRunOutput = response, isLoadingCronRunOutput = false)
                         }
                     }
                 }
                 .onFailure { error ->
                     if (error is CancellationException) return@onFailure
-                    _state.update {
-                        if (it.selectedCronDetail?.stableId == id) {
-                            it.copy(isLoadingCronOutput = false, error = error.message ?: "Could not load task output.")
+                    _state.update { state ->
+                        if (token != cronRunOutputToken || state.selectedCronRun?.filename != filename) {
+                            state
                         } else {
-                            it
+                            state.copy(
+                                isLoadingCronRunOutput = false,
+                                cronRunOutputError = error.message ?: "Could not load run output.",
+                            )
                         }
                     }
                 }
+        }
+    }
+
+    fun retryCronRunOutput() {
+        _state.value.selectedCronRun?.let(::openCronRunOutput)
+    }
+
+    fun dismissCronRunOutput() {
+        cronRunOutputJob?.cancel()
+        cronRunOutputToken += 1
+        _state.update {
+            it.copy(
+                selectedCronRun = null,
+                selectedCronRunOutput = null,
+                isLoadingCronRunOutput = false,
+                cronRunOutputError = null,
+            )
         }
     }
 
@@ -419,7 +624,27 @@ class PanelsViewModel(
 
     fun dismissCronDetail() {
         cronDetailJob?.cancel()
-        _state.update { it.copy(selectedCronDetail = null, selectedCronOutput = null, isLoadingCronOutput = false) }
+        cronHistoryJob?.cancel()
+        cronRunOutputJob?.cancel()
+        cronRunOutputToken += 1
+        cronHistoryGeneration += 1
+        _state.update {
+            it.copy(
+                selectedCronDetail = null,
+                selectedCronOutput = null,
+                isLoadingCronOutput = false,
+                selectedCronRuns = emptyList(),
+                cronRunTotal = null,
+                cronRunOffset = 0,
+                isLoadingCronHistory = false,
+                isLoadingMoreCronHistory = false,
+                cronHistoryError = null,
+                selectedCronRun = null,
+                selectedCronRunOutput = null,
+                isLoadingCronRunOutput = false,
+                cronRunOutputError = null,
+            )
+        }
     }
 
     fun openCreateTask() {

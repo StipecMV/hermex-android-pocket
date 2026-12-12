@@ -84,6 +84,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.core.model.CronJob
 import com.uzairansar.hermex.core.model.CronOutputResponse
+import com.uzairansar.hermex.core.model.CronRunDetailResponse
+import com.uzairansar.hermex.core.model.CronRunSummary
 import com.uzairansar.hermex.core.model.CronDeliveryPlatform
 import com.uzairansar.hermex.core.model.InsightsActivityByDay
 import com.uzairansar.hermex.core.model.InsightsActivityByHour
@@ -444,6 +446,13 @@ fun PanelsRoute(
             runningElapsed = state.runningCrons.runningElapsedFor(job),
             output = state.selectedCronOutput,
             isLoadingOutput = state.isLoadingCronOutput,
+            cronRuns = state.selectedCronRuns,
+            cronRunTotal = state.cronRunTotal,
+            isLoadingCronHistory = state.isLoadingCronHistory,
+            isLoadingMoreCronHistory = state.isLoadingMoreCronHistory,
+            canLoadMoreCronRuns = state.canLoadMoreCronRuns,
+            remainingCronRuns = state.remainingCronRunCount,
+            cronHistoryError = state.cronHistoryError,
             isMutating = state.isMutating,
             onDismiss = viewModel::dismissCronDetail,
             onRefreshOutput = viewModel::refreshCronDetailOutput,
@@ -454,6 +463,20 @@ fun PanelsRoute(
                 viewModel.openEditTask(job)
             },
             onDelete = { viewModel.requestDeleteCron(job) },
+            onRetryCronHistory = viewModel::retryCronHistory,
+            onLoadMoreCronHistory = viewModel::loadMoreCronHistory,
+            onSelectCronRun = viewModel::openCronRunOutput,
+        )
+    }
+
+    state.selectedCronRun?.let { run ->
+        CronRunOutputSheet(
+            run = run,
+            output = state.selectedCronRunOutput,
+            isLoading = state.isLoadingCronRunOutput,
+            errorMessage = state.cronRunOutputError,
+            onDismiss = viewModel::dismissCronRunOutput,
+            onRetry = viewModel::retryCronRunOutput,
         )
     }
 
@@ -1098,6 +1121,13 @@ private fun TaskDetailSheet(
     runningElapsed: Double?,
     output: CronOutputResponse?,
     isLoadingOutput: Boolean,
+    cronRuns: List<CronRunSummary>,
+    cronRunTotal: Int?,
+    isLoadingCronHistory: Boolean,
+    isLoadingMoreCronHistory: Boolean,
+    canLoadMoreCronRuns: Boolean,
+    remainingCronRuns: Int,
+    cronHistoryError: String?,
     isMutating: Boolean,
     onDismiss: () -> Unit,
     onRefreshOutput: () -> Unit,
@@ -1105,6 +1135,9 @@ private fun TaskDetailSheet(
     onPauseResume: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onRetryCronHistory: () -> Unit,
+    onLoadMoreCronHistory: () -> Unit,
+    onSelectCronRun: (CronRunSummary) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -1243,8 +1276,281 @@ private fun TaskDetailSheet(
                         }
                     }
                 }
+
+                CronRunHistorySection(
+                    runs = cronRuns,
+                    total = cronRunTotal,
+                    isLoading = isLoadingCronHistory,
+                    isLoadingMore = isLoadingMoreCronHistory,
+                    canLoadMore = canLoadMoreCronRuns,
+                    remainingCount = remainingCronRuns,
+                    errorMessage = cronHistoryError,
+                    onSelect = onSelectCronRun,
+                    onRetry = onRetryCronHistory,
+                    onLoadMore = onLoadMoreCronHistory,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun CronRunHistorySection(
+    runs: List<CronRunSummary>,
+    total: Int?,
+    isLoading: Boolean,
+    isLoadingMore: Boolean,
+    canLoadMore: Boolean,
+    remainingCount: Int,
+    errorMessage: String?,
+    onSelect: (CronRunSummary) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val title = total?.let { localizedStringFormat("Run History · %@", it) } ?: localizedString("Run History")
+    PanelSubsection(title) {
+        Column {
+            errorMessage?.takeIf { it.isNotBlank() }?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                TextButton(onClick = onRetry) {
+                    Text(localizedString("Try Again"), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            when {
+                runs.isEmpty() && isLoading -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        localizedString("Loading runs..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                runs.isEmpty() && errorMessage == null -> Text(
+                    localizedString("This task has not produced any output yet."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                else -> {
+                    runs.forEach { run ->
+                        CronRunHistoryRow(run = run, onClick = { onSelect(run) })
+                    }
+                    if (canLoadMore) {
+                        TextButton(onClick = onLoadMore, enabled = !isLoadingMore) {
+                            if (isLoadingMore) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                if (remainingCount > 0) {
+                                    localizedStringFormat("Load %@ more", remainingCount)
+                                } else {
+                                    localizedString("Load more")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CronRunHistoryRow(
+    run: CronRunSummary,
+    onClick: () -> Unit,
+) {
+    val title = run.runDateText() ?: run.filename ?: "Untitled"
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "›",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PanelSecondaryText,
+            )
+        }
+        run.runDetailText()?.let { detail ->
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CronRunOutputSheet(
+    run: CronRunSummary,
+    output: CronRunDetailResponse?,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val filename = run.filename
+    val matchingText = output
+        ?.takeIf { it.filename == null || it.filename == filename }
+        ?.let { it.content ?: it.snippet }
+        ?.takeIf { it.isNotEmpty() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color.Transparent,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.85f)
+                .hermexGlass(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    castsShadow = false,
+                    surfaceLevel = HermexSurfaceLevel.Floating,
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(
+                    run.runDateText() ?: run.filename ?: "Untitled",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+            }
+
+            when {
+                !matchingText.isNullOrEmpty() -> Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            matchingText,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                isLoading -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(
+                        localizedString("Loading output..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                errorMessage != null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        localizedString("Could Not Load Output"),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    TextButton(onClick = onRetry) { Text(localizedString("Try Again")) }
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        localizedString("Empty Output"),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        localizedString("No output for this run."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun CronRunSummary.runDateText(): String? {
+    val seconds = modified?.takeIf { it.isFinite() } ?: return null
+    return cronDateFormatter.format(Instant.ofEpochMilli((seconds * 1000.0).toLong()))
+}
+
+private fun CronRunSummary.runDetailText(): String? {
+    val parts = buildList {
+        size?.takeIf { it >= 0 }?.let { add(runSizeText(it)) }
+        usage?.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }?.let { add(runDurationText(it)) }
+        usage?.model?.takeIf { it.isNotBlank() }?.let { add(it) }
+        usage?.totalTokens?.takeIf { it > 0 }?.let { add("${formattedTokens(it)} tokens") }
+        usage?.estimatedCostUsd?.takeIf { it.isFinite() && it > 0.0 }?.let { add(formattedCost(it)) }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+private fun runSizeText(bytes: Int): String {
+    if (bytes < 1024) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    while (value >= 1024.0 && index < units.lastIndex) {
+        value /= 1024.0
+        index += 1
+    }
+    val amount = if (value >= 10.0 || value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.1f", value)
+    }
+    return "$amount ${units[index]}"
+}
+
+private fun runDurationText(seconds: Double): String {
+    val totalSeconds = seconds.toLong()
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val remainingSeconds = totalSeconds % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${remainingSeconds}s"
+        else -> "${remainingSeconds}s"
     }
 }
 

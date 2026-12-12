@@ -221,6 +221,10 @@ sealed class Endpoint(
     data object CronUpdate : Endpoint("/api/crons/update")
     data object CronDelete : Endpoint("/api/crons/delete")
     data object CronRun : Endpoint("/api/crons/run")
+    data class CronRunDetail(val jobId: String, val filename: String) : Endpoint(
+        "/api/crons/run",
+        listOf("job_id" to jobId, "filename" to filename),
+    )
     data object CronPause : Endpoint("/api/crons/pause")
     data object CronResume : Endpoint("/api/crons/resume")
     data class CronStatus(val jobId: String? = null) : Endpoint("/api/crons/status", listOf("job_id" to jobId))
