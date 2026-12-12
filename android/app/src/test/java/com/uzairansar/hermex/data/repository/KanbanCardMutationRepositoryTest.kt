@@ -147,6 +147,30 @@ class KanbanCardMutationRepositoryTest {
     }
 
     @Test
+    fun statusMutationSendsResultOnlyWhenProvided() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"task":{"id":"CARD-1","status":"done"},"read_only":false}"""))
+            server.enqueue(json("""{"task":{"id":"CARD-1","status":"done"},"read_only":false}"""))
+            val repository = repository(server)
+
+            repository.setCardStatus("CARD-1", "main", "done", "Shipped the fix")
+            repository.setCardStatus("CARD-1", "main", "done")
+
+            val withResult = server.takeRequest()
+            assertEquals("PATCH", withResult.method)
+            assertEquals("/api/kanban/tasks/CARD-1", withResult.url.encodedPath)
+            assertEquals("""{"status":"done","result":"Shipped the fix"}""", withResult.body?.utf8())
+
+            val withoutResult = server.takeRequest()
+            assertEquals("""{"status":"done"}""", withoutResult.body?.utf8())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun workflowAndDependenciesUseExactVerifiedContracts() = runBlocking {
         val server = MockWebServer()
         try {

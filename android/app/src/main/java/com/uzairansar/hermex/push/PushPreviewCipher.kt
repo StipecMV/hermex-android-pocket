@@ -3,6 +3,8 @@ package com.uzairansar.hermex.push
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Base64
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -63,6 +65,37 @@ object PushPreviewCipher {
             cipher.doFinal(ciphertext)
         }.getOrNull() ?: return null
         return RelayPushPreview.fromPlaintext(plaintext.toString(StandardCharsets.UTF_8))
+    }
+
+    /**
+     * Seals one preview the phone writes itself (iOS `PushPreview.seal(_:keys:)`), the
+     * inverse of [open]: AES-256-GCM over the `{"title","body"}` JSON, a fresh random
+     * 12-byte nonce, the same additional data, output `nonce || ciphertext || tag` in
+     * base64. Only Settings' test notification is sealed this way; the extension-side
+     * plugin seals every real banner on the host.
+     *
+     * Null only for a preview key that is not base64 of 32 bytes — the same refusal
+     * [open] makes — so a caller maps it to "this pairing cannot be used" instead of
+     * sending a blob the relay would pad with a 400.
+     */
+    fun seal(title: String?, body: String?, previewKey: String, installHash: String): String? {
+        val rawKey = decode(previewKey)?.takeIf { it.size == KEY_BYTES } ?: return null
+        val plaintext = buildJsonObject {
+            title?.let { put("title", it) }
+            body?.let { put("body", it) }
+        }.toString().toByteArray(StandardCharsets.UTF_8)
+        val nonce = ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        val ciphertext = runCatching {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.ENCRYPT_MODE,
+                SecretKeySpec(rawKey, "AES"),
+                GCMParameterSpec(TAG_BITS, nonce),
+            )
+            cipher.updateAAD("$AAD_PREFIX$installHash".toByteArray(StandardCharsets.UTF_8))
+            cipher.doFinal(plaintext)
+        }.getOrNull() ?: return null
+        return Base64.getEncoder().encodeToString(nonce + ciphertext)
     }
 
     private fun decode(value: String): ByteArray? =
