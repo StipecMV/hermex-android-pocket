@@ -117,4 +117,19 @@ class BotIdentityTest {
         assertEquals(false, bot.hasAvatar)
         assertNull(bot.lookRevision)
     }
+
+    @Test
+    fun aRestRowsStoredImageKindIsTheHasAvatarSignal() {
+        // `/api/profiles` omits `has_avatar`; a stored drawn face or photo is the host's face.
+        val roster = HermesJson.decodeFromString<ProfilesResponse>(
+            """{"profiles":[
+                 {"name":"drawn","ui_meta":{"hermes-bots":{"custom":true,"imageKind":"shape"}}},
+                 {"name":"photo","ui_meta":{"hermes-bots":{"custom":true,"imageKind":"photo"}}},
+                 {"name":"plain","ui_meta":{"hermes-bots":{"title":"Plain"}}}]}""",
+        )
+
+        val bots = BotRoster.fromProfiles(roster.profiles)
+
+        assertEquals(listOf(true, true, false), bots.map { it.hasAvatar })
+    }
 }
