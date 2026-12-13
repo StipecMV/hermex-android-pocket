@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.ProfileDeleteResponse
+import com.uzairansar.hermex.core.network.ApiError
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
