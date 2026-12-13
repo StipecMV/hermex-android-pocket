@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"このワーカーのライブ出力は利用できなくなりました。"</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"ライブ更新が遅延しています"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"ライブ更新が停止しました"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"さらに読み込む %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"さらに %lld 件を読み込む"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"以前の履歴を読み込む"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"ディスパッチャーを実行"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Siri、Spotlight、ロック画面、またはiPhoneのアクションボタンから、新規チャットなどのHermexアクションを実行できます。アクションボタンを使うには、iOSの設定を開き、「アクションボタン」を選択して「ショートカット」を選び、Hermexアクションを選択します。"</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"実行履歴"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"実行履歴 · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"実行履歴 · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"今すぐ実行"</string>

@@ -2154,6 +2154,15 @@ data class CronRunUsage(
 )
 
 @Serializable
+data class CronRunDetailResponse(
+    @SerialName("job_id") val jobId: String? = null,
+    val filename: String? = null,
+    val content: String? = null,
+    val snippet: String? = null,
+    val usage: CronRunUsage? = null,
+)
+
+@Serializable
 data class CronDeliveryOptionsResponse(
     val platforms: List<CronDeliveryPlatform>? = null,
     val error: String? = null,

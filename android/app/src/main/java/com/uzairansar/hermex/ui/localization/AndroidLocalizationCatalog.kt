@@ -1392,6 +1392,7 @@ internal object AndroidLocalizationCatalog {
         "Live output is no longer available for this worker." to R.string.l10n_be3873e1e861bcef,
         "Live updates delayed" to R.string.l10n_1d0f8dd5ce3502d2,
         "Live updates stopped" to R.string.l10n_0d61b4b527761254,
+        "Load %@ more" to R.string.l10n_64c5b25a6a12ffad,
         "Load %lld more" to R.string.l10n_21527558723a7c44,
         "Load Worker Log" to R.string.l10n_b0e0f6bd60d5e5e8,
         "Load earlier" to R.string.l10n_af5b18bce597d0a4,
@@ -2170,6 +2171,7 @@ internal object AndroidLocalizationCatalog {
         "Run Dispatcher" to R.string.l10n_a299989ee9a1c92e,
         "Run Hermex actions like New Chat from Siri, Spotlight, the Lock Screen, or the iPhone Action button. Open Hermex Settings to manage its Siri & Search options. To assign an action to the Action button, open the iOS Settings app, choose Action Button, then Shortcut, and pick a Hermex action." to R.string.l10n_8ab343d1eabae3ef,
         "Run History" to R.string.l10n_8a47fe8823c7e60d,
+        "Run History · %@" to R.string.l10n_8f0726d6123bce36,
         "Run History · %lld" to R.string.l10n_4c8d8a79925610ab,
         "Run ID" to R.string.l10n_79adb123c5c0db44,
         "Run Now" to R.string.l10n_4ee85a626ff6183b,
@@ -3449,7 +3451,7 @@ internal object AndroidLocalizationCatalog {
         "searched %lld times" to R.plurals.l10n_3aee277e03333623,
     )
 
-    const val sourceEntryCount: Int = 3267
+    const val sourceEntryCount: Int = 3269
     val entryCount: Int = resourcesByEnglishText.size
 
     @StringRes

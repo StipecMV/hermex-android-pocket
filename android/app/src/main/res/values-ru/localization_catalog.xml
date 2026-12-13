@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"Вывод в реальном времени для этого воркера больше недоступен."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Обновления в реальном времени задерживаются"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Обновления в реальном времени остановлены"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Загрузить ещё %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"Загрузить ещё %lld"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Загрузить предыдущие"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Запустить диспетчер"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Запускайте действия Hermex, например «Новый чат», с помощью Siri, Spotlight, экрана блокировки или кнопки «Действие» на iPhone. Чтобы использовать кнопку «Действие», откройте Настройки iOS, выберите «Кнопка Действие», затем «Быстрая команда», после чего выберите действие Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"История запусков"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"История запусков · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"История запусков · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Запустить сейчас"</string>
