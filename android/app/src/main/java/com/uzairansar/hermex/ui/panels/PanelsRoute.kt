@@ -808,7 +808,7 @@ private fun TaskRecentRunsSection(
 ) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        PanelSectionLabel("Ran Recently")
+        PanelSectionLabel(localizedString("Ran Recently"))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
