@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.ProfileDeleteResponse
+import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.transport.HermesProfileChanges
 import com.uzairansar.hermex.transport.HermesProfileLook
@@ -19,16 +21,13 @@ import kotlinx.serialization.json.put
  * does. It opens no socket, deletes nothing and refreshes nothing — the
  * caller owns the session, the in-flight set and the roster reload.
  *
- * Two honest boundaries, stated here so nobody reads more into this file
- * than it does. Pin, hide and section writes ride the existing
- * [BotProfileWire] as `profiles.configure` look writes (the seam the
- * editor's title save already uses). Delete is **not** wired: Android has
- * no `DELETE /api/profiles/{name}` endpoint yet (issue #224 S4), so the
- * menu derives [BotRowActions.mayDelete] faithfully but the Compose layer
- * only offers Delete where the caller declares it can carry it
- * (no caller does in S3), and the confirmation's "Hide Instead" — the
- * reversible path iOS puts beside Delete — always works through the same
- * look write.
+ * Pin, hide and section writes ride the existing [BotProfileWire] as
+ * `profiles.configure` look writes (the seam the editor's title save already
+ * uses). Delete rides the REST `DELETE /api/profiles/{name}` endpoint S4 adds
+ * (iOS `BotInbox.delete` / `BotClient.deleteProfile`): [deleteOutcome] reads
+ * its reply the way iOS does, and the confirmation's "Hide Instead" — the
+ * reversible path iOS puts beside Delete — still works through the same look
+ * write.
  */
 
 /** One write a roster row action can ask the caller to make. */
@@ -59,6 +58,25 @@ sealed interface BotRosterWriteOutcome {
 
     /** The write never landed: the socket refused it, or the frame was lost. */
     data class Refused(val message: String?) : BotRosterWriteOutcome
+}
+
+/**
+ * What the REST `DELETE /api/profiles/{name}` came back as, read the way
+ * `BotInbox.delete` reads its throwing `BotClient.deleteProfile`
+ * (`BotInbox.swift:539-557`, `BotClient.swift:114-119`).
+ */
+sealed interface BotDeleteOutcome {
+    /** The host answered `ok` true: the bot is gone, so the caller forgets it and reloads. */
+    data object Deleted : BotDeleteOutcome
+
+    /** The host refused the call (`ApiError.Http`), the iOS `BotFailure.rejected` branch. */
+    data object Refused : BotDeleteOutcome
+
+    /**
+     * No reply, or a body that never says `ok` true: the caller cannot tell whether the
+     * delete landed. iOS throws `unsupported` for a non-`ok` body, which also lands here.
+     */
+    data object Uncertain : BotDeleteOutcome
 }
 
 /**
@@ -181,6 +199,33 @@ object BotRosterActions {
 
     /** The Delete intent, when the caller can carry it (see the file note). */
     fun delete(bot: BotSummary): BotRosterWrite.Delete = BotRosterWrite.Delete(bot.id)
+
+    /**
+     * Reads the REST delete the way `BotClient.deleteProfile` does: only `ok` true
+     * counts as deleted; an HTTP refusal is the host keeping the bot; anything else
+     * (no reply, decoding trouble, a body without `ok` true) is uncertain. A lost
+     * reply is never retried here — the next roster read settles it.
+     */
+    fun deleteOutcome(result: Result<ProfileDeleteResponse>): BotDeleteOutcome =
+        result.fold(
+            onSuccess = { reply ->
+                if (reply.ok == true) BotDeleteOutcome.Deleted else BotDeleteOutcome.Uncertain
+            },
+            onFailure = { error ->
+                if (error is ApiError.Http) BotDeleteOutcome.Refused else BotDeleteOutcome.Uncertain
+            },
+        )
+
+    /**
+     * The one-line notice a delete leaves (iOS `BotInbox.delete`'s two failure
+     * sentences); a delete that landed says nothing, because the roster reload does.
+     */
+    fun deleteNotice(outcome: BotDeleteOutcome): String? = when (outcome) {
+        BotDeleteOutcome.Deleted -> null
+        BotDeleteOutcome.Refused -> "Hermes did not delete this bot. It is still on the host."
+        BotDeleteOutcome.Uncertain ->
+            "Could not confirm whether the bot was deleted. Pull down to refresh."
+    }
 
     /** "Hide Instead" (`BotsInboxView.swift:703`): the reversible alternative. */
     fun hideInstead(bot: BotSummary): BotRosterWrite.Configure = setHidden(bot, hidden = true)
