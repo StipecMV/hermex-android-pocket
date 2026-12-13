@@ -465,6 +465,11 @@ data class KanbanEditCardRequestBody(
 @Serializable
 data class KanbanStatusRequestBody(
     val status: String,
+    /**
+     * What was done, which a Hermes host needs to complete a Card outside Review (iOS
+     * `KanbanCardStatusRequest.result`, `Models/Kanban.swift:100`). webui never sends it.
+     */
+    val result: String? = null,
 )
 
 @Serializable
@@ -551,7 +556,12 @@ sealed class KanbanContractViolation(message: String) : IllegalStateException(me
     data object MissingDispatchResult : KanbanContractViolation("The server returned an invalid Kanban Dispatcher result.")
 }
 
-val supportedKanbanStatuses = setOf("triage", "todo", "blocked", "ready", "running", "done", "archived")
+/**
+ * The Card statuses the app knows how to render and mutate — iOS 2.2.0
+ * `supportedStatuses` (`Models/Kanban.swift:1143`), which includes the host-only
+ * `scheduled` and `review` statuses a dashboard host returns.
+ */
+val supportedKanbanStatuses = setOf("triage", "todo", "scheduled", "blocked", "ready", "running", "review", "done", "archived")
 
 object LossyNullableIntMapSerializer : KSerializer<Map<String, Int>?> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("LossyNullableIntMap")

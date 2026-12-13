@@ -87,12 +87,19 @@ internal fun KanbanLabRoute(
     liveTiming: KanbanLiveTiming = KanbanLiveTiming(),
     serverId: String? = null,
     boardSelectionStore: KanbanBoardSelectionStore? = null,
+    backend: KanbanBackend = KanbanBackend.Webui,
 ) {
-    val factory = remember(repository, liveTiming, serverId, boardSelectionStore) {
+    val factory = remember(repository, liveTiming, serverId, boardSelectionStore, backend) {
         object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
-                return KanbanLabViewModel(repository, liveTiming, serverId, boardSelectionStore) as T
+                return KanbanLabViewModel(
+                    repository,
+                    liveTiming,
+                    serverId,
+                    boardSelectionStore,
+                    backend,
+                ) as T
             }
         }
     }
@@ -113,6 +120,7 @@ internal fun KanbanLabRoute(
     var editorSessionId by rememberSaveable { mutableStateOf(0) }
     var pendingRunningAction by remember { mutableStateOf<KanbanPendingRunningAction?>(null) }
     var pendingRunningBulkAction by remember { mutableStateOf<KanbanBulkAction?>(null) }
+    var pendingCompletionCard by remember { mutableStateOf<KanbanCardSummary?>(null) }
     var confirmsBulkArchive by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -156,12 +164,18 @@ internal fun KanbanLabRoute(
                 is KanbanCardWorkflowAction.Move -> viewModel.moveCard(card, action.status, confirmingRunningExit)
                 KanbanCardWorkflowAction.Block -> viewModel.blockCard(card, confirmingRunningExit)
                 KanbanCardWorkflowAction.Unblock -> viewModel.unblockCard(card)
-                KanbanCardWorkflowAction.Complete -> viewModel.completeCard(card, confirmingRunningExit)
+                is KanbanCardWorkflowAction.Complete ->
+                    viewModel.completeCard(card, action.result, confirmingRunningExit)
                 KanbanCardWorkflowAction.Archive -> viewModel.archiveCard(card, confirmingRunningExit)
             }
         }
     val requestWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit = { card, action ->
-        if (card.status == "running") {
+        if (action is KanbanCardWorkflowAction.Complete &&
+            action.result == null &&
+            viewModel.completionNeedsResult(card)
+        ) {
+            pendingCompletionCard = card
+        } else if (card.status == "running") {
             pendingRunningAction = KanbanPendingRunningAction(card, action)
         } else {
             performWorkflowAction(card, action, false)
@@ -225,6 +239,7 @@ internal fun KanbanLabRoute(
             allCards = state.snapshot?.allCards().orEmpty(),
             canUseWorkflow = state.canUseCardWorkflow && bulkState.phase == null && !boardState.blocksWrites,
             moveDestinations = viewModel::moveDestinations,
+            canCompleteCard = viewModel::offersComplete,
             displayedCard = viewModel::displayedCard,
             displayedPrerequisites = viewModel::displayedPrerequisites,
             onLoadedCardDetail = viewModel::acknowledgeLoadedCardDetail,
@@ -273,6 +288,7 @@ internal fun KanbanLabRoute(
                     onOpenCard = { cardNavigationStack = listOf(it) },
                     moveDestinations = viewModel::moveDestinations,
                     canMutateCard = viewModel::canMutateCard,
+                    canCompleteCard = viewModel::offersComplete,
                     onWorkflowAction = requestWorkflowAction,
                     onRetryMutation = retryMutation,
                     onCheckMutation = viewModel::checkUncertainMutation,
@@ -399,6 +415,52 @@ internal fun KanbanLabRoute(
     }
 
 
+    pendingCompletionCard?.let { card ->
+        var note by remember(card.cardId) { mutableStateOf("") }
+        val running = card.status == "running"
+        AlertDialog(
+            onDismissRequest = { pendingCompletionCard = null },
+            title = { Text(localizedString("Complete Card?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(localizedString("What was done?")) },
+                        singleLine = false,
+                        modifier = Modifier.testTag("kanban_completion_note"),
+                    )
+                    Text(
+                        if (running) {
+                            "${localizedString("Hermes saves this as the Card's result.")} ${localizedString("Leaving Running may clear the Card's claim and worker state.")}"
+                        } else {
+                            localizedString("Hermes saves this as the Card's result.")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingCompletionCard = null
+                        performWorkflowAction(
+                            card,
+                            KanbanCardWorkflowAction.Complete(note.trim()),
+                            true,
+                        )
+                    },
+                    enabled = note.isNotBlank(),
+                    modifier = Modifier.testTag("kanban_confirm_complete"),
+                ) { Text(localizedString("Complete")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCompletionCard = null }) { Text(localizedString("Cancel")) }
+            },
+        )
+    }
+
     pendingRunningBulkAction?.let { action ->
         AlertDialog(
             onDismissRequest = { pendingRunningBulkAction = null },
@@ -459,7 +521,8 @@ private data class KanbanPendingRunningAction(
 )
 
 private fun KanbanCardMutationKind.runningRetryAction(): KanbanCardWorkflowAction? = when (this) {
-    is KanbanCardMutationKind.Status -> if (status == "done") KanbanCardWorkflowAction.Complete else KanbanCardWorkflowAction.Move(status)
+    is KanbanCardMutationKind.Status -> KanbanCardWorkflowAction.Move(status)
+    is KanbanCardMutationKind.Complete -> KanbanCardWorkflowAction.Complete(result)
     is KanbanCardMutationKind.Block -> KanbanCardWorkflowAction.Block
     is KanbanCardMutationKind.Archive -> KanbanCardWorkflowAction.Archive
     else -> null
@@ -540,7 +603,7 @@ private fun KanbanTopBar(
             }
         }
         HermexIconButton(
-            localizedString(if (isSelectingCards) "Cancel" else "Select Cards"),
+            if (isSelectingCards) localizedString("Cancel") else localizedString("Select Cards"),
             if (isSelectingCards) "×" else "✓",
             onToggleSelectingCards,
             enabled = !boardWriteInProgress && (canSelectCards || isSelectingCards),
@@ -554,13 +617,11 @@ private fun KanbanTopBar(
             modifier = Modifier.testTag("kanban_new_card"),
         )
         HermexIconButton(
-            localizedString(
-                when {
-                    dispatcherNeedsAttention -> "Dispatcher, attention required"
-                    dispatcherHasResult -> "Dispatcher, result available"
-                    else -> "Dispatcher"
-                },
-            ),
+            when {
+                dispatcherNeedsAttention -> localizedString("Dispatcher, attention required")
+                dispatcherHasResult -> localizedString("Dispatcher, result available")
+                else -> localizedString("Dispatcher")
+            },
             if (dispatcherNeedsAttention) "!" else "⚡",
             onShowDispatcher,
             enabled = state.availability == KanbanAvailability.Content,
@@ -626,6 +687,7 @@ internal fun KanbanBoardContent(
     onOpenCard: (String) -> Unit = {},
     moveDestinations: (KanbanCardSummary) -> List<String> = { emptyList() },
     canMutateCard: (KanbanCardSummary) -> Boolean = { false },
+    canCompleteCard: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit = { _, _ -> },
     onRetryMutation: (KanbanCardSummary) -> Unit = {},
     onCheckMutation: (KanbanCardSummary) -> Unit = {},
@@ -750,6 +812,7 @@ internal fun KanbanBoardContent(
                     onOpenCard = onOpenCard,
                     moveDestinations = moveDestinations,
                     canMutateCard = canMutateCard,
+                    canCompleteCard = canCompleteCard,
                     onWorkflowAction = onWorkflowAction,
                     onRetryMutation = onRetryMutation,
                     onCheckMutation = onCheckMutation,
@@ -808,9 +871,11 @@ private fun KanbanCompatibilityBanner(warnings: List<KanbanCompatibilityWarning>
 
 @Composable
 private fun KanbanBulkProgressBanner(phase: KanbanBulkActionPhase) {
-    val message = localizedString(
-        if (phase == KanbanBulkActionPhase.Submitting) "Updating task..." else "Checking Result",
-    )
+    val message = if (phase == KanbanBulkActionPhase.Submitting) {
+        localizedString("Updating task...")
+    } else {
+        localizedString("Checking Result")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -859,7 +924,7 @@ private fun KanbanBulkSummaryBanner(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                localizedString(if (needsAttention) "Needs Attention" else "Complete"),
+                if (needsAttention) localizedString("Needs Attention") else localizedString("Complete"),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -869,7 +934,7 @@ private fun KanbanBulkSummaryBanner(
         Text(resultDescription, style = MaterialTheme.typography.bodySmall)
         summary.needsAttention.forEach { member ->
             Text(
-                "${member.cardTitle} · ${localizedString(if (member.outcome == KanbanBulkMemberOutcome.Failed) "Failed" else "Outcome Uncertain")}",
+                "${member.cardTitle} · ${if (member.outcome == KanbanBulkMemberOutcome.Failed) localizedString("Failed") else localizedString("Outcome Uncertain")}",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("kanban_bulk_member_${member.cardId}"),
             )
@@ -957,6 +1022,7 @@ private fun KanbanCardList(
     onOpenCard: (String) -> Unit,
     moveDestinations: (KanbanCardSummary) -> List<String>,
     canMutateCard: (KanbanCardSummary) -> Boolean,
+    canCompleteCard: (KanbanCardSummary) -> Boolean,
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
     onRetryMutation: (KanbanCardSummary) -> Unit,
     onCheckMutation: (KanbanCardSummary) -> Unit,
@@ -990,6 +1056,7 @@ private fun KanbanCardList(
                     onOpenCard = onOpenCard,
                     destinations = moveDestinations(card),
                     actionsEnabled = canMutateCard(card) && card.cardId !in workflowState.activeCardIds,
+                    canCompleteCard = canCompleteCard,
                     onWorkflowAction = onWorkflowAction,
                     onRetryMutation = onRetryMutation,
                     onCheckMutation = onCheckMutation,
@@ -1009,6 +1076,7 @@ private fun KanbanCardRow(
     onOpenCard: (String) -> Unit,
     destinations: List<String>,
     actionsEnabled: Boolean,
+    canCompleteCard: (KanbanCardSummary) -> Boolean,
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
     onRetryMutation: (KanbanCardSummary) -> Unit,
     onCheckMutation: (KanbanCardSummary) -> Unit,
@@ -1072,7 +1140,15 @@ private fun KanbanCardRow(
             Text(id, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.weight(1f))
             age?.let { Text("◷ $it", style = MaterialTheme.typography.labelSmall, color = stalenessColor) }
-            if (!isSelectingCards) KanbanCardActionsMenu(card, destinations, actionsEnabled, onWorkflowAction)
+            if (!isSelectingCards) {
+                KanbanCardActionsMenu(
+                    card = card,
+                    destinations = destinations,
+                    enabled = actionsEnabled,
+                    onAction = onWorkflowAction,
+                    canComplete = canCompleteCard,
+                )
+            }
         }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         card.body?.takeIf(String::isNotBlank)?.let { body ->
@@ -1103,6 +1179,7 @@ internal fun KanbanCardActionsMenu(
     destinations: List<String>,
     enabled: Boolean,
     onAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
+    canComplete: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -1143,12 +1220,12 @@ internal fun KanbanCardActionsMenu(
                     modifier = Modifier.testTag("kanban_block_${card.cardId}"),
                 )
             }
-            if (card.status !in setOf("done", "archived")) {
+            if (canComplete(card)) {
                 DropdownMenuItem(
                     text = { Text(localizedString("Complete")) },
                     onClick = {
                         expanded = false
-                        onAction(card, KanbanCardWorkflowAction.Complete)
+                        onAction(card, KanbanCardWorkflowAction.Complete())
                     },
                     modifier = Modifier.testTag("kanban_complete_${card.cardId}"),
                 )
@@ -1237,7 +1314,7 @@ internal fun KanbanArchiveUndoBanner(
             HermexPillButton(localizedString("Refresh"), onCheck, modifier = Modifier.testTag("kanban_archive_check"))
         } else {
             HermexPillButton(
-                localizedString(if (recoveryPhase == KanbanCardMutationPhase.Failed) "Try Again" else "Undo"),
+                if (recoveryPhase == KanbanCardMutationPhase.Failed) localizedString("Try Again") else localizedString("Undo"),
                 onUndo,
                 modifier = Modifier.testTag("kanban_archive_undo_action"),
             )
@@ -1251,7 +1328,7 @@ private fun KanbanEmptyState(hasFilters: Boolean, onClearFilters: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(localizedString("No Results"), style = MaterialTheme.typography.titleLarge)
             Text(
-                localizedString(if (hasFilters) "Clear Filters" else "Refresh"),
+                if (hasFilters) localizedString("Clear Filters") else localizedString("Refresh"),
                 color = MaterialTheme.colorScheme.secondary,
             )
             if (hasFilters) HermexPillButton(localizedString("Clear Filters"), onClearFilters)
@@ -1568,7 +1645,7 @@ private fun KanbanDispatchSummary(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(localizedString(if (dispatch.mode == KanbanDispatchMode.Preview) "Preview Dispatch" else "Run Dispatcher"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text(if (dispatch.mode == KanbanDispatchMode.Preview) localizedString("Preview Dispatch") else localizedString("Run Dispatcher"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             if (!dispatch.isInFlight && dispatch.phase != KanbanDispatchPhase.OutcomeUncertain) {
                 HermexPillButton(localizedString("Dismiss"), onDismiss)
             }
@@ -1966,7 +2043,7 @@ private fun KanbanBoardEditorContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(localizedString(if (isEditing) "Edit" else "Create"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text(if (isEditing) localizedString("Edit") else localizedString("Create"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             HermexPillButton(localizedString("Cancel"), onCancel, enabled = !managementState.blocksWrites)
             Spacer(Modifier.size(8.dp))
             HermexPillButton(
@@ -2043,7 +2120,7 @@ private fun KanbanBoardEditorContent(
             managementState.mutation.let { mutation ->
                 if (mutation.phase in setOf(KanbanCardMutationPhase.Failed, KanbanCardMutationPhase.OutcomeUncertain)) {
                     Text(
-                        localizedString(if (mutation.phase == KanbanCardMutationPhase.Failed) "Failed" else "Outcome Uncertain"),
+                        if (mutation.phase == KanbanCardMutationPhase.Failed) localizedString("Failed") else localizedString("Outcome Uncertain"),
                         color = MaterialTheme.colorScheme.error,
                     )
                     Text(localizedString("Refresh the Board before trying again."), style = MaterialTheme.typography.bodySmall)

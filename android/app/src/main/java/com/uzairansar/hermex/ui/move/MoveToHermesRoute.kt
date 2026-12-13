@@ -95,7 +95,18 @@ fun MoveToHermesRoute(
     androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.open() }
 
     MoveScreenScaffold(
-        title = localizedString(MoveToHermesPresentation.title(state.screen)),
+        title = when (val screen = state.screen) {
+            MoveToHermesScreen.Loading -> localizedString("")
+            MoveToHermesScreen.ChooseHost -> localizedString("Which Hermes host?")
+            MoveToHermesScreen.Checking -> localizedString("Checking")
+            is MoveToHermesScreen.Refused -> localizedString("")
+            MoveToHermesScreen.Review -> localizedString("Review")
+            is MoveToHermesScreen.Progress -> localizedString("Moving")
+            is MoveToHermesScreen.Paused -> localizedString("Move Paused")
+            is MoveToHermesScreen.Finished ->
+                if (screen.report.finishedEarly) localizedString("Finished Early") else localizedString("Moved")
+            is MoveToHermesScreen.CouldNotStart -> localizedString("")
+        },
         action = MoveToHermesPresentation.toolbarAction(state.screen),
         onCancel = { viewModel.close(); onBack() },
         onClose = { viewModel.close(); onBack() },

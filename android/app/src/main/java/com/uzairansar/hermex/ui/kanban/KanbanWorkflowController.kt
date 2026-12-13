@@ -18,12 +18,13 @@ internal sealed interface KanbanCardWorkflowAction {
     data class Move(val status: String) : KanbanCardWorkflowAction
     data object Block : KanbanCardWorkflowAction
     data object Unblock : KanbanCardWorkflowAction
-    data object Complete : KanbanCardWorkflowAction
+    data class Complete(val result: String? = null) : KanbanCardWorkflowAction
     data object Archive : KanbanCardWorkflowAction
 }
 
 internal sealed interface KanbanCardMutationKind {
     data class Status(val status: String) : KanbanCardMutationKind
+    data class Complete(val result: String?) : KanbanCardMutationKind
     data class Block(val reason: String?) : KanbanCardMutationKind
     data object Unblock : KanbanCardMutationKind
     data class AddPrerequisite(val prerequisiteId: String) : KanbanCardMutationKind
@@ -81,6 +82,7 @@ internal class KanbanWorkflowController(
     private val onCapabilityUnavailable: () -> Unit,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val archiveUndoLifetimeMillis: Long = 8_000,
+    private val backend: KanbanBackend = KanbanBackend.Webui,
 ) {
     private val mutableState = MutableStateFlow(KanbanWorkflowUiState())
     val state: StateFlow<KanbanWorkflowUiState> = mutableState
@@ -93,6 +95,14 @@ internal class KanbanWorkflowController(
 
     fun canMutateCard(card: KanbanCardSummary): Boolean =
         card.cardId.normalized() != null && card.hasSupportedStatus && canMutate(card)
+
+    /** Whether [card] offers Complete for this host (iOS `canComplete`, `KanbanFeatureState.swift:747`). */
+    fun offersComplete(card: KanbanCardSummary): Boolean =
+        canMutateCard(card) && backend.offersComplete(card.status)
+
+    /** Whether completing [card] needs a note of what was done (iOS `completionNeedsResult`). */
+    fun completionNeedsResult(card: KanbanCardSummary): Boolean =
+        backend.completionNeedsResult(card.status)
 
     fun isMutatingCard(cardId: String?): Boolean = cardId.normalized() in activeMutationIds
 
@@ -166,9 +176,22 @@ internal class KanbanWorkflowController(
         startStatusMutation(card, status, KanbanCardMutationKind.Status(status), confirmingRunningExit)
     }
 
-    fun completeCard(card: KanbanCardSummary, confirmingRunningExit: Boolean = false) {
-        if (card.status in setOf("done", "archived")) return
-        startStatusMutation(card, "done", KanbanCardMutationKind.Status("done"), confirmingRunningExit)
+    fun completeCard(
+        card: KanbanCardSummary,
+        result: String? = null,
+        confirmingRunningExit: Boolean = false,
+    ) {
+        val normalizedResult = result.normalized()
+        if (!backend.offersComplete(card.status)) return
+        if (normalizedResult == null && backend.completionNeedsResult(card.status)) return
+        startStatusMutation(
+            card,
+            "done",
+            KanbanCardMutationKind.Complete(normalizedResult),
+            confirmingRunningExit,
+        ) { cardId, board ->
+            repository.setCardStatus(cardId, board, "done", normalizedResult)
+        }
     }
 
     fun archiveCard(card: KanbanCardSummary, confirmingRunningExit: Boolean = false) {
@@ -207,6 +230,7 @@ internal class KanbanWorkflowController(
         if (mutation.phase != KanbanCardMutationPhase.Failed) return
         when (val kind = mutation.kind) {
             is KanbanCardMutationKind.Status -> startStatusMutation(card, kind.status, kind, confirmingRunningExit)
+            is KanbanCardMutationKind.Complete -> completeCard(card, kind.result, confirmingRunningExit)
             is KanbanCardMutationKind.Block -> blockCard(card, kind.reason, confirmingRunningExit)
             KanbanCardMutationKind.Unblock -> unblockCard(card)
             is KanbanCardMutationKind.AddPrerequisite -> addPrerequisite(kind.prerequisiteId, card)
@@ -233,6 +257,7 @@ internal class KanbanWorkflowController(
                 replaceCard(authoritative)
                 val succeeded = when (val kind = mutation.kind) {
                     is KanbanCardMutationKind.Status -> authoritative.status == kind.status
+                    is KanbanCardMutationKind.Complete -> authoritative.status == "done"
                     is KanbanCardMutationKind.Block -> authoritative.status == "blocked"
                     KanbanCardMutationKind.Unblock -> authoritative.status == "ready"
                     is KanbanCardMutationKind.Archive -> authoritative.status == "archived"

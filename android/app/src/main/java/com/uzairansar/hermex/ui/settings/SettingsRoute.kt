@@ -1,6 +1,8 @@
 package com.uzairansar.hermex.ui.settings
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -764,6 +766,25 @@ fun SettingsRoute(
                 SettingsSection(title = "App") {
                     SettingsInfoRow(localizedString("Version"), appInfo.version)
                     SettingsInfoRow(localizedString("Build"), appInfo.build)
+                    val supportReport = remember(appInfo, state.serverSnapshot) {
+                        AndroidSupportReport.of(
+                            server = state.serverSnapshot.servers.firstOrNull { it.id == state.serverSnapshot.activeServerId },
+                            appInfo = appInfo,
+                        )
+                    }
+                    SettingsActionRow(
+                        label = localizedString("Copy Support Details"),
+                        value = localizedString("Copy"),
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Hermex support details", supportReport.text))
+                        },
+                    )
+                    SettingsActionRow(
+                        label = localizedString("Report a Problem"),
+                        value = "GitHub",
+                        onClick = { openExternalUrl(context, supportReport.issueUrl) },
+                    )
                     SettingsActionRow(
                         label = localizedString("Privacy Policy"),
                         value = "Open in browser",
@@ -2073,7 +2094,7 @@ private fun CreateProfileDialog(
                     label = { Text(localizedString("Base URL")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     supportingText = {
-                        Text(localizedString(if (invalidBaseUrl) "Base URL must start with http:// or https://." else "Optional"))
+                        Text(if (invalidBaseUrl) localizedString("Base URL must start with http:// or https://.") else localizedString("Optional"))
                     },
                     isError = invalidBaseUrl,
                     enabled = !state.isCreatingProfile,

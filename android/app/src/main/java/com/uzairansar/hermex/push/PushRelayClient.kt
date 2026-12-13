@@ -1,8 +1,12 @@
 package com.uzairansar.hermex.push
 
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,6 +32,38 @@ interface PushRelayRegistering {
 
     /** `DELETE …/devices/{token}`. Idempotent: a token the relay already dropped is a 200. */
     suspend fun deleteDevice(token: String, pairing: PushPairing): PushRelayCall
+
+    /**
+     * What the relay said about Settings' test notification (iOS `PushRelayTestOutcome`):
+     * any 200 is delivered, because Apple accepted every banner or the relay had already
+     * sent this event. One call is one request, with no retry: each tap costs relay quota.
+     */
+    suspend fun sendTestNotification(pairing: PushPairing): PushRelayTestOutcome
+}
+
+/**
+ * What the relay said about Settings' test notification (iOS `PushRelayTestOutcome`).
+ * Any 200 is delivered: Apple accepted every banner, or the relay had already sent this
+ * event.
+ */
+sealed interface PushRelayTestOutcome {
+    data object Delivered : PushRelayTestOutcome
+
+    /** No answer at all: this phone is offline, or the relay's host is down. */
+    data object Unreachable : PushRelayTestOutcome
+
+    /**
+     * This pairing's install or preview key is not one the relay or the phone could use,
+     * so nothing was sent.
+     */
+    data object UnusablePairing : PushRelayTestOutcome
+
+    /**
+     * Any other answer. [result] is the relay's own code (`apns_rejected`, `delivery_retry`,
+     * `event_limit`, ...), null when the body was not the relay's JSON, such as a hosting
+     * refusal page.
+     */
+    data class Rejected(val status: Int, val result: String?) : PushRelayTestOutcome
 }
 
 /**
@@ -61,8 +97,9 @@ sealed interface PushRelayCall {
  *  - redirects are not followed, because a 307 would replay the path — key included — to
  *    whichever host the answer named.
  *
- * Deliberately silent: the relay's answer is a status, its body is not parsed (iOS does the
- * same), and no failure carries more than a number.
+ * Deliberately silent: a registration's answer is a status and its body is not parsed, and no
+ * failure carries more than a number. The test notification's refusal is the one answer whose
+ * `result` word is read, as iOS does — it is a code, never key material or a URL.
  */
 class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering {
     private val client: OkHttpClient = client.newBuilder()
@@ -96,6 +133,57 @@ class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering {
         return send(request)
     }
 
+    /**
+     * Posts one `reply` event down the plugin's own route, so the test crosses the real
+     * relay → FCM → notification path to every phone paired with this install (iOS
+     * `PushRelayClient.sendTestNotification`). One call is one request, with no retry —
+     * unlike [send], a refusal's `result` word is read, because Settings names what refused
+     * it (Apple/FCM, the relay, or the relay's hosting). The install key stays in the path
+     * and is never logged.
+     *
+     * The preview text is the English source iOS localizes (`String(localized:)`); the
+     * catalog carries the same words, so the sealed text is identical to iOS's.
+     */
+    override suspend fun sendTestNotification(pairing: PushPairing): PushRelayTestOutcome {
+        val url = PushRelayDeviceApi.notifyUrl(pairing.relayUrl, pairing.installKey)
+            ?: return PushRelayTestOutcome.UnusablePairing
+        if (!pairing.isUsable) return PushRelayTestOutcome.UnusablePairing
+        val sealed = PushPreviewCipher.seal(
+            title = TEST_TITLE,
+            body = TEST_BODY,
+            previewKey = pairing.previewKey,
+            installHash = PushInstallHash.of(pairing.installKey),
+        ) ?: return PushRelayTestOutcome.UnusablePairing
+        val eventId = UUID.randomUUID().toString().replace("-", "").lowercase()
+        val sentAt = System.currentTimeMillis() / 1000
+        val body = PushRelayDeviceApi.testNotificationBody(eventId, sentAt, sealed)
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .build()
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 200) {
+                        PushRelayTestOutcome.Delivered
+                    } else {
+                        val result = runCatching {
+                            response.body.string().let { text ->
+                                (com.uzairansar.hermex.core.network.HermesJson.parseToJsonElement(text) as? JsonObject)
+                                    ?.get("result")
+                                    ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                            }
+                        }.getOrNull()
+                        PushRelayTestOutcome.Rejected(response.code, result)
+                    }
+                }
+            } catch (transport: IOException) {
+                PushRelayTestOutcome.Unreachable
+            }
+        }
+    }
+
     private suspend fun send(request: Request): PushRelayCall = withContext(Dispatchers.IO) {
         try {
             client.newCall(request).execute().use { response ->
@@ -108,5 +196,9 @@ class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering {
 
     companion object {
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+
+        /** The sealed preview's words (iOS `String(localized:)`, catalogued identically). */
+        private const val TEST_TITLE = "Hermex test notification"
+        private const val TEST_BODY = "Push through this server’s relay reached this iPhone."
     }
 }
