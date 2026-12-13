@@ -1386,11 +1386,11 @@ private fun CronRunHistoryRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                "›",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = PanelSecondaryText,
+            Image(
+                painter = painterResource(R.drawable.ic_hermex_chevron_right),
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)),
             )
         }
         run.runDetailText()?.let { detail ->
