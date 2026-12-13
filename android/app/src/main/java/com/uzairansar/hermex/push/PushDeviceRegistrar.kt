@@ -160,6 +160,21 @@ class PushDeviceRegistrar(
         }
     }
 
+    /**
+     * Sends the Settings test notification for [serverKey]'s stored pairing (iOS
+     * `PushRelayClient.sendTestNotification`, reached from `HermexPushProvisioner`). The
+     * screen asks the session, the session asks here, and only here are the stored keys used
+     * for anything but registration — the relay call carries the install key in its path and
+     * nothing is logged. No pairing, or one the relay could not address, is
+     * [PushRelayTestOutcome.UnusablePairing]: nothing was sent.
+     */
+    suspend fun sendTestNotification(serverKey: String): PushRelayTestOutcome = lock.withLock {
+        val pairing = store.pairing(serverKey)
+            ?: return@withLock PushRelayTestOutcome.UnusablePairing
+        if (!pairing.isUsable) return@withLock PushRelayTestOutcome.UnusablePairing
+        relay.sendTestNotification(pairing)
+    }
+
     /** Drops the device the relay just accepted if its keys could not be written. */
     private suspend fun saveAfterAccepting(serverKey: String, pairing: PushPairing, token: String) {
         val accepted = pairing.withRegisteredToken(token, identity.appInstanceId)

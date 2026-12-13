@@ -92,6 +92,7 @@ class OnboardingViewModel(
 
     fun connect() {
         val snapshot = _state.value
+        if (openSavedDashboard(snapshot.serverUrl)) return
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
@@ -118,6 +119,22 @@ class OnboardingViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * Onboarding has no server switcher, so a saved dashboard's address switches to it from
+     * Connect with no probe or sign-in (iOS `opensSavedHermesServer`, #1331).
+     */
+    private fun openSavedDashboard(typedAddress: String): Boolean {
+        val saved = OnboardingSavedServerPolicy.savedDashboardServer(
+            typedAddress = typedAddress,
+            servers = authRepository.servers.value.servers,
+        ) ?: return false
+        viewModelScope.launch {
+            authRepository.activate(saved.id)
+            _state.update { it.copy(isBusy = false, isConnected = true) }
+        }
+        return true
     }
 
     private fun parseHeadersOrShowMessage(text: String) =

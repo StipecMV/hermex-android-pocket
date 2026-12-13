@@ -2094,7 +2094,7 @@ private fun CreateProfileDialog(
                     label = { Text(localizedString("Base URL")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     supportingText = {
-                        Text(localizedString(if (invalidBaseUrl) "Base URL must start with http:// or https://." else "Optional"))
+                        Text(if (invalidBaseUrl) localizedString("Base URL must start with http:// or https://.") else localizedString("Optional"))
                     },
                     isError = invalidBaseUrl,
                     enabled = !state.isCreatingProfile,

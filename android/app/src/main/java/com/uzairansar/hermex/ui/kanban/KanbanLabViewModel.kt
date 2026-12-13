@@ -131,6 +131,7 @@ internal class KanbanLabViewModel(
     private val liveTiming: KanbanLiveTiming = KanbanLiveTiming(),
     private val serverId: String? = null,
     private val boardSelectionStore: KanbanBoardSelectionStore? = null,
+    private val backend: KanbanBackend = KanbanBackend.Webui,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(KanbanLabUiState())
     val state: StateFlow<KanbanLabUiState> = mutableState
@@ -193,6 +194,7 @@ internal class KanbanLabViewModel(
         onCapabilityUnavailable = {
             mutableState.value = mutableState.value.copy(workflowCapabilityUnavailable = true)
         },
+        backend = backend,
     )
     val workflowState: StateFlow<KanbanWorkflowUiState> = workflowController.state
     private val boardController = KanbanBoardManagementController(
@@ -732,6 +734,11 @@ internal class KanbanLabViewModel(
 
     fun canMutateCard(card: KanbanCardSummary): Boolean = workflowController.canMutateCard(card)
 
+    fun offersComplete(card: KanbanCardSummary): Boolean = workflowController.offersComplete(card)
+
+    fun completionNeedsResult(card: KanbanCardSummary): Boolean =
+        workflowController.completionNeedsResult(card)
+
     fun isMutatingCard(cardId: String?): Boolean = workflowController.isMutatingCard(cardId)
 
     fun moveDestinations(card: KanbanCardSummary): List<String> =
@@ -740,8 +747,11 @@ internal class KanbanLabViewModel(
     fun moveCard(card: KanbanCardSummary, status: String, confirmingRunningExit: Boolean = false) =
         workflowController.moveCard(card, status, confirmingRunningExit)
 
-    fun completeCard(card: KanbanCardSummary, confirmingRunningExit: Boolean = false) =
-        workflowController.completeCard(card, confirmingRunningExit)
+    fun completeCard(
+        card: KanbanCardSummary,
+        result: String? = null,
+        confirmingRunningExit: Boolean = false,
+    ) = workflowController.completeCard(card, result, confirmingRunningExit)
 
     fun archiveCard(card: KanbanCardSummary, confirmingRunningExit: Boolean = false) =
         workflowController.archiveCard(card, confirmingRunningExit)

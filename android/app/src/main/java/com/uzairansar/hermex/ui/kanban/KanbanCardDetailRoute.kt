@@ -71,6 +71,7 @@ internal fun KanbanCardDetailRoute(
     allCards: List<KanbanCardSummary>,
     canUseWorkflow: Boolean,
     moveDestinations: (KanbanCardSummary) -> List<String>,
+    canCompleteCard: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
     displayedCard: (KanbanCardSummary) -> KanbanCardSummary,
     displayedPrerequisites: (String, List<String>) -> List<String>,
     onLoadedCardDetail: (String) -> Unit,
@@ -144,6 +145,7 @@ internal fun KanbanCardDetailRoute(
                     destinations = moveDestinations(card),
                     enabled = canUseWorkflow && card.cardId !in workflowState.activeCardIds && card.hasSupportedStatus,
                     onAction = onWorkflowAction,
+                    canComplete = canCompleteCard,
                 )
             }
             HermexIconButton(

@@ -22,6 +22,14 @@ enum class ChatGitPhase(val title: String) {
     GeneratingMessage("Generating message..."),
     Committing("Committing..."),
     Pushing("Pushing..."),
+    ;
+
+    /** Short label inside the inline turn-end button (iOS GitCommitPhase.inlineTitle). */
+    val inlineTitle: String
+        get() = when (this) {
+            GeneratingMessage, Committing -> "Committing..."
+            Pushing -> "Pushing..."
+        }
 }
 
 data class ChatGitUiState(

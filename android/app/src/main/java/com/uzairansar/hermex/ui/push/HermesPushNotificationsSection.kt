@@ -26,6 +26,7 @@ import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Snapshot
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.StepState
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.TestStatus
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Copy
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Tone
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -111,6 +112,47 @@ fun HermesPushNotificationsSection(
                         )
                     }
                 }
+            }
+        }
+        snapshot.testAction?.let { button ->
+            HermexPillButton(
+                label = if (snapshot.testStatus == TestStatus.Sending) {
+                    localizedString("Sending…")
+                } else {
+                    localizedString(button.labelKey)
+                },
+                onClick = { onAction(button.action) },
+                enabled = button.enabled && snapshot.testStatus != TestStatus.Sending,
+                filled = false,
+                modifier = Modifier.padding(top = 2.dp),
+                outlinedContentColor = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = localizedString("Reaches every paired iPhone; doesn’t test your host."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            when (val status = snapshot.testStatus) {
+                TestStatus.Sending -> Unit
+                TestStatus.Delivered -> Text(
+                    text = localizedString("Sent. It should arrive in a few seconds."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                is TestStatus.Failed -> {
+                    Text(
+                        text = localizedString(status.titleKey),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = resolve(status.message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                null -> Unit
             }
         }
         snapshot.action?.let { button ->

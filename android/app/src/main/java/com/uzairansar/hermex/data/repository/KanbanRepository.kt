@@ -66,7 +66,12 @@ interface KanbanBrowseDataSource {
     suspend fun editCard(cardId: String, board: String, body: KanbanEditCardRequestBody): KanbanCardMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card editing is unavailable.")
 
-    suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope =
+    suspend fun setCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String? = null,
+    ): KanbanCardMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card workflow is unavailable.")
 
     suspend fun blockCard(cardId: String, board: String, reason: String?): KanbanCardMutationEnvelope =
@@ -178,8 +183,13 @@ class KanbanRepository(
         validateMutationCard(it, expectedCardId = cardId)
     }
 
-    override suspend fun setCardStatus(cardId: String, board: String, status: String): KanbanCardMutationEnvelope =
-        client.setKanbanCardStatus(cardId, board, status).also { envelope ->
+    override suspend fun setCardStatus(
+        cardId: String,
+        board: String,
+        status: String,
+        result: String?,
+    ): KanbanCardMutationEnvelope =
+        client.setKanbanCardStatus(cardId, board, status, result).also { envelope ->
             if (envelope.readOnly != true) {
                 validateMutationCard(envelope, expectedCardId = cardId)
                 if (envelope.card?.status?.trim() != status.trim()) throw KanbanContractViolation.MissingCardStatus
