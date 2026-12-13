@@ -10,6 +10,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import java.util.Base64
 
 /**
  * `profiles.describe` / `profiles.configure`: the one pair that reads and writes a Profile's
@@ -65,6 +66,45 @@ object HermesProfileCalls {
     /** True when a replace of [data] meets iOS `HermesCall.admit` for `.profilesSetAsset`. */
     fun isAvatarDataAdmissible(data: String): Boolean =
         data.isNotEmpty() && data.toByteArray(Charsets.UTF_8).size <= MAX_AVATAR_DATA_BYTES
+
+    /**
+     * `profiles.get_asset` asking for the avatar (iOS `case .profilesGetAsset`
+     * `HermesCall.swift:650`): only `name` and the `avatar` asset, never another asset.
+     */
+    fun getAvatar(name: String): JsonObject = buildJsonObject {
+        put("name", name)
+        put("asset", AVATAR_ASSET)
+    }
+
+    /** The read call as the transport sends it; the store filters blank Profile names first. */
+    fun getAvatarRequest(name: String): HermesHostRequest =
+        HermesHostRequest(HermesMethod.ProfilesGetAsset, getAvatar(name))
+
+    /**
+     * A `profiles.get_asset` answer as a usable avatar `data:` URL, or null (iOS
+     * `BotAvatarStore.asset`, `:95-100`): the host must say `found`, the `data` must be a
+     * base64 `data:image/…` URL within [MAX_AVATAR_DATA_BYTES] (counted in UTF-8 bytes), and
+     * the payload must actually decode. Anything else leaves the row on its drawn face.
+     */
+    fun decodeAvatarAsset(result: JsonElement?): String? {
+        val payload = result as? JsonObject ?: return null
+        if (payload["found"].flag() != true) return null
+        val data = payload["data"] as? JsonPrimitive ?: return null
+        if (!data.isString) return null
+        val text = data.content
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_AVATAR_DATA_BYTES) return null
+        if (!text.startsWith("data:image/")) return null
+        val comma = text.indexOf(',')
+        if (comma < 0) return null
+        if (!text.substring(0, comma).endsWith(";base64")) return null
+        val decoded = try {
+            Base64.getDecoder().decode(text.substring(comma + 1))
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (decoded.isEmpty()) return null
+        return text
+    }
 
     /** `profiles.set_asset` with an avatar `data:` URL (iOS `case .profilesSetAsset(let name, .replace(let data))`). */
     fun setAvatar(name: String, data: String): JsonObject = buildJsonObject {
