@@ -49,15 +49,24 @@ jobs:
           # This is an allowlist of what to build (not of what to skip), so an Android-only
           # change no longer starts a macos-26 job that starves for 15 minutes and then turns
           # the PR red. Unrecognised paths still fail closed into the macOS suite.
-          ios='^(HermesMobile/.*|HermesMobileTests/.*|HermesShareExtension/.*|HermesLiveActivityWidget/.*|HermesMobile\.xcodeproj(/.*)?|Config/.*|.*\.swift|.*\.xcstrings|.*\.pbxproj)$'
+          # *.xcstrings alone does NOT count: it is the localization source the Android
+          # catalog generators read (ci/generate_android_localization_catalog.py), so an
+          # Android i18n PR that adds keys must not pay for a macOS build of the vendored
+          # tree. It still triggers the suite when a Swift/Xcode file changes with it.
+          ios='^(HermesMobile/.*|HermesMobileTests/.*|HermesShareExtension/.*|HermesLiveActivityWidget/.*|HermesMobile\.xcodeproj(/.*)?|Config/.*|.*\.swift|.*\.pbxproj)$'
+          ios_data='^.*\.xcstrings$'
           non_ios='^(android/.*|core/.*|relay/.*|ci/.*|docs/.*|\.github/.*|LICENSE|\.gitignore|.*\.md)$'
-          hits_ios=$(echo "${files}" | grep -E "${ios}" || true)
-          unknown=$(echo "${files}" | grep -vE "${ios}" | grep -vE "${non_ios}" || true)
+          hits_ios=$(echo "${files}" | grep -vE "${ios_data}" | grep -E "${ios}" || true)
+          hits_data=$(echo "${files}" | grep -E "${ios_data}" || true)
+          unknown=$(echo "${files}" | grep -vE "${ios}" | grep -vE "${ios_data}" | grep -vE "${non_ios}" || true)
           if [[ -n "${hits_ios}" || -n "${unknown}" ]]; then
             echo "iOS-tree or unrecognised paths — running the macOS suite:"
             echo "${hits_ios}"
             echo "${unknown}"
             echo "run_ios=true" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${hits_data}" ]]; then
+            echo "Localization data only (*.xcstrings) with no Swift/Xcode change — skipping the macOS runner."
+            echo "run_ios=false" >> "$GITHUB_OUTPUT"
           else
             echo "Android/docs/CI-only change — skipping the macOS runner."
             echo "run_ios=false" >> "$GITHUB_OUTPUT"
