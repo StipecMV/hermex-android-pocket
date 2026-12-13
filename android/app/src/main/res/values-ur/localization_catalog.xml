@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"اس ورکر کے لیے براہ راست آؤٹ پٹ اب دستیاب نہیں ہے۔"</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"لائیو اپ ڈیٹس میں تاخیر"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"براہِ راست اپ ڈیٹس رک گئیں"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"مزید لوڈ کریں %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"مزید %lld لوڈ کریں"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"پچھلی گفتگو لوڈ کریں"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"ڈسپیچر چلائیں"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Siri، Spotlight، لاک اسکرین، یا iPhone کے ایکشن بٹن سے نئی چیٹ جیسی Hermex کارروائیاں چلائیں۔ ایکشن بٹن استعمال کرنے کے لیے، iOS ترتیبات کھولیں، ایکشن بٹن منتخب کریں، شارٹ کٹ منتخب کریں، پھر کوئی Hermex کارروائی منتخب کریں۔"</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"رن ہسٹری"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"رن ہسٹری · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"رن ہسٹری · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"ابھی چلائیں"</string>

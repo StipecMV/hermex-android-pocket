@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"La salida en directo ya no está disponible para este worker."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Actualizaciones en directo retrasadas"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Actualizaciones en directo detenidas"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Cargar más %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"Cargar %lld más"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Cargar anteriores"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Ejecutar despachador"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Ejecuta acciones de Hermex como Nuevo chat desde Siri, Spotlight, la pantalla bloqueada o el botón Acción del iPhone. Para usar el botón Acción, abre Ajustes de iOS, elige Botón Acción, selecciona Atajo y luego una acción de Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"Historial de ejecuciones"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"Historial de ejecuciones · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"Historial de ejecuciones · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Ejecutar ahora"</string>

@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"הפלט החי אינו זמין עוד עבור תהליך עבודה זה."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"העדכונים החיים מתעכבים"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"העדכונים החיים הופסקו"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"טען עוד %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"טען עוד %lld"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"טעינת הודעות קודמות"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"הפעלת המפיץ"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"הפעל פעולות של Hermex כמו צ׳אט חדש מ-Siri, מ-Spotlight, ממסך הנעילה או מכפתור הפעולה של ה-iPhone. כדי להשתמש בכפתור הפעולה, פתח את הגדרות iOS, בחר בכפתור הפעולה, בחר בקיצור דרך ולאחר מכן בחר פעולה של Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"היסטוריית הרצות"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"היסטוריית הרצות · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"היסטוריית הרצות · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"הפעל כעת"</string>

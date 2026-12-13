@@ -1738,6 +1738,7 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"Canlı çıktı artık bu worker için kullanılamıyor."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Canlı güncellemeler gecikiyor"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Canlı güncellemeler durdu"</string>
+    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Daha fazla yükle %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"%lld tane daha yükle"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Öncekileri yükle"</string>
@@ -2524,6 +2525,7 @@
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Dağıtıcıyı Çalıştır"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Yeni Sohbet gibi Hermex işlemlerini Siri, Spotlight, Kilit Ekranı veya iPhone'un Aksiyon Düğmesi üzerinden çalıştırın. Aksiyon Düğmesi'ni kullanmak için iOS Ayarları'nı açın, Aksiyon Düğmesi'ni seçin, Kısayol'u seçin, ardından bir Hermex işlemini seçin."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"Çalışma geçmişi"</string>
+    <string name="l10n_8f0726d6123bce36" formatted="false">"Çalışma geçmişi · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"Çalışma geçmişi · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Şimdi Çalıştır"</string>
