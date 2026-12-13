@@ -211,6 +211,15 @@ sealed class Endpoint(
     data object Profiles : Endpoint("/api/profiles")
     data object SwitchProfile : Endpoint("/api/profile/switch")
     data object CreateProfile : Endpoint("/api/profile/create")
+    /**
+     * Deletes one Profile on the host, `DELETE /api/profiles/{name}` (iOS
+     * `HermesREST.swift:453-456`). The name is added as a path segment, never spliced
+     * into a string, so a name with spaces or a slash travels escaped.
+     */
+    data class DeleteProfile(val name: String) : Endpoint(
+        "/api/profiles/$name",
+        pathSegments = listOf("api", "profiles", name),
+    )
     data object Providers : Endpoint("/api/providers")
     data object Settings : Endpoint("/api/settings")
     data object UpdatesCheck : Endpoint("/api/updates/check")

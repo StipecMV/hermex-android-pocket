@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.ProfileDeleteResponse
+import com.uzairansar.hermex.core.network.ApiError
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -338,5 +340,52 @@ class BotRosterActionsTest {
                 ?.get("hermes-bots") as? JsonPrimitive
             assertEquals(42, expected?.intOrNull)
         }
+    }
+}
+
+class BotRosterDeleteOutcomeTest {
+    @Test
+    fun anOkReplyIsDeleted() {
+        assertEquals(
+            BotDeleteOutcome.Deleted,
+            BotRosterActions.deleteOutcome(Result.success(ProfileDeleteResponse(ok = true))),
+        )
+    }
+
+    @Test
+    fun anOkFalseReplyIsUncertain() {
+        assertEquals(
+            BotDeleteOutcome.Uncertain,
+            BotRosterActions.deleteOutcome(Result.success(ProfileDeleteResponse(ok = false))),
+        )
+    }
+
+    @Test
+    fun anHttpRefusalKeepsTheBotOnTheHost() {
+        assertEquals(
+            BotDeleteOutcome.Refused,
+            BotRosterActions.deleteOutcome(Result.failure(ApiError.Http(403, "nope"))),
+        )
+    }
+
+    @Test
+    fun aLostReplyIsUncertainAndNeverRetried() {
+        assertEquals(
+            BotDeleteOutcome.Uncertain,
+            BotRosterActions.deleteOutcome(Result.failure(java.io.IOException("reset"))),
+        )
+    }
+
+    @Test
+    fun onlyTheRefusedAndUncertainOutcomesLeaveANotice() {
+        assertNull(BotRosterActions.deleteNotice(BotDeleteOutcome.Deleted))
+        assertEquals(
+            "Hermes did not delete this bot. It is still on the host.",
+            BotRosterActions.deleteNotice(BotDeleteOutcome.Refused),
+        )
+        assertEquals(
+            "Could not confirm whether the bot was deleted. Pull down to refresh.",
+            BotRosterActions.deleteNotice(BotDeleteOutcome.Uncertain),
+        )
     }
 }

@@ -291,7 +291,26 @@ def ios_paths(root: Path = ROOT) -> tuple[set[str], list[str]]:
         normalize_dynamic_path("/" + route)
         for route in re.findall(r'Self\.pathQuery\(\s*base\s*,\s*"([^"]+)"', routes)
     }
-    return paths | expanded | dynamic, problems + call_problems
+    # Inline chained mounts inside send(...) branches, e.g.
+    # deleteProfile -> base.appendingPathComponent("api/profiles")
+    #     .appendingPathComponent(name)  (HermesREST.swift deleteProfile case).
+    # Neither catalogue nor builder expansion reads these, and the Android
+    # DELETE /api/profiles/{name} endpoint (S4) needs the iOS reference side
+    # to see the path or parity fails in both directions.
+    builder_ranges = [
+        (offset, offset + len(body))
+        for name, _, body, offset in swift_functions(routes)
+        if name in ROUTE_BUILDERS
+    ]
+    chained = {
+        normalize_dynamic_path("/" + match.group(1).rstrip("/") + "/{param}")
+        for match in re.finditer(
+            r'appendingPathComponent\(\s*"([^"]+)"\s*\)\s*\.\s*appendingPathComponent\(\s*[A-Za-z_]\w*\s*\)',
+            routes,
+        )
+        if not any(start <= match.start() < end for start, end in builder_ranges)
+    }
+    return paths | expanded | dynamic | chained, problems + call_problems
 
 
 def paths_from_ios(root: Path = ROOT) -> set[str]:
