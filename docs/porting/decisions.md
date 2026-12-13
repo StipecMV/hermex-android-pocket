@@ -82,7 +82,7 @@ plus one read: if a diff adds a socket call, the call site must be `HostChatSess
 ### ADR-12 — the socket ends at `data/transport`; the chat state begins in `ui/chat`
 
 Status: accepted for the F4 wiring (issue #12). This ADR is normative: when it and
-`docs/team/ROLES.md` disagree, this section wins and ROLES.md is corrected in the same PR.
+the team ROLES doc (removed) disagreed, this section would have won.
 
 **Decision.** `:core:hermes-transport` answers *delivery* questions only — may a write go out, did the
 host accept the handshake, is this frame a duplicate, is the socket still alive. The chat layer
