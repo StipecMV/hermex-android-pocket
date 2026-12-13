@@ -1756,7 +1756,7 @@ private fun TaskSkillsRow(
                 value = value,
                 onValueChange = {},
                 label = { Text(label) },
-                trailingIcon = { Text("v") },
+                trailingIcon = { Text(if (false) "^" else "v") },
                 singleLine = false,
                 readOnly = true,
                 enabled = enabled,
