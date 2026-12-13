@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -148,8 +150,10 @@ fun PanelsRoute(
     val headerSubtitle = focusedSection?.let { "Server Panels" } ?: "Insights, tasks, skills, and memory"
 
     var taskFilterName by rememberSaveable { mutableStateOf(TaskFilter.All.name) }
+    var isShowingAllRecentRuns by rememberSaveable { mutableStateOf(false) }
     val selectedTaskFilter = TaskFilter.entries.firstOrNull { it.name == taskFilterName } ?: TaskFilter.All
     val runningJobIds = state.runningCrons.keys
+    val recentTaskRuns = recentRuns(state.crons)
     val taskSections = taskAgendaSections(
         jobs = state.crons,
         runningJobIds = runningJobIds,
@@ -232,6 +236,16 @@ fun PanelsRoute(
                                         state.runningCrons.runningElapsedFor(job) != null || job.running == true
                                     },
                                 )
+                            }
+                            if (recentTaskRuns.isNotEmpty()) {
+                                item {
+                                    TaskRecentRunsSection(
+                                        runs = recentTaskRuns,
+                                        showingAll = isShowingAllRecentRuns,
+                                        onToggleShowAll = { isShowingAllRecentRuns = !isShowingAllRecentRuns },
+                                        onOpen = viewModel::openCronDetail,
+                                    )
+                                }
                             }
                             item {
                                 TaskFilterPicker(
@@ -431,7 +445,11 @@ fun PanelsRoute(
         TaskEditorDialog(
             draft = draft,
             deliveryOptions = state.cronDeliveryOptions,
+            skills = state.skills,
+            isLoadingSkills = state.isLoadingSkills || state.isLoading,
+            skillsError = state.refreshErrors["Skills"],
             isMutating = state.isMutating,
+            onRetrySkills = viewModel::refreshSkills,
             onDraftChange = viewModel::updateTaskDraft,
             onDismiss = viewModel::dismissTaskEditor,
             onSave = viewModel::saveTaskDraft,
@@ -783,6 +801,80 @@ private fun RunningTasksCard(count: Int) {
             style = MaterialTheme.typography.titleLarge,
             color = PanelSecondaryText,
         )
+    }
+}
+
+@Composable
+private fun TaskRecentRunsSection(
+    runs: List<RecentRun>,
+    showingAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    onOpen: (CronJob) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        PanelSectionLabel(localizedString("Ran Recently"))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .hermexGlass(
+                    shape = HermexGlassShape,
+                    castsShadow = false,
+                    surfaceLevel = HermexSurfaceLevel.Raised,
+                )
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            recentRunsVisible(runs, showingAll).forEachIndexed { index, run ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(run.job) }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(
+                                color = if (run.didFail) MaterialTheme.colorScheme.error else Color(0xFF34C759),
+                                shape = CircleShape,
+                            ),
+                    )
+                    Text(
+                        run.displayName,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PanelPrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        run.completedAt.relativeTimeAgoText(context),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PanelSecondaryText,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (runs.size > COMPACT_RECENT_RUN_COUNT) {
+                TextButton(
+                    onClick = onToggleShowAll,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(
+                        if (showingAll) {
+                            localizedString("Show Less")
+                        } else {
+                            localizedStringFormat("Show All (%lld)", runs.size)
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1561,12 +1653,17 @@ private fun ActivityPanelRow(title: String, value: String, detail: String) {
 private fun TaskEditorDialog(
     draft: CronTaskDraft,
     deliveryOptions: List<CronDeliveryPlatform>?,
+    skills: List<SkillSummary>,
+    isLoadingSkills: Boolean,
+    skillsError: String?,
     isMutating: Boolean,
+    onRetrySkills: () -> Unit,
     onDraftChange: (CronTaskDraft) -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
 ) {
     var deliveryMenuExpanded by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
+    var skillsPickerOpen by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
     val deliverLabel = localizedString("Deliver")
     val pickerOptions = cronDeliverPickerOptions(
         serverOptions = deliveryOptions,
@@ -1660,13 +1757,13 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = draft.skillsText,
-                    onValueChange = { onDraftChange(draft.copy(skillsText = it)) },
-                    label = { Text(localizedString("Skills")) },
-                    minLines = 1,
-                    maxLines = 3,
+                TaskSkillsRow(
+                    selection = draft.skills,
+                    errorMessage = skillsError,
+                    isLoading = isLoadingSkills,
                     enabled = !isMutating,
+                    onOpen = { skillsPickerOpen = true },
+                    onRetry = onRetrySkills,
                 )
                 OutlinedTextField(
                     value = draft.model,
@@ -1711,6 +1808,209 @@ private fun TaskEditorDialog(
             TextButton(onClick = onDismiss) { Text(localizedString("Cancel")) }
         },
     )
+
+    if (skillsPickerOpen) {
+        TaskSkillsPickerDialog(
+            skills = skills,
+            selection = draft.skills,
+            isLoading = isLoadingSkills,
+            errorMessage = skillsError,
+            isMutating = isMutating,
+            onRetry = onRetrySkills,
+            onToggle = { name ->
+                onDraftChange(draft.copy(skillsText = taskSkillsToggled(draft.skillsText, name)))
+            },
+            onClear = { onDraftChange(draft.copy(skillsText = "")) },
+            onDismiss = { skillsPickerOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun TaskSkillsRow(
+    selection: List<String>,
+    errorMessage: String?,
+    isLoading: Boolean,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val label = localizedString("Skills")
+    val value = if (selection.isEmpty()) localizedString("None") else selection.joinToString(", ")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = {},
+                label = { Text(label) },
+                trailingIcon = { Text(if (false) "^" else "v") },
+                singleLine = false,
+                readOnly = true,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clickable(enabled = enabled, role = Role.Button) { onOpen() }
+                    .semantics { contentDescription = label },
+            )
+        }
+        if (errorMessage != null && !isLoading) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    errorMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRetry) { Text(localizedString("Try Again")) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSkillsPickerDialog(
+    skills: List<SkillSummary>,
+    selection: List<String>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    isMutating: Boolean,
+    onRetry: () -> Unit,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var customSkillName by rememberSaveable { mutableStateOf("") }
+    val rows = filterTaskSkills(
+        taskSkillsPickerRows(skills, selection),
+        searchText,
+    )
+    val customName = customSkillName.trim()
+    val canAddCustom = customName.isNotEmpty() && customName !in selection && !isMutating
+
+    AlertDialog(
+        modifier = Modifier.panelDialogChrome(),
+        shape = HermexGlassShape,
+        containerColor = Color.Transparent,
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Task Skills")) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SkillSearchField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                )
+                if (selection.isNotEmpty()) {
+                    TextButton(onClick = onClear, enabled = !isMutating) {
+                        Text(localizedString("None"))
+                    }
+                }
+                when {
+                    skills.isEmpty() && isLoading -> {
+                        CircularProgressIndicator(Modifier.size(24.dp))
+                        Text(localizedString("Loading skills..."), style = MaterialTheme.typography.bodySmall)
+                    }
+                    skills.isEmpty() && errorMessage != null -> {
+                        Text(localizedString("Could Not Load Skills"), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = onRetry) { Text(localizedString("Try Again")) }
+                    }
+                    rows.isEmpty() && searchText.isNotBlank() -> {
+                        Text(
+                            localizedStringFormat("No skills match \"%@\".", searchText.trim()),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    skills.isEmpty() -> {
+                        Text(localizedString("No skills available"), fontWeight = FontWeight.SemiBold)
+                    }
+                    else -> rows.forEach { skill ->
+                        TaskSkillRow(
+                            skill = skill,
+                            selected = (skill.name?.trim() ?: "") in selection,
+                            enabled = !isMutating,
+                            onToggle = onToggle,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customSkillName,
+                    onValueChange = { customSkillName = it },
+                    label = { Text(localizedString("Skill name")) },
+                    singleLine = true,
+                    enabled = !isMutating,
+                )
+                TextButton(
+                    onClick = {
+                        if (canAddCustom) {
+                            onToggle(customName)
+                            customSkillName = ""
+                        }
+                    },
+                    enabled = canAddCustom,
+                ) {
+                    Text(localizedString("Add skill"))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+        },
+    )
+}
+
+@Composable
+private fun TaskSkillRow(
+    skill: SkillSummary,
+    selected: Boolean,
+    enabled: Boolean,
+    onToggle: (String) -> Unit,
+) {
+    val name = skill.name?.trim().orEmpty()
+    val detail = skill.description?.trim()?.takeIf { it.isNotEmpty() }
+        ?: skill.category?.trim()?.takeIf { it.isNotEmpty() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled && name.isNotEmpty(), role = Role.Button) { onToggle(name) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = selected,
+            onCheckedChange = { if (enabled && name.isNotEmpty()) onToggle(name) },
+            enabled = enabled && name.isNotEmpty(),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name.ifEmpty { localizedString("None") }, fontWeight = FontWeight.Medium)
+            if (detail != null) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
