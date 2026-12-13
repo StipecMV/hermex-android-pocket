@@ -383,6 +383,9 @@ class PushDeviceRegistrarTest {
 
         override suspend fun deleteDevice(token: String, pairing: PushPairing): PushRelayCall =
             inner.deleteDevice(token, pairing)
+
+        override suspend fun sendTestNotification(pairing: PushPairing): PushRelayTestOutcome =
+            inner.sendTestNotification(pairing)
     }
 
     @Test

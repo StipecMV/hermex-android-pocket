@@ -6,6 +6,7 @@ import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingMachine
 import com.uzairansar.hermex.push.PushPairingStage
 import com.uzairansar.hermex.push.PushPairingState
+import com.uzairansar.hermex.push.PushRelayTestOutcome
 import com.uzairansar.hermex.push.PushRouteMissing
 import java.net.URI
 
@@ -30,7 +31,7 @@ import java.net.URI
  */
 object HermesPushNotificationsPolicy {
     /** A tap the user can make in the section. */
-    enum class Action { TurnOn, ConfirmTurnOn, TurnOff, ConfirmTurnOff, TryAgain, Dismiss }
+    enum class Action { TurnOn, ConfirmTurnOn, TurnOff, ConfirmTurnOff, SendTestNotification, TryAgain, Dismiss }
 
     /** What the host is believed to be able to do, before an enable run finds out for sure. */
     enum class HostStatus { Unchecked, Ready, PluginOff, PluginNotLoaded, RelayAddressMissing, Unreachable }
@@ -96,8 +97,27 @@ object HermesPushNotificationsPolicy {
         val relayHost: String?,
         val action: Button?,
         val steps: List<Step>,
+        /** Settings' end-to-end check; present only while a usable pairing exists (iOS #874). */
+        val testAction: Button? = null,
+        /** The last test's state, held by the controller, never by the pairing machine. */
+        val testStatus: TestStatus? = null,
         val dialog: Dialog? = null,
     )
+
+    /**
+     * One test notification's life, mirroring iOS `HermexPushProvisioner.Phase.sendingTest` /
+     * `.tested` / `.failed`. It is deliberately outside [PushPairingState]: a test never
+     * changes the pairing, so it must not move the machine.
+     */
+    sealed interface TestStatus {
+        data object Sending : TestStatus
+
+        /** Any 200: Apple accepted every banner, or the relay already sent this event. */
+        data object Delivered : TestStatus
+
+        /** What refused it, in the red row under the button (iOS `Failure`). */
+        data class Failed(val titleKey: String, val message: Copy) : TestStatus
+    }
 
     sealed interface Effect {
         data object None : Effect
@@ -109,6 +129,9 @@ object HermesPushNotificationsPolicy {
         data object ShowDisableDialog : Effect
         data object BeginEnable : Effect
         data object BeginDisable : Effect
+
+        /** Settings' one-request test through the relay's own `/notify` route (iOS #874). */
+        data object SendTestNotification : Effect
 
         /** Re-enter the failed stage through [PushPairingMachine]. */
         data object Retry : Effect
@@ -130,6 +153,10 @@ object HermesPushNotificationsPolicy {
     private const val ACTION_TURN_ON = "Turn on notifications…"
     private const val ACTION_TURN_OFF = "Turn off notifications…"
     private const val ACTION_TRY_AGAIN = "Try again"
+    private const val ACTION_SEND_TEST = "Send Test Notification"
+
+    /** The red row a refused test opens (iOS `Failure(title:)`). */
+    private const val TEST_FAILED_TITLE = "Test notification failed"
 
     /** Enable steps, in the order the host needs them (iOS `HermexPushProvisioner.Step`). */
     private val ENABLE_STEPS = listOf(
@@ -252,6 +279,18 @@ object HermesPushNotificationsPolicy {
                 action = Action.TurnOff,
             ),
             steps = emptyList(),
+            // iOS `canSendTest` needs a usable pairing; the controller adds "sending"/"sent"
+            // and the refusal copy, which never change the pairing itself.
+            testAction = if (state.pairing.isUsable) {
+                Button(
+                    labelKey = ACTION_SEND_TEST,
+                    enabled = true,
+                    destructive = false,
+                    action = Action.SendTestNotification,
+                )
+            } else {
+                null
+            },
         )
 
         is PushPairingState.Disabling -> Snapshot(
@@ -310,6 +349,15 @@ object HermesPushNotificationsPolicy {
                     Effect.None
                 }
 
+            // The test exists only on a paired row with a usable pairing; a stale tap after
+            // the pairing went away sends nothing (iOS `sendTestNotification`'s guard).
+            Action.SendTestNotification ->
+                if (state is PushPairingState.Paired && state.pairing.isUsable) {
+                    Effect.SendTestNotification
+                } else {
+                    Effect.None
+                }
+
             Action.TryAgain -> when {
                 state !is PushPairingState.Failed -> Effect.None
                 isStillPaired(state) -> Effect.None
@@ -323,6 +371,46 @@ object HermesPushNotificationsPolicy {
                 if (state is PushPairingState.Failed && !isStillPaired(state)) Effect.Dismiss else Effect.None
         }
         return Decision(snapshot, effect)
+    }
+
+    /**
+     * The status the row shows for one test outcome (iOS `HermexPushProvisioner.testFailure`).
+     * Nil for delivered, which the row renders as the green "Sent" line. Every other answer
+     * names what refused it — this phone's connection, Apple/FCM, the relay, or its hosting —
+     * and never the Hermes host: the test does not touch it.
+     */
+    fun testStatus(outcome: PushRelayTestOutcome): TestStatus = when (outcome) {
+        PushRelayTestOutcome.Delivered -> TestStatus.Delivered
+        PushRelayTestOutcome.Unreachable -> TestStatus.Failed(
+            titleKey = TEST_FAILED_TITLE,
+            message = Copy("Couldn’t reach the relay. Check this iPhone’s internet connection, then try again."),
+        )
+        PushRelayTestOutcome.UnusablePairing -> TestStatus.Failed(
+            titleKey = TEST_FAILED_TITLE,
+            message = Copy(
+                "This Hermes host returned pairing keys Hermex cannot use. Update the hermex-push plugin.",
+            ),
+        )
+        is PushRelayTestOutcome.Rejected -> TestStatus.Failed(
+            titleKey = TEST_FAILED_TITLE,
+            message = rejectedCopy(outcome),
+        )
+    }
+
+    /** The refusal sentence, keyed by the relay's own `result` word (iOS `testFailure`). */
+    private fun rejectedCopy(outcome: PushRelayTestOutcome.Rejected): Copy = when (outcome.result) {
+        "apns_rejected" -> Copy(
+            "Apple refused the test notification. Turn notifications off and on again for this server.",
+        )
+        "delivery_retry", "temporarily_unavailable", "event_limit" -> Copy(
+            "The relay couldn’t deliver the test right now (HTTP %lld). Try again in a few minutes.",
+            listOf(outcome.status),
+        )
+        null -> Copy(
+            "The relay’s hosting refused the request (HTTP %lld). The relay may be over its daily limit or switched off.",
+            listOf(outcome.status),
+        )
+        else -> Copy("The relay couldn’t deliver (HTTP %lld).", listOf(outcome.status))
     }
 
     /**

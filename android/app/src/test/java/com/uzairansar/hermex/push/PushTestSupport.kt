@@ -149,6 +149,12 @@ internal class FakeRelay : PushRelayRegistering {
     var registerAnswer: PushRelayCall = PushRelayCall.Ok
     var deleteAnswer: PushRelayCall = PushRelayCall.Ok
 
+    /** What the next test notification answers. [PushRelayTestOutcome.Delivered] by default. */
+    var testAnswer: PushRelayTestOutcome = PushRelayTestOutcome.Delivered
+
+    /** Every test notification sent, by install key — the key itself never leaves the relay. */
+    val testCalls = mutableListOf<String>()
+
     val registrations: List<Call> get() = calls.filter { it.action == "register" }
     val deletions: List<Call> get() = calls.filter { it.action == "delete" }
 
@@ -178,5 +184,11 @@ internal class FakeRelay : PushRelayRegistering {
         if (deleteAnswer != PushRelayCall.Ok) return deleteAnswer
         devices.remove("${pairing.installKey}/$token")
         return PushRelayCall.Ok
+    }
+
+    override suspend fun sendTestNotification(pairing: PushPairing): PushRelayTestOutcome {
+        testCalls += pairing.installKey
+        calls += Call("test", pairing.installKey, token = "")
+        return testAnswer
     }
 }

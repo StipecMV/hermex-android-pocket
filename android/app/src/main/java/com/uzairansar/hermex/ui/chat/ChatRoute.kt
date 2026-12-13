@@ -344,6 +344,14 @@ fun ChatRoute(
         isStreaming = state.isStreaming,
         latestMessageRole = state.messages.lastOrNull()?.role,
     )
+    val showsInlineCommit = ChatGitControlsVisibilityPolicy.showsInlineCommitButton(
+        showsGitControls = chatDisplaySettings.showsChatGitControls,
+        hasRepository = gitState.hasRepository,
+        isStreaming = state.isStreaming,
+        latestMessageRole = state.messages.lastOrNull()?.role,
+        hasCommittableChanges = gitState.hasChanges,
+        isCommitting = gitState.isMutating,
+    )
     val streamingSendBehavior by remember(localSettingsRepository) {
         localSettingsRepository?.streamingSendBehavior ?: flowOf(StreamingSendBehavior.Steer)
     }.collectAsStateWithLifecycle(initialValue = StreamingSendBehavior.Steer)
@@ -1198,6 +1206,15 @@ fun ChatRoute(
                     state.waitingSend?.let { waiting ->
                         item(WaitingSend.ROW_ID) {
                             WaitingSendRow(message = waiting, onCancel = viewModel::cancelWaitingSend)
+                        }
+                    }
+                    if (showsInlineCommit) {
+                        item("inline-commit") {
+                            GitInlineCommitButton(
+                                phase = gitState.phase,
+                                isDisabled = state.isViewingCachedData,
+                                onClick = { gitViewModel?.quickCommit(push = true) },
+                            )
                         }
                     }
                     item("transcript-bottom-anchor") {
@@ -2171,7 +2188,7 @@ private fun LoadOlderMessagesButton(
                 Spacer(Modifier.width(8.dp))
             }
             Text(
-                localizedString(if (isLoading) "Loading older messages" else "Load older messages"),
+                if (isLoading) localizedString("Loading older messages") else localizedString("Load older messages"),
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2584,7 +2601,7 @@ private fun ComposerSurface(
                     ) {
                         if (state.draft.isEmpty()) {
                             Text(
-                                localizedString(if (state.isViewingCachedData) "Reconnect to send messages." else "Ask anything... /commands"),
+                                if (state.isViewingCachedData) localizedString("Reconnect to send messages.") else localizedString("Ask anything... /commands"),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.secondary,
                             )
@@ -2636,7 +2653,7 @@ private fun ComposerSurface(
                     enabled = !state.isStreaming && !state.isViewingCachedData && !state.isRecordingVoiceNote && !state.isTranscribingVoiceNote && !state.isRunningSessionAction,
                 )
                 HermexIconButton(
-                    label = localizedString(if (state.isStreaming) "Stop" else "Send"),
+                    label = if (state.isStreaming) localizedString("Stop") else localizedString("Send"),
                     symbol = if (state.isStreaming) "■" else "↑",
                     onClick = if (state.isStreaming) onCancel else submitDraft,
                     enabled = if (state.isStreaming) {
@@ -3023,7 +3040,7 @@ private fun ListenPlaybackBar(
                 }
             } else {
                 HermexIconButton(
-                    label = localizedString(if (state.isPlaying) "Pause" else "Listen"),
+                    label = if (state.isPlaying) localizedString("Pause") else localizedString("Listen"),
                     symbol = if (state.isPlaying) "Ⅱ" else "▶",
                     onClick = onTogglePlayPause,
                     enabled = state.isReady,
@@ -4802,7 +4819,7 @@ private fun TranscriptMediaPreviewSheet(
                         loadMediaData = loadMediaImage,
                     )
                     HermexPillButton(
-                        label = localizedString(if (isSaving) "Saving" else "Save"),
+                        label = if (isSaving) localizedString("Saving") else localizedString("Save"),
                         onClick = {
                             if (
                                 Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
@@ -5441,7 +5458,7 @@ private fun ReasoningAccessoryCard(
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary),
             )
             Text(
-                localizedString(if (isLive) "Thinking" else "Thought"),
+                if (isLive) localizedString("Thinking") else localizedString("Thought"),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -5590,6 +5607,48 @@ private fun CompletedToolActivityCard(
         tools = group.tools,
         startsExpanded = startsExpanded,
     )
+}
+
+@Composable
+private fun GitInlineCommitButton(
+    phase: ChatGitPhase?,
+    isDisabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val isRunning = phase != null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !isDisabled && !isRunning, onClick = onClick)
+            .hermexGlass(
+                shape = RoundedCornerShape(12.dp),
+                castsShadow = false,
+                surfaceLevel = HermexSurfaceLevel.Raised,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .semantics { contentDescription = "Commit and push" }
+            .testTag("chat_inline_commit"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isRunning) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            androidx.compose.material3.Icon(
+                painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_arrow_up),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        Text(
+            localizedString(phase?.inlineTitle ?: "Commit & Push"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -6522,7 +6581,7 @@ private fun MessageActionSheet(
         ) {
             if (context.role == MessageActionRole.Assistant) {
                 MessageActionSheetRow(
-                    title = localizedString(if (isListening) "Stop Listening" else "Listen"),
+                    title = if (isListening) localizedString("Stop Listening") else localizedString("Listen"),
                     symbol = "\u266a",
                     enabled = context.listenText?.isNotBlank() == true,
                     onClick = onListen,

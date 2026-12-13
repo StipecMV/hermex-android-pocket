@@ -52,6 +52,7 @@ import com.uzairansar.hermex.push.RelayPushTap
 import com.uzairansar.hermex.ui.bots.BotRoomRoute
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
+import com.uzairansar.hermex.ui.kanban.KanbanBackend
 import com.uzairansar.hermex.ui.kanban.KanbanLabRoute
 import com.uzairansar.hermex.ui.kanban.KanbanLabFixtureDataSource
 import com.uzairansar.hermex.ui.kanban.KanbanLiveTiming
@@ -558,6 +559,7 @@ fun HermexApp(
                             viewModelKey = "kanban:$activeServerKey",
                             serverId = ServerRegistry.normalizedId(server),
                             boardSelectionStore = container.localSettingsRepository,
+                            backend = if (container.isHermesHost(server)) KanbanBackend.Hermes else KanbanBackend.Webui,
                             onBack = { navController.popBackStack() },
                         )
                     } else {
@@ -667,6 +669,7 @@ fun HermexApp(
                                 viewModelKey = "kanban-lab:$activeServerKey",
                                 serverId = ServerRegistry.normalizedId(server),
                                 boardSelectionStore = container.localSettingsRepository,
+                                backend = if (container.isHermesHost(server)) KanbanBackend.Hermes else KanbanBackend.Webui,
                                 onBack = { navController.popBackStack() },
                             )
                         } else {
