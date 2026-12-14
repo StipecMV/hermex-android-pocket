@@ -44,7 +44,7 @@ class HostChatSessionFileAttachTest {
 
             val reply = session.fileAttach(params)
 
-            assertEquals(FileAttachReply.Accepted, reply)
+            assertEquals(FileAttachReply.Accepted(), reply)
             val sent = transport.sentOf(HermesMethod.FileAttach) ?: error("file.attach was not written")
             assertEquals(setOf("path", "mime"), sent.params.keys)
             assertEquals("/tmp/report.pdf", sent.params.getValue("path").jsonPrimitive.content)

@@ -510,7 +510,19 @@ class HostChatSession(
                 if (closing || target == null) return@synchronized false
                 transport.send(HermesMethod.FileAttach, params) { frame ->
                     when (frame) {
-                        is HermesServerFrame.Response -> settle(FileAttachReply.Accepted)
+                        is HermesServerFrame.Response -> {
+                            val result = frame.result as? JsonObject
+                            settle(
+                                FileAttachReply.Accepted(
+                                    refText = (result?.get("ref_text") as? JsonPrimitive)
+                                        ?.takeIf { it.isString }
+                                        ?.contentOrNull,
+                                    path = (result?.get("path") as? JsonPrimitive)
+                                        ?.takeIf { it.isString }
+                                        ?.contentOrNull,
+                                ),
+                            )
+                        }
                         is HermesServerFrame.Failure -> settle(
                             FileAttachReply.Refused(
                                 code = (frame.error["code"] as? JsonPrimitive)?.intOrNull,

@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.chat
 
+import com.uzairansar.hermex.core.model.MessageAttachment
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -39,7 +40,7 @@ data class HostLostAdmission(
  * showed. An empty array is a real answer and clears them.
  */
 object HermesPendingAdmissions {
-    fun read(pending: JsonElement?): HostPendingAdmissions? {
+    fun read(pending: JsonElement?, queuedImages: Map<String, List<MessageAttachment>> = emptyMap()): HostPendingAdmissions? {
         val rows = pending as? JsonArray ?: return null
         val objects = rows.mapNotNull { it as? JsonObject }
 
@@ -48,7 +49,11 @@ object HermesPendingAdmissions {
             // A steering prompt is folded into the running turn, not queued behind it.
             if (row.flag("steering") == true) return@mapNotNull null
             val admissionId = row.text("admission_id") ?: return@mapNotNull null
-            QueuedPrompt(admissionId = admissionId, text = row.text("text").orEmpty())
+            QueuedPrompt(
+                admissionId = admissionId,
+                text = row.text("text").orEmpty(),
+                images = queuedImages[admissionId].orEmpty(),
+            )
         }
 
         val lost = objects.firstNotNullOfOrNull { row ->

@@ -428,6 +428,18 @@ object HermesCalls {
         }
 
     /**
+     * `prompt.cancel`: withdraws one queued admission on a canonical host (iOS
+     * `HermesCall.promptCancel`, `HermesCall.swift:749-750`); a started one is interrupted in
+     * the same call. Stop sends it for every admission it knows before interrupting.
+     */
+    fun promptCancel(profile: String, sessionId: String, admissionId: String): JsonObject =
+        buildJsonObject {
+            put("profile", profile)
+            put("session_id", sessionId)
+            put("admission_id", admissionId)
+        }
+
+    /**
      * `prompt.resolve_unknown`: the acknowledgement a lost turn's Discard sends, naming its
      * admission and carrying the generation the host lost it under (iOS
      * `HermesCall.promptResolveUnknown`, `HermesCall.swift:751-752`). The prompts queued behind

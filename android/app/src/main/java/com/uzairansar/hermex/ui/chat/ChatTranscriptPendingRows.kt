@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.core.model.ChatMessage
+import com.uzairansar.hermex.core.model.MessageAttachment
 import kotlinx.serialization.Serializable
 
 /**
@@ -24,9 +25,15 @@ data class WaitingSend(val text: String) {
 /**
  * One prompt the host holds for a later turn, from a canonical `pending` row (iOS
  * `HermesQueuedPrompt`, #1602). The row's admission is what the host runs it as; the text is
- * what its dimmed bubble shows.
+ * what its dimmed bubble shows. [images] are this phone's photos the prompt carried as
+ * attachments (#1644): the host's `pending` lists text only, so the chip lives in memory by
+ * admission until the turn starts.
  */
-data class QueuedPrompt(val admissionId: String, val text: String)
+data class QueuedPrompt(
+    val admissionId: String,
+    val text: String,
+    val images: List<MessageAttachment> = emptyList(),
+)
 
 /**
  * A turn the host lost across its restart (iOS `ChatLostTurn`, from `pending` status

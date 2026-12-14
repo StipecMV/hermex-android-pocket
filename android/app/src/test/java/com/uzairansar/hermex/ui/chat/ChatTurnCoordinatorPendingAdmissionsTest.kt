@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.chat
 
+import com.uzairansar.hermex.core.model.MessageAttachment
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
@@ -112,5 +113,31 @@ class ChatTurnCoordinatorPendingAdmissionsTest {
 
         assertEquals(listOf(QueuedPrompt(admissionId = "adm-1", text = "")), projection?.queuedPrompts)
         assertNull(projection?.lostTurn)
+    }
+
+    @Test
+    fun `queued rows take the chips of the photos their canonical send carried`() {
+        val chips = listOf(
+            MessageAttachment(name = "photo.jpg", path = "/h/photo.jpg", mime = "image/jpeg", isImage = true),
+        )
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"queued","admission_id":"adm-1","text":""},
+                  {"status":"queued","admission_id":"adm-2","text":"other"}
+                ]
+                """,
+            ),
+            mapOf("adm-1" to chips),
+        )
+
+        assertEquals(listOf(chips, emptyList()), projection?.queuedPrompts?.map { it.images })
+        // A `pending` read without the in-memory chips still lists the prompt, without photos.
+        assertEquals(
+            listOf(emptyList<MessageAttachment>()),
+            HermesPendingAdmissions.read(pending("""[{"status":"queued","admission_id":"adm-1","text":""}]"""))
+                ?.queuedPrompts?.map { it.images },
+        )
     }
 }

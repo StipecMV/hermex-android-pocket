@@ -568,6 +568,181 @@ fun SessionDetail.contextWindowSnapshot(): ContextWindowSnapshot? {
     )
 }
 
+/**
+ * A Hermes session's user text as its transcript shows it (#1012/#1644), and the chips it
+ * names — the Kotlin twin of iOS `MessageAttachment.hermesReferences` (1a586d28, #404). The
+ * image notes a host stores with a prompt's photos become chips; so does each `\n\n` block
+ * that is a reference a Hermex send appends (the vision-tool pair or a lone `@file:` token).
+ * The context footer the host saves after a prompt's `@file:` tokens is dropped. Text with
+ * none of these comes back as it is — the caller keeps the original string and attachments.
+ * The webui `[Attached files: …]` marker rule is separate and never reads these.
+ */
+object HermesReferences {
+    private const val DEFAULT_IMAGE_CAPTION = "What do you see in this image?"
+
+    private val IMAGE_REFERENCE =
+        Regex("""\[The user attached an image: ([^\n]*)\]\n\[Examine it with the vision_analyze tool using image_url: ((?:/|[A-Za-z]:[\\/])[^\n]*)\]""")
+    private val FILE_REFERENCE =
+        Regex("""@file:(?:`([^`\n]+)`|"([^"\n]+)"|'([^'\n]+)'|(\S+))""")
+    private val FOOTER =
+        Regex("""(?:^|\n)--- (?:Context Warnings|Attached Context) ---[ \t]*(?:\n|$)""")
+    private val NOTE =
+        Regex("""\[The user (?:sent|attached) an image[\s\S]*?image_url: ([^\n]+?)(?: ~)?\](?:\n\n|$)""")
+    private val HINT =
+        Regex("""\[Image attached(?: at)?: ((?:/|[A-Za-z]:[\\/])[^\n]*)\]""")
+    private val IMAGE_NAME_PREFIX = Regex("""^dashboard_\d{8}_\d{6}_[0-9a-f]{8}_""")
+    private val FILE_UUID_PREFIX = Regex("""^[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}-""")
+    private val TITLE_REFERENCE =
+        Regex("""\[The user attached an image: ([^\]]*)\]|\[Examine it with the vision_analyze tool using image_url: [^\]]*\]|@file:(?:`([^`]+)`|"([^"]+)"|'([^']+)'|(\S+))|\[Image attached(?: at)?: ([^\]]*)\]|\[If you need a closer look, use vision_analyze with image_url: ([^\]]*?)(?: ~)?\]|\[The user sent an image[^\]]*\]|\[screenshot\]""")
+
+    private val TITLE_MARKERS = listOf(
+        "[The user attached an image: ",
+        "[Examine it with the vision_analyze tool using image_url: ",
+        "@file:",
+        "[Image attached at: ",
+        "[Image attached: ",
+        "[The user sent an image",
+        "[If you need a closer look, use vision_analyze with image_url: ",
+        "[screenshot]",
+    )
+
+    data class Result(val text: String, val attachments: List<MessageAttachment>)
+
+    /** The `(text, attachments)` pair for [content]; the original string when nothing matches. */
+    fun inContent(content: String): Result {
+        if (
+            "@file:" !in content && "[The user attached an image" !in content &&
+            "[The user sent an image" !in content && "[Image attached" !in content &&
+            " Context ---" !in content && "--- Context Warnings ---" !in content
+        ) {
+            return Result(content, emptyList())
+        }
+        // The host saves its context footer ahead of native image hints, so they go first.
+        val (notesText, notesPaths) = hostImageNotes(content)
+        var text = notesText
+        val footer = FOOTER.find(text)
+        if (footer != null) text = text.substring(0, footer.range.first)
+        val kept = mutableListOf<String>()
+        val attachments = notesPaths.map { path ->
+            MessageAttachment(name = hermesImageName(hostFileName(path)), path = path, isImage = true)
+        }.toMutableList()
+        for (block in text.split("\n\n")) {
+            val line = block.trim()
+            val image = IMAGE_REFERENCE.matchEntire(line)
+            val file = if (image == null) FILE_REFERENCE.matchEntire(line) else null
+            val filePath = file?.let { match ->
+                match.groupValues.getOrNull(1)?.takeIf { it.isNotEmpty() }
+                    ?: match.groupValues.getOrNull(2)?.takeIf { it.isNotEmpty() }
+                    ?: match.groupValues.getOrNull(3)?.takeIf { it.isNotEmpty() }
+                    ?: match.groupValues.getOrNull(4)?.takeIf { it.isNotEmpty() }
+            }
+            when {
+                image != null -> attachments += MessageAttachment(
+                    name = hermesImageName(image.groupValues[1]),
+                    path = image.groupValues[2],
+                    isImage = true,
+                )
+                filePath != null -> attachments += MessageAttachment(
+                    name = hermesFileName(filePath),
+                    path = filePath,
+                    isImage = false,
+                )
+                else -> kept += block
+            }
+        }
+        if (footer == null && attachments.isEmpty()) return Result(content, emptyList())
+        return Result(kept.joinToString("\n\n").trimEnd(), attachments)
+    }
+
+    private fun hostImageNotes(content: String): Pair<String, List<String>> {
+        var rest = content
+        val paths = mutableListOf<String>()
+        while (true) {
+            val match = NOTE.find(rest) ?: break
+            if (match.range.first != 0) break
+            paths += match.groupValues[1].trim()
+            rest = rest.substring(match.range.last + 1)
+        }
+        if (paths.isNotEmpty()) return rest to paths
+        val gap = content.lastIndexOf("\n\n")
+        if (gap < 0) return content to emptyList()
+        val lines = content.substring(gap + 2).trim().split("\n")
+        val hints = lines.takeWhile { HINT.matchEntire(it) != null }
+        if (hints.isEmpty() || lines.drop(hints.size).any { it != "[screenshot]" }) {
+            return content to emptyList()
+        }
+        val caption = content.substring(0, gap)
+        val hintPaths = hints.mapNotNull { HINT.matchEntire(it)?.groupValues?.getOrNull(1) }
+        return (if (caption.trim() == DEFAULT_IMAGE_CAPTION) "" else caption) to hintPaths
+    }
+
+    /**
+     * A Hermes session's title or `preview` as a row and the chat header show it (#1046):
+     * reference lines and host image notes dropped, cut references handled, the first
+     * attachment's name standing in when no typed text is left. Display only.
+     */
+    fun title(text: String?): String? {
+        val trimmedText = text?.trim().orEmpty()
+        if (trimmedText.isEmpty()) return null
+        if ('[' !in trimmedText && '@' !in trimmedText) return trimmedText
+        val saved = inContent(trimmedText)
+        val names = saved.attachments.mapNotNull { it.name }.toMutableList()
+        var line = saved.text.replace(Regex("""\s+"""), " ")
+        val cut = listOf("...", "…").firstOrNull { line.endsWith(it) }
+        if (cut != null) line = line.dropLast(cut.length)
+        val matches = TITLE_REFERENCE.findAll(line).toList()
+        var cutInsideReference = cut != null && matches.lastOrNull()?.range?.last == line.lastIndex
+        for ((index, match) in matches.withIndex()) {
+            if (cutInsideReference && index == matches.lastIndex) continue
+            val g = match.groupValues
+            when {
+                g.getOrNull(1)?.isNotEmpty() == true ->
+                    names += hermesImageName(g[1])
+                (g.getOrNull(2)?.isNotEmpty() == true || g.getOrNull(3)?.isNotEmpty() == true ||
+                    g.getOrNull(4)?.isNotEmpty() == true || g.getOrNull(5)?.isNotEmpty() == true) -> {
+                    val path = g.getOrNull(2)?.takeIf { it.isNotEmpty() }
+                        ?: g.getOrNull(3)?.takeIf { it.isNotEmpty() }
+                        ?: g.getOrNull(4)?.takeIf { it.isNotEmpty() }
+                        ?: g.getOrNull(5)
+                    names += hermesFileName(path.orEmpty())
+                }
+                g.getOrNull(6)?.isNotEmpty() == true || g.getOrNull(7)?.isNotEmpty() == true -> {
+                    val path = g.getOrNull(6)?.takeIf { it.isNotEmpty() } ?: g.getOrNull(7)
+                    names += hermesImageName(hostFileName(path.orEmpty()))
+                }
+            }
+        }
+        val stripped = StringBuilder(line)
+        for (match in matches.asReversed()) stripped.delete(match.range.first, match.range.last + 1)
+        var result = stripped.toString()
+        if (cut != null) {
+            val start = maxOf(result.lastIndexOf('['), result.lastIndexOf('@'))
+            if (start >= 0) {
+                val tail = result.substring(start)
+                if (TITLE_MARKERS.any { marker -> marker.startsWith(tail) || tail.startsWith(marker) }) {
+                    result = result.substring(0, start)
+                    cutInsideReference = true
+                }
+            }
+        }
+        if (matches.isEmpty() && !cutInsideReference && saved.attachments.isEmpty() && saved.text == trimmedText) {
+            return trimmedText
+        }
+        var typed = result.replace(Regex("""\s+"""), " ").trim()
+        if (typed == DEFAULT_IMAGE_CAPTION) typed = ""
+        if (typed.isNotEmpty()) return typed + if (cutInsideReference) "" else (cut ?: "")
+        return names.firstOrNull()
+    }
+
+    private fun hermesImageName(name: String): String = name.replace(IMAGE_NAME_PREFIX, "")
+
+    private fun hostFileName(path: String): String =
+        path.split('/', '\\').lastOrNull()?.takeIf { it.isNotEmpty() } ?: path
+
+    private fun hermesFileName(path: String): String =
+        path.lastPathComponent().replace(FILE_UUID_PREFIX, "")
+}
+
 @Serializable(with = ChatMessageSerializer::class)
 data class ChatMessage(
     val id: String? = null,
@@ -631,10 +806,19 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
         }
 
         val decodedAttachments = decodeListOrNull<MessageAttachment>(jsonDecoder, element["attachments"])
+        // A Hermes host's saved user row: the reference lines and image notes a send carried
+        // become chips, and the text drops them (`hermesReferences`, #404). The webui marker
+        // merge below still owns `[Attached files: …]`, so it runs on the cleaned text.
+        val references = contentText?.let { HermesReferences.inContent(it) }
+        val displayContent = references?.text
+        val mergedAttachments = mergeAttachmentsWithAttachedFilesMarker(
+            decodedAttachments,
+            displayContent,
+        )
         return ChatMessage(
             id = element["id"].stringOrNull() ?: element["message_id"].stringOrNull() ?: element["messageId"].stringOrNull(),
             role = element["role"].stringOrNull(),
-            content = contentText,
+            content = displayContent,
             text = element["text"].stringOrNull(),
             timestamp = element["_ts"].doubleValueOrNull()
                 ?: element["timestamp"].doubleValueOrNull()
@@ -644,7 +828,7 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
             toolCallId = element["tool_call_id"].stringOrNull() ?: element["toolCallId"].stringOrNull(),
             toolUseId = element["tool_use_id"].stringOrNull() ?: element["toolUseId"].stringOrNull(),
             parts = contentParts?.toList() ?: (element["parts"] as? JsonArray)?.toList(),
-            attachments = mergeAttachmentsWithAttachedFilesMarker(decodedAttachments, contentText),
+            attachments = mergeHermesReferenceChips(mergedAttachments, references?.attachments.orEmpty()),
             reasoning = decodeReasoning(jsonDecoder, element["reasoning"]),
             toolCalls = decodeListOrNull(jsonDecoder, element["tool_calls"] ?: element["toolCalls"]),
             turnTokensPerSecond = element["_turnTps"].doubleValueOrNull()
@@ -707,6 +891,17 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
         }.trim()
         return text.takeIf { it.isNotEmpty() }
     }
+
+    /**
+     * The decoded and marker-inferred attachments plus the chips the saved text named
+     * (`hermesReferences`), iOS `displayed`'s `chips.isEmpty ? message.attachments :
+     * (message.attachments ?? []) + chips`. A null stays null when neither side has any.
+     */
+    private fun mergeHermesReferenceChips(
+        attachments: List<MessageAttachment>?,
+        chips: List<MessageAttachment>,
+    ): List<MessageAttachment>? =
+        if (chips.isEmpty()) attachments else (attachments.orEmpty() + chips).takeIf { it.isNotEmpty() }
 
     private fun mergeAttachmentsWithAttachedFilesMarker(
         decodedAttachments: List<MessageAttachment>?,
@@ -1495,6 +1690,21 @@ data class UploadResponse(
     val mime: String? = null,
     val size: Long? = null,
     @SerialName("is_image") val isImage: Boolean? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class ChatImageUploadRequest(
+    val filename: String,
+    @SerialName("data_url") val dataUrl: String,
+)
+
+/** The host's reply to `/api/chat/image-upload`: `{ok, path, mime_type}` (iOS `BotAttachmentUpload.send`). */
+@Serializable
+data class ChatImageUploadResponse(
+    val ok: Boolean? = null,
+    val path: String? = null,
+    @SerialName("mime_type") val mimeType: String? = null,
     val error: String? = null,
 )
 

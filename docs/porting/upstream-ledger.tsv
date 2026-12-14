@@ -45,7 +45,7 @@ c546e2f0	2026-11-12	fix	ui	port-1to1	fix(ui): stop screens jumping just after th
 9573196e	2026-11-12	feat	chat	port-topic	feat(chat): view SVG code blocks as pictures (#1651)
 9afd216c	2026-11-12	feat	bots	port-topic	feat(bots): open a bot's chat from a Home Screen widget (#1647)
 f4ae8c94	2026-11-12	fix	app	port-1to1	fix(app): support the Clear and Tinted home screen icons (#1648)
-1a586d28	2026-11-12	fix	chat	blocked-transport	fix(chat): show Hermex photos as pictures in Hermes Desktop (#1646)
+1a586d28	2026-11-12	fix	chat	done	fix(chat): show Hermex photos as pictures in Hermes Desktop (#1646)
 5346b73d	2026-11-11	feat	chat	port-topic	feat(chat): show agent HTML reports right in Hermes chats (#1645)
 bec80c63	2026-11-11	feat	chat	port-topic	feat(chat): open links like Gmail threads in their app, not the in-app browser (#1642)
 dd18ec4b	2026-11-11	feat	sessions	port-topic	feat(sessions): a Screen button in the chat header (#1641)

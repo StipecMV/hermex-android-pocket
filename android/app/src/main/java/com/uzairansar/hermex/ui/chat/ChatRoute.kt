@@ -1206,6 +1206,7 @@ fun ChatRoute(
                         QueuedPromptRow(
                             text = prompt.text,
                             attachments = emptyList(),
+                            images = prompt.images,
                             onCopy = copyText,
                         )
                     }
@@ -6411,6 +6412,7 @@ private fun PlanRow(
 private fun QueuedPromptRow(
     text: String,
     attachments: List<UploadResponse>,
+    images: List<MessageAttachment> = emptyList(),
     onCopy: (String) -> Unit,
 ) {
     Column(
@@ -6424,6 +6426,15 @@ private fun QueuedPromptRow(
             Box(Modifier.alpha(0.62f)) {
                 UserMessageBubble(text = text, onShowActions = {})
             }
+        }
+        if (images.isNotEmpty()) {
+            Text(
+                images.joinToString(", ") { it.name.orEmpty() },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (attachments.isNotEmpty()) {
             Text(
