@@ -5,13 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.KeyEvent
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,21 +47,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +80,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -83,7 +98,6 @@ import com.uzairansar.hermex.data.screen.ScreenKey
 import com.uzairansar.hermex.data.screen.ScreenSession
 import com.uzairansar.hermex.data.screen.ScreenSource
 import com.uzairansar.hermex.data.screen.ScreenWheel
-import com.uzairansar.hermex.data.screen.screenPixel
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -91,6 +105,7 @@ import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHairline
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** How often the canvas looks for a new picture. One frame is at most 66 ms behind. */
 private const val FRAME_POLL_MILLIS = 50L
@@ -628,9 +643,10 @@ private fun LiveScreen(
 
 /**
  * The picture itself: 32-bit BGRX pixels the decoder produced, drawn with its own aspect. While
- * [takesTouches], a tap clicks what's under it, a hold right-clicks and two fingers scroll
- * (`ScreenCanvas.swift:218-241`). Pinch zoom is iOS's canvas viewport; this slice does not
- * invent a transform, so the picture is fitted only.
+ * [takesTouches], a tap clicks what's under it, a hold right-clicks, one finger pans the zoomed
+ * picture (or scrolls the desktop when not zoomed) and a pinch zooms it, with an inset showing
+ * where the view sits (`ScreenCanvas.swift:165-246`). The last tap is remembered as a fraction
+ * of the picture and zoomed to while typing (`focusOnLastTap`).
  */
 @Composable
 private fun ScreenPicture(
@@ -646,34 +662,52 @@ private fun ScreenPicture(
 ) {
     val image: ImageBitmap? = remember(frame) { frame?.asImageBitmap() }
     var layoutSize by remember { mutableStateOf(IntSize.Zero) }
-    var scrollOrigin by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var viewport by remember { mutableStateOf(ScreenViewport()) }
+    var lastTap by remember { mutableStateOf<Offset?>(null) }
+    // The pointer coroutine outlives a frame (and stays across recompositions), so it reads the
+    // latest frame through this state instead of the value captured when it started.
+    val currentFrame by rememberUpdatedState(frame)
 
-    fun pixelAt(offset: androidx.compose.ui.geometry.Offset): Pair<Int, Int>? {
-        val current = frame ?: return null
+    fun fitRect(): Rect? {
+        val current = currentFrame ?: return null
         if (layoutSize.width <= 0 || layoutSize.height <= 0) return null
-        // The picture is fitted inside the box, so map through the fit rect, not the box.
-        val ratio = minOf(
-            layoutSize.width.toFloat() / current.width,
-            layoutSize.height.toFloat() / current.height,
-        )
-        val fitW = current.width * ratio
-        val fitH = current.height * ratio
-        val originX = (layoutSize.width - fitW) / 2f
-        val originY = (layoutSize.height - fitH) / 2f
-        return screenPixel(
-            x = offset.x - originX,
-            y = offset.y - originY,
-            viewWidth = fitW,
-            viewHeight = fitH,
-            width = current.width,
-            height = current.height,
+        return ScreenViewportPolicy.fitRect(
+            viewWidth = layoutSize.width.toFloat(),
+            viewHeight = layoutSize.height.toFloat(),
+            imageWidth = current.width,
+            imageHeight = current.height,
         )
     }
 
+    fun pixelAt(offset: Offset): Pair<Int, Int>? {
+        val current = currentFrame ?: return null
+        val fit = fitRect() ?: return null
+        return ScreenViewportPolicy.screenPixelAt(offset, viewport, fit, current.width, current.height)
+    }
+
+    val fit = fitRect()
+    // A rotation or a resized window refits the picture; the zoom stays, clamped to the new fit.
+    LaunchedEffect(fit) {
+        fit?.let { viewport = ScreenViewportPolicy.clamp(viewport, it) }
+    }
+    // While typing the view stays on the field that was tapped (`ScreenCanvas.swift:186-194`),
+    // also when the fit changes under the keyboard.
+    LaunchedEffect(typingActive, fit) {
+        if (!typingActive) return@LaunchedEffect
+        val fraction = lastTap ?: return@LaunchedEffect
+        val rect = fit ?: return@LaunchedEffect
+        viewport = ScreenViewportPolicy.zoomTo(fraction, ScreenViewportPolicy.TYPING_SCALE, rect)
+    }
+
     val touchModifier = if (takesTouches && frame != null) {
-        Modifier.pointerInput(takesTouches, frame) {
+        Modifier.pointerInput(takesTouches, frame != null) {
             detectTapGestures(
-                onTap = { offset -> pixelAt(offset)?.let { (x, y) -> onClick(x, y, RfbButton.Left) } },
+                onTap = { offset ->
+                    fitRect()?.let { rect ->
+                        ScreenViewportPolicy.fractionAt(offset, viewport, rect)?.let { lastTap = it }
+                    }
+                    pixelAt(offset)?.let { (x, y) -> onClick(x, y, RfbButton.Left) }
+                },
                 onLongPress = { offset -> pixelAt(offset)?.let { (x, y) -> onClick(x, y, RfbButton.Right) } },
             )
         }
@@ -681,16 +715,49 @@ private fun ScreenPicture(
         Modifier
     }
 
-    val dragModifier = if (takesTouches && frame != null) {
-        Modifier.pointerInput(takesTouches, frame) {
-            detectDragGestures(
-                onDragStart = { offset -> scrollOrigin = pixelAt(offset) },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    val at = scrollOrigin ?: return@detectDragGestures
-                    onScroll(dragAmount.y, at)
-                },
-            )
+    // iOS keeps one finger panning the zoomed scroll view and two fingers scrolling the desktop,
+    // and a pinch that has started is zooming, so it neither pans nor scrolls
+    // (`ScreenCanvas.swift:222-246`). Compose sees the same pointers in one loop: two or more
+    // pointers pinch and pan the view around their centroid; one pointer pans the zoomed picture
+    // and otherwise scrolls the desktop as the drag did before.
+    val gestureModifier = if (takesTouches && frame != null) {
+        Modifier.pointerInput(takesTouches, frame != null) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var wheelAt = pixelAt(down.position)
+                var pinching = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.changes.none { it.pressed }) break
+                    if (event.changes.count { it.pressed } >= 2) {
+                        pinching = true
+                        val rect = fitRect() ?: continue
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        val focus = event.calculateCentroid(useCurrent = false)
+                        if (zoom != 1f && focus != Offset.Unspecified) {
+                            viewport = ScreenViewportPolicy.zoomAround(viewport, focus, zoom, rect)
+                        }
+                        if (pan != Offset.Zero) {
+                            viewport = ScreenViewportPolicy.panBy(viewport, pan.x, pan.y, rect)
+                        }
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    } else if (!pinching) {
+                        val change = event.changes.firstOrNull { it.pressed } ?: continue
+                        val delta = change.positionChange()
+                        if (delta != Offset.Zero) {
+                            val rect = fitRect() ?: continue
+                            if (viewport.isZoomed) {
+                                viewport = ScreenViewportPolicy.panBy(viewport, delta.x, delta.y, rect)
+                            } else {
+                                val at = wheelAt ?: pixelAt(change.position)
+                                if (at != null) onScroll(delta.y, at)
+                            }
+                            change.consume()
+                        }
+                    }
+                }
+            }
         }
     } else {
         Modifier
@@ -716,11 +783,8 @@ private fun ScreenPicture(
     Box(
         modifier
             .background(Color.Black)
-            .onSizeChanged { layoutSize = it }
             .focusRequester(focusRequester)
             .focusable()
-            .then(if (takesTouches) touchModifier else Modifier)
-            .then(if (takesTouches) dragModifier else Modifier)
             .onKeyEvent { event ->
                 if (!isControlling || frame == null) return@onKeyEvent false
                 val key = screenHardwareKey(event) ?: return@onKeyEvent false
@@ -731,18 +795,86 @@ private fun ScreenPicture(
             .semantics {
                 contentDescription = screenDescription
             },
-        contentAlignment = Alignment.Center,
     ) {
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(4.dp),
-                contentScale = ContentScale.Fit,
-                alpha = if (dimmed) 0.45f else 1f,
-            )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+                .onSizeChanged { layoutSize = it }
+                .then(if (takesTouches) touchModifier else Modifier)
+                .then(if (takesTouches) gestureModifier else Modifier),
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val bitmap = image ?: return@Canvas
+                val current = frame ?: return@Canvas
+                val rect = ScreenViewportPolicy.fitRect(
+                    viewWidth = size.width,
+                    viewHeight = size.height,
+                    imageWidth = current.width,
+                    imageHeight = current.height,
+                )
+                val shown = ScreenViewportPolicy.clamp(viewport, rect)
+                drawImage(
+                    image = bitmap,
+                    dstOffset = IntOffset(
+                        (rect.left + shown.panX).roundToInt(),
+                        (rect.top + shown.panY).roundToInt(),
+                    ),
+                    dstSize = IntSize(
+                        (rect.width * shown.scale).roundToInt(),
+                        (rect.height * shown.scale).roundToInt(),
+                    ),
+                    alpha = if (dimmed) 0.45f else 1f,
+                    filterQuality = FilterQuality.Low,
+                )
+            }
+        }
+        // iOS's zoom inset (`updateInset`): the picture small in the corner, a white box where the
+        // view is on it, shown only while zoomed.
+        if (image != null && frame != null && viewport.isZoomed && layoutSize.width > 0) {
+            val insetWidth = with(LocalDensity.current) {
+                minOf(layoutSize.width / 4f, 112.dp.toPx()).toDp()
+            }
+            val aspect = frame.height.toFloat() / frame.width.coerceAtLeast(1)
+            Canvas(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .width(insetWidth)
+                    .aspectRatio(aspect),
+            ) {
+                val current = frame
+                val rect = ScreenViewportPolicy.fitRect(
+                    viewWidth = layoutSize.width.toFloat(),
+                    viewHeight = layoutSize.height.toFloat(),
+                    imageWidth = current.width,
+                    imageHeight = current.height,
+                )
+                val shown = ScreenViewportPolicy.clamp(viewport, rect)
+                drawImage(
+                    image = image,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Low,
+                )
+                drawRect(
+                    color = Color.White.copy(alpha = 0.6f),
+                    topLeft = Offset.Zero,
+                    size = size,
+                    style = Stroke(1.dp.toPx()),
+                )
+                val visible = ScreenViewportPolicy.visibleFraction(
+                    shown,
+                    rect,
+                    layoutSize.width.toFloat(),
+                    layoutSize.height.toFloat(),
+                )
+                drawRect(
+                    color = Color.White,
+                    topLeft = Offset(visible.left * size.width, visible.top * size.height),
+                    size = Size(visible.width * size.width, visible.height * size.height),
+                    style = Stroke(1.dp.toPx()),
+                )
+            }
         }
     }
 }
