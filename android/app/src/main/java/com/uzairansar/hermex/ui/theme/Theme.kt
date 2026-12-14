@@ -161,6 +161,8 @@ fun HermexDarkContent(content: @Composable () -> Unit) {
 @Composable
 fun HermexTheme(
     themeMode: AppThemeMode = AppThemeMode.System,
+    /** The app-wide accent pick `set_theme` writes (#1727); null is the theme's own accent. */
+    accentHex: String? = null,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -172,6 +174,13 @@ fun HermexTheme(
     val hazeState = rememberHazeState(blurEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     val surfaceTokens = if (darkTheme) DarkHermexSurfaceTokens else LightHermexSurfaceTokens
     val view = LocalView.current
+    val accent = accentHex?.let { hermexColorFromHex(it) }
+    val colorScheme = if (darkTheme) DarkColors else LightColors
+    val themedColorScheme = if (accent == null) {
+        colorScheme
+    } else {
+        colorScheme.copy(primary = accent)
+    }
 
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -189,7 +198,7 @@ fun HermexTheme(
     }
 
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = themedColorScheme,
         typography = HermexTypography,
         shapes = HermexShapes,
     ) {

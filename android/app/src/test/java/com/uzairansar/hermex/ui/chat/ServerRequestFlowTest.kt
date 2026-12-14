@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.preferences.AppAppearanceStore
+import com.uzairansar.hermex.data.preferences.AppThemeMode
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import com.uzairansar.hermex.data.transport.FakeChatHostTransport
@@ -18,6 +20,7 @@ import com.uzairansar.hermex.ui.bots.BotRequestResolution
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -26,8 +29,10 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.Dispatcher
@@ -305,6 +310,106 @@ class ServerRequestFlowTest {
         }
     }
 
+    /** `set_theme` applies locally first, answers once with no card, and never shows one. */
+    @Test
+    fun aThemeApplyChangesAppearanceAndAnswersWithoutACard() = runTest {
+        val store = RecordingAppearanceStore()
+        val harness = harness(appearanceStore = store)
+        try {
+            harness.attach(canonical = false)
+            harness.viewModel.applyHostServerRequest(
+                themeRequest(
+                    id = "theme-1",
+                    method = "theme.apply",
+                    params = """{"session_id":"session-1","mode":"dark","accent":"green"}""",
+                ),
+            )
+
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) {
+                    harness.transport.sentOf(HermesMethod.RequestAnswer)?.let { Unit }
+                        ?: harness.viewModel.state.first { it.pendingServerRequest == null && store.modes.isNotEmpty() }
+                }
+            }
+
+            assertEquals("dark", store.modes.single().storageValue)
+            assertEquals("#4CC96B", store.accents.single())
+            assertNull(harness.viewModel.state.value.pendingServerRequest)
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.RequestAnswer))
+            assertEquals(JsonPrimitive("theme-1"), sent.params["id"])
+            val value = (sent.params["result"] as JsonObject)["value"]!!.jsonPrimitive.content
+            val answer = Json.parseToJsonElement(value).jsonObject
+            assertEquals(true, answer["success"]!!.jsonPrimitive.booleanOrNull)
+            assertEquals("dark", answer["applied"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+            assertEquals("green", answer["applied"]!!.jsonObject["accent"]!!.jsonPrimitive.content)
+
+            // The same envelope again is not answered twice.
+            harness.viewModel.applyHostServerRequest(
+                themeRequest(
+                    id = "theme-1",
+                    method = "theme.apply",
+                    params = """{"session_id":"session-1","mode":"light","accent":"cyan"}""",
+                ),
+            )
+            assertEquals(1, harness.transport.sent.count { it.method == HermesMethod.RequestAnswer })
+            assertEquals(1, store.modes.size)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** `theme.pick` says to ask in the chat; an attach's `open_requests` answers it on return. */
+    @Test
+    fun aRestoredThemePickAnswersWithoutACard() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = false)
+            harness.viewModel.applyOpenThemeRequests(
+                Json.parseToJsonElement(
+                    """[{"id":"pick-1","method":"theme.pick","params":{"session_id":"session-1","picker":"accent"}}]""",
+                ),
+            )
+
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) {
+                    harness.viewModel.state.first { harness.transport.sentOf(HermesMethod.RequestAnswer) != null }
+                }
+            }
+
+            assertNull(harness.viewModel.state.value.pendingServerRequest)
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.RequestAnswer))
+            assertEquals(JsonPrimitive("pick-1"), sent.params["id"])
+            assertEquals(
+                "Hermex, the Android app, has no picker card. Ask the user in the chat which accent they want " +
+                    "(green, cyan, violet, pink, red, orange or a hex colour), then call set_theme with it.",
+                (sent.params["result"] as JsonObject)["said"]!!.jsonPrimitive.content,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** A theme request for another session is dropped, like every other server request. */
+    @Test
+    fun aThemeRequestForAnotherSessionIsDropped() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = false)
+            harness.viewModel.applyHostServerRequest(
+                themeRequest(
+                    id = "theme-2",
+                    method = "theme.apply",
+                    params = """{"session_id":"other","mode":"dark"}""",
+                ),
+            )
+
+            assertNull(harness.transport.sentOf(HermesMethod.RequestAnswer))
+            assertNull(harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
     private class Harness(
         val viewModel: ChatViewModel,
         val transport: FakeChatHostTransport,
@@ -340,6 +445,7 @@ class ServerRequestFlowTest {
         answerStatus: String = "ok",
         /** The `remaining` qids a `clarify.lock` reply carries, one reply per call. */
         remaining: () -> String? = { null },
+        appearanceStore: AppAppearanceStore? = null,
     ): Harness {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -397,7 +503,7 @@ class ServerRequestFlowTest {
             sse = SseStreamClient(server.url("/"), OkHttpClient()) { emptyList() },
             hostTransport = transport,
         )
-        val viewModel = ChatViewModel("session-1", repository)
+        val viewModel = ChatViewModel("session-1", repository, appearanceStore = appearanceStore)
             .also { mainDispatcherRule.trackViewModel(it) }
         return Harness(viewModel = viewModel, transport = transport, server = server)
     }
@@ -431,6 +537,29 @@ class ServerRequestFlowTest {
         method = method,
         params = buildJsonObject { put("session_id", "session-1") },
     )
+
+    private fun themeRequest(id: String, method: String, params: String) = HermesServerFrame.ServerRequest(
+        id = id,
+        method = method,
+        params = Json.parseToJsonElement(params).jsonObject,
+    )
+
+    private class RecordingAppearanceStore : AppAppearanceStore {
+        val modes = mutableListOf<AppThemeMode>()
+        val accents = mutableListOf<String?>()
+        private val storedAccent = MutableStateFlow<String?>(null)
+
+        override val accentHex = storedAccent
+
+        override suspend fun setAccentHex(hex: String?) {
+            accents.add(hex)
+            storedAccent.value = hex
+        }
+
+        override suspend fun setThemeMode(mode: AppThemeMode) {
+            modes.add(mode)
+        }
+    }
 
     private fun json(body: String): MockResponse = MockResponse.Builder()
         .code(200)

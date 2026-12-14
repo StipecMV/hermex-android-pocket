@@ -75,11 +75,16 @@ data class SessionIdentitySettings(
     val initials: String = "MU",
 )
 
-class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
+class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, AppAppearanceStore {
     private val dataStore = context.applicationContext.localSettingsDataStore
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { preferences ->
         AppThemeMode.fromStorageValue(preferences[THEME_MODE])
+    }
+
+    /** The app-wide accent pick `set_theme` writes (#1727); null is the theme's own accent. */
+    override val accentHex: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[ACCENT_HEX]
     }
 
     val streamingSendBehavior: Flow<StreamingSendBehavior> = dataStore.data.map { preferences ->
@@ -182,9 +187,16 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         decodeModelKeys(preferences[RECENT_MODEL_KEYS]).limitedDeduplicatedModelKeys()
     }
 
-    suspend fun setThemeMode(mode: AppThemeMode) {
+    override suspend fun setThemeMode(mode: AppThemeMode) {
         dataStore.edit { preferences ->
             preferences[THEME_MODE] = mode.storageValue
+        }
+    }
+
+    /** Where Settings > Appearance keeps the accent (iOS `appearance.accentHex`, #1727). */
+    override suspend fun setAccentHex(hex: String?) {
+        dataStore.edit { preferences ->
+            if (hex == null) preferences.remove(ACCENT_HEX) else preferences[ACCENT_HEX] = hex
         }
     }
 
@@ -549,6 +561,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
     private companion object {
         val MODEL_KEY_JSON = Json { ignoreUnknownKeys = true }
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_HEX = stringPreferencesKey("appearance.accentHex")
         val STREAMING_SEND_BEHAVIOR = stringPreferencesKey("streamingSendBehavior")
         val DICTATION_PROVIDER_PREFERENCE = stringPreferencesKey("composerSTTProviderPreference")
         // iOS `SessionChatPreferences.dismissKeyboardKey` / `returnSendsKey`.
