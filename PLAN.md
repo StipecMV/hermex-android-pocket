@@ -6,11 +6,11 @@ bez tímových cronov. Pravidlá portu: `AGENTS.android.md`, `PORTING.md`.
 
 ## Kde sme
 
-- F0–F7 hotové a vydané (posledný release `android-v1.1.22`, versionCode 53, 2026-12-14).
+- F0–F7 hotové a vydané (posledný release `android-v1.1.23`, versionCode 54, 2026-12-14).
 - F8 (parity/adaptácie) a F9 (hardening/release) in progress.
-- Otvorených issues: 92.
-- Ledger: 649 riadkov (done 33 · port-1to1 187 · port-topic 257 · skip-platform 32 ·
-  already-present 6 · blocked-transport 6 · todo 128 — väčšina `todo` je chore/docs/test/refactor).
+- Otvorených issues: 85.
+- Ledger: 649 riadkov (done 39 · port-1to1 187 · port-topic 257 · skip-platform 32 ·
+  already-present 6 · blocked-transport 3 · todo 125 — väčšina `todo` je chore/docs/test/refactor).
 - Vetvy: len `master` (remote aj lokálne); finish vetvy sa po merge mažu hneď.
 - **Bez Macu/iOS zariadenia** (rozhodnutie Miroslava, #416): vendornutý iOS strom je read-only
   referencii pripnutá na `v2.2.0`; `pr-ci.yml` macOS suite sa nikdy nespúšťa — iOS-tree zmeny sa
@@ -22,16 +22,18 @@ bez tímových cronov. Pravidlá portu: `AGENTS.android.md`, `PORTING.md`.
 ### Vlna 1 — doraziť rozrobené epiky F8 (najväčší blok)
 Epiky so zostávajúcimi checkboxmi: #160 chat, #161 sessions/tasks/kanban, #162 settings/onboarding,
 #163 push, #157 Screen, #223 bots requests, #225 group chats, #266 editor.
-Hotovo v tejto vlne: #399 group rooms (PR #418), #400 stalled-scheduler (PR #419),
-#224 section order (PR #420, issue uzavreté), #411 neutral error copy (PR #422).
+Hotovo v tejto vlne (1.1.22): #399 group rooms (PR #418), #400 stalled-scheduler (PR #419),
+#224 section order (PR #420), #416 no-Mac CI politika (PR #421), #411 neutral error copy (PR #422).
+Hotovo v tejto vlne (1.1.23): #403 `/workspace` + `/interrupt` v Hermes chate (PR #423),
+#413 draft per folder (PR #424), #402 `/rollback` routing (PR #425), #408 theme requests (PR #426),
+#404 fotky ako `prompt.submit` attachments (PR #427), #414 share sheet z lightboxu (PR #428),
+#415 reflow anchor (PR #429).
 Každý bod epiku má vlastný slice issue; epic sa zatvára, až keď sú všetky jeho slicey hotové
 **a** overené v produkčnom kóde (volajúci existuje, nie len testy).
 
 Ďalšie kroky:
-1. #402/#403/#404/#408 — transport/chat porty z ledgera (blocked-transport).
-2. #413/#414/#415 — chat fixy z ledgera (todo fix riadky).
-3. #405 Glance widget; #305/#306 Screen doladenie.
-4. Zvyšné slice issues epík #160/#161/#162/#163/#223/#225/#266 podľa checkboxov.
+1. #405 Glance widget; #305/#306 Screen doladenie.
+2. Zvyšné slice issues epík #160/#161/#162/#163/#223/#225/#266 podľa checkboxov.
 
 ### Vlna 2 — F7 dotiahnuť naživo
 - #275: live relay musí prijať registráciu zariadenia zo S26 (teraz `404 unknown_install`, 0 devices) → sealed-push acceptance.

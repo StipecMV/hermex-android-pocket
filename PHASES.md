@@ -17,9 +17,10 @@ History lives in git log and merged PRs; this file is the current state only.
 | F9 | Hardening & release 2.2.0 | in progress — see PLAN.md; final smoke #406, checklist #62 |
 | — | Branch cleanup (only `master` remains) + Screen focus owner #307 (PR #417) | done — released android-v1.1.21 |
 | — | Roster rooms #399 (PR #418) + scheduler stall #400 (PR #419) + section order #224 (PR #420) + neutral errors #411 (PR #422) | done — released android-v1.1.22 |
+| — | Chat porty: #403 (PR #423) + #413 (PR #424) + #402 (PR #425) + #408 (PR #426) + #404 (PR #427) + #414 (PR #428) + #415 (PR #429) | done — released android-v1.1.23 |
 
 Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded in `docs/porting/decisions.md`. Ledger:
 `docs/porting/upstream-ledger.tsv` (649 rows). Version numbering skips `1.2.0`
 (inherited upstream tag with no release) — bump `1.1.x`, land the final release on `2.2.0`.
-Newest release: `android-v1.1.22` (versionCode 53, prerelease).
+Newest release: `android-v1.1.23` (versionCode 54, prerelease).
