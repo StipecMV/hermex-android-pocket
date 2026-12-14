@@ -748,6 +748,13 @@ class HermesApiClient(
         return executeAndDecode(request)
     }
 
+    /**
+     * `POST /api/chat/image-upload?profile=` (iOS `HermesREST.uploadImage`): stores a photo in that
+     * Profile's image folder and answers its absolute path and type (#1644/#404).
+     */
+    suspend fun uploadChatImage(profile: String, filename: String, dataUrl: String): ChatImageUploadResponse =
+        post(Endpoint.ChatImageUpload(profile), ChatImageUploadRequest(filename = filename, dataUrl = dataUrl), timeoutSeconds = 120)
+
     suspend fun transcribe(file: File, mimeType: String? = "audio/mp4"): TranscribeResponse {
         val mediaType = (mimeType ?: "application/octet-stream").toMediaType()
         val body = MultipartBody.Builder()

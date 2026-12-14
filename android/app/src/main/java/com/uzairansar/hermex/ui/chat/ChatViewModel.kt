@@ -15,6 +15,9 @@ import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
 import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.MessageAttachment
+import com.uzairansar.hermex.core.model.HermesReferences
+import com.uzairansar.hermex.data.transport.FileAttachReply
+import com.uzairansar.hermex.transport.HermesAttachment
 import com.uzairansar.hermex.core.model.MessageActionContext
 import com.uzairansar.hermex.core.model.MessageActionContextResolver
 import com.uzairansar.hermex.core.model.MessageActionRole
@@ -80,6 +83,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -763,6 +767,16 @@ class ChatViewModel internal constructor(
     private var planTurnMessageId: String? = null
     /** The prompt the running turn showed, kept to anchor a plan revised during it. */
     private var currentTurnPromptMessageId: String? = null
+    /**
+     * The photos of this chat's queued canonical sends, by admission, until each turn starts
+     * or a Stop withdraws it (#1644): the host's `pending` lists text only, so its queued
+     * bubble and the row its turn opens with take their chips from here. Kept in memory only
+     * (iOS `queuedImages`).
+     */
+    private val queuedImages = mutableMapOf<String, List<MessageAttachment>>()
+    /** The admission the running turn started with (`message.start`), so a send's own receipt
+     * landing after its frames is not counted as a follow-up (iOS `runningAdmission`). */
+    private var runningAdmission: String? = null
     @Volatile private var isClearing = false
 
     init {
@@ -1236,6 +1250,9 @@ class ChatViewModel internal constructor(
             is HostTranscriptChange.Started -> {
                 flushPendingStreamingAssistant()
                 streamPacingOwnerId = HOST_STREAM_OWNER_ID
+                // The admission this turn runs (iOS `runningAdmission`): a canonical
+                // `prompt.submit` receipt naming it is the send's own, not a follow-up.
+                runningAdmission = change.admissionId
                 if (!_state.value.isStreaming) {
                     notePlanTurnStart(
                         promptMessageId = _state.value.messages.lastOrNull { it.role == "user" }?.stableTranscriptId,
@@ -1254,6 +1271,10 @@ class ChatViewModel internal constructor(
                         startsOwnSend -> null
                         else -> current.queuedPrompts.firstOrNull()
                     }
+                    // The turn's chips are spent once it starts (iOS `queuedImages[admission] = nil`):
+                    // the saved row carries its own notes from here on.
+                    startedPrompt?.let { queuedImages.remove(it.admissionId) }
+                    if (change.admissionId != null) queuedImages.remove(change.admissionId)
                     val queuedPrompts = when {
                         change.admissionId != null ->
                             current.queuedPrompts.filterNot { it.admissionId == change.admissionId }
@@ -1278,6 +1299,7 @@ class ChatViewModel internal constructor(
                                 id = "local-${prompt.admissionId}",
                                 role = "user",
                                 content = prompt.text,
+                                attachments = prompt.images.takeIf { it.isNotEmpty() },
                                 timestamp = (System.currentTimeMillis() / 1000.0),
                             )
                         }
@@ -1533,7 +1555,7 @@ class ChatViewModel internal constructor(
                     compressionReferenceCard = snapshot.compressionReferenceCard,
                     completedToolCallGroups = snapshot.completedToolCallGroups,
                     contextWindowSnapshot = snapshot.contextWindowSnapshot ?: current.contextWindowSnapshot,
-                    sessionTitle = snapshot.title.nonBlank() ?: current.sessionTitle,
+                    sessionTitle = HermesReferences.title(snapshot.title) ?: current.sessionTitle,
                     sessionWorkspacePath = snapshot.workspace.nonBlank() ?: current.sessionWorkspacePath,
                     sessionProfile = snapshot.profile.nonBlank() ?: current.sessionProfile,
                     sessionModel = nextSessionModel,
@@ -2744,7 +2766,7 @@ class ChatViewModel internal constructor(
      * `pending` array leaves what the chat already shows alone; an empty one clears both rows.
      */
     fun applyHostPending(pending: kotlinx.serialization.json.JsonElement?) {
-        val projection = HermesPendingAdmissions.read(pending) ?: return
+        val projection = HermesPendingAdmissions.read(pending, queuedImages) ?: return
         val lost = projection.lostTurn?.let { row ->
             LostTurn(
                 // Its bubble only when the transcript doesn't already end on that prompt.
@@ -3422,7 +3444,7 @@ class ChatViewModel internal constructor(
                                 persistedToolCalls = session.toolCalls,
                             ),
                             contextWindowSnapshot = session.contextWindowSnapshot() ?: it.contextWindowSnapshot,
-                            sessionTitle = session.title.nonBlank() ?: it.sessionTitle,
+                            sessionTitle = HermesReferences.title(session.title) ?: it.sessionTitle,
                             sessionWorkspacePath = session.workspace.nonBlank() ?: it.sessionWorkspacePath,
                             sessionProfile = session.profile.nonBlank() ?: it.sessionProfile,
                             selectedWorkspacePath = session.workspace.nonBlank() ?: it.selectedWorkspacePath,
@@ -3447,6 +3469,16 @@ class ChatViewModel internal constructor(
         snapshot: ChatUiState,
         appendOptimisticUser: Boolean = true,
     ): Boolean {
+        // A canonical host takes a fresh Send itself, photos as the prompt's own attachments
+        // (#1644/#404): the typed text goes alone and the host stores its own image notes, so
+        // Desktop and this chat both show pictures. Only an idle send with a host session
+        // attached takes this path; every other send keeps the REST/SSE route below.
+        if (
+            appendOptimisticUser && snapshot.isHostSessionCanonical && !snapshot.isStreaming &&
+            !snapshot.isViewingCachedData && snapshot.waitingSend == null && snapshot.hostSessionId != null
+        ) {
+            return submitCanonicalMessage(text, snapshot)
+        }
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
         sendStartJob?.takeIf { it !== operationJob }?.cancel(CancellationException("Superseded by a newer send."))
@@ -3583,6 +3615,267 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /**
+     * One fresh Send on a canonical host (`prompt.submit`, iOS `HermesChatTurnCoordinator.submit`):
+     * photos travel as the prompt's own `attachments: [{path, mime}]` (#1644) and documents as
+     * their `file.attach` reference followed by the text; the typed text alone is the prompt.
+     *
+     * The optimistic row shows the typed text and the staged chips, exactly as on the REST path.
+     * A receipt naming an admission stores the photo chips by admission until the turn starts
+     * (the host's `pending` lists text only). A refusal, or a receipt that admits nothing,
+     * restores the draft and staged attachments like a failed REST send — never a resend.
+     */
+    private suspend fun submitCanonicalMessage(text: String, snapshot: ChatUiState): Boolean {
+        invalidatePendingLoad()
+        val operationJob = currentCoroutineContext()[Job]
+        sendStartJob?.takeIf { it !== operationJob }?.cancel(CancellationException("Superseded by a newer send."))
+        val generation = ++sendStartGeneration
+        sendStartJob = operationJob
+        val optimisticMessageId: String? = "optimistic-${System.nanoTime()}"
+        notePlanTurnStart(promptMessageId = optimisticMessageId, showsPrompt = true)
+        val chips = snapshot.pendingAttachments.map { attachment ->
+            MessageAttachment(
+                name = attachment.filename,
+                path = attachment.path,
+                mime = attachment.mime,
+                size = attachment.size?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
+                isImage = attachment.isImage,
+            )
+        }
+        _state.update {
+            it.copy(
+                messages = it.messages + ChatMessage(
+                    id = optimisticMessageId,
+                    role = "user",
+                    content = text,
+                    attachments = chips.takeIf { attachments -> attachments.isNotEmpty() },
+                ),
+                hasPersistedConversation = true,
+                draft = draftAfterConsuming(it.draft, snapshot.draft),
+                pendingAttachments = it.pendingAttachments - snapshot.pendingAttachments.toSet(),
+                isStreaming = true,
+                error = null,
+                lostTurn = null,
+            ).withPlanState()
+        }
+        persistPendingState()
+        val canonicalProfile = snapshot.hostSessionProfile
+            ?: snapshot.selectedProfile?.name
+            ?: snapshot.sessionProfile
+            ?: snapshot.activeProfileName
+        var failureMessage: String? = null
+        var submittedPromptText: String? = null
+        var startedTurn = false
+        var acceptedNoTurn = false
+        var queuedAdmission: String? = null
+        var queuedChips: List<MessageAttachment> = emptyList()
+        try {
+            val images = mutableListOf<HermesAttachment>()
+            val imageChips = mutableListOf<MessageAttachment>()
+            val references = mutableListOf<String>()
+            for (attachment in snapshot.pendingAttachments) {
+                currentCoroutineContext().ensureActive()
+                if (attachment.isImage == true) {
+                    val stored = canonicalPhoto(attachment, canonicalProfile)
+                    if (stored == null) {
+                        failureMessage = AttachmentAttachPolicy.errorMessage(HostAttachmentFailure.Unreadable)
+                        break
+                    }
+                    images += HermesAttachment(path = stored.first, mime = stored.second)
+                    imageChips += MessageAttachment(
+                        name = attachment.filename,
+                        path = stored.first,
+                        mime = stored.second,
+                        size = attachment.size?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
+                        isImage = true,
+                    )
+                } else {
+                    val params = AttachmentAttachPolicy.params(attachment)
+                    if (params == null) {
+                        failureMessage = AttachmentAttachPolicy.errorMessage(HostAttachmentFailure.Unreadable)
+                        break
+                    }
+                    when (val reply = repository.attachHostFile(params)) {
+                        is FileAttachReply.Accepted -> {
+                            val ref = reply.refText?.trim().orEmpty()
+                            val refPath = reply.path?.trim().orEmpty()
+                            if (
+                                ref.startsWith("@file:") && !ref.contains('\n') && !ref.contains('\r') &&
+                                AttachmentAttachPolicy.isHostAbsolute(refPath)
+                            ) {
+                                references += ref
+                            } else {
+                                failureMessage = AttachmentAttachPolicy.errorMessage(HostAttachmentFailure.Unavailable)
+                                break
+                            }
+                        }
+                        is FileAttachReply.Refused ->
+                            failureMessage = AttachmentAttachPolicy.errorMessage(
+                                HostAttachmentFailure.Refused(reply.code, reply.message),
+                            )
+                        FileAttachReply.Unavailable ->
+                            failureMessage = AttachmentAttachPolicy.errorMessage(HostAttachmentFailure.Unavailable)
+                    }
+                    if (failureMessage != null) break
+                }
+            }
+            if (failureMessage == null && generation == sendStartGeneration && currentCoroutineContext()[Job]!!.isActive) {
+                val promptText = (listOf(text) + references).filter { it.isNotEmpty() }.joinToString("\n\n")
+                submittedPromptText = promptText
+                val params = HermesCalls.promptSubmit(
+                    sessionId = snapshot.hostSessionId ?: sessionId,
+                    text = promptText,
+                    submissionId = UUID.randomUUID().toString(),
+                    fenceProfile = canonicalProfile,
+                    attachments = images,
+                )
+                when (val reply = repository.callHostSocket(HermesMethod.PromptSubmit, params)) {
+                    is HostCallReply.Replied -> {
+                        _state.update { it.withHostFences(reply.result) }
+                        // iOS `BotPromptMode.send.outcome(reply, turnRunning:, canonical: true)`:
+                        // a voice-stop ack admits nothing; an admission names its status, and
+                        // `queued` is a follow-up only when a turn is already running.
+                        val result = reply.result
+                        val voiceStopped = (result["voice_stopped"] as? JsonPrimitive)?.contentOrNull == "true"
+                        val admissionId = (result["admission_id"] as? JsonPrimitive)
+                            ?.takeIf { it.isString }
+                            ?.contentOrNull
+                            ?.trim()
+                            ?.takeIf { it.isNotBlank() }
+                        val status = (result["status"] as? JsonPrimitive)
+                            ?.takeIf { it.isString }
+                            ?.contentOrNull
+                        val current = _state.value
+                        val ownTurnStarted = admissionId != null && admissionId == runningAdmission
+                        val turnRunning = (current.activeStreamId != null && !ownTurnStarted) || current.lostTurn != null
+                        when {
+                            voiceStopped -> acceptedNoTurn = true
+                            admissionId == null -> failureMessage = "The host did not admit this send."
+                            status == "queued" -> if (turnRunning) {
+                                queuedAdmission = admissionId
+                                queuedChips = imageChips
+                            } else {
+                                startedTurn = true
+                            }
+                            status == "started" -> startedTurn = true
+                            else -> failureMessage = "The host did not admit this send."
+                        }
+                    }
+                    is HostCallReply.Refused -> {
+                        val detail = listOfNotNull(reply.reason, reply.detail).joinToString(": ")
+                        failureMessage = detail.ifBlank { "Send refused by the host (${reply.code ?: "no code"})." }
+                    }
+                    HostCallReply.Uncertain -> failureMessage = "Send failed."
+                }
+            }
+        } catch (error: CancellationException) {
+            if (generation == sendStartGeneration || isClearing) {
+                restoreFailedSend(
+                    optimisticMessageId,
+                    text,
+                    snapshot.pendingAttachments,
+                    snapshot.hasPersistedConversation,
+                    "Send cancelled.",
+                )
+            }
+            throw error
+        } catch (error: Throwable) {
+            failureMessage = error.message ?: "Send failed."
+        } finally {
+            if (generation == sendStartGeneration && sendStartJob === operationJob) sendStartJob = null
+        }
+        if (generation != sendStartGeneration || !currentCoroutineContext()[Job]!!.isActive) return false
+        val failure = failureMessage
+        if (failure != null) {
+            restoreFailedSend(
+                optimisticMessageId,
+                text,
+                snapshot.pendingAttachments,
+                snapshot.hasPersistedConversation,
+                failure,
+            )
+            drainQueuedSlashMessageIfIdle()
+            return false
+        }
+        queuedAdmission?.let { admission ->
+            if (queuedChips.isNotEmpty()) queuedImages[admission] = queuedChips
+            val queuedText = submittedPromptText ?: text
+            _state.update { current ->
+                val listed = current.queuedPrompts.firstOrNull { it.admissionId == admission }
+                if (listed != null) {
+                    current.copy(
+                        queuedPrompts = current.queuedPrompts.map { prompt ->
+                            if (prompt.admissionId == admission) prompt.copy(images = queuedChips) else prompt
+                        },
+                    )
+                } else {
+                    current.copy(
+                        queuedPrompts = current.queuedPrompts + QueuedPrompt(
+                            admissionId = admission,
+                            text = queuedText,
+                            images = queuedChips,
+                        ),
+                    )
+                }
+            }
+        }
+        if (startedTurn) {
+            _state.update {
+                it.copy(
+                    isStreaming = true,
+                    pendingExplicitModelPick = if (snapshot.pendingExplicitModelPick) false else it.pendingExplicitModelPick,
+                )
+            }
+        } else if (acceptedNoTurn) {
+            _state.update {
+                it.copy(
+                    pendingExplicitModelPick = if (snapshot.pendingExplicitModelPick) false else it.pendingExplicitModelPick,
+                )
+            }
+        }
+        // The message owns these uploads now; the draft's copies and records are
+        // unreferenced (#31).
+        discardDraftAttachments(snapshot.pendingAttachments)
+        persistPendingState(durable = true)
+        return true
+    }
+
+    /**
+     * One staged photo as a canonical prompt's `attachments` entry (#1644, iOS
+     * `HermesChatTurnCoordinator.upload` → `BotAttachmentUpload.image`): uploaded at send time
+     * from the draft's cached bytes to `/api/chat/image-upload`, which stores it in that
+     * Profile's image folder the host takes attachments from, with the type the phone encoded
+     * (PNG or JPEG; the host's `mime_type` wins when it answers one). A photo whose cached copy
+     * is gone falls back to the staged upload's own path, so a restored draft still sends.
+     */
+    private suspend fun canonicalPhoto(attachment: UploadResponse, profile: String?): Pair<String, String>? {
+        val name = attachment.filename?.takeIf { it.isNotBlank() } ?: "photo.jpg"
+        val encodedMime =
+            if (name.substringAfterLast('.', "").lowercase() == "png") "image/png" else "image/jpeg"
+        val copy = draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(attachment)]?.fileName
+            ?.let { fileName -> draftAttachmentStore?.file(fileName) }
+        if (copy != null && copy.isFile && profile != null) {
+            val bytes = runCatching { copy.readBytes() }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                val dataUrl = "data:$encodedMime;base64," +
+                    java.util.Base64.getEncoder().encodeToString(bytes)
+                val reply = runSuspendCatching { repository.uploadChatImage(profile, name, dataUrl) }.getOrNull()
+                val path = reply?.path?.trim().orEmpty()
+                if (
+                    reply?.ok == true && AttachmentAttachPolicy.isHostAbsolute(path) &&
+                    path.none { it == '\n' || it == '\r' || it == '\u0000' }
+                ) {
+                    return path to (reply.mimeType?.trim()?.takeIf { it.isNotEmpty() } ?: encodedMime)
+                }
+            }
+        }
+        val path = attachment.path?.trim().orEmpty()
+        if (!AttachmentAttachPolicy.isHostAbsolute(path) || path.any { it == '\n' || it == '\r' || it == '\u0000' }) {
+            return null
+        }
+        return path to (attachment.mime?.trim()?.takeIf { it.isNotEmpty() } ?: encodedMime)
+    }
+
     fun cancel() {
         viewModelScope.launch {
             cancelActiveStream()
@@ -3648,7 +3941,7 @@ class ChatViewModel internal constructor(
                             responseCompletionNeedsTranscriptRefresh = false,
                             liveReasoning = "",
                             liveToolActivity = null,
-                            sessionTitle = clearedSnapshot.title.nonBlank() ?: "Untitled",
+                            sessionTitle = HermesReferences.title(clearedSnapshot.title) ?: "Untitled",
                             error = null,
                             notice = "Conversation cleared.",
                         )
@@ -3666,6 +3959,24 @@ class ChatViewModel internal constructor(
     }
 
     private suspend fun cancelActiveStream(drainQueue: Boolean = true): Boolean {
+        // A Stop withdraws this chat's queued canonical admissions with their chips (iOS
+        // `interrupt()`), so they never resurface on the next `pending` read.
+        if (_state.value.isHostSessionCanonical) {
+            val profile = _state.value.hostSessionProfile
+            val runtime = _state.value.hostSessionId
+            if (profile != null && runtime != null) {
+                for (queued in _state.value.queuedPrompts) {
+                    repository.sendOnHostSocket(
+                        HermesMethod.PromptCancel,
+                        HermesCalls.promptCancel(profile, runtime, queued.admissionId),
+                    )
+                    queuedImages.remove(queued.admissionId)
+                }
+            } else {
+                _state.value.queuedPrompts.forEach { queuedImages.remove(it.admissionId) }
+            }
+            _state.update { it.copy(queuedPrompts = emptyList()) }
+        }
         val streamId = _state.value.activeStreamId
         if (streamId == null && _state.value.isStreaming) {
             val pendingStart = sendStartJob
@@ -4984,10 +5295,13 @@ class ChatViewModel internal constructor(
                     }
                     is SseEvent.Title -> {
                         if (event.sessionId.isNullOrBlank() || event.sessionId == sessionId) {
-                            event.title?.trim()?.takeIf { it.isNotBlank() }?.let { title ->
-                                markStreamProgress()
-                                completedResponseTitleOverride = title
-                                _state.update { it.copy(sessionTitle = title) }
+                            event.title?.let { rawTitle ->
+                                val title = HermesReferences.title(rawTitle) ?: rawTitle.trim()
+                                if (title.isNotEmpty()) {
+                                    markStreamProgress()
+                                    completedResponseTitleOverride = title
+                                    _state.update { it.copy(sessionTitle = title) }
+                                }
                             }
                         }
                     }

@@ -110,6 +110,7 @@ import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.ProjectSummary
 import com.uzairansar.hermex.core.model.SessionExportFile
 import com.uzairansar.hermex.core.model.SessionExportFormat
+import com.uzairansar.hermex.core.model.HermesReferences
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.runSuspendCatching
@@ -2620,7 +2621,7 @@ internal val SessionSummary.isActiveStreaming: Boolean
     get() = isStreaming == true || !activeStreamId.isNullOrBlank()
 
 private val SessionSummary.displayTitle: String
-    get() = title?.trim()?.takeIf { it.isNotBlank() } ?: "Untitled Session"
+    get() = HermesReferences.title(title) ?: "Untitled Session"
 
 /** The excerpt with its matched runs bolded, as one line (iOS `SessionRowView.excerptText`). */
 private fun SessionSearchExcerpt.annotatedString(): AnnotatedString = buildAnnotatedString {

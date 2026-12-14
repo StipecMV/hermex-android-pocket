@@ -79,6 +79,16 @@ ROUTE_BUILDERS: dict[str, str] = {
 
 WS_UPGRADE = re.compile(r'parts\.scheme\s*=\s*[^\n]*"(?:ws|wss)"')
 
+#: Inline literals a `send(...)` branch builds straight off `base`, e.g.
+#: ``base.appendingPathComponent("api/chat/image-upload")`` (HermesREST.swift
+#: `.uploadImage`, #1644/#404). They are not in the catalogue, not a route
+#: helper, and not the chained form below, so they are named here; each is read
+#: only when the literal is still in HermesREST.swift. Keeping the list explicit
+#: leaves the other inline literals unread rather than widening the gate.
+INLINE_REST_LITERALS: dict[str, str] = {
+    "api/chat/image-upload": "HermesREST.swift `.uploadImage`, a canonical send's photos (#1644/#404)",
+}
+
 
 def normalize_dynamic_path(path: str) -> str:
     path = re.sub(r"\\\([^)]*\)", "{param}", path)
@@ -310,7 +320,12 @@ def ios_paths(root: Path = ROOT) -> tuple[set[str], list[str]]:
         )
         if not any(start <= match.start() < end for start, end in builder_ranges)
     }
-    return paths | expanded | dynamic | chained, problems + call_problems
+    inline = {
+        normalize_dynamic_path("/" + literal)
+        for literal in INLINE_REST_LITERALS
+        if f'appendingPathComponent("{literal}")' in routes
+    }
+    return paths | expanded | dynamic | chained | inline, problems + call_problems
 
 
 def paths_from_ios(root: Path = ROOT) -> set[str]:

@@ -68,7 +68,7 @@ internal fun hostAttachmentUploader(
     upload = { file, mime -> repository.upload(sessionId, file, mime) },
     attach = { params ->
         when (val reply = repository.attachHostFile(params)) {
-            FileAttachReply.Accepted -> null
+            is FileAttachReply.Accepted -> null
             is FileAttachReply.Refused -> HostAttachmentFailure.Refused(reply.code, reply.message)
             FileAttachReply.Unavailable -> HostAttachmentFailure.Unavailable
         }

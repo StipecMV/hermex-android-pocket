@@ -813,4 +813,41 @@ class HermesApiClientSessionTest {
             server.close()
         }
     }
+
+    @Test
+    fun chatImageUploadPostsTheProfileAndDataUrlAndReadsTheStoredPath() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "application/json")
+                    .body(
+                        """{"ok":true,"path":"/home/u/.hermes/cache/documents/native-inputs/3f/dashboard_20261111_194223_195f8b19_photo.png","mime_type":"image/png"}""",
+                    )
+                    .build(),
+            )
+
+            val client = HermesApiClient(server.url("/"), OkHttpClient())
+            val reply = client.uploadChatImage("work", "photo.png", "data:image/png;base64,AAAA")
+
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/chat/image-upload", request.url.encodedPath)
+            assertEquals("work", request.url.queryParameter("profile"))
+            assertEquals(
+                """{"filename":"photo.png","data_url":"data:image/png;base64,AAAA"}""",
+                request.body?.utf8(),
+            )
+            assertEquals(true, reply.ok)
+            assertEquals("image/png", reply.mimeType)
+            assertEquals(
+                "/home/u/.hermes/cache/documents/native-inputs/3f/dashboard_20261111_194223_195f8b19_photo.png",
+                reply.path,
+            )
+        } finally {
+            server.close()
+        }
+    }
 }

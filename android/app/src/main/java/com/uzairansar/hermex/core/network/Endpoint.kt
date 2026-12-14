@@ -326,6 +326,16 @@ sealed class Endpoint(
     )
     data object ToggleSkill : Endpoint("/api/skills/toggle")
     data object Upload : Endpoint("/api/upload")
+    /**
+     * iOS `HermesREST.uploadImage` (`HermesREST.swift:457-463`): `POST /api/chat/image-upload?profile=`
+     * with `{filename, data_url}`. The host stores the photo in that Profile's image folder and
+     * answers `{ok, path, mime_type}`; a canonical send then names the path in `prompt.submit`'s
+     * `attachments` (#1644/#404).
+     */
+    data class ChatImageUpload(val profile: String) : Endpoint(
+        "/api/chat/image-upload",
+        listOf("profile" to profile),
+    )
     data object Transcribe : Endpoint("/api/transcribe")
     data object Tts : Endpoint("/api/tts")
     /**

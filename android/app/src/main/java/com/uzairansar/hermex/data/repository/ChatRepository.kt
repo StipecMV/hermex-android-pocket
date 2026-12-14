@@ -491,6 +491,10 @@ class ChatRepository(
         client.respondClarification(sessionId, response, clarifyId)
     suspend fun upload(sessionId: String, file: File, mimeType: String?) = client.upload(sessionId, file, mimeType)
 
+    /** `POST /api/chat/image-upload?profile=` (iOS `BotAttachmentUpload.image`); #1644/#404. */
+    suspend fun uploadChatImage(profile: String, filename: String, dataUrl: String) =
+        client.uploadChatImage(profile, filename, dataUrl)
+
     /**
      * Sends one `file.attach` over the attached host socket with exactly [params] (the chat's
      * [com.uzairansar.hermex.ui.chat.AttachmentAttachPolicy] builds them: `path` and `mime`

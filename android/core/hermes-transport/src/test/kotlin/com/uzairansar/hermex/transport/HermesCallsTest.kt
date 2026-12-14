@@ -100,4 +100,13 @@ class HermesCallsTest {
 
         assertTrue(params.contains("\"subscription_id\":\"sub-7\""))
     }
+
+    @Test
+    fun aCancelNamesTheProfileRuntimeAndAdmission() {
+        val params = HermesCalls.promptCancel("personal", "tip", "a2").toString()
+
+        assertTrue(params.contains("\"profile\":\"personal\""))
+        assertTrue(params.contains("\"session_id\":\"tip\""))
+        assertTrue(params.contains("\"admission_id\":\"a2\""))
+    }
 }
