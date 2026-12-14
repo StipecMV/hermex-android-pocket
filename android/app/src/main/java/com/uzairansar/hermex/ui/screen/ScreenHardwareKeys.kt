@@ -20,7 +20,15 @@ import com.uzairansar.hermex.data.screen.ScreenKey
  * `ScreenKey.typing` rejects — the same not-forwarded outcome iOS gets for chords it
  * cannot type.
  */
-internal fun screenHardwareKey(event: KeyEvent): ScreenKey? = when (event.key) {
+internal fun screenHardwareKey(event: KeyEvent): ScreenKey? =
+    screenHardwareKey(
+        key = event.key,
+        chorded = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+        codePoint = event.utf16CodePoint,
+    )
+
+/** The pure mapper behind [screenHardwareKey]: the key table, testable without a native event. */
+internal fun screenHardwareKey(key: Key, chorded: Boolean, codePoint: Int): ScreenKey? = when (key) {
     Key.Escape -> ScreenKey.Escape
     Key.Tab -> ScreenKey.Tab
     Key.Enter, Key.NumPadEnter -> ScreenKey.Enter
@@ -50,13 +58,9 @@ internal fun screenHardwareKey(event: KeyEvent): ScreenKey? = when (event.key) {
     Key.F10 -> ScreenKey.function(10)
     Key.F11 -> ScreenKey.function(11)
     Key.F12 -> ScreenKey.function(12)
-    else -> {
-        val chorded = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
-        val codePoint = event.utf16CodePoint
-        if (chorded && codePoint == 0) {
-            null
-        } else {
-            ScreenKey.typing(codePoint)
-        }
+    else -> if (chorded && codePoint == 0) {
+        null
+    } else {
+        ScreenKey.typing(codePoint)
     }
 }
