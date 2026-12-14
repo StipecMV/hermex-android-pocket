@@ -33,6 +33,7 @@ import com.uzairansar.hermex.ui.bots.BotChatOpen
 import com.uzairansar.hermex.ui.bots.BotGroupRoom
 import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
+import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.resolveBotChat
@@ -165,6 +166,8 @@ data class SessionListUiState(
     val botRooms: List<BotGroupRoom> = emptyList(),
     /** The host's room gate; [BotRoomCapabilities.None] until a read lands, so nothing is offered. */
     val botRoomCapabilities: BotRoomCapabilities = BotRoomCapabilities.None,
+    /** Phone-local room pin/hide marks (iOS `BotRoomOrganizeStore.Flags`), persisted per server. */
+    val botRoomFlags: BotRosterRoomLayoutFlags = BotRosterRoomLayoutFlags(),
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
@@ -488,6 +491,11 @@ class SessionListViewModel(
         viewModelScope.launch {
             localSettingsRepository.botSeen(serverId).collectLatest { watermarks ->
                 _state.update { it.copy(botSeen = watermarks) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.botRoomFlags(serverId).collectLatest { flags ->
+                _state.update { it.copy(botRoomFlags = flags) }
             }
         }
         viewModelScope.launch {
@@ -921,6 +929,23 @@ class SessionListViewModel(
 
     private fun persistBotSeen(watermarks: Map<String, Double>) {
         viewModelScope.launch { localSettingsRepository.saveBotSeen(serverId, watermarks) }
+    }
+
+    /**
+     * Sets a room's phone-local pin mark (iOS `BotInbox.setRoomPinned`): applies at once, no
+     * host round trip — the host keeps no such state for rooms.
+     */
+    fun setBotRoomPinned(room: BotGroupRoom, pinned: Boolean) {
+        val flags = _state.value.botRoomFlags.withPinned(room, pinned)
+        _state.update { it.copy(botRoomFlags = flags) }
+        viewModelScope.launch { localSettingsRepository.saveBotRoomFlags(serverId, flags) }
+    }
+
+    /** Sets a room's phone-local hide mark (iOS `BotInbox.setRoomHidden`); same phone-local rule. */
+    fun setBotRoomHidden(room: BotGroupRoom, hidden: Boolean) {
+        val flags = _state.value.botRoomFlags.withHidden(room, hidden)
+        _state.update { it.copy(botRoomFlags = flags) }
+        viewModelScope.launch { localSettingsRepository.saveBotRoomFlags(serverId, flags) }
     }
 
     /**

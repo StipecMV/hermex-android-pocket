@@ -126,6 +126,10 @@ fun BotsPreviewScreen(
     /** The host's group rooms (#225 S2), from S1's `groups.list` read; empty hides the section. */
     rooms: List<BotGroupRoom> = emptyList(),
     onOpenRoom: (BotGroupRoom) -> Unit = {},
+    /** Phone-local room pin/hide marks (iOS `BotRoomOrganizeStore.Flags`). */
+    roomFlags: BotRosterRoomLayoutFlags = BotRosterRoomLayoutFlags(),
+    onRoomPinnedChange: (BotGroupRoom, Boolean) -> Unit = { _, _ -> },
+    onRoomHiddenChange: (BotGroupRoom, Boolean) -> Unit = { _, _ -> },
     /** The row actions' write/delete seams; see [BotRowActionCallbacks]. */
     rowActions: BotRowActionCallbacks = BotRowActionCallbacks(),
     /** True only when the caller can carry `DELETE /api/profiles/{name}` (S4). */
@@ -155,9 +159,12 @@ fun BotsPreviewScreen(
     var filingBot by remember { mutableStateOf<BotSummary?>(null) }
     var newSectionName by remember { mutableStateOf("") }
     val rows = remember(bots, query, showsHidden) { BotRosterLayout.rows(bots, query, showsHidden) }
-    val sections = remember(bots, showsHidden) { BotRosterLayout.sections(bots, showsHidden) }
+    val sections = remember(bots, rooms, roomFlags, showsHidden) {
+        BotRosterLayout.sections(bots, rooms, roomFlags, showsHidden)
+    }
+    val pinnedRooms = remember(rooms, roomFlags) { BotRosterLayout.pinnedRooms(bots, rooms, roomFlags) }
     val sectionNames = remember(bots) { BotRosterLayout.sectionNames(bots) }
-    val hiddenCount = remember(bots) { BotRosterLayout.hiddenCount(bots) }
+    val hiddenCount = remember(bots, rooms, roomFlags) { BotRosterLayout.hiddenCount(bots, rooms, roomFlags) }
     val isSearching = query.isNotEmpty()
     val headed = sections.any { it.name != null }
     LazyColumn(
@@ -233,7 +240,7 @@ fun BotsPreviewScreen(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-        } else if (bots.isEmpty()) {
+        } else if (bots.isEmpty() && rooms.isEmpty()) {
             item(key = "bots_empty") {
                 Text(
                     localizedString("No bots yet."),
@@ -244,7 +251,9 @@ fun BotsPreviewScreen(
             }
         } else if (isSearching) {
             // A search reads flat, hidden matches included, the way iOS's search sheet does.
-            if (rows.all.isEmpty()) {
+            // Rooms match by name and sit after the bots, like iOS's flat search result list.
+            val roomMatches = rooms.filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
+            if (rows.all.isEmpty() && roomMatches.isEmpty()) {
                 item(key = "bots_search_empty") {
                     Text(
                         localizedString("No bots found"),
@@ -277,15 +286,30 @@ fun BotsPreviewScreen(
                         },
                     )
                 }
+                items(items = roomMatches, key = { "room:${it.id}" }) { room ->
+                    BotRoomRow(
+                        room = room,
+                        avatars = avatars,
+                        bots = bots,
+                        dimmed = roomFlags.isHidden(room),
+                        pinned = roomFlags.isPinned(room),
+                        hidden = roomFlags.isHidden(room),
+                        onOpen = { onOpenRoom(room) },
+                        onPinnedChange = { onRoomPinnedChange(room, it) },
+                        onHiddenChange = { onRoomHiddenChange(room, it) },
+                    )
+                }
             }
         } else {
-            if (rows.pinned.isNotEmpty()) {
+            if (rows.pinned.isNotEmpty() || pinnedRooms.isNotEmpty()) {
                 item(key = "bots_pinned") {
                     PinnedBotTiles(
                         bots = rows.pinned,
+                        pinnedRooms = pinnedRooms,
                         avatars = avatars,
                         seen = seen,
                         onOpen = onOpenBot,
+                        onOpenRoom = onOpenRoom,
                     )
                 }
             }
@@ -307,28 +331,50 @@ fun BotsPreviewScreen(
                         )
                     }
                 }
-                items(items = section.bots, key = { it.id }) { bot ->
-                    BotRow(
-                        bot = bot,
-                        avatar = avatars[bot.id],
-                        isUnread = BotSeen.isUnread(bot, seen),
-                        dimmed = bot.hidden,
-                        onOpen = { onOpenBot(bot) },
-                        canEdit = canEditBots,
-                        onEdit = { onEditBot(bot) },
-                        actions = BotRosterActions.actions(bot, rowActions.pending, live = canEditBots, sectionNames),
-                        menuOpen = menuBotId == bot.id,
-                        onMenuOpen = { menuBotId = bot.id },
-                        onMenuDismiss = { menuBotId = null },
-                        onWrite = rowActions.onWrite,
-                        onDuplicate = { onDuplicateSheetOpen(bot) },
-                        onDeleteRequest = { deletingBot = bot },
-                        deleteAvailable = deleteAvailable,
-                        onNewSection = { candidate ->
-                            newSectionName = ""
-                            filingBot = candidate
-                        },
-                    )
+                items(
+                    items = section.rows,
+                    key = { it.id },
+                ) { row ->
+                    when (row) {
+                        is BotRosterRow.Bot -> {
+                            val bot = row.bot
+                            BotRow(
+                                bot = bot,
+                                avatar = avatars[bot.id],
+                                isUnread = BotSeen.isUnread(bot, seen),
+                                dimmed = bot.hidden,
+                                onOpen = { onOpenBot(bot) },
+                                canEdit = canEditBots,
+                                onEdit = { onEditBot(bot) },
+                                actions = BotRosterActions.actions(bot, rowActions.pending, live = canEditBots, sectionNames),
+                                menuOpen = menuBotId == bot.id,
+                                onMenuOpen = { menuBotId = bot.id },
+                                onMenuDismiss = { menuBotId = null },
+                                onWrite = rowActions.onWrite,
+                                onDuplicate = { onDuplicateSheetOpen(bot) },
+                                onDeleteRequest = { deletingBot = bot },
+                                deleteAvailable = deleteAvailable,
+                                onNewSection = { candidate ->
+                                    newSectionName = ""
+                                    filingBot = candidate
+                                },
+                            )
+                        }
+
+                        is BotRosterRow.Room -> {
+                            BotRoomRow(
+                                room = row.room,
+                                avatars = avatars,
+                                bots = bots,
+                                dimmed = roomFlags.isHidden(row.room),
+                                pinned = roomFlags.isPinned(row.room),
+                                hidden = roomFlags.isHidden(row.room),
+                                onOpen = { onOpenRoom(row.room) },
+                                onPinnedChange = { onRoomPinnedChange(row.room, it) },
+                                onHiddenChange = { onRoomHiddenChange(row.room, it) },
+                            )
+                        }
+                    }
                 }
             }
             if (hiddenCount > 0) {
@@ -544,9 +590,11 @@ fun BotsPreviewScreen(
 @Composable
 private fun PinnedBotTiles(
     bots: List<BotSummary>,
+    pinnedRooms: List<BotRosterRow.Room> = emptyList(),
     avatars: Map<String, BotAvatarStore.Avatar>,
     seen: Map<String, Double>,
     onOpen: (BotSummary) -> Unit,
+    onOpenRoom: (BotGroupRoom) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -574,6 +622,51 @@ private fun PinnedBotTiles(
                 }
             }
         }
+        // Rooms pinned on this phone tile after the bots, in the same grid (iOS `pinned`).
+        pinnedRooms.chunked(PinnedColumns).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                row.forEach { roomRow ->
+                    BotRoomHeroTile(
+                        room = roomRow.room,
+                        onOpen = { onOpenRoom(roomRow.room) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(PinnedColumns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** One pinned room: the members' faces over its name, the room twin of [BotHeroTile]. */
+@Composable
+private fun BotRoomHeroTile(
+    room: BotGroupRoom,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp)
+            .testTag("bot_tile_room_${room.id}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        BotRoomMemberStrip(room = room, size = HeroTileSize)
+        Text(
+            room.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -611,6 +704,177 @@ private fun BotHeroTile(
                 BotUnreadDot(unreadLabel)
             }
         }
+    }
+}
+
+/**
+ * One group-room row (iOS `BotRoomInboxRow` + `roomRow`, `BotRoomView.swift:563-576`,
+ * `BotsInboxView.swift:475-501`): the first three members' faces over the room name and its
+ * last-activity label. A tap opens the room; the long-press menu and the swipes carry the
+ * phone-local Pin/Hide marks (`roomOrganizeMenu`), which need no host round trip. A hidden
+ * room is dimmed to 50 %, as iOS draws it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BotRoomRow(
+    room: BotGroupRoom,
+    avatars: Map<String, BotAvatarStore.Avatar>,
+    bots: List<BotSummary>,
+    dimmed: Boolean,
+    pinned: Boolean,
+    hidden: Boolean,
+    onOpen: () -> Unit,
+    onPinnedChange: (Boolean) -> Unit,
+    onHiddenChange: (Boolean) -> Unit,
+) {
+    var menuOpen by remember(room.id) { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (dimmed) 0.5f else 1f)
+                .combinedClickable(
+                    onLongClickLabel = localizedString("Pin").takeIf { !pinned } ?: localizedString("Unpin"),
+                    onLongClick = { menuOpen = true },
+                    onClick = onOpen,
+                )
+                .padding(vertical = 10.dp)
+                .testTag("bot_room_row_${room.id}"),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotRoomMemberStrip(room = room, roster = bots, avatars = avatars, size = 32.dp)
+            Text(
+                room.name,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            room.updatedAt?.let { updatedAt ->
+                Text(
+                    botInboxDateLabel(updatedAt),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (menuOpen) {
+            BotRoomOrganizeMenu(
+                pinned = pinned,
+                hidden = hidden,
+                onDismiss = { menuOpen = false },
+                onPinToggle = {
+                    menuOpen = false
+                    onPinnedChange(!pinned)
+                },
+                onHideToggle = {
+                    menuOpen = false
+                    onHiddenChange(!hidden)
+                },
+            )
+        }
+    }
+}
+
+/** The room row's long-press menu (iOS `roomOrganizeMenu`): Pin/Unpin, Hide/Unhide only. */
+@Composable
+private fun BotRoomOrganizeMenu(
+    pinned: Boolean,
+    hidden: Boolean,
+    onDismiss: () -> Unit,
+    onPinToggle: () -> Unit,
+    onHideToggle: () -> Unit,
+) {
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(localizedString(if (pinned) "Unpin" else "Pin")) },
+            onClick = onPinToggle,
+        )
+        DropdownMenuItem(
+            text = { Text(localizedString(if (hidden) "Unhide" else "Hide")) },
+            onClick = onHideToggle,
+        )
+    }
+}
+
+/**
+ * The room header strip: the first three members' avatar tiles, overlapping (iOS
+ * `BotRoomAvatars`, size 32 in the inbox row, 84 on the pinned tile). A member the roster
+ * names draws its Desktop avatar when the host has one, else its letter tile; an empty room
+ * draws the unknown placeholder.
+ */
+@Composable
+private fun BotRoomMemberStrip(
+    room: BotGroupRoom,
+    roster: List<BotSummary> = emptyList(),
+    avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
+    size: androidx.compose.ui.unit.Dp,
+) {
+    val overlap = size * 0.4f
+    Row(
+        modifier = Modifier.width(size + overlap * 2),
+        horizontalArrangement = Arrangement.spacedBy((-overlap.value).dp),
+    ) {
+        val shown = room.members.take(3)
+        if (shown.isEmpty()) {
+            BotAvatarTile(
+                bot = BotSummary(
+                    id = "unknown",
+                    name = "unknown",
+                    description = null,
+                    model = null,
+                    isActive = false,
+                    isDefault = false,
+                ),
+                avatar = null,
+                size = size,
+            )
+        } else {
+            shown.forEach { member ->
+                val bot = roster.firstOrNull { it.id == member.profile }
+                if (bot != null) {
+                    BotAvatarTile(bot = bot, avatar = avatars[bot.id], size = size)
+                } else {
+                    // A member the roster does not seat still reads by its own name.
+                    Box(
+                        modifier = Modifier
+                            .size(size)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            member.name.take(1),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The inbox-row activity label (iOS `BotInboxDateLabel`, `BotsInboxView.swift:1078-1089`):
+ * today's hour and minute, the weekday within the last six days, else the abbreviated month
+ * and day. Locale-aware through the platform formatters, like the rest of the app.
+ */
+private fun botInboxDateLabel(epochSeconds: Double): String {
+    val now = java.time.Instant.now()
+    val date = java.time.Instant.ofEpochMilli((epochSeconds * 1000).toLong()).atZone(java.time.ZoneId.systemDefault())
+    val today = now.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    return when {
+        date.toLocalDate() == today ->
+            date.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+
+        date.toLocalDate() in today.minusDays(6)..today.minusDays(1) ->
+            date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE"))
+
+        else -> date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
     }
 }
 
