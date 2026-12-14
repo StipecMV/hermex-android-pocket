@@ -74,4 +74,24 @@ class ApiErrorTest {
     fun unauthorizedStatusKeepsItsOwnCopy() {
         assertEquals("Unauthorized.", ApiError.Unauthorized.message)
     }
+
+    @Test
+    fun gatewayAndNotFoundErrorsAreServerNeutral() {
+        // iOS a8cb5b67 (#1445): Hermes users don't run hermes-webui, so the generic
+        // 404/502-504 copy must not name it (nor this port's older Web UI phrasing).
+        val notFound = ApiError.Http(404, null).message.orEmpty()
+        assertEquals(
+            "The server endpoint was not found. Check that the URL points to your configured server.",
+            notFound,
+        )
+        for (code in listOf(502, 503, 504)) {
+            val message = ApiError.Http(code, null).message.orEmpty()
+            assertEquals(
+                "Could not connect to the server. Check that it is running and your network connection is available.",
+                message,
+            )
+            assertFalse(message.contains("hermes-webui", ignoreCase = true))
+            assertFalse(message.contains("Web UI", ignoreCase = true))
+        }
+    }
 }

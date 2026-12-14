@@ -57,7 +57,7 @@ class SessionMoveWhileStreamingTest {
             assertEquals(503, http.statusCode)
             assertNull(http.serverMessage)
             assertEquals(
-                "The server or tunnel is unavailable. Check that Hermes Web UI is running and reachable.",
+                "Could not connect to the server. Check that it is running and your network connection is available.",
                 http.message,
             )
         } finally {

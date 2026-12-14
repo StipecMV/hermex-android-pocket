@@ -657,9 +657,9 @@ private fun KanbanUnavailable(availability: KanbanAvailability, onRetry: () -> U
     }
     val detail = when (availability) {
         KanbanAvailability.AuthenticationRequired -> localizedString("Your session expired. Sign in again.")
-        KanbanAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that hermes-webui is running and the tunnel is connected.")
+        KanbanAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
         KanbanAvailability.IncompatibleContract -> localizedString("Incompatible Kanban response")
-        else -> localizedString("The server or Cloudflare tunnel is unavailable. Check that the Mac is awake, hermes-webui is running, and the tunnel is connected.")
+        else -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
     }
     Box(
         Modifier.fillMaxSize().padding(28.dp).testTag("kanban_unavailable_${availability.name}"),

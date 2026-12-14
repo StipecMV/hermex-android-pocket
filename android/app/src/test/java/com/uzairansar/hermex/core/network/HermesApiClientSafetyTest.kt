@@ -100,7 +100,7 @@ class HermesApiClientSafetyTest {
     fun htmlErrorBodiesAreNotRenderedAsUserMessages() {
         val error = ApiError.Http(502, "<html><body>proxy failure</body></html>")
 
-        assertEquals("The server or tunnel is unavailable. Check that Hermes Web UI is running and reachable.", error.message)
+        assertEquals("Could not connect to the server. Check that it is running and your network connection is available.", error.message)
     }
 
     @Test
