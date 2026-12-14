@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -55,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -499,6 +503,7 @@ private fun LiveScreen(
                 dimmed = phase == ScreenSession.Phase.Reconnecting,
                 takesTouches = takesTouches,
                 isControlling = isMine,
+                typingActive = typing,
                 onClick = onClick,
                 onHardwareKey = onHardwareKey,
                 onScroll = { deltaY, at ->
@@ -633,6 +638,7 @@ private fun ScreenPicture(
     dimmed: Boolean,
     takesTouches: Boolean,
     isControlling: Boolean,
+    typingActive: Boolean,
     onClick: (Int, Int, Int) -> Unit,
     onHardwareKey: (ScreenKey, Boolean) -> Unit,
     onScroll: (Float, Pair<Int, Int>) -> Unit,
@@ -690,11 +696,29 @@ private fun ScreenPicture(
         Modifier
     }
 
+    // iOS keeps `ScreenKeyField` the first responder by construction, so hardware keys reach
+    // `ScreenHardwareKeys.forward` (`ScreenCanvas.swift:265-373`). Android delivers key events
+    // only to a focused node, so the picture asks for focus while this phone controls the screen
+    // and drops it when the route leaves.
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val wantsFocus = ScreenFocusPolicy.keyOwnerActive(isControlling, typingActive)
+    LaunchedEffect(wantsFocus, frame) {
+        if (wantsFocus && frame != null) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { focusManager.clearFocus() }
+    }
+
     val screenDescription = localizedString("Bot's screen")
     Box(
         modifier
             .background(Color.Black)
             .onSizeChanged { layoutSize = it }
+            .focusRequester(focusRequester)
+            .focusable()
             .then(if (takesTouches) touchModifier else Modifier)
             .then(if (takesTouches) dragModifier else Modifier)
             .onKeyEvent { event ->
