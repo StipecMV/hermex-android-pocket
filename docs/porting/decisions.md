@@ -1453,3 +1453,19 @@ anchor for certification path not found`. `base-config cleartextTrafficPermitted
 **Test.** `PrivateCaTrustConfigTest` (unit): the manifest names the config, the config trusts `system`
 and `user`, cleartext stays allowed; `PrivateCaTrustTest` (androidTest) parses the packaged resource
 on a device for the same anchors and the cleartext setting.
+
+### F8: onboarding Connect signs in to a Hermes dashboard (issue #434)
+
+iOS's onboarding signs a Hermes dashboard in from Connect (`OnboardingViewModel.username`,
+`showsHermesCredentials`, `canSubmit`, `signInHermes`); the Android Connect page was the WebUI form only, so a fresh
+install could reach a dashboard only after adding a WebUI server and using Settings -> Add Server (#434). The port
+reuses the Add Server probe types: `testConnection` asks `/api/status` first (a `DetectedHost` sets
+`AddServerDetection`, the `Hermes <release>` line, and the open-dashboard warning or browser-only copy), the Connect
+page renders the Username and Dashboard password fields for the password sign-in, `OnboardingConnectPolicy.canSubmit`
+is the pure submit rule, and `connect` probes a dashboard address once and then signs in through
+`addDashboardServer`. Editing the address forgets the probe and clears the username and password typed for it
+(`AddServerProbe.afterEdit`).
+
+**Test.** `OnboardingConnectPolicyTest` (6): blank address, WebUI path unchanged, dashboard needs username +
+password (and shows its fields and version line), browser-only and open dashboards cannot submit, editing the
+address returns the webui rule.

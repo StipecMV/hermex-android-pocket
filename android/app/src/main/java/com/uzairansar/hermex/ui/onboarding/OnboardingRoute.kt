@@ -212,6 +212,7 @@ private fun OnboardingRouteContent(
                     else -> OnboardingConnectPage(
                         state = state,
                         onServerUrlChange = viewModel::updateServerUrl,
+                        onUsernameChange = viewModel::updateUsername,
                         onPasswordChange = viewModel::updatePassword,
                         onCustomHeadersChange = viewModel::updateCustomHeadersText,
                     )
@@ -221,7 +222,7 @@ private fun OnboardingRouteContent(
             OnboardingBottomBar(
                 currentPage = pagerState.settledPage,
                 isBusy = state.isBusy,
-                canSubmitConnection = state.serverUrl.isNotBlank(),
+                canSubmitConnection = OnboardingConnectPolicy.canSubmit(state),
                 onPrimaryAction = {
                     val currentPage = pagerState.settledPage
                     if (
@@ -757,6 +758,7 @@ private fun TailscaleStep(
 private fun OnboardingConnectPage(
     state: OnboardingUiState,
     onServerUrlChange: (String) -> Unit,
+    onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onCustomHeadersChange: (String) -> Unit,
 ) {
@@ -795,13 +797,37 @@ private fun OnboardingConnectPage(
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                 enabled = !state.isBusy,
             )
-            if (state.isPasswordRequired) {
+            state.versionLine?.let { line ->
+                Text(
+                    line,
+                    color = Color.White.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (state.showsUsername) {
+                OnboardingTextField(
+                    label = localizedString("Username"),
+                    icon = R.drawable.ic_hermex_user,
+                    value = state.username,
+                    onValueChange = onUsernameChange,
+                    placeholder = localizedString("Dashboard username"),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                    ),
+                    enabled = !state.isBusy,
+                )
+            }
+            if (state.showsDashboardPassword || state.isPasswordRequired) {
                 OnboardingTextField(
                     label = localizedString("Password"),
                     icon = R.drawable.ic_hermex_lock,
                     value = state.password,
                     onValueChange = onPasswordChange,
-                    placeholder = "Server password",
+                    placeholder = if (state.showsDashboardPassword) {
+                        localizedString("Dashboard password")
+                    } else {
+                        "Server password"
+                    },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
