@@ -192,6 +192,13 @@ private object BtwTaskRegistry {
 @Serializable
 internal data class PersistedChatPendingState(
     val draft: String = "",
+    /**
+     * A new session's working folder (#1683, iOS `ChatDraftKey.Context.hermesSession`'s `cwd`):
+     * the pending state of a session the host has not named yet keys by the folder it starts
+     * in, so New Session in one project never shows another project's draft. Absent for the
+     * Profile's default folder, so a record saved before this field existed keeps its identity.
+     */
+    val cwd: String? = null,
     /** Pre-`1a9f409b` records, read once so an upgrade never loses a staged attachment. */
     val pendingAttachments: List<UploadResponse> = emptyList(),
     val pendingLocalUploads: List<PendingLocalAttachmentUpload> = emptyList(),
@@ -255,6 +262,28 @@ internal class ChatPendingStateStore(context: Context, key: String) : ChatPendin
 
 internal fun draftAfterConsuming(current: String, consumed: String): String =
     if (current == consumed || current.trim() == consumed.trim()) "" else current
+
+/**
+ * The SharedPreferences key a chat's pending composer state is stored under.
+ *
+ * A stored session keys by server and session alone — the folder counts only while no stored
+ * key exists (iOS `ChatDraftKey.hermesSession(..., cwd:)`, #1683): a fresh session the host
+ * has not named yet keys by the working folder it starts in, so New Session in one project
+ * keeps its own unsent draft. An absent or blank folder is the Profile's default folder and
+ * builds the plain key, so a record saved before `cwd` existed keeps its identity.
+ */
+internal object ChatPendingStateKeys {
+    fun forSession(
+        serverId: String,
+        sessionId: String,
+        cwd: String? = null,
+        sessionIsNamed: Boolean = false,
+    ): String {
+        val base = "$serverId\u0000$sessionId"
+        val folder = cwd?.takeUnless { it.isBlank() }
+        return if (sessionIsNamed || folder == null) base else "$base\u0000cwd=$folder"
+    }
+}
 
 internal fun draftAfterFailedConsumption(current: String, consumed: String?): String =
     if (current.isBlank() && !consumed.isNullOrBlank()) consumed else current
@@ -340,6 +369,11 @@ data class ChatUiState(
     /** The "Forked from" row's origin, when this chat is a fork (iOS `forkOrigin`). */
     val forkOrigin: ForkOrigin? = null,
     val sessionWorkspacePath: String? = null,
+    /**
+     * The working folder this chat's session started in, before the host named one (#1683):
+     * a fresh session's draft keys by it; once the session is named it is never consulted.
+     */
+    val sessionCwd: String? = null,
     val sessionProfile: String? = null,
     val contextWindowSnapshot: ContextWindowSnapshot? = null,
     val pendingAttachments: List<UploadResponse> = emptyList(),
@@ -602,6 +636,11 @@ class ChatViewModel internal constructor(
     private val hostPromptSender: HostPromptSender? = null,
     /** Durable copies of staged attachments; null keeps the metadata-only behaviour. */
     private val draftAttachmentStore: ComposerDraftAttachmentStore? = null,
+    /**
+     * The working folder a session the host has not named yet starts in (#1683): its pending
+     * composer state is stamped with it, so the draft survives under its folder's key.
+     */
+    private val startingFolder: String? = null,
 ) : ViewModel() {
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
     private val _state = MutableStateFlow(ChatUiState())
@@ -721,6 +760,9 @@ class ChatViewModel internal constructor(
         val restorableCount = savedAttachments.count { it.fileName != null }
         _state.value = _state.value.copy(
             draft = persisted?.draft.orEmpty(),
+            // The folder this fresh session's saved draft was keyed by (#1683), so the next
+            // save stamps the same one even before a snapshot names a workspace.
+            sessionCwd = persisted?.cwd,
             pendingAttachments = persisted?.pendingAttachments.orEmpty() +
                 savedAttachments.filter { it.fileName == null }.map { it.upload },
             attachmentUploadsInFlight = pendingLocalUploads.size + restorableCount,
@@ -1246,6 +1288,17 @@ class ChatViewModel internal constructor(
             persistPendingState()
             draftPersistenceJob = null
         }
+    }
+
+    /**
+     * Flushes the composer draft to disk now, without the debounce. The route calls this while
+     * the chat is being left, so a draft typed just before navigating away is not lost; on a
+     * session the host has not named yet the save carries its starting folder (#1683).
+     */
+    fun flushPendingState() {
+        draftPersistenceJob?.cancel()
+        draftPersistenceJob = null
+        runCatching { persistPendingState(durable = true) }
     }
     fun updateClarificationDraft(value: String) = _state.update { it.copy(clarificationDraft = value, error = null) }
     fun consumeOpenSession() = _state.update { it.copy(openSessionId = null) }
@@ -4244,6 +4297,9 @@ class ChatViewModel internal constructor(
         pendingStateStore?.save(
             PersistedChatPendingState(
                 draft = ChatDraftPersistencePolicy.persistedDraft(_state.value.draft),
+                // The folder this fresh session started in (#1683): stamped verbatim, so an
+                // empty one still saves as the default folder's record.
+                cwd = _state.value.sessionCwd ?: startingFolder,
                 // Staged attachments that have no draft record yet (no durable copy was
                 // written) persist as metadata-only, exactly as before #31.
                 pendingAttachments = _state.value.pendingAttachments.filter { upload ->

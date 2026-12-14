@@ -1180,8 +1180,27 @@ data class ProjectSummary(
     val name: String? = null,
     val color: String? = null,
     @SerialName("created_at") val createdAt: Double? = null,
+    /**
+     * What a Hermes project lane carries beyond a webui project (iOS `ProjectSummary.Hermes`,
+     * #1052). Never decoded from a REST row — only the host socket's `projects.tree` reply makes
+     * it — so it stays out of the wire shape and defaults to null on every REST project.
+     */
+    val hermes: Hermes? = null,
 ) {
     val stableId: String get() = projectId ?: name ?: "project"
+
+    /** A Hermes lane's host-side facts (iOS `ProjectSummary.Hermes`), from `projects.tree`. */
+    @Serializable
+    data class Hermes(
+        /** The primary folder, where a new session in this lane starts; nil when it has none. */
+        val folder: String? = null,
+        /** A per-repository project the host derives from sessions' folders. */
+        val isAutomatic: Boolean = false,
+        /** The host's count of its sessions, as Desktop shows it. */
+        val sessionCount: Int = 0,
+        /** How many listed sessions the host named as its own. */
+        val claimedCount: Int = 0,
+    )
 }
 
 @Serializable

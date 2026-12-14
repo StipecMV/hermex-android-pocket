@@ -256,6 +256,12 @@ private enum class VoicePermissionAction {
 fun ChatRoute(
     sessionId: String,
     serverId: String = "",
+    /**
+     * The working folder a session the host has not named yet starts in (#1683): the lane's
+     * folder New Session was opened from. Null (the default) is the Profile's default folder,
+     * which keys exactly as a draft saved before the folder was recorded did.
+     */
+    startingFolder: String? = null,
     viewModelKey: String = "chat:$sessionId",
     repository: ChatRepository,
     gitRepository: GitRepository? = null,
@@ -283,7 +289,10 @@ fun ChatRoute(
             return ChatViewModel(
                 sessionId,
                 repository,
-                ChatPendingStateStore(context.applicationContext, "$serverId\u0000$sessionId"),
+                ChatPendingStateStore(
+                    context.applicationContext,
+                    ChatPendingStateKeys.forSession(serverId, sessionId, cwd = startingFolder),
+                ),
                 draftAttachmentStore = ComposerDraftAttachmentStore(
                     File(context.applicationContext.filesDir, ComposerDraftAttachmentStore.DIRECTORY_NAME),
                 ),
@@ -292,6 +301,7 @@ fun ChatRoute(
                 hostPromptSender = HostPromptSender { method, params ->
                     repository.sendOnHostSocket(method, params)
                 },
+                startingFolder = startingFolder,
             ) as T
         }
     })
@@ -440,6 +450,12 @@ fun ChatRoute(
         val openSessionId = state.openSessionId ?: return@LaunchedEffect
         onOpenChat(openSessionId)
         viewModel.consumeOpenSession()
+    }
+
+    // Leaving the chat flushes the composer draft now rather than after the debounce, so a
+    // prompt typed just before going back survives under its folder's key (#1683).
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.flushPendingState() }
     }
 
     DisposableEffect(context) {

@@ -41,6 +41,13 @@ object HermesMethod {
     /** iOS `HermesCall.sessionWorkspaceMove`: Move to Project / Move to Hermes (`122adb7a`). */
     const val SessionWorkspaceMove = "session.workspace.move"
 
+    /**
+     * A Profile's project lanes (iOS `HermesCall.projectsTree`, `HermesCall.swift:176,695`):
+     * `{profile}` in, `{projects, ...}` out, each node carrying its primary host folder. The
+     * lane a session belongs to is read, never written — the host derives it from folders.
+     */
+    const val ProjectsTree = "projects.tree"
+
     const val SessionControl = "session.control"
     const val SessionControlRead = "session.control.read"
 

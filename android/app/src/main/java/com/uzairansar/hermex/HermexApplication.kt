@@ -40,6 +40,8 @@ import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
+import com.uzairansar.hermex.data.transport.HermesSocketProjectLanes
+import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
@@ -293,6 +295,19 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketBotRooms(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * A Profile's project lanes (#1052): one `projects.tree` read on the host socket, the read
+     * iOS makes beside its session list. Null for a server whose chat is SSE only — a webui has
+     * no `/api/ws` gateway to read them from, and its REST projects carry no folder.
+     */
+    fun projectLanes(baseUrl: HttpUrl): HermesProjectLanes? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketProjectLanes(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }
