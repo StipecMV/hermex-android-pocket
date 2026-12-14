@@ -205,3 +205,32 @@ not verified on non-iOS PRs — the coverage trade §5 names.
 `pr-ci.yml` is read from a PR's **own head branch**, so branches cut before `8c0f58fb` keep the
 old classifier and can still cancel themselves red; refresh them from `master` or cut new ones.
 
+## 9. Update — no-Mac policy for the vendored tree (#416, 2026-12-14)
+
+The maintainer has no Mac and no iOS device, so the vendored iOS tree cannot be built or tested
+anywhere this fork controls. The hosted `macos-26` runners carry Xcode 26.6, which lacks the
+iOS 27.1 SDK the v2.2.0 tree needs: `@Environment(\.toolbarVerticalEdge)`
+(`HermesMobile/Features/Hermes/HermesHome.swift:167`) fails to compile there, identically on
+`master` (tree re-vendored at v2.2.0 in `f6a55a46`). PR #325 hit exactly this; #409's classifier
+only shielded Android-only PRs.
+
+Decision (maintainer-approved constraint, recorded here per #416's acceptance criteria —
+option "exclude the vendored build until the SDK lands", taken permanently for this fork):
+
+- `pr-ci.yml`'s `changes` job still detects iOS-tree paths (`HermesMobile/**`, `*.swift`,
+  `*.xcodeproj`, `*.pbxproj`, `Config/**`, plus fail-closed unknown paths), logs them, and then
+  **explicitly skips** the macOS suite with the reason printed; `run_ios=false` always. `CI Gate`
+  passes via its existing legitimate-skip branch. A PR touching only Swift therefore gets a
+  truthful result — skipped, with the SDK reason in the log — never a misleading red.
+- `*.xcstrings` alone remains Android localization data (the catalog generators read it), not an
+  iOS build trigger.
+- The `test` job definition stays in the workflow (dormant): if a runner with the iOS 27.1 SDK
+  ever appears, flipping the classifier's output back to `true` re-enables it deliberately.
+- The vendored tree's role is unchanged: read-only parity reference pinned at
+  `UPSTREAM_PARITY_TAG` (`v2.2.0`). Its contract with the port is verified on Ubuntu by
+  `ci/endpoint_parity.py` and the localization catalog gates in `android-ci.yml` — that is the
+  real gate for every PR here.
+
+No Android behaviour changes. The external/internal TestFlight workflows are upstream artefacts
+and were not touched.
+
