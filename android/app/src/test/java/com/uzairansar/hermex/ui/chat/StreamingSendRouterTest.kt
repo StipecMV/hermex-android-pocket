@@ -47,4 +47,71 @@ class StreamingSendRouterTest {
             StreamingSendRouter.route("more", 0, isStreaming = true, StreamingSendBehavior.Interrupt),
         )
     }
+
+    // --- Hermes-chat slash routing (#403, iOS a6c2535c) ---
+
+    @Test
+    fun hermesSlashCommandsSendWhenIdle() {
+        for (behavior in StreamingSendBehavior.entries) {
+            assertEquals(
+                HermesSlashRoute.Send,
+                StreamingSendRouter.hermesSlashRoute(
+                    hasAttachments = false,
+                    isStreaming = false,
+                    behavior,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun hermesInterruptRedirectsMidRunAndKeepsAttachmentsQueued() {
+        // /interrupt mid-run is Stop-and-send: session.redirect with the text, staged
+        // files stay staged (iOS testInterruptCommandMidRunStopsAndSends).
+        assertEquals(
+            HermesSlashRoute.Redirect,
+            StreamingSendRouter.hermesSlashRoute(
+                hasAttachments = true,
+                isStreaming = true,
+                StreamingSendBehavior.Interrupt,
+            ),
+        )
+        // Steer with staged attachments queues: only a fresh turn carries files.
+        assertEquals(
+            HermesSlashRoute.Queue,
+            StreamingSendRouter.hermesSlashRoute(
+                hasAttachments = true,
+                isStreaming = true,
+                StreamingSendBehavior.Steer,
+            ),
+        )
+        assertEquals(
+            HermesSlashRoute.Steer,
+            StreamingSendRouter.hermesSlashRoute(
+                hasAttachments = false,
+                isStreaming = true,
+                StreamingSendBehavior.Steer,
+            ),
+        )
+        assertEquals(
+            HermesSlashRoute.Queue,
+            StreamingSendRouter.hermesSlashRoute(
+                hasAttachments = false,
+                isStreaming = true,
+                StreamingSendBehavior.Queue,
+            ),
+        )
+    }
+
+    @Test
+    fun hermesWorkspaceWaitsMidRun() {
+        assertEquals(
+            HermesSlashRoute.WaitForResponse,
+            StreamingSendRouter.hermesWorkspaceRoute(isStreaming = true),
+        )
+        assertEquals(
+            HermesSlashRoute.Send,
+            StreamingSendRouter.hermesWorkspaceRoute(isStreaming = false),
+        )
+    }
 }

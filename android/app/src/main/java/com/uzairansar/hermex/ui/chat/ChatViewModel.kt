@@ -3458,6 +3458,10 @@ class ChatViewModel internal constructor(
             "interrupt" -> {
                 if (args.isBlank()) {
                     _state.update { it.copy(error = "Usage: /interrupt <message>") }
+                } else if (_state.value.hostSessionId != null) {
+                    // Hermes chat: Stop and send is a redirect on the host socket, staged
+                    // files stay staged (iOS a6c2535c / #1684) — never the SSE cancel+send.
+                    interruptHermesChat(args)
                 } else {
                     viewModelScope.launch {
                         if (!cancelActiveStream(drainQueue = false)) return@launch
@@ -3492,6 +3496,43 @@ class ChatViewModel internal constructor(
             }
         }
         return true
+    }
+
+    /**
+     * `/interrupt` in a Hermes chat (iOS a6c2535c / #1684): `session.redirect` with the text
+     * on the host socket; staged attachments stay staged for the next turn. Idle chat falls
+     * back to a normal send; a refused write keeps the draft and says why, never a resend.
+     */
+    private fun interruptHermesChat(text: String) {
+        val state = _state.value
+        val hostSessionId = state.hostSessionId ?: return
+        if (!state.isStreaming) {
+            viewModelScope.launch {
+                submitMessage(text, state.copy(draft = text, isStreaming = false))
+            }
+            return
+        }
+        val fence = hostChatFence()
+        val params = HermesCalls.sessionRedirect(hostSessionId, text, fence)
+        val sent = repository.sendOnHostSocket(HermesMethod.SessionRedirect, params)
+        if (sent) {
+            _state.update {
+                it.copy(
+                    draft = draftAfterConsuming(it.draft, text),
+                    error = null,
+                    notice = null,
+                )
+            }
+        } else {
+            _state.update { it.copy(error = "Couldn’t send that. Try again.") }
+        }
+    }
+
+    /** The fence a host-socket prompt echoes: the attached profile, generation while running. */
+    private fun hostChatFence(): HermesFence? {
+        val state = _state.value
+        val profile = state.hostSessionProfile ?: return null
+        return HermesFence(profile = profile, generation = state.hostSessionGeneration)
     }
 
     private fun steer(text: String) {
@@ -3697,6 +3738,18 @@ class ChatViewModel internal constructor(
 
     private fun switchWorkspace(args: String) {
         val query = args.trim()
+        // Hermes chat mid-run: iOS refuses and keeps the draft (a6c2535c / #1684); the
+        // folder can only move while idle, via the chip's pick.
+        if (
+            _state.value.hostSessionId != null &&
+            StreamingSendRouter.hermesWorkspaceRoute(_state.value.isStreaming) ==
+            HermesSlashRoute.WaitForResponse
+        ) {
+            _state.update {
+                it.copy(error = "Wait for the current response to finish before changing workspace.")
+            }
+            return
+        }
         val workspace = _state.value.workspaceRoots.firstNotNullOfOrNull { root ->
             val path = root.path.nonBlank() ?: return@firstNotNullOfOrNull null
             val name = root.name.nonBlank()

@@ -13,6 +13,28 @@ enum class StreamingSendRoute {
 }
 
 /**
+ * How a Hermes-host slash command runs in a Hermes chat (iOS `submitHermesStreamingMessage`
+ * mode pick, `ChatViewModel.swift:3685-3689`, and the `/workspace` / `/interrupt` guards in
+ * `a6c2535c`): a Hermes chat never falls through to the SSE `cancel + send` path.
+ */
+enum class HermesSlashRoute {
+    /** Idle: submit as a normal send. */
+    Send,
+
+    /** Mid-run Steer: `session.steer` answers; attachments keep the text queued instead. */
+    Steer,
+
+    /** Mid-run Queue: `prompt.submit` queued. */
+    Queue,
+
+    /** Mid-run Interrupt: `session.redirect` with the text; attachments stay staged. */
+    Redirect,
+
+    /** Mid-run `/workspace`: refused — wait for the response, keep the draft. */
+    WaitForResponse,
+}
+
+/**
  * A turn is text, attachments, or both (iOS d4201689 / #1423, 8f2044c4 / #407).
  *
  * A file-only draft has nothing to steer and nothing to interrupt for, so mid-run it is
@@ -35,4 +57,28 @@ object StreamingSendRouter {
             StreamingSendBehavior.Interrupt -> StreamingSendRoute.Interrupt
         }
     }
+
+    /**
+     * The Hermes-chat route for a slash command that carries a message (`/interrupt`), the
+     * pure twin of iOS's mode pick: Steer with staged attachments queues instead (only a
+     * fresh turn carries files), Interrupt mid-run redirects, Queue mid-run queues.
+     */
+    fun hermesSlashRoute(
+        hasAttachments: Boolean,
+        isStreaming: Boolean,
+        behavior: StreamingSendBehavior,
+    ): HermesSlashRoute {
+        if (!isStreaming) return HermesSlashRoute.Send
+        return when (behavior) {
+            StreamingSendBehavior.Steer ->
+                if (hasAttachments) HermesSlashRoute.Queue else HermesSlashRoute.Steer
+
+            StreamingSendBehavior.Queue -> HermesSlashRoute.Queue
+            StreamingSendBehavior.Interrupt -> HermesSlashRoute.Redirect
+        }
+    }
+
+    /** Whether `/workspace` may move the folder now (iOS refuses mid-run, keeping the draft). */
+    fun hermesWorkspaceRoute(isStreaming: Boolean): HermesSlashRoute =
+        if (isStreaming) HermesSlashRoute.WaitForResponse else HermesSlashRoute.Send
 }
