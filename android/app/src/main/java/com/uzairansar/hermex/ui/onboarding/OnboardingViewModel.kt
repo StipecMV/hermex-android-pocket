@@ -1,14 +1,20 @@
 package com.uzairansar.hermex.ui.onboarding
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.uzairansar.hermex.ui.SavedStatePolicy
-import com.uzairansar.hermex.ui.setBoundedString
-import com.uzairansar.hermex.core.runSuspendCatching
+import com.uzairansar.hermex.core.model.AuthStatusResponse
+import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
+import com.uzairansar.hermex.core.runSuspendCatching
+import com.uzairansar.hermex.data.repository.AddServerResult
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.data.repository.DetectedHost
+import com.uzairansar.hermex.ui.SavedStatePolicy
+import com.uzairansar.hermex.ui.setBoundedString
+import com.uzairansar.hermex.ui.settings.AddServerDetection
+import com.uzairansar.hermex.ui.settings.AddServerProbe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -16,6 +22,7 @@ import kotlinx.coroutines.launch
 
 data class OnboardingUiState(
     val serverUrl: String = "",
+    val username: String = "",
     val password: String = "",
     val customHeadersText: String = "",
     val isBusy: Boolean = false,
@@ -25,7 +32,38 @@ data class OnboardingUiState(
     val isConnected: Boolean = false,
     /** Release the host reported at the last probe; null until it answers with one. */
     val reportedVersion: String? = null,
-)
+    /** What the address answered when it is a Hermes dashboard (`AddServerProbe`); empty until then. */
+    val detection: AddServerDetection = AddServerDetection(),
+) {
+    /** A dashboard asks for its username and password; a webui keeps the password-only form (#434). */
+    val showsUsername: Boolean get() = detection.showsUsername
+
+    val showsDashboardPassword: Boolean get() = detection.showsDashboardPassword
+
+    /** "Hermes <release>" under the address once a dashboard answered (iOS `statusLine`). */
+    val versionLine: String? get() = detection.versionLine
+}
+
+/**
+ * The Connect screen's submit rule, pure so it is JVM-testable (#434; iOS
+ * `OnboardingViewModel.canSubmit`): a webui needs only its address, a detected dashboard needs the
+ * username and password of its password sign-in, and a host whose only sign-in this build cannot
+ * complete never submits.
+ */
+object OnboardingConnectPolicy {
+    fun canSubmit(state: OnboardingUiState): Boolean {
+        if (state.serverUrl.isBlank()) return false
+        val detection = state.detection
+        if (!detection.isDashboard) return true
+        return AddServerProbe.canSubmit(detection, state.serverUrl, state.username, state.password)
+    }
+}
+
+/** What one Connect tap did (#434): signed in, or found a dashboard that still needs its username. */
+private sealed interface OnboardingConnectOutcome {
+    data class Connected(val version: String?) : OnboardingConnectOutcome
+    data class DashboardDetected(val host: DetectedHost) : OnboardingConnectOutcome
+}
 
 class OnboardingViewModel(
     private val authRepository: AuthRepository,
@@ -37,12 +75,24 @@ class OnboardingViewModel(
     fun updateServerUrl(value: String) = _state.update {
         val boundedValue = SavedStatePolicy.boundedInput(value)
         savedStateHandle?.setBoundedString(SAVED_SERVER_URL, boundedValue)
+        // An edit to the address forgets what the old one answered — kind, sign-ins, release —
+        // and takes the credentials typed for it along (iOS `forgetProbe`): a credential written
+        // for one host never goes out to another.
+        val detection = AddServerProbe.afterEdit(it.detection, boundedValue)
+        val forgotProbe = detection != it.detection
         it.copy(
             serverUrl = boundedValue,
+            detection = detection,
+            username = if (forgotProbe) "" else it.username,
+            password = if (forgotProbe) "" else it.password,
             message = null,
             messageIsError = false,
             isPasswordRequired = true,
         )
+    }
+
+    fun updateUsername(value: String) = _state.update {
+        it.copy(username = SavedStatePolicy.boundedInput(value), message = null, messageIsError = false)
     }
 
     fun updatePassword(value: String) = _state.update {
@@ -58,25 +108,23 @@ class OnboardingViewModel(
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
-            runSuspendCatching { authRepository.testConnection(snapshot.serverUrl, headers) }
-                .onSuccess { probe ->
-                    val status = probe.status
-                    val passkeyOnly = status.authEnabled == true && status.passwordAuthEnabled == false
-                    _state.update {
-                        it.copy(
-                            isBusy = false,
-                            reportedVersion = probe.version,
-                            message = if (passkeyOnly) {
-                                "This server signs in with passkeys, which Hermex doesn't support yet."
-                            } else if (status.authEnabled == true) {
-                                "Connection ok. Password required."
-                            } else {
-                                "Connection ok. Password not required."
-                            },
-                            messageIsError = passkeyOnly,
-                            isPasswordRequired = status.authEnabled != false && status.passwordAuthEnabled != false,
-                        )
+            runSuspendCatching { authRepository.probeServer(snapshot.serverUrl, headers) }
+                .onSuccess { detected ->
+                    if (detected != null) {
+                        reportDashboard(detected, snapshot.serverUrl)
+                        return@onSuccess
                     }
+                    runSuspendCatching { authRepository.testConnection(snapshot.serverUrl, headers) }
+                        .onSuccess { probe -> reportWebui(probe.status, probe.version) }
+                        .onFailure { error ->
+                            _state.update {
+                                it.copy(
+                                    isBusy = false,
+                                    message = error.message ?: "Connection failed.",
+                                    messageIsError = true,
+                                )
+                            }
+                        }
                 }
                 .onFailure { error ->
                     _state.update {
@@ -96,14 +144,16 @@ class OnboardingViewModel(
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
-            runSuspendCatching { authRepository.configure(snapshot.serverUrl, snapshot.password, headers) }
-                .onSuccess { account ->
-                    _state.update {
-                        it.copy(
-                            isBusy = false,
-                            isConnected = true,
-                            reportedVersion = account.serverVersion,
-                        )
+            runSuspendCatching { connectOrDetect(snapshot, headers) }
+                .onSuccess { outcome ->
+                    when (outcome) {
+                        is OnboardingConnectOutcome.Connected -> _state.update {
+                            it.copy(isBusy = false, isConnected = true, reportedVersion = outcome.version)
+                        }
+                        is OnboardingConnectOutcome.DashboardDetected -> {
+                            _state.update { it.copy(isBusy = false) }
+                            reportDashboard(outcome.host, snapshot.serverUrl)
+                        }
                     }
                 }
                 .onFailure { error ->
@@ -118,6 +168,71 @@ class OnboardingViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * One Connect tap's work (#434): a webui is signed in through `configure`; a dashboard is
+     * probed first so the username and password fields appear, then signed in through
+     * `addDashboardServer` (iOS `OnboardingViewModel.signInHermes`).
+     */
+    private suspend fun connectOrDetect(
+        snapshot: OnboardingUiState,
+        headers: List<CustomHeader>,
+    ): OnboardingConnectOutcome {
+        if (!snapshot.detection.isDashboard) {
+            val host = authRepository.probeServer(snapshot.serverUrl, headers)
+                ?: return OnboardingConnectOutcome.Connected(
+                    authRepository.configure(snapshot.serverUrl, snapshot.password, headers).serverVersion,
+                )
+            return OnboardingConnectOutcome.DashboardDetected(host)
+        }
+        return when (
+            val result = authRepository.addDashboardServer(
+                serverUrlString = snapshot.serverUrl,
+                username = snapshot.username,
+                password = snapshot.password,
+                customHeaders = headers,
+            )
+        ) {
+            is AddServerResult.Added -> OnboardingConnectOutcome.Connected(result.account.serverVersion)
+            is AddServerResult.NeedsDashboardSignIn -> OnboardingConnectOutcome.DashboardDetected(result.host)
+            AddServerResult.NeedsPassword -> throw IllegalArgumentException("Enter the server password.")
+        }
+    }
+
+    /** A dashboard answered: its fields, release, and why this build may not sign in to it. */
+    private fun reportDashboard(host: DetectedHost, address: String) {
+        val detection = AddServerProbe.detected(host, address)
+        _state.update {
+            it.copy(
+                isBusy = false,
+                detection = detection,
+                reportedVersion = host.version,
+                message = detection.openDashboardWarning
+                    ?: detection.unsupportedCopy
+                    ?: "Connection ok. Password required.",
+                messageIsError = detection.isUnsupported,
+            )
+        }
+    }
+
+    private fun reportWebui(status: AuthStatusResponse, version: String?) {
+        val passkeyOnly = status.authEnabled == true && status.passwordAuthEnabled == false
+        _state.update {
+            it.copy(
+                isBusy = false,
+                reportedVersion = version,
+                message = if (passkeyOnly) {
+                    "This server signs in with passkeys, which Hermex doesn't support yet."
+                } else if (status.authEnabled == true) {
+                    "Connection ok. Password required."
+                } else {
+                    "Connection ok. Password not required."
+                },
+                messageIsError = passkeyOnly,
+                isPasswordRequired = status.authEnabled != false && status.passwordAuthEnabled != false,
+            )
         }
     }
 
