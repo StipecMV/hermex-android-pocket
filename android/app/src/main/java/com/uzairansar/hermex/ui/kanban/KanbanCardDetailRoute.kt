@@ -192,7 +192,7 @@ private fun DetailLoading() {
 private fun DetailUnavailable(availability: KanbanCardDetailAvailability, onRetry: () -> Unit) {
     val message = when (availability) {
         KanbanCardDetailAvailability.Missing -> localizedString("No Content")
-        KanbanCardDetailAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that hermes-webui is running and the tunnel is connected.")
+        KanbanCardDetailAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
         KanbanCardDetailAvailability.IncompatibleContract -> localizedString("Incompatible Kanban response")
         else -> localizedString("Unavailable")
     }

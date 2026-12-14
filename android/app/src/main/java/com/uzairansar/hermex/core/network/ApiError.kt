@@ -33,7 +33,9 @@ private fun httpErrorMessage(statusCode: Int, body: String?): String {
         // password: 401 owns the password copy. Mirrors iOS fix 52326039 (#333).
         403 -> serverMessage?.let { "The server refused the request: $it" }
             ?: "The server refused the request. Check the server permissions and try again."
-        404 -> "The requested server endpoint was not found."
+        // Server-neutral copy (iOS a8cb5b67, #1445): Hermes users don't run hermes-webui,
+        // so neither the 404 nor the gateway copy names it.
+        404 -> "The server endpoint was not found. Check that the URL points to your configured server."
         408 -> "The server took too long to respond."
         // hermes-webui refuses every local agent action with this 409 after `hermes update`
         // ran under it (iOS 54b1eff3 / #1005); the app cannot restart it, so say what to do.
@@ -42,7 +44,7 @@ private fun httpErrorMessage(statusCode: Int, body: String?): String {
             ?: "HTTP 409 request failed."
         429 -> "The server is receiving too many requests. Wait a moment, then try again."
         500 -> "The Hermes server hit an internal error. Check the server logs, then try again."
-        502, 503, 504 -> "The server or tunnel is unavailable. Check that Hermes Web UI is running and reachable."
+        502, 503, 504 -> "Could not connect to the server. Check that it is running and your network connection is available."
         else -> serverMessage?.let { "HTTP $statusCode: $it" } ?: "HTTP $statusCode request failed."
     }
 }
