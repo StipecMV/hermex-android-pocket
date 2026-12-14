@@ -272,11 +272,16 @@ class OnboardingViewModel(
             ?.let(authRepository::customHeaders)
             .orEmpty()
             .joinToString("\n") { header -> "${header.name}: ${header.value}" }
+        // A runtime 401 signs a webui server out and the Connect screen says why (iOS
+        // `OnboardingViewModel(initialErrorMessage:)` from `AuthManager.lastErrorMessage`, #368).
+        val sessionExpired = authRepository.sessionExpired.value
         return OnboardingUiState(
             serverUrl = SavedStatePolicy.boundedInput(
                 savedStateHandle?.get<String>(SAVED_SERVER_URL) ?: savedServer,
             ),
             customHeadersText = savedHeaders,
+            message = if (sessionExpired) "Your session expired. Sign in again." else null,
+            messageIsError = sessionExpired,
         )
     }
 

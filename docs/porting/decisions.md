@@ -1469,3 +1469,18 @@ is the pure submit rule, and `connect` probes a dashboard address once and then 
 **Test.** `OnboardingConnectPolicyTest` (6): blank address, WebUI path unchanged, dashboard needs username +
 password (and shows its fields and version line), browser-only and open dashboards cannot submit, editing the
 address returns the webui rule.
+
+### F8: session-expired copy on Connect + the dashboard 401 guard (issue #368)
+
+iOS `AuthManager.handleAPIError` (`AuthManager.swift:726-747`) sets `lastErrorMessage` to "Your session expired. Sign
+in again." on a runtime 401, clears this server's cookies and returns to Connect with the URL and headers kept (#16,
+#255); a 401 while the active server is a Hermes dashboard is ignored, so a late webui reply cannot sign the
+dashboard out (#899). Android's `AuthRepository.handleUnauthorized` had neither. The port adds
+`AuthRepository.sessionExpired` (in memory, like iOS's `lastErrorMessage`): set when a 401 logged a webui server out,
+cleared by any sign-in (`configure`, `addServer`, `addDashboardServer`), restoring a signed-in server through
+`activate`, and an explicit `logout`; the dashboard-kind guard returns before invalidating the session;
+`OnboardingViewModel.initialState` opens with the banner through `message`/`messageIsError` (the existing catalog
+string, cleared by the first edit as before).
+
+**Test.** `AuthRepositoryTest` +2: a runtime 401 on a webui sets `sessionExpired` and `configure` clears it; a 401 on
+a dashboard leaves the session logged in and `sessionExpired` false.

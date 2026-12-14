@@ -842,6 +842,52 @@ class AuthRepositoryTest {
         }
     }
 
+    @Test
+    fun runtimeUnauthorizedOnWebuiSetsSessionExpiredAndConfiguringAgainClearsIt() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"))
+            val repository = authRepository(registry, secretStore)
+            assertFalse(repository.sessionExpired.value)
+
+            repository.handleUnauthorized(server.url("/"), repository.currentAuthGeneration(server.url("/")))
+
+            assertTrue(repository.state.value is AuthState.LoggedOut)
+            assertTrue("the Connect screen must say the session expired", repository.sessionExpired.value)
+
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(json("""{"auth_enabled":false,"password_auth_enabled":true}"""))
+            repository.configure(server.url("/").toString(), password = "")
+
+            assertTrue(repository.state.value is AuthState.LoggedIn)
+            assertFalse("signing in again clears the message", repository.sessionExpired.value)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun anUnauthorizedOnADashboardDoesNotSignOutNorExpireTheSession() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"), kind = ServerKind.Dashboard)
+            val repository = authRepository(registry, secretStore)
+
+            repository.handleUnauthorized(server.url("/"), repository.currentAuthGeneration(server.url("/")))
+
+            assertTrue(repository.state.value is AuthState.LoggedIn)
+            assertFalse(repository.sessionExpired.value)
+        } finally {
+            server.close()
+        }
+    }
+
     private fun authRepository(
         registry: ServerRegistry,
         secretStore: SecretStore,
