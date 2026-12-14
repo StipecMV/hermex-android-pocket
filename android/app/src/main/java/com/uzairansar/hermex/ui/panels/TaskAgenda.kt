@@ -138,3 +138,34 @@ internal val CronJob.hasFailedRun: Boolean
     get() = lastStatus == "error" ||
         lastError?.isNotBlank() == true ||
         lastDeliveryError?.isNotBlank() == true
+
+/**
+ * The longest any enabled Task's scheduler heartbeat has been silent, once it is past three
+ * missed 60 s ticks (`TasksViewModel.schedulerStallAge`, iOS `TasksViewModel.swift:122-127`):
+ * a Hermes host whose scheduler has stopped. Null while every scheduler is ticking, or none
+ * reports one. Non-finite ages never count.
+ */
+internal fun schedulerStallAge(jobs: List<CronJob>): Double? =
+    jobs
+        .filter { it.enabled != false }
+        .mapNotNull { it.schedulerHeartbeatAge?.takeIf(Double::isFinite) }
+        .filter { it > 180.0 }
+        .maxOrNull()
+
+/**
+ * The stall duration as iOS spells it (`TasksView.swift:224-225`): `Duration.seconds(age)`
+ * formatted with days/hours/minutes, wide, at most two units — so seconds never appear and
+ * the parts after the second are dropped, exactly as Foundation drops them.
+ */
+internal fun schedulerStallDurationText(ageSeconds: Double): String {
+    val totalMinutes = (ageSeconds / 60.0).toLong().coerceAtLeast(0)
+    val days = totalMinutes / (24 * 60)
+    val hours = (totalMinutes % (24 * 60)) / 60
+    val minutes = totalMinutes % 60
+    val parts = listOfNotNull(
+        if (days > 0) "$days " + if (days == 1L) "day" else "days" else null,
+        if (hours > 0) "$hours " + if (hours == 1L) "hour" else "hours" else null,
+        if (minutes > 0) "$minutes " + if (minutes == 1L) "minute" else "minutes" else null,
+    )
+    return (parts.take(2).joinToString(", ")).ifEmpty { "0 minutes" }
+}

@@ -1927,6 +1927,13 @@ data class CronJob(
     val provider: String? = null,
     val profile: String? = null,
     @SerialName("toast_notifications") val toastNotifications: Boolean? = null,
+    /**
+     * Seconds since the host's scheduler last ticked for this job's Profile
+     * (`scheduler_heartbeat_age_s`, iOS `Cron.schedulerHeartbeatAge`); null when the host
+     * never reported one or cannot tell. The Tasks screen reads its longest age to warn
+     * when the scheduler has stopped (#400).
+     */
+    @SerialName("scheduler_heartbeat_age_s") val schedulerHeartbeatAge: Double? = null,
 )
 
 @Serializable(with = CronScheduleSerializer::class)
