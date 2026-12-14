@@ -521,6 +521,14 @@ fun SessionListRoute(
             roomFlags = state.botRoomFlags,
             onRoomPinnedChange = viewModel::setBotRoomPinned,
             onRoomHiddenChange = viewModel::setBotRoomHidden,
+            sectionOrder = state.botSectionOrder,
+            onSectionOrderChange = { ids ->
+                if (ids.isEmpty()) {
+                    viewModel.resetBotSectionOrder()
+                } else {
+                    viewModel.setBotSectionOrder(ids)
+                }
+            },
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,

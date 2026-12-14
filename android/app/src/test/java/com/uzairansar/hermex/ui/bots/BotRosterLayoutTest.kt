@@ -153,6 +153,87 @@ class BotRosterLayoutTest {
         assertTrue(BotRosterLayout.sectionNames(bots).isEmpty())
     }
 
+    // --- device-local section order (#224): placed ids first, the rest A-Z ---
+
+    private fun sectioned(
+        id: String,
+        name: String,
+        sectionId: String,
+        pinned: Boolean = false,
+        hidden: Boolean = false,
+    ) = bot(id, name = name, pinned = pinned, hidden = hidden, sectionId = sectionId, sectionName = name)
+
+    @Test
+    fun placedSectionIdsComeFirstAndTheRestFollowAlphabetically() {
+        val bots = listOf(
+            sectioned("a", "beta", "sec-b"),
+            sectioned("b", "Alpha", "sec-a"),
+            sectioned("c", "gamma", "sec-c"),
+        )
+
+        // No placement: A–Z by name, ties by id.
+        assertEquals(
+            listOf("sec-a", "sec-b", "sec-c"),
+            BotRosterLayout.sectionNames(bots).map { it.id },
+        )
+        // Placed first in the phone's own order, the rest A–Z after them.
+        assertEquals(
+            listOf("sec-c", "sec-a", "sec-b"),
+            BotRosterLayout.sectionNames(bots, placed = listOf("sec-c")).map { it.id },
+        )
+        assertEquals(
+            listOf("sec-b", "sec-a", "sec-c"),
+            BotRosterLayout.sectionNames(bots, placed = listOf("sec-b", "sec-a")).map { it.id },
+        )
+        // A placed id the roster no longer has is ignored.
+        assertEquals(
+            listOf("sec-a", "sec-b", "sec-c"),
+            BotRosterLayout.sectionNames(bots, placed = listOf("gone")).map { it.id },
+        )
+    }
+
+    @Test
+    fun theReorderSheetOffersOnlyHeadsTheListCanDraw() {
+        val bots = listOf(
+            sectioned("p1", "Pinned Only", "sec-pin", pinned = true),
+            sectioned("h1", "Hidden Only", "sec-hid", hidden = true),
+            sectioned("n1", "Normal", "sec-norm"),
+            sectioned("pn", "Pinned And Hidden", "sec-mix", pinned = true, hidden = true),
+        )
+
+        // Pinned-only has no header to move; hidden-only stays (Show hidden draws it);
+        // pinned+hidden stays like iOS (hidden bots are headed when revealed).
+        // Order is A–Z by name: Hidden Only, Normal, Pinned And Hidden.
+        assertEquals(
+            listOf("sec-hid", "sec-norm", "sec-mix"),
+            BotRosterLayout.reorderableSectionNames(bots).map { it.id },
+        )
+    }
+
+    @Test
+    fun placingReorderableSectionsKeepsUnlistedPlacements() {
+        val bots = listOf(
+            sectioned("a", "Alpha", "sec-a"),
+            sectioned("b", "beta", "sec-b"),
+            sectioned("c", "gamma", "sec-c"),
+            sectioned("d", "delta", "sec-d"),
+        )
+
+        // The sheet moved C before A; D was never listed, its placement survives in its
+        // placed slot (iOS keeps it where the placement held it, ahead of the moved block).
+        val next = BotRosterLayout.placeReorderableSections(
+            bots = bots,
+            listedIds = listOf("sec-c", "sec-a", "sec-b"),
+            placed = listOf("sec-d"),
+        )
+
+        assertEquals(listOf("sec-d", "sec-c", "sec-a", "sec-b"), next)
+        assertEquals(
+            listOf("sec-d", "sec-c", "sec-a", "sec-b"),
+            BotRosterLayout.sectionNames(bots, placed = next).map { it.id },
+        )
+    }
+
     private fun room(
         id: String,
         pinned: Boolean = false,

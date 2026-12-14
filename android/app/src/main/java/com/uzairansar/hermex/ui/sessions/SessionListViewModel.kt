@@ -33,6 +33,7 @@ import com.uzairansar.hermex.ui.bots.BotChatOpen
 import com.uzairansar.hermex.ui.bots.BotGroupRoom
 import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
+import com.uzairansar.hermex.ui.bots.BotRosterLayout
 import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
@@ -168,6 +169,8 @@ data class SessionListUiState(
     val botRoomCapabilities: BotRoomCapabilities = BotRoomCapabilities.None,
     /** Phone-local room pin/hide marks (iOS `BotRoomOrganizeStore.Flags`), persisted per server. */
     val botRoomFlags: BotRosterRoomLayoutFlags = BotRosterRoomLayoutFlags(),
+    /** Device-local order of Desktop's named sections, placed by this phone (#224). */
+    val botSectionOrder: List<String> = emptyList(),
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
@@ -496,6 +499,11 @@ class SessionListViewModel(
         viewModelScope.launch {
             localSettingsRepository.botRoomFlags(serverId).collectLatest { flags ->
                 _state.update { it.copy(botRoomFlags = flags) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.botSectionOrder(serverId).collectLatest { ids ->
+                _state.update { it.copy(botSectionOrder = ids) }
             }
         }
         viewModelScope.launch {
@@ -833,6 +841,37 @@ class SessionListViewModel(
             }
         }
     }
+
+    /**
+     * Places the named sections in [ids] order on this phone only (iOS
+     * `BotInbox.setSectionOrder`): sections not in [ids], including ones Desktop adds later,
+     * follow A–Z after them. No-op when the placement already matches.
+     */
+    fun setBotSectionOrder(ids: List<String>) {
+        if (ids == _state.value.botSectionOrder) return
+        _state.update { it.copy(botSectionOrder = ids) }
+        viewModelScope.launch { localSettingsRepository.saveBotSectionOrder(serverId, ids) }
+    }
+
+    /**
+     * Saves a drag in "Reorder Sections…", given the sheet's ids in their new order (iOS
+     * `BotInbox.placeReorderableSections`): a placed section the sheet leaves out
+     * (pinned-only for now) keeps its slot, so its placement survives until the list can
+     * head it again.
+     */
+    fun placeReorderableBotSections(listedIds: List<String>) {
+        val bots = BotRoster.fromProfiles(_state.value.profileOptions)
+        setBotSectionOrder(
+            BotRosterLayout.placeReorderableSections(
+                bots = bots,
+                listedIds = listedIds,
+                placed = _state.value.botSectionOrder,
+            ),
+        )
+    }
+
+    /** Back to A–Z: forgets every placement for this server (iOS `resetSectionOrder`). */
+    fun resetBotSectionOrder() = setBotSectionOrder(emptyList())
 
     fun switchProfile(profile: ProfileSummary) {
         val profileName = profile.name?.takeIf { it.isNotBlank() } ?: return

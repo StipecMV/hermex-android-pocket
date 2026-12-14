@@ -490,6 +490,25 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
     }
 
     /**
+     * Device-local order of Desktop's named sections (iOS `BotSectionOrderStore`,
+     * `BotInbox.swift:1010-1030`): the ids this phone placed. Desktop's own order lives in
+     * its plugin storage and is never read or written from here. Keyed by server like the
+     * other per-host preferences; an empty order removes the key, back to A–Z.
+     */
+    fun botSectionOrder(serverId: String): Flow<List<String>> =
+        dataStore.data.map { preferences -> decodeBotSectionOrder(preferences[botSectionOrderKey(serverId)]) }
+
+    suspend fun saveBotSectionOrder(serverId: String, ids: List<String>) {
+        dataStore.edit { preferences ->
+            if (ids.isEmpty()) {
+                preferences.remove(botSectionOrderKey(serverId))
+            } else {
+                preferences[botSectionOrderKey(serverId)] = MODEL_KEY_JSON.encodeToString(ids)
+            }
+        }
+    }
+
+    /**
      * Phone-local pin and hide marks for group rooms (iOS `BotRoomOrganizeStore`,
      * `BotInbox.swift:1034-1056`). The host keeps no such state for rooms, so a pin made here
      * never shows in Desktop or on another phone. Keyed by server like the other per-host
@@ -576,6 +595,14 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
         fun kanbanBoardKey(serverId: String) = stringPreferencesKey("kanban.selectedBoard::$serverId")
 
         fun botSeenKey(serverId: String) = stringPreferencesKey("bots.seen::$serverId")
+
+        fun botSectionOrderKey(serverId: String) = stringPreferencesKey("bots.sectionOrder::$serverId")
+
+        fun decodeBotSectionOrder(value: String?): List<String> =
+            value
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { MODEL_KEY_JSON.decodeFromString<List<String>>(raw) }.getOrNull() }
+                .orEmpty()
 
         fun botRoomFlagsKey(serverId: String) = stringPreferencesKey("bots.rooms.flags::$serverId")
 

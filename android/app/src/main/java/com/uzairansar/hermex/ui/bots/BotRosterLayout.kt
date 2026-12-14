@@ -131,7 +131,7 @@ object BotRosterLayout {
      *
      * A bot with a section id but no name cannot be headed and contributes to no section.
      */
-    fun sectionNames(bots: List<BotSummary>): List<BotSectionName> {
+    fun sectionNames(bots: List<BotSummary>, placed: List<String> = emptyList()): List<BotSectionName> {
         val namesById = LinkedHashMap<String, LinkedHashMap<String, Int>>()
         for (bot in bots) {
             val id = bot.sectionId ?: continue
@@ -139,23 +139,77 @@ object BotRosterLayout {
             val names = namesById.getOrPut(id) { LinkedHashMap() }
             names[name] = (names[name] ?: 0) + 1
         }
-        return namesById
-            .map { (id, names) ->
-                var winner = ""
-                var count = 0
-                for ((name, occurrences) in names) {
-                    // Strictly greater keeps the earliest name on a tie.
-                    if (occurrences > count) {
-                        winner = name
-                        count = occurrences
-                    }
+        val named = namesById.map { (id, names) ->
+            var winner = ""
+            var count = 0
+            for ((name, occurrences) in names) {
+                // Strictly greater keeps the earliest name on a tie.
+                if (occurrences > count) {
+                    winner = name
+                    count = occurrences
                 }
-                BotSectionName(id, winner)
             }
+            BotSectionName(id, winner)
+        }
+        return ordered(named, placed)
+    }
+
+    /**
+     * Placed ids keep their position; unplaced sections follow A–Z by name, ties by id
+     * (iOS `BotInbox.ordered`, `BotInbox.swift:110-122`). Placed ids the roster no longer
+     * has are ignored; a repeated placed id counts once.
+     */
+    fun ordered(sections: List<BotSectionName>, placed: List<String>): List<BotSectionName> {
+        val byId = sections.associateBy { it.id }
+        val used = mutableSetOf<String>()
+        val front = placed.mapNotNull { id -> if (used.add(id)) byId[id] else null }
+        val rest = sections
+            .filter { it.id !in used }
             .sortedWith(
                 compareBy<BotSectionName, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
                     .thenBy { it.id },
             )
+        return front + rest
+    }
+
+    /**
+     * The sections "Reorder Sections…" offers, in [sectionNames] order (iOS
+     * `reorderableSectionNames`, `BotInbox.swift:100-106`): only those the list can head —
+     * a section of only pinned bots lives in the tiles, so it has no header to move; a
+     * hidden-only one stays, since Show hidden draws it.
+     */
+    fun reorderableSectionNames(
+        bots: List<BotSummary>,
+        placed: List<String> = emptyList(),
+    ): List<BotSectionName> {
+        val listed = bots
+            .filter { it.sectionName != null && (!it.pinned || it.hidden) }
+            .mapNotNull { it.sectionId }
+            .toSet()
+        return sectionNames(bots, placed).filter { it.id in listed }
+    }
+
+    /**
+     * Saves a drag in "Reorder Sections…", given the sheet's ids in their new order (iOS
+     * `placeReorderableSections`, `BotInbox.swift:829-838`): a placed section the sheet
+     * leaves out (pinned-only for now) keeps its slot, so its placement survives until the
+     * list can head it again.
+     */
+    fun placeReorderableSections(
+        bots: List<BotSummary>,
+        listedIds: List<String>,
+        placed: List<String>,
+    ): List<String> {
+        val next = listedIds.toMutableList()
+        return sectionNames(bots, placed).mapNotNull { section ->
+            if (section.id in listedIds) {
+                next.removeAt(0)
+            } else if (section.id in placed) {
+                section.id
+            } else {
+                null
+            }
+        }
     }
 
     /**
@@ -175,6 +229,7 @@ object BotRosterLayout {
         rooms: List<BotGroupRoom>,
         flags: BotRosterRoomLayoutFlags,
         showsHidden: Boolean = false,
+        placed: List<String> = emptyList(),
     ): List<BotRosterSection> {
         val rows = rows(bots, showsHidden = showsHidden)
         val filed = LinkedHashMap<String, MutableList<BotSummary>>()
@@ -190,7 +245,7 @@ object BotRosterLayout {
         val unfiledRooms = rooms.filter { room ->
             if (flags.isHidden(room)) showsHidden else !flags.isPinned(room)
         }
-        val blocks = sectionNames(bots).mapNotNull { section ->
+        val blocks = sectionNames(bots, placed).mapNotNull { section ->
             filed[section.id]
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { BotRosterSection(id = "section:${section.id}", name = section.name, bots = it) }
