@@ -6,7 +6,7 @@ bez tímových cronov. Pravidlá portu: `AGENTS.android.md`, `PORTING.md`.
 
 ## Kde sme
 
-- F0–F7 hotové a vydané (posledný release `android-v1.1.24`, versionCode 55, 2026-12-14).
+- F0–F7 hotové a vydané (posledný release `android-v1.1.25`, versionCode 56, 2026-12-14).
 - F8 (parity/adaptácie) a F9 (hardening/release) in progress.
 - Otvorených issues: 83.
 - Ledger: 649 riadkov (done 40 · port-1to1 187 · port-topic 256 · skip-platform 32 ·
@@ -31,6 +31,8 @@ Hotovo v tejto vlne (1.1.23): #403 `/workspace` + `/interrupt` v Hermes chate (P
 Hotovo v tejto vlne (1.1.24): #306 Screen input testy (PR #430), #305 Screen pinch-zoom/pan
 viewport (PR #431), #405 Bot widget (RemoteViews, snapshot+publisher, config activity,
 bot-widget deep link; PR #432) — follow-up #433 Provider limits widget.
+Hotovo v tejto vlne (1.1.25): #435 dôvera user CA (network_security_config, PR #436),
+#434 onboarding Connect vie dashboard sign-in (PR #437).
 Každý bod epiku má vlastný slice issue; epic sa zatvára, až keď sú všetky jeho slicey hotové
 **a** overené v produkčnom kóde (volajúci existuje, nie len testy).
 

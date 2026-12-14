@@ -19,9 +19,10 @@ History lives in git log and merged PRs; this file is the current state only.
 | — | Roster rooms #399 (PR #418) + scheduler stall #400 (PR #419) + section order #224 (PR #420) + neutral errors #411 (PR #422) | done — released android-v1.1.22 |
 | — | Chat porty: #403 (PR #423) + #413 (PR #424) + #402 (PR #425) + #408 (PR #426) + #404 (PR #427) + #414 (PR #428) + #415 (PR #429) | done — released android-v1.1.23 |
 | — | Screen testy #306 (PR #430) + Screen viewport #305 (PR #431) + Bot widget #405 (PR #432) | done — released android-v1.1.24 |
+| — | User CA trust #435 (PR #436) + onboarding dashboard sign-in #434 (PR #437) | done — released android-v1.1.25 |
 
 Rules: functional parity, not pixel parity; platform idioms replace iOS ones and
 each deviation is recorded in `docs/porting/decisions.md`. Ledger:
 `docs/porting/upstream-ledger.tsv` (649 rows). Version numbering skips `1.2.0`
 (inherited upstream tag with no release) — bump `1.1.x`, land the final release on `2.2.0`.
-Newest release: `android-v1.1.24` (versionCode 55, prerelease).
+Newest release: `android-v1.1.25` (versionCode 56, prerelease).
