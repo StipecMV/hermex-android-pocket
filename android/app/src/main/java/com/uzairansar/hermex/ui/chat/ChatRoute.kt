@@ -666,6 +666,40 @@ fun ChatRoute(
     var followsTranscriptBottom by remember(sessionId) { mutableStateOf(true) }
     var transcriptScrollCooldownActive by remember(sessionId) { mutableStateOf(false) }
     var isReadingOlderTranscript by remember(sessionId) { mutableStateOf(false) }
+    // iOS `da70c38d` (#1514/#415): a rewrap — rotation, a narrower window, a text-size change —
+    // moves every row under the reader. Compose keeps the first visible row's pixel offset; this
+    // puts back the same share of the row under the reading line, as iOS does.
+    val reflowHold = remember(sessionId) { ChatReflowHold() }
+    val readingLinePx = with(density) { transcriptTopPadding.roundToPx() }.toFloat()
+    val reflowFollows by rememberUpdatedState(followsTranscriptBottom)
+    val reflowDragged by rememberUpdatedState(isTranscriptDragged)
+    LaunchedEffect(transcriptListState, sessionId, readingLinePx) {
+        snapshotFlow {
+            val layout = transcriptListState.layoutInfo
+            Triple(
+                layout.viewportSize.width,
+                density.fontScale,
+                layout.visibleItemsInfo.map { item ->
+                    ChatReflowRow(item.index, item.offset.toFloat(), item.size.toFloat())
+                },
+            )
+        }.collect { (width, fontScale, rows) ->
+            val isAtTop = transcriptListState.firstVisibleItemIndex == 0 &&
+                transcriptListState.firstVisibleItemScrollOffset <= 0
+            val anchor = reflowHold.onLayout(
+                width = width,
+                fontScale = fontScale,
+                rows = rows,
+                readingLinePx = readingLinePx,
+                isAtTop = isAtTop,
+                isFollowing = reflowFollows,
+                isDragged = reflowDragged,
+            ) ?: return@collect
+            val row = rows.firstOrNull { it.index == anchor.itemIndex } ?: return@collect
+            val delta = ChatReflowPolicy.deltaPx(anchor, row, readingLinePx)
+            if (delta != 0f) transcriptListState.dispatchRawDelta(delta)
+        }
+    }
     val nearBottomTolerancePx = with(density) {
         (if (state.isStreaming) 160.dp else 80.dp).roundToPx()
     }

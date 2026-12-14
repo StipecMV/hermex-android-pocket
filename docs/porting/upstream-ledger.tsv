@@ -110,7 +110,7 @@ cbc43bdc	2026-11-01	docs	dev	todo	docs(dev): order a slice's test runs to need f
 733ae058	2026-11-01	fix	hermes	port-1to1	fix(hermes): keep a turn's cards in place after a mid-turn reconnect (#1534)
 2ffc3dce	2026-11-01	perf	chat	port-1to1	perf(chat): stop re-deriving the whole transcript on every streaming tick (#1533)
 7f874b66	2026-11-01	docs	readme	todo	docs(readme): update the supporters wall for October 2026 (#1529)
-da70c38d	2026-11-01	fix	chat	todo	fix(chat): keep the reader's place when the transcript rewraps (#1514)
+da70c38d	2026-11-01	fix	chat	done	fix(chat): keep the reader's place when the transcript rewraps (#1514)
 e94ac128	2026-11-01	docs	agents	todo	docs(agents): write down the performance invariants and what guards each (#1511)
 4c66bdde	2026-11-01	perf	chat	port-1to1	perf(chat): count transcript body evaluations during a scripted stream (#1510)
 9ab09d9f	2026-11-01	chore	ci	todo	chore(ci): build PRs and release candidates with Xcode 27.1, the Xcode used locally (#1524)
