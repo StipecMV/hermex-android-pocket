@@ -152,4 +152,43 @@ class BotRosterLayoutTest {
         assertEquals(listOf("review", "build"), sections.single().bots.map { it.id })
         assertTrue(BotRosterLayout.sectionNames(bots).isEmpty())
     }
+
+    private fun room(
+        id: String,
+        pinned: Boolean = false,
+        hidden: Boolean = false,
+        updatedAt: Double? = null,
+    ) = BotGroupRoom(id = id, name = id, members = emptyList(), updatedAt = updatedAt)
+
+    @Test
+    fun anUnpinnedRoomLandsInTheUnfiledBlockEveryRoomUnsectioned() {
+        val bots = listOf(bot("review"))
+        val rooms = listOf(room("room-1"))
+
+        val sections = BotRosterLayout.sections(bots, rooms, BotRosterRoomLayoutFlags(), showsHidden = false)
+
+        assertEquals(listOf<String?>(null), sections.map { it.name })
+        assertEquals(listOf("bot:review", "room:room-1"), sections.single().rows.map { it.id })
+    }
+
+    @Test
+    fun aPinnedRoomJoinsTheTilesAndAHiddenRoomWaitsForShowHidden() {
+        val bots = listOf(bot("review"))
+        val rooms = listOf(room("pin-room"), room("hid-room", hidden = true))
+
+        val flags = BotRosterRoomLayoutFlags(pinned = setOf("pin-room"), hidden = setOf("hid-room"))
+
+        assertEquals(listOf("room:pin-room"), BotRosterLayout.pinnedRooms(bots, rooms, flags).map { it.id })
+        // Hidden rooms are counted by the toggle, like hidden bots (iOS hiddenCount).
+        assertEquals(1, BotRosterLayout.hiddenCount(bots, rooms, flags))
+        // And only appear in the unfiled block once the toggle is on.
+        assertEquals(
+            listOf("bot:review"),
+            BotRosterLayout.sections(bots, rooms, flags, showsHidden = false).single().rows.map { it.id },
+        )
+        assertEquals(
+            listOf("bot:review", "room:hid-room"),
+            BotRosterLayout.sections(bots, rooms, flags, showsHidden = true).single().rows.map { it.id },
+        )
+    }
 }

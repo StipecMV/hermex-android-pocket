@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.uzairansar.hermex.core.model.ModelSummary
 import com.uzairansar.hermex.ui.bots.BotModeGate
+import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -489,6 +490,22 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
     }
 
     /**
+     * Phone-local pin and hide marks for group rooms (iOS `BotRoomOrganizeStore`,
+     * `BotInbox.swift:1034-1056`). The host keeps no such state for rooms, so a pin made here
+     * never shows in Desktop or on another phone. Keyed by server like the other per-host
+     * preferences; the iOS key names only the connection, and the Android equivalent of one
+     * connection is this server's roster.
+     */
+    fun botRoomFlags(serverId: String): Flow<BotRosterRoomLayoutFlags> =
+        dataStore.data.map { preferences -> decodeBotRoomFlags(preferences[botRoomFlagsKey(serverId)]) }
+
+    suspend fun saveBotRoomFlags(serverId: String, flags: BotRosterRoomLayoutFlags) {
+        dataStore.edit { preferences ->
+            preferences[botRoomFlagsKey(serverId)] = encodeBotRoomFlags(flags)
+        }
+    }
+
+    /**
      * Session row seen watermarks, session id to the newest server timestamp this device has
      * shown (iOS `SessionUnreadStore`, `SessionListViewModel.swift:271,790`). Keyed by server
      * like the other per-host preferences, so two hosts' rows never share a mark.
@@ -560,6 +577,8 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
 
         fun botSeenKey(serverId: String) = stringPreferencesKey("bots.seen::$serverId")
 
+        fun botRoomFlagsKey(serverId: String) = stringPreferencesKey("bots.rooms.flags::$serverId")
+
         fun sessionSeenKey(serverId: String) = stringPreferencesKey("sessions.seen::$serverId")
 
         fun decodeBotSeen(value: String?): Map<String, Double> =
@@ -568,6 +587,31 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore {
                 ?.let { raw -> runCatching { MODEL_KEY_JSON.decodeFromString<Map<String, Double>>(raw) }.getOrNull() }
                 ?.filterValues { it.isFinite() }
                 .orEmpty()
+
+        /** The room marks store's wire shape (iOS `BotRoomOrganizeStore`, stored sorted). */
+        fun decodeBotRoomFlags(value: String?): BotRosterRoomLayoutFlags {
+            val stored = value
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw ->
+                    runCatching {
+                        @Suppress("UNCHECKED_CAST")
+                        MODEL_KEY_JSON.decodeFromString<Map<String, List<String>>>(raw)
+                    }.getOrNull()
+                }
+                .orEmpty()
+            return BotRosterRoomLayoutFlags(
+                pinned = stored["pinned"]?.toSet().orEmpty(),
+                hidden = stored["hidden"]?.toSet().orEmpty(),
+            )
+        }
+
+        fun encodeBotRoomFlags(flags: BotRosterRoomLayoutFlags): String =
+            MODEL_KEY_JSON.encodeToString(
+                mapOf(
+                    "pinned" to flags.pinned.sorted(),
+                    "hidden" to flags.hidden.sorted(),
+                ),
+            )
 
         fun decodeModelKeys(value: String?): List<ModelFavoriteKey> =
             value

@@ -513,10 +513,14 @@ fun SessionListRoute(
                 showsBots = false
             },
             onOpenBot = viewModel::openBotChat,
-            // Group rooms are the roster's second half (#225 S2): the host's `groups.list`
-            // answer, drawn as rows above the bots; S3's tiles/creator polish comes later.
+            // Group rooms are the roster's second half (#225): the host's `groups.list` answer,
+            // drawn in the unfiled block and the pinned tiles like iOS; the pin/hide marks are
+            // phone-local (`BotRoomOrganizeStore`) and persist per server.
             rooms = state.botRooms,
             onOpenRoom = { room -> onOpenRoom(room.id) },
+            roomFlags = state.botRoomFlags,
+            onRoomPinnedChange = viewModel::setBotRoomPinned,
+            onRoomHiddenChange = viewModel::setBotRoomHidden,
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,
