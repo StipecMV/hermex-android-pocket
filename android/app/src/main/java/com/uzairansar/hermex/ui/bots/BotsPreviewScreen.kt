@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,15 +26,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -107,7 +113,7 @@ data class BotRowActionCallbacks(
  * is false at the only production call site and the menu hides Delete; the
  * copy and the Hide-Instead path still ship so S4 only flips the flag.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BotsPreviewScreen(
     bots: List<BotSummary>,
@@ -126,6 +132,9 @@ fun BotsPreviewScreen(
     /** The host's group rooms (#225 S2), from S1's `groups.list` read; empty hides the section. */
     rooms: List<BotGroupRoom> = emptyList(),
     onOpenRoom: (BotGroupRoom) -> Unit = {},
+    /** Device-local order of Desktop's named sections, placed by this phone (#224). */
+    sectionOrder: List<String> = emptyList(),
+    onSectionOrderChange: (List<String>) -> Unit = {},
     /** The row actions' write/delete seams; see [BotRowActionCallbacks]. */
     rowActions: BotRowActionCallbacks = BotRowActionCallbacks(),
     /** True only when the caller can carry `DELETE /api/profiles/{name}` (S4). */
@@ -155,8 +164,14 @@ fun BotsPreviewScreen(
     var filingBot by remember { mutableStateOf<BotSummary?>(null) }
     var newSectionName by remember { mutableStateOf("") }
     val rows = remember(bots, query, showsHidden) { BotRosterLayout.rows(bots, query, showsHidden) }
-    val sections = remember(bots, showsHidden) { BotRosterLayout.sections(bots, showsHidden) }
-    val sectionNames = remember(bots) { BotRosterLayout.sectionNames(bots) }
+    val sections = remember(bots, showsHidden, sectionOrder) {
+        BotRosterLayout.sections(bots, showsHidden, sectionOrder)
+    }
+    val sectionNames = remember(bots, sectionOrder) { BotRosterLayout.sectionNames(bots, sectionOrder) }
+    val reorderableSectionNames = remember(bots, sectionOrder) {
+        BotRosterLayout.reorderableSectionNames(bots, sectionOrder)
+    }
+    var showingSectionOrder by remember { mutableStateOf(false) }
     val hiddenCount = remember(bots) { BotRosterLayout.hiddenCount(bots) }
     val isSearching = query.isNotEmpty()
     val headed = sections.any { it.name != null }
@@ -190,6 +205,18 @@ fun BotsPreviewScreen(
                         bots.size.toString(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // iOS's filter/new-chat menus carry "Reorder Sections…" (disabled below two
+                // headed sections); the Android idiom for that menu is this header button,
+                // drawn only when there is something to reorder.
+                if (reorderableSectionNames.size >= 2) {
+                    HermexIconButton(
+                        label = localizedString("Reorder Sections…"),
+                        symbol = "↕",
+                        onClick = { showingSectionOrder = true },
+                        modifier = Modifier.testTag("bots_reorder_sections"),
+                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                     )
                 }
             }
@@ -350,6 +377,105 @@ fun BotsPreviewScreen(
                             color = MaterialTheme.colorScheme.secondary,
                         )
                     }
+                }
+            }
+        }
+    }
+    // "Reorder Sections…" (iOS `BotSectionOrderView`): every move saves the whole list at
+    // once through the device-local placement; Reset to A–Z forgets it. The unfiled block
+    // is not listed because it always stays last, nor is a section the list never heads.
+    if (showingSectionOrder) {
+        var sheetOrder by remember(reorderableSectionNames) {
+            mutableStateOf(reorderableSectionNames.map { it.id })
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showingSectionOrder = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            modifier = Modifier.testTag("bots_section_order_sheet"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        localizedString("Reorder Sections"),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    TextButton(onClick = { showingSectionOrder = false }) {
+                        Text(localizedString("Done"))
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    reorderableSectionNames.forEachIndexed { index, section ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                                .testTag("bots_section_order_${section.id}"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // A Desktop name is the user's own text, never a catalog key.
+                            Text(
+                                section.name,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            HermexIconButton(
+                                label = localizedString("Move Up"),
+                                symbol = "↑",
+                                enabled = index > 0,
+                                onClick = {
+                                    sheetOrder = sheetOrder.toMutableList().apply {
+                                        val other = this[index - 1]
+                                        this[index - 1] = this[index]
+                                        this[index] = other
+                                    }
+                                    onSectionOrderChange(sheetOrder)
+                                },
+                                modifier = Modifier.testTag("bots_section_order_up_${section.id}"),
+                                tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            )
+                            HermexIconButton(
+                                label = localizedString("Move Down"),
+                                symbol = "↓",
+                                enabled = index < reorderableSectionNames.lastIndex,
+                                onClick = {
+                                    sheetOrder = sheetOrder.toMutableList().apply {
+                                        val other = this[index + 1]
+                                        this[index + 1] = this[index]
+                                        this[index] = other
+                                    }
+                                    onSectionOrderChange(sheetOrder)
+                                },
+                                modifier = Modifier.testTag("bots_section_order_down_${section.id}"),
+                                tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    enabled = sectionOrder.isNotEmpty(),
+                    onClick = { onSectionOrderChange(emptyList()) },
+                    modifier = Modifier.testTag("bots_section_order_reset"),
+                ) {
+                    Text(localizedString("Reset to A–Z"))
                 }
             }
         }

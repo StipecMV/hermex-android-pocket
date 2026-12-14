@@ -517,6 +517,14 @@ fun SessionListRoute(
             // answer, drawn as rows above the bots; S3's tiles/creator polish comes later.
             rooms = state.botRooms,
             onOpenRoom = { room -> onOpenRoom(room.id) },
+            sectionOrder = state.botSectionOrder,
+            onSectionOrderChange = { ids ->
+                if (ids.isEmpty()) {
+                    viewModel.resetBotSectionOrder()
+                } else {
+                    viewModel.setBotSectionOrder(ids)
+                }
+            },
             seen = state.botSeen,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,
