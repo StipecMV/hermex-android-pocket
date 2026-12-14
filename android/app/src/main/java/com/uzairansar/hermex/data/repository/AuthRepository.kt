@@ -76,6 +76,14 @@ class AuthRepository(
     private val _state = MutableStateFlow(restoreState())
     val state: StateFlow<AuthState> = _state
 
+    /**
+     * A runtime 401 signed the webui server out, so the Connect screen says "Your session
+     * expired. Sign in again." (iOS `AuthManager.lastErrorMessage` in `handleAPIError`, #368).
+     * In memory like iOS's: cleared by any sign-in or explicit server action.
+     */
+    private val _sessionExpired = MutableStateFlow(false)
+    val sessionExpired: StateFlow<Boolean> = _sessionExpired
+
     val servers = registry.snapshot
 
     suspend fun testConnection(
@@ -219,6 +227,7 @@ class AuthRepository(
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
+                _sessionExpired.value = false
                 AddServerResult.Added(account)
             } catch (error: Throwable) {
                 // The address never became a server, so no cookie may outlive this attempt.
@@ -266,6 +275,7 @@ class AuthRepository(
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account!!)
+            _sessionExpired.value = false
             } catch (error: Throwable) {
                 discardSupersededCookies(url, generation)
                 throw error
@@ -321,6 +331,7 @@ class AuthRepository(
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
+                _sessionExpired.value = false
                 AddServerResult.Added(account)
             } catch (error: Throwable) {
                 discardSupersededCookies(url, generation)
@@ -340,7 +351,10 @@ class AuthRepository(
             registry.setActive(id)
             restoreState()
         }
-        if (accountSelectionGeneration.get() == selectionGeneration) _state.value = restored
+        if (accountSelectionGeneration.get() == selectionGeneration) {
+            _state.value = restored
+            if (restored is AuthState.LoggedIn) _sessionExpired.value = false
+        }
     }
 
     fun customHeaders(serverId: String): List<CustomHeader> =
@@ -400,6 +414,7 @@ class AuthRepository(
             withContext(NonCancellable) {
                 if (currentAuthGeneration(server) == generation) {
                     markLoggedOut(server)
+                    _sessionExpired.value = false
                 } else {
                     // No newer cookie mutation can run until this origin lock is released.
                     cookieJar.clear(server)
@@ -471,7 +486,11 @@ class AuthRepository(
         if (currentAuthGeneration(server) != requestGeneration) return
         val active = _state.value as? AuthState.LoggedIn ?: return
         if (ServerRegistry.normalizedId(active.server) != ServerRegistry.normalizedId(server)) return
+        // A 401 on a Hermes dashboard is never its own sign-in expiring: a late reply from a
+        // webui screen a switch left behind must not sign the Hermes server out (iOS #899).
+        if (registry.kindOf(active.account.id) == ServerKind.Dashboard) return
         invalidateRestoredSession(active.server, requestGeneration)
+        if (_state.value is AuthState.LoggedOut) _sessionExpired.value = true
     }
 
     private suspend fun invalidateRestoredSession(server: okhttp3.HttpUrl, expectedGeneration: Long) {
