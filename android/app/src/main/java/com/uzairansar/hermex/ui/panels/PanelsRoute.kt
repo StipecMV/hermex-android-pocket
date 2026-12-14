@@ -156,6 +156,7 @@ fun PanelsRoute(
     val selectedTaskFilter = TaskFilter.entries.firstOrNull { it.name == taskFilterName } ?: TaskFilter.All
     val runningJobIds = state.runningCrons.keys
     val recentTaskRuns = recentRuns(state.crons)
+    val schedulerStallAge = schedulerStallAge(state.crons)
     val taskSections = taskAgendaSections(
         jobs = state.crons,
         runningJobIds = runningJobIds,
@@ -232,6 +233,15 @@ fun PanelsRoute(
                     }
                     if (focusedSection.shouldShowPanel("tasks")) {
                         if (focusedSection == "tasks") {
+                            // One line when a Hermes host's scheduler has stopped ticking
+                            // (iOS `schedulerNotice`, TasksView.swift:221-236): above
+                            // everything else and outside the filter, since no Task will
+                            // fire until it is back.
+                            schedulerStallAge?.let { age ->
+                                item {
+                                    SchedulerStallNotice(ageSeconds = age)
+                                }
+                            }
                             item {
                                 RunningTasksCard(
                                     count = state.crons.count { job ->
@@ -784,6 +794,42 @@ private fun PanelHeaderIconAction(
             contentDescription = label,
             modifier = Modifier.size(20.dp),
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+        )
+    }
+}
+
+/**
+ * One line when a Hermes host's scheduler has stopped ticking (iOS `schedulerNotice`,
+ * `TasksView.swift:221-236`): an orange warning triangle and the catalogue sentence with the
+ * stall duration, above everything else on the Tasks screen and outside the filter.
+ */
+@Composable
+private fun SchedulerStallNotice(ageSeconds: Double) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hermexGlass(
+                shape = HermexGlassShape,
+                castsShadow = false,
+                surfaceLevel = HermexSurfaceLevel.Raised,
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("scheduler_stall_notice"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "⚠",
+            color = Color(0xFFFF9500),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            localizedString(
+                "Scheduled Tasks aren't running. The host's scheduler hasn't checked in for %@.",
+                schedulerStallDurationText(ageSeconds),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = PanelPrimaryText,
         )
     }
 }
