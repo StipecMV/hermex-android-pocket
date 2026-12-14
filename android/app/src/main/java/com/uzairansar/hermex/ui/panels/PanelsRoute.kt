@@ -818,10 +818,11 @@ private fun SchedulerStallNotice(ageSeconds: Double) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "⚠",
-            color = Color(0xFFFF9500),
-            style = MaterialTheme.typography.bodyMedium,
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_exclamation_triangle),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            colorFilter = ColorFilter.tint(Color(0xFFFF9500)),
         )
         Text(
             localizedString(
