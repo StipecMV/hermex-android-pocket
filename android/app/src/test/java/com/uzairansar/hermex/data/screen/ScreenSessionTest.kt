@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -559,6 +560,58 @@ class ScreenSessionTest {
         runCurrent()
 
         assertFalse(session.canRemovePlugin)
+    }
+
+    /**
+     * iOS `testInputOnlyGoesOutWhileHoldingAndModifiersWrapTheNextKey` (#306): a watcher sends no
+     * input, a latched modifier wraps the next key, and typing sends the letter's keysym.
+     */
+    @Test
+    fun inputOnlyGoesOutWhileHoldingAndModifiersWrapTheNextKey() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        val socket = calls.sockets.single()
+        socket.feed(rfbHandshake(width = 2, height = 1))
+        socket.feed(rfbRawUpdate(width = 2, height = 1, pixels = intArrayOf(RED, GREEN)))
+        runCurrent()
+        assertEquals(ScreenSession.Control.Bot, session.control.value)
+
+        fun inputFrames(): List<Byte> = socket.sent
+            .filter { it.isNotEmpty() && (it[0] == 4.toByte() || it[0] == 5.toByte()) }
+            .flatMap { it.toList() }
+
+        session.press(ScreenKey.Escape)
+        session.click(1, 0, RfbButton.Left)
+        runCurrent()
+        assertTrue("a watcher sends no input", inputFrames().isEmpty())
+
+        session.takeOver()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        session.toggleModifier(ScreenKey.Control)
+        session.press(ScreenKey(0x63))
+        runCurrent()
+        val afterChord = inputFrames()
+        assertArrayEquals(
+            RfbInputMessage.key(ScreenKey.Control, down = true) +
+                RfbInputMessage.key(ScreenKey(0x63), down = true) +
+                RfbInputMessage.key(ScreenKey(0x63), down = false) +
+                RfbInputMessage.key(ScreenKey.Control, down = false),
+            afterChord.toByteArray(),
+        )
+        assertTrue("the modifier is spent by the key it wrapped", session.latchedModifiers.value.isEmpty())
+
+        session.type("é")
+        runCurrent()
+        assertArrayEquals(
+            RfbInputMessage.key(ScreenKey(0xE9), down = true) +
+                RfbInputMessage.key(ScreenKey(0xE9), down = false),
+            inputFrames().drop(afterChord.size).toByteArray(),
+        )
+        session.leave()
     }
 
     private fun TestScope.newSession(
