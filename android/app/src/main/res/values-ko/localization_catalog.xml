@@ -2498,6 +2498,7 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"게이트웨이를 재시작할까요?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Hermes를 재시작하는 중…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"게이트웨이 다시 시작 중…"</string>
+    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"결과"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"결과를 사용할 수 없습니다."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"재개"</string>

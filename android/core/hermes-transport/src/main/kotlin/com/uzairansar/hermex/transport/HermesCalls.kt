@@ -397,6 +397,37 @@ object HermesCalls {
         fenceWith(buildJsonObject { put("session_id", sessionId) }, fence)
 
     /**
+     * `/rollback` in a Hermes chat (iOS `HermesCall.rollbackList`, `HermesCall.swift:176`, #1728):
+     * the runtime's checkpoints, newest first, as `{enabled, checkpoints: [{hash, timestamp,
+     * message}]}`. A host that takes none answers `enabled: false`.
+     */
+    fun rollbackList(sessionId: String): JsonObject =
+        buildJsonObject { put("session_id", sessionId) }
+
+    /**
+     * What changed since the checkpoint `hash`: `{stat, diff}`, the diff cut at 4000 characters.
+     * A hash the host doesn't hold answers empty, so the caller sends one `rollbackList` named.
+     */
+    fun rollbackDiff(sessionId: String, hash: String): JsonObject =
+        buildJsonObject {
+            put("session_id", sessionId)
+            put("hash", hash)
+        }
+
+    /**
+     * Restores `filePath` alone, or else the whole tree keeping the user's own edits, to the
+     * checkpoint `hash`: `{success, restored_to?, restored_files?, skipped_user_edits?,
+     * history_removed?, error?}`. A whole-tree restore is refused while a turn runs (4009, or a
+     * Webapp's 4001 `session_busy`) and may rewind the newest turn. Sent once.
+     */
+    fun rollbackRestore(sessionId: String, hash: String, filePath: String? = null): JsonObject =
+        buildJsonObject {
+            put("session_id", sessionId)
+            put("hash", hash)
+            if (filePath != null) put("file_path", filePath)
+        }
+
+    /**
      * `prompt.resolve_unknown`: the acknowledgement a lost turn's Discard sends, naming its
      * admission and carrying the generation the host lost it under (iOS
      * `HermesCall.promptResolveUnknown`, `HermesCall.swift:751-752`). The prompts queued behind

@@ -383143,6 +383143,16 @@
           }
         }
       }
+    },
+    "Restore checkpoint %@?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore checkpoint %@?"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

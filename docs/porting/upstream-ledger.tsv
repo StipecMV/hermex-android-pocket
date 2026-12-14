@@ -2,7 +2,7 @@ sha	date	kind	area	status	message
 2a510fec	2026-11-17	chore	release	todo	chore(release): close out Hermex 2.2 (#1764)
 b55d8a22	2026-11-17	chore	scripts	todo	chore(scripts): stop test-sim passing when an --only selection ran no tests (#1763)
 8091a5c5	2026-11-17	feat	chat	port-topic	"feat(chat): show ""Compacting context"" while the host compacts (#1761)"
-b1da6b40	2026-11-17	fix	chat	blocked-transport	fix(chat): route /rollback to the rollback calls so a Webapp host stops refusing it (#1760)
+b1da6b40	2026-11-17	fix	chat	done	fix(chat): route /rollback to the rollback calls so a Webapp host stops refusing it (#1760)
 c8efb4da	2026-11-17	fix	chat	blocked-transport	fix(chat): answer the host's theme requests instead of stalling the turn (#1759)
 ba40fcbc	2026-11-16	feat	app	port-topic	feat(app): report whether each Hermes server is a Webapp or a dashboard (#1725)
 baae0dd9	2026-11-16	docs	agents	todo	docs(agents): correct the describe RPC and plugin RPC notes for a gateway's Webapp (#1758)

@@ -2498,6 +2498,7 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"Ağ geçidi yeniden başlatılsın mı?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Hermes yeniden başlatılıyor…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"Ağ geçidi yeniden başlatılıyor…"</string>
+    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"Sonuç"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"Sonuç kullanılamıyor."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"Devam et"</string>
