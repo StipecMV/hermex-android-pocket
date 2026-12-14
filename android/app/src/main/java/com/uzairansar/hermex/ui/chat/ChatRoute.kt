@@ -1439,27 +1439,47 @@ fun ChatRoute(
 
     editDiscardContext?.let { context ->
         DiscardLaterMessagesDialog(
-            message = "Editing this message will discard ${transcriptMessagesAfter(context)} later messages.",
-            confirmLabel = "Discard & Edit",
-            onDismiss = {
+            "Editing this message will discard ${transcriptMessagesAfter(context)} later messages.",
+            "Discard & Edit",
+            {
                 editDiscardContext = null
                 editMessageDraft = ""
             },
-            onConfirm = {
-                editDiscardContext = null
-                editingMessageContext = context
-            },
-        )
+        ) {
+            editDiscardContext = null
+            editingMessageContext = context
+        }
     }
 
     regenerateDiscardContext?.let { context ->
         DiscardLaterMessagesDialog(
-            message = "Regenerating this response will discard ${transcriptMessagesAfter(context)} later messages.",
-            confirmLabel = "Discard & Regenerate",
-            onDismiss = { regenerateDiscardContext = null },
-            onConfirm = {
-                regenerateDiscardContext = null
-                viewModel.regenerateAssistantResponse(context)
+            "Regenerating this response will discard ${transcriptMessagesAfter(context)} later messages.",
+            "Discard & Regenerate",
+            { regenerateDiscardContext = null },
+        ) {
+            regenerateDiscardContext = null
+            viewModel.regenerateAssistantResponse(context)
+        }
+    }
+
+    // A `/rollback N [file]` restore waits for confirmation (iOS #1728): the checkpoint by its
+    // time and message, and what the restore overwrites.
+    state.pendingHermesRollback?.let { request ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelHermesRollback() },
+            title = {
+                Text(localizedStringFormat("Restore checkpoint %@?", request.checkpoint.number.toString()))
+            },
+            text = { Text(HermesRollbackNotices.confirmationMessage(request)) },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelHermesRollback() }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmHermesRollback(request) }) {
+                    Text(localizedString("Restore"), color = MaterialTheme.colorScheme.error)
+                }
             },
         )
     }
@@ -2481,6 +2501,7 @@ private fun ComposerSurface(
     val canSend = ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) &&
         (!state.isViewingCachedData || (offersWaitingSend && state.draft.isNotBlank() && state.pendingAttachments.isEmpty())) &&
         !state.isRunningSessionAction &&
+        !state.isRollingBack &&
         !state.isUploadingAttachment &&
         !state.isRecordingVoiceNote &&
         !state.isTranscribingVoiceNote

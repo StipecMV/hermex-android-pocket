@@ -48,6 +48,15 @@ object HermesMethod {
      */
     const val ProjectsTree = "projects.tree"
 
+    /**
+     * `/rollback` in a Hermes chat (iOS `HermesCall.rollback*`, `HermesCall.swift:176`, #1728):
+     * the runtime's file checkpoints in `{session_id}` out `{enabled, checkpoints}`, a named
+     * checkpoint's `{stat, diff}` by hash, and a restore by hash — sent once, never the number.
+     */
+    const val RollbackList = "rollback.list"
+    const val RollbackDiff = "rollback.diff"
+    const val RollbackRestore = "rollback.restore"
+
     const val SessionControl = "session.control"
     const val SessionControlRead = "session.control.read"
 

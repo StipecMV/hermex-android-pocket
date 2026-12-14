@@ -2144,6 +2144,7 @@ internal object AndroidLocalizationCatalog {
         "Restart the gateway?" to R.string.l10n_c7bcd8fa0ff538bd,
         "Restarting Hermes…" to R.string.l10n_98cb2f95a6a98ac7,
         "Restarting the gateway…" to R.string.l10n_4a099a3947ccc518,
+        "Restore checkpoint %@?" to R.string.l10n_ecf3b82559b03853,
         "Result" to R.string.l10n_5faa59d4bc375604,
         "Result unavailable." to R.string.l10n_c53f57c8adb38f2c,
         "Resume" to R.string.l10n_b3bd0b5a70497bec,
@@ -3451,7 +3452,7 @@ internal object AndroidLocalizationCatalog {
         "searched %lld times" to R.plurals.l10n_3aee277e03333623,
     )
 
-    const val sourceEntryCount: Int = 3269
+    const val sourceEntryCount: Int = 3270
     val entryCount: Int = resourcesByEnglishText.size
 
     @StringRes

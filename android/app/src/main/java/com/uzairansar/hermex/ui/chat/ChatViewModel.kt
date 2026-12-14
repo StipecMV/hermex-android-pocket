@@ -52,6 +52,7 @@ import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
 import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.ui.bots.text
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesFence
 import com.uzairansar.hermex.transport.HermesMethod
@@ -398,6 +399,13 @@ data class ChatUiState(
     val hostSessionId: String? = null,
     /** The profile the host session resumed on, which a prompt's fence names (iOS `target.profile`). */
     val hostSessionProfile: String? = null,
+    /**
+     * A `/rollback` restore waiting for the user to confirm it (iOS `pendingHermesRollback`,
+     * #1728): the checkpoint the list named, and the one file, if any.
+     */
+    val pendingHermesRollback: HermesRollbackRequest? = null,
+    /** True while a whole-tree `/rollback` restore is out, so Send waits (iOS `isUndoingExchange`). */
+    val isRollingBack: Boolean = false,
     /**
      * The note the host's withdrawn request left at the transcript's end (iOS
      * `BotRequestWithdrawalNote`). Nil while no card was withdrawn.
@@ -2790,6 +2798,196 @@ class ChatViewModel internal constructor(
         }
     }
 
+    // MARK: Hermes rollback (#1728)
+
+    /**
+     * `/rollback` in a Hermes chat (iOS `rollbackFromSlashCommand`, `ChatViewModel.swift`, #1728):
+     * lists the host's checkpoints, shows one's diff, or asks before restoring from one
+     * (`pendingHermesRollback`). A diff or restore reads the list first and sends the hash of
+     * the checkpoint the number names now — every restore adds a "pre-rollback" checkpoint,
+     * which shifts the numbers. An unknown number or hash is refused on the phone, because a
+     * host answers an unknown hash with an empty diff rather than an error. Falls through to
+     * the normal submit on a chat with no host session attached, where the server's own
+     * `/rollback` runs.
+     */
+    fun rollbackFromSlashCommand(args: String) {
+        val state = _state.value
+        val hostSessionId = state.hostSessionId ?: run {
+            // No host session on this chat: the command is the server's own, submitted as text.
+            viewModelScope.launch { submitMessage("/rollback ${args}".trim(), state) }
+            return
+        }
+        val command = HermesRollbackCommand.parse(args)
+        if (command == null) {
+            val message = "Usage: /rollback [diff N | N [file]]"
+            _state.update { it.copy(draft = "", error = message) }
+            appendLocalAssistant(message)
+            return
+        }
+        // A whole-tree restore can rewind the newest turn (#1127 decision 3): bot chats refuse
+        // it, and while a turn runs the host refuses it too. The bot-chat policy on this side is
+        // the canonical host session (iOS `slash.policy == .botChat`, `ChatViewModel.swift:8491`).
+        if (command is HermesRollbackCommand.Restore && command.filePath == null) {
+            if (state.isHostSessionCanonical) {
+                val message = "A bot’s chat can’t be rewound."
+                _state.update { it.copy(draft = "", error = message) }
+                appendLocalAssistant(message)
+                return
+            }
+            if (state.isStreaming) {
+                _state.update { it.copy(error = "Wait for the current reply to finish.") }
+                return
+            }
+        }
+        _state.update { it.copy(draft = "", error = null, notice = null) }
+        viewModelScope.launch {
+            _state.update { it.copy(isRunningSessionAction = true) }
+            val checkpoints = when (val reply = repository.callHostSocket(
+                HermesMethod.RollbackList,
+                HermesCalls.rollbackList(hostSessionId),
+            )) {
+                is HostCallReply.Replied -> HermesCheckpoint.list(reply.result)
+                is HostCallReply.Refused -> {
+                    val message = HermesRollbackFailure.message(reply.code, reply.reason, reply.detail)
+                    _state.update { it.copy(isRunningSessionAction = false, error = message) }
+                    return@launch
+                }
+                HostCallReply.Uncertain -> {
+                    _state.update {
+                        it.copy(
+                            isRunningSessionAction = false,
+                            error = "Reconnect to the server to run /rollback.",
+                        )
+                    }
+                    return@launch
+                }
+            }
+            _state.update { it.copy(isRunningSessionAction = false) }
+            if (checkpoints == null) {
+                appendLocalAssistant("Checkpoints are off on this Hermes host.")
+                return@launch
+            }
+            when (command) {
+                HermesRollbackCommand.List -> appendLocalAssistant(
+                    HermesRollbackNotices.checkpointList(checkpoints),
+                )
+
+                is HermesRollbackCommand.Diff -> {
+                    val checkpoint = HermesCheckpoint.named(command.ref, checkpoints)
+                    if (checkpoint == null) {
+                        _state.update {
+                            it.copy(error = "There’s no checkpoint ${command.ref}. Run /rollback to see the list.")
+                        }
+                        return@launch
+                    }
+                    _state.update { it.copy(isRunningSessionAction = true) }
+                    when (val reply = repository.callHostSocket(
+                        HermesMethod.RollbackDiff,
+                        HermesCalls.rollbackDiff(hostSessionId, checkpoint.hash),
+                    )) {
+                        is HostCallReply.Replied -> {
+                            val stat = reply.result.text("stat").orEmpty()
+                            val diff = reply.result.text("diff").orEmpty()
+                            _state.update { it.copy(isRunningSessionAction = false) }
+                            appendLocalAssistant(HermesRollbackNotices.checkpointDiff(stat, diff))
+                        }
+                        is HostCallReply.Refused -> _state.update {
+                            it.copy(
+                                isRunningSessionAction = false,
+                                error = HermesRollbackFailure.message(reply.code, reply.reason, reply.detail),
+                            )
+                        }
+                        HostCallReply.Uncertain -> _state.update {
+                            it.copy(isRunningSessionAction = false, error = "Reconnect to the server to run /rollback.")
+                        }
+                    }
+                }
+
+                is HermesRollbackCommand.Restore -> {
+                    val checkpoint = HermesCheckpoint.named(command.ref, checkpoints)
+                    if (checkpoint == null) {
+                        _state.update {
+                            it.copy(error = "There’s no checkpoint ${command.ref}. Run /rollback to see the list.")
+                        }
+                        return@launch
+                    }
+                    _state.update {
+                        it.copy(pendingHermesRollback = HermesRollbackRequest(checkpoint, command.filePath))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Cancels the pending `/rollback` restore question; nothing is restored (iOS #1728). */
+    fun cancelHermesRollback() {
+        _state.update { it.copy(pendingHermesRollback = null) }
+    }
+
+    /**
+     * Sends the `/rollback` restore the user confirmed, by the checkpoint's hash (iOS
+     * `confirmHermesRollback`, `ChatViewModel.swift`, #1728). Its command already left the
+     * composer. A whole-tree restore holds Send while it is out and, when it rewound the
+     * newest turn, re-reads the transcript so the rewound rows are gone.
+     */
+    fun confirmHermesRollback(request: HermesRollbackRequest) {
+        val hostSessionId = _state.value.hostSessionId ?: return
+        val wholeTree = request.filePath == null
+        _state.update { it.copy(pendingHermesRollback = null, error = null, notice = null) }
+        if (wholeTree && _state.value.isStreaming) {
+            _state.update { it.copy(error = "Wait for the current reply to finish.") }
+            return
+        }
+        if (wholeTree && _state.value.isRollingBack) {
+            _state.update { it.copy(error = "Wait for the current reply to finish.") }
+            return
+        }
+        viewModelScope.launch {
+            if (wholeTree) _state.update { it.copy(isRollingBack = true, isRunningSessionAction = true) }
+            val reply = repository.callHostSocket(
+                HermesMethod.RollbackRestore,
+                HermesCalls.rollbackRestore(hostSessionId, request.checkpoint.hash, request.filePath),
+            )
+            when (reply) {
+                is HostCallReply.Replied -> {
+                    val outcome = HermesRollbackOutcome.fromReply(reply.result)
+                    if (outcome.success) {
+                        _state.update { it.copy(isRunningSessionAction = false) }
+                        appendLocalAssistant(HermesRollbackNotices.rollbackNotice(outcome, request))
+                        if (wholeTree && outcome.historyRemoved > 0) {
+                            // The host rewound the newest turn: re-read so those rows leave.
+                            load()
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                isRunningSessionAction = false,
+                                error = outcome.error ?: "Hermes couldn’t restore this checkpoint.",
+                            )
+                        }
+                    }
+                }
+                is HostCallReply.Refused -> _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        error = HermesRollbackFailure.message(reply.code, reply.reason, reply.detail),
+                    )
+                }
+                HostCallReply.Uncertain -> _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        error = if (wholeTree) {
+                            "Hermes did not confirm /rollback. Check before running it again."
+                        } else {
+                            "Reconnect to the server to run /rollback."
+                        },
+                    )
+                }
+            }
+            if (wholeTree) _state.update { it.copy(isRollingBack = false) }
+        }
+    }
+
     fun retryLastTurn() {
         if (_state.value.isStreaming) {
             _state.update { it.copy(error = "Wait for the current response to finish before retrying.") }
@@ -3531,6 +3729,7 @@ class ChatViewModel internal constructor(
             "personality" -> setPersonalityFromSlashCommand(args)
             "reasoning" -> switchReasoning(args)
             "workspace" -> switchWorkspace(args)
+            "rollback" -> rollbackFromSlashCommand(args)
             "status" -> appendLocalAssistant(statusText())
             else -> {
                 when {
@@ -5679,6 +5878,7 @@ private fun File.isInside(directory: File): Boolean {
             "compress",
             "compact",
             "undo",
+            "rollback",
             "retry",
             "status",
         )
