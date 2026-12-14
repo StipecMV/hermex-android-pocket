@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The system trust store plus the CAs the user installed (#435): a self-hosted Hermes dashboard
+  behind a private CA (Caddy's Local Authority for dashboard.richtar.bratislava) is trusted on iOS
+  once the user enables full trust for that root; Android ignores user-installed CAs for an app
+  unless this config names them. Cleartext stays as the manifest had it — the app's own
+  `requireAllowedServerTransport` keeps plain HTTP to private-network and Tailscale hosts only.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

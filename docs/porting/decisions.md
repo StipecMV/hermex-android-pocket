@@ -1440,3 +1440,16 @@ survives the journal.
 **Scope that is deliberately not here.** Avatar PNG rendering, the Provider limits widget (#1515, separate follow-up) and iOS's held-tap reset when switching to another server are not in this slice.
 
 **Test.** `BotWidgetTest` (12): digest, url round-trip and unreadable links, equal Profile names on two servers, removal drops only that server, empty roster drops the server, sort/cap/no-reload, 16-server cap, slot counts, slot resolution (chosen/unavailable/empty), snapshot read fallbacks, neutral server title.
+
+### F8: user-installed CAs are trusted (private-CA dashboards) (issue #435)
+
+iOS's `URLSession` trusts a root CA the user installed and enabled for full trust; the Android port names user
+anchors in `res/xml/network_security_config.xml` so a dashboard behind a private CA (Caddy Local Authority,
+`dashboard.richtar.bratislava`) connects the same way, instead of failing with `CertPathValidatorException: Trust
+anchor for certification path not found`. `base-config cleartextTrafficPermitted="true"` keeps the manifest's
+`usesCleartextTraffic` (a network security config overrides that attribute on API 24+); the app's own
+`requireAllowedServerTransport` still limits plain HTTP to private-network and Tailscale hosts.
+
+**Test.** `PrivateCaTrustConfigTest` (unit): the manifest names the config, the config trusts `system`
+and `user`, cleartext stays allowed; `PrivateCaTrustTest` (androidTest) parses the packaged resource
+on a device for the same anchors and the cleartext setting.
