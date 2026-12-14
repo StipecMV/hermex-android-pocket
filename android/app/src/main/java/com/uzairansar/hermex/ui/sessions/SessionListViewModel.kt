@@ -23,6 +23,8 @@ import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotRooms
+import com.uzairansar.hermex.data.repository.HermesProjectLanes
+import com.uzairansar.hermex.data.repository.hermesNewSessionFolder
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
@@ -107,7 +109,15 @@ enum class SessionOpenDestination {
 }
 
 internal sealed interface SessionListEvent {
-    data class OpenSession(val sessionId: String, val destination: SessionOpenDestination) : SessionListEvent
+    /**
+     * Opens a session's chat. [startingFolder] is the lane folder a just-created session
+     * starts in (#1683): null for a stored session, which keys its draft by its own id.
+     */
+    data class OpenSession(
+        val sessionId: String,
+        val destination: SessionOpenDestination,
+        val startingFolder: String? = null,
+    ) : SessionListEvent
     data class ExportReady(val file: SessionExportFile) : SessionListEvent
 }
 
@@ -174,6 +184,12 @@ data class SessionListUiState(
     val archivedCount: Int? = null,
     val profileOptions: List<ProfileSummary> = emptyList(),
     val activeProfileName: String? = null,
+    /**
+     * Whether the list shows every Profile's sessions at once (iOS `hermesShowsAllProfiles`):
+     * the lanes still in state are the last Profile's, shown without a lane, so a New Session
+     * must not inherit their folders.
+     */
+    val showsAllProfiles: Boolean = false,
     val isSingleProfileMode: Boolean = false,
     val isLoadingProfiles: Boolean = false,
     val isSwitchingProfile: Boolean = false,
@@ -410,6 +426,12 @@ class SessionListViewModel(
      */
     private val botRooms: BotRooms? = null,
     /**
+     * The host's project lanes (#1052): `projects.tree` for the active Profile, read beside the
+     * list so New Session can start in the selected lane's folder (#1671, #1683). Null on a
+     * server with no `/api/ws` gateway, where a REST project carries no folder at all.
+     */
+    private val projectLanes: HermesProjectLanes? = null,
+    /**
      * What the Add Server probe classified this server as (#252): a Hermes dashboard gets the
      * per-Profile `/api/sessions/search` with FTS snippets, a webui the legacy content search.
      * False for an unclassified record, which keeps the webui path it has always taken.
@@ -430,6 +452,7 @@ class SessionListViewModel(
     private var profilesJob: Job? = null
     private var attentionJob: Job? = null
     private var botRoomsJob: Job? = null
+    private var projectLanesJob: Job? = null
     private var archiveUndoJob: Job? = null
     /** The archive toast's Undo window; [SessionListUiState.archiveUndo] mirrors it. */
     private val archiveUndoWindow = SessionArchiveUndoWindow()
@@ -763,6 +786,7 @@ class SessionListViewModel(
                         refreshBotChats()
                         refreshBotRooms()
                     }
+                    refreshProjectLanes()
                 }
                 .onFailure { error ->
                     if (error is CancellationException || generation != profilesGeneration) return@onFailure
@@ -839,6 +863,25 @@ class SessionListViewModel(
                     botRoomCapabilities = read.capabilities,
                 )
             }
+        }
+    }
+
+    /**
+     * Reads the active Profile's project lanes over the host socket (#1052) and replaces the
+     * REST projects with them, so each lane carries its host folder. Runs beside the profiles
+     * read, as iOS reads its lanes when the list opens. A read that never landed keeps the
+     * projects already on screen — a failed lane read must not blank the lanes, and without
+     * folders New Session simply starts in the Profile's default folder.
+     */
+    fun refreshProjectLanes() {
+        val source = projectLanes ?: return
+        val profile = _state.value.activeProfileName?.takeIf { it.isNotBlank() } ?: return
+        projectLanesJob?.cancel()
+        projectLanesJob = viewModelScope.launch {
+            val tree = runSuspendCatching { source.read(profile) }.getOrNull() ?: return@launch
+            // A newer profile switch replaced the lanes this read started for; drop the stale one.
+            if (_state.value.activeProfileName != profile) return@launch
+            _state.update { it.copy(projects = tree.projects) }
         }
     }
 
@@ -1005,6 +1048,18 @@ class SessionListViewModel(
         if (_state.value.isMutating || _state.value.isSwitchingProfile) return
         invalidateSessionOpening()
         _state.update { it.copy(isMutating = true, error = null, notice = null) }
+        // New Session starts in the selected lane's folder (#1671), and its unsent draft keys
+        // by that folder (#1683). Shortcuts, shares and voice open their own chats and never
+        // inherit the lane, as on webui.
+        val startingFolder = if (destination == SessionOpenDestination.Chat) {
+            hermesNewSessionFolder(
+                projects = _state.value.projects,
+                laneId = _state.value.selectedProjectId,
+                showsAllProfiles = _state.value.showsAllProfiles,
+            )
+        } else {
+            null
+        }
         viewModelScope.launch {
             runSuspendCatching { repository.createSession(profile) }
                 .onSuccess { response ->
@@ -1024,7 +1079,7 @@ class SessionListViewModel(
                     } else {
                         _state.update { it.copy(isMutating = false, notice = "Session created.") }
                         refresh(clearNotice = false)
-                        eventChannel.send(SessionListEvent.OpenSession(id, destination))
+                        eventChannel.send(SessionListEvent.OpenSession(id, destination, startingFolder))
                     }
                 }
                 .onFailure { error -> _state.update { it.copy(isMutating = false, error = error.message ?: "Could not create session.") } }

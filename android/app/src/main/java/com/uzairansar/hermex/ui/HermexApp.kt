@@ -338,6 +338,9 @@ fun HermexApp(
                     var selectedAutoStartsVoice by rememberSaveable(activeServerKey, initiallyOpenSessionId, initiallyAutoStartsVoice) {
                         mutableStateOf(initiallyAutoStartsVoice)
                     }
+                    var selectedStartingFolder by rememberSaveable(activeServerKey) {
+                        mutableStateOf<String?>(null)
+                    }
                     LaunchedEffect(usesRegularWidthLayout, initiallyOpenSessionId) {
                         if (!usesRegularWidthLayout && initiallyOpenSessionId != null) {
                             val suffix = when {
@@ -352,6 +355,13 @@ fun HermexApp(
                         selectedSessionId = sessionId
                         selectedConsumesShare = consumeShare
                         selectedAutoStartsVoice = autoStartVoice
+                        selectedStartingFolder = null
+                    }
+                    val selectSessionWithFolder: (String, String?, Boolean, Boolean) -> Unit = { sessionId, startingFolder, consumeShare, autoStartVoice ->
+                        selectedSessionId = sessionId
+                        selectedStartingFolder = startingFolder
+                        selectedConsumesShare = consumeShare
+                        selectedAutoStartsVoice = autoStartVoice
                     }
                     val sessionList: @Composable () -> Unit = {
                         SessionListRoute(
@@ -362,17 +372,17 @@ fun HermexApp(
                             shortcutProfile = entry.arguments?.getString("shortcutProfile"),
                             initialArchived = entry.arguments?.getBoolean("showArchived") == true,
                             selectedSessionId = selectedSessionId.takeIf { usesRegularWidthLayout },
-                            onOpenChat = { sessionId ->
-                                if (usesRegularWidthLayout) selectSession(sessionId, false, false)
-                                else navController.navigateSingleTop("chat/$sessionId")
+                            onOpenChat = { sessionId, startingFolder ->
+                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, false, false)
+                                else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}${startingFolderQuery(startingFolder)}")
                             },
-                            onOpenVoiceChat = { sessionId ->
-                                if (usesRegularWidthLayout) selectSession(sessionId, false, true)
-                                else navController.navigateSingleTop("chat/$sessionId?autoStartVoice=true")
+                            onOpenVoiceChat = { sessionId, startingFolder ->
+                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, false, true)
+                                else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}?autoStartVoice=true${startingFolderQuery(startingFolder)}")
                             },
-                            onOpenSharedDraft = { sessionId ->
-                                if (usesRegularWidthLayout) selectSession(sessionId, true, false)
-                                else navController.navigateSingleTop("chat/$sessionId?consumeShare=true")
+                            onOpenSharedDraft = { sessionId, startingFolder ->
+                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, true, false)
+                                else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}?consumeShare=true${startingFolderQuery(startingFolder)}")
                             },
                             onOpenPanels = { navController.navigateSingleTop("panels") },
                             onOpenPanel = { section -> navController.navigateSingleTop("panels?section=$section") },
@@ -416,6 +426,7 @@ fun HermexApp(
                                         sharedDraftStore = container.sharedDraftStore,
                                         consumeSharedDraft = selectedConsumesShare,
                                         autoStartVoice = selectedAutoStartsVoice,
+                                        startingFolder = selectedStartingFolder,
                                         pushSessionFor = pushSessionFor,
                                         onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
                                         onBack = { selectedSessionId = null },
@@ -436,7 +447,7 @@ fun HermexApp(
                     }
                 }
                 composable(
-                    route = "chat/{sessionId}?consumeShare={consumeShare}&autoStartVoice={autoStartVoice}",
+                    route = "chat/{sessionId}?consumeShare={consumeShare}&autoStartVoice={autoStartVoice}&startingFolder={startingFolder}",
                     arguments = listOf(
                         navArgument("sessionId") { type = NavType.StringType },
                         navArgument("consumeShare") {
@@ -446,6 +457,10 @@ fun HermexApp(
                         navArgument("autoStartVoice") {
                             type = NavType.BoolType
                             defaultValue = false
+                        },
+                        navArgument("startingFolder") {
+                            type = NavType.StringType
+                            defaultValue = ""
                         },
                     ),
                 ) { entry ->
@@ -465,6 +480,7 @@ fun HermexApp(
                             sharedDraftStore = container.sharedDraftStore,
                             consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
+                            startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
                             pushSessionFor = pushSessionFor,
                             onOpenChat = { sessionId -> navController.navigateSingleTop("chat/$sessionId") },
                             onBack = { navController.popBackStack() },
@@ -810,6 +826,14 @@ private fun androidx.navigation.NavHostController.navigateSingleTop(route: Strin
         restoreState = true
     }
 }
+
+/**
+ * The `startingFolder` query for a chat route (#1683): the lane folder a fresh session starts
+ * in, URL-encoded because a host path carries `/`, spaces and `?`. Absent when there is none,
+ * so an ordinary open keeps today's route.
+ */
+private fun startingFolderQuery(startingFolder: String?): String =
+    if (startingFolder.isNullOrEmpty()) "" else "&startingFolder=${Uri.encode(startingFolder)}"
 
 internal fun Intent.hermexRoute(): String? {
     val uri = data ?: return null

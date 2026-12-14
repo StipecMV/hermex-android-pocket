@@ -168,9 +168,13 @@ fun SessionListRoute(
     shortcutProfile: String? = null,
     initialArchived: Boolean = false,
     selectedSessionId: String? = null,
-    onOpenChat: (String) -> Unit,
-    onOpenVoiceChat: (String) -> Unit,
-    onOpenSharedDraft: (String) -> Unit,
+    /**
+     * Opens a chat, threading the lane folder a fresh session starts in (#1683) beside the
+     * other per-open flags, so the chat's draft keys by the folder it was opened from.
+     */
+    onOpenChat: (String, String?) -> Unit,
+    onOpenVoiceChat: (String, String?) -> Unit,
+    onOpenSharedDraft: (String, String?) -> Unit,
     onOpenPanels: () -> Unit,
     onOpenPanel: (String) -> Unit = { onOpenPanels() },
     onOpenKanban: () -> Unit,
@@ -196,6 +200,7 @@ fun SessionListRoute(
                     serverId = loggedIn.server.toString(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
                     botRooms = container.botRooms(loggedIn.server),
+                    projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
@@ -210,6 +215,7 @@ fun SessionListRoute(
                     savedStateHandle = extras.createSavedStateHandle(),
                     botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
                     botRooms = container.botRooms(loggedIn.server),
+                    projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                 ) as T
             }
@@ -415,9 +421,9 @@ fun SessionListRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is SessionListEvent.OpenSession -> when (event.destination) {
-                    SessionOpenDestination.Chat -> latestOnOpenChat(event.sessionId)
-                    SessionOpenDestination.VoiceChat -> latestOnOpenVoiceChat(event.sessionId)
-                    SessionOpenDestination.SharedDraft -> latestOnOpenSharedDraft(event.sessionId)
+                    SessionOpenDestination.Chat -> latestOnOpenChat(event.sessionId, event.startingFolder)
+                    SessionOpenDestination.VoiceChat -> latestOnOpenVoiceChat(event.sessionId, event.startingFolder)
+                    SessionOpenDestination.SharedDraft -> latestOnOpenSharedDraft(event.sessionId, event.startingFolder)
                 }
                 is SessionListEvent.ExportReady -> {
                     shareSessionExport(latestContext, event.file)
@@ -2461,7 +2467,7 @@ private fun MiniBadge(
 private fun SessionDialogs(
     state: SessionListUiState,
     viewModel: SessionListViewModel,
-    onOpenChat: (String) -> Unit,
+    onOpenChat: (String, String?) -> Unit,
 ) {
     state.renameSession?.let {
         AlertDialog(

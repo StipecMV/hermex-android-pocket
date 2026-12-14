@@ -14,7 +14,7 @@ e02a9ff0	2026-11-16	fix	bots	port-1to1	fix(bots): clear a deleted archived Bot C
 bbaeef1b	2026-11-16	feat	workspace	port-topic	feat(workspace): show HTML files rendered, and open linked reports instead of source (#1714)
 255a3c06	2026-11-16	fix	tests	port-1to1	fix(tests): stop the usage report test failing now that its fixed week has passed (#1715)
 9b55fa34	2026-11-15	chore	release	todo	chore(release): Hermex 2.2 changelog (#1711)
-8638ab9d	2026-11-15	fix	chat	todo	fix(chat): keep a separate unsent New Session draft per project folder (#1709)
+8638ab9d	2026-11-15	fix	chat	done	fix(chat): keep a separate unsent New Session draft per project folder (#1709)
 6c96d1dd	2026-11-15	fix	chat	skip-platform	fix(chat): keep a reply visible when a delegation delivery follows it (#1708)
 e6b80e3b	2026-11-15	other	-	todo	HTML reports: --muted and --primary-foreground theme variables (#1703)
 7e575711	2026-11-15	fix	onboarding	port-1to1	fix(onboarding): stop Add Server crashing on a Cloudflare Access header name (#1707)
