@@ -41,6 +41,7 @@ import com.uzairansar.hermex.core.model.isConfirmedYoloMutation
 import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.ChatSessionSnapshot
+import com.uzairansar.hermex.data.preferences.AppAppearanceStore
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.ResultState
@@ -649,7 +650,19 @@ class ChatViewModel internal constructor(
      * composer state is stamped with it, so the draft survives under its folder's key.
      */
     private val startingFolder: String? = null,
+    /**
+     * Where `set_theme`'s `theme.apply` writes mode and accent (iOS Settings > Appearance,
+     * #1727). Null keeps the host's theme requests answered without a local change.
+     */
+    private val appearanceStore: AppAppearanceStore? = null,
 ) : ViewModel() {
+
+    /**
+     * The theme requests this chat took to answer, by envelope id, so neither a repeated frame
+     * nor an attach that still lists one answers it twice. Kept across attaches (#1727).
+     */
+    private val themeRequestsTaken: MutableSet<String> = mutableSetOf()
+    private val themeTakenLock = Any()
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state
@@ -906,6 +919,10 @@ class ChatViewModel internal constructor(
      * window that can.
      */
     fun applyHostServerRequest(frame: HermesServerFrame.ServerRequest) {
+        // `set_theme`'s theme requests are answered here instead of joining the card (#1727):
+        // `theme.apply` changes the app's appearance first, as Settings does, and each envelope
+        // id is answered once, live or restored from `open_requests`.
+        if (answersTheme(frame)) return
         val request = BotServerRequest.from(frame) ?: return
         if (request.sessionId != activeHostSessionId) return
         // All four card kinds arrive this way: iOS `HermesCanonicalPrompts.envelope` projects a
@@ -932,6 +949,67 @@ class ChatViewModel internal constructor(
                 serverRequestResolution = it.serverRequestResolution
                     ?.takeIf { resolution -> resolution.requestId == pending.requestId },
                 error = null,
+            )
+        }
+    }
+
+    /**
+     * Answers `set_theme`'s request without a tap (iOS `answersTheme`, #1727): `theme.apply`
+     * changes this app's appearance first, `theme.pick` says to ask in the chat. Each envelope
+     * id is answered once, with no card to check against and nothing shown on failure: a
+     * refusal or a lost reply leaves the host to time the request out. True when [frame] is a
+     * theme request for this chat's session, which is answered here instead of joining the card.
+     */
+    private fun answersTheme(frame: HermesServerFrame.ServerRequest): Boolean {
+        if (frame.method !in HermesThemeRequest.methods) return false
+        if (frame.id.isBlank()) return true
+        val runtime = activeHostSessionId
+        if (frame.params.text("session_id") != runtime) return true
+        val taken = synchronized(themeTakenLock) { themeRequestsTaken.add(frame.id) }
+        if (!taken) return true
+        viewModelScope.launch {
+            val result: JsonObject
+            if (frame.method == "theme.apply") {
+                val change = HermesThemeRequest.apply(frame.params)
+                appearanceStore?.let { store ->
+                    change.themeMode?.let { store.setThemeMode(it) }
+                    when (val accent = change.accent) {
+                        is HermesThemeRequest.Change.Accent.ThemeOwn -> store.setAccentHex(null)
+                        is HermesThemeRequest.Change.Accent.Hex -> store.setAccentHex(accent.hex)
+                        null -> Unit
+                    }
+                }
+                result = buildJsonObject { put("value", change.answer) }
+            } else {
+                result = buildJsonObject { put("said", HermesThemeRequest.said(frame.params)) }
+            }
+            val reply = proxyServerRequestAnswer(frame.id, result)
+            // iOS forgets a `.stale` id so the next attach that lists it answers it. The Android
+            // credential path maps `expired` to AlreadyResolved and keeps the card; a theme
+            // request has no card, so `expired` keeps the id taken — the host already resolved
+            // it, and a second answer changes nothing there.
+            if (reply is ServerRequestReply.Uncertain) {
+                synchronized(themeTakenLock) { themeRequestsTaken.remove(frame.id) }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Answers the theme requests an attach's snapshot still lists (iOS `restore` filtering
+     * through `answersTheme`, #1727): a `theme.pick` raised while the chat was away is answered
+     * on return instead of leaving the session waiting, once per envelope id.
+     */
+    fun applyOpenThemeRequests(rows: kotlinx.serialization.json.JsonElement?) {
+        val list = rows as? kotlinx.serialization.json.JsonArray ?: return
+        for (row in list) {
+            val envelope = row as? JsonObject ?: continue
+            val method = envelope.text("method") ?: continue
+            if (method !in HermesThemeRequest.methods) continue
+            val id = envelope.text("id") ?: continue
+            val params = envelope["params"] as? JsonObject ?: continue
+            answersTheme(
+                HermesServerFrame.ServerRequest(id = id, method = method, params = params),
             )
         }
     }
@@ -1594,7 +1672,10 @@ class ChatViewModel internal constructor(
             // The attach's snapshot is the host's live state, `pending` included: subscribed before
             // opening so the reply's queued and lost admissions are never missed (#235).
             viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                repository.hostSessionAttachSnapshots().collect { snapshot -> applyHostPending(snapshot["pending"]) }
+                repository.hostSessionAttachSnapshots().collect { snapshot ->
+                    applyHostPending(snapshot["pending"])
+                    applyOpenThemeRequests(snapshot["open_requests"])
+                }
             },
             viewModelScope.launch {
                 repository.hostSessionSnapshot.collect { snapshot ->
@@ -2662,7 +2743,7 @@ class ChatViewModel internal constructor(
      * attach snapshot and from `session.info`, so it survives an app kill. A payload without a
      * `pending` array leaves what the chat already shows alone; an empty one clears both rows.
      */
-    private fun applyHostPending(pending: kotlinx.serialization.json.JsonElement?) {
+    fun applyHostPending(pending: kotlinx.serialization.json.JsonElement?) {
         val projection = HermesPendingAdmissions.read(pending) ?: return
         val lost = projection.lostTurn?.let { row ->
             LostTurn(

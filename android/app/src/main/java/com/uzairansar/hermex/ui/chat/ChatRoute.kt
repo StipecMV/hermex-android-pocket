@@ -302,6 +302,7 @@ fun ChatRoute(
                     repository.sendOnHostSocket(method, params)
                 },
                 startingFolder = startingFolder,
+                appearanceStore = localSettingsRepository,
             ) as T
         }
     })

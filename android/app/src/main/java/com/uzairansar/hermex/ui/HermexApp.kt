@@ -88,6 +88,10 @@ fun HermexApp(
     val themeMode by container.localSettingsRepository.themeMode.collectAsStateWithLifecycle(
         initialValue = com.uzairansar.hermex.data.preferences.AppThemeMode.System,
     )
+    /** The app-wide accent pick `set_theme` writes (#1727); null is the theme's own accent. */
+    val accentHex by container.localSettingsRepository.accentHex.collectAsStateWithLifecycle(
+        initialValue = null,
+    )
     val hapticsEnabled by container.localSettingsRepository.hapticsEnabled.collectAsStateWithLifecycle(
         initialValue = true,
     )
@@ -115,7 +119,7 @@ fun HermexApp(
     }
 
     container.secureStorageFailure?.let {
-        HermexTheme(themeMode = themeMode) {
+        HermexTheme(themeMode = themeMode, accentHex = accentHex) {
             SecureStorageRecoveryScreen(onResetSecureStorage)
         }
         return
@@ -145,7 +149,7 @@ fun HermexApp(
     }
 
     if (!restoredSessionValidationComplete) {
-        HermexTheme(themeMode = themeMode) {
+        HermexTheme(themeMode = themeMode, accentHex = accentHex) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(strokeWidth = 2.dp)
             }
@@ -247,7 +251,7 @@ fun HermexApp(
         }
     }
 
-    HermexTheme(themeMode = themeMode) {
+    HermexTheme(themeMode = themeMode, accentHex = accentHex) {
         CompositionLocalProvider(LocalHermexHapticsEnabled provides hapticsEnabled) {
             NavHost(
                 navController = navController,
