@@ -63,6 +63,8 @@ class AuthRepository(
     private val probeClientFactory: (okhttp3.HttpUrl, List<CustomHeader>) -> HermesApiClient = { url, _ -> clientFactory(url) },
     private val cookieJar: PersistentCookieJar,
     private val clearCachedServer: suspend (String) -> Unit = {},
+    /** A forgotten server leaves the Bot widget's snapshot too (`BotWidgetPublisher.remove`). */
+    private val onServerForgotten: (String) -> Unit = {},
     /** Bound on the best-effort server logout (iOS `AuthManager.logoutTimeout`). */
     private val logoutTimeoutMillis: Long = DEFAULT_LOGOUT_TIMEOUT_MILLIS,
 ) {
@@ -415,6 +417,7 @@ class AuthRepository(
                 registry.remove(id)
                 restoreState()
             }
+            account?.urlString?.let(onServerForgotten)
             return
         }
         withContext(NonCancellable + Dispatchers.IO) {
@@ -428,6 +431,7 @@ class AuthRepository(
                 _state.value = restoreState()
             }
         }
+        account?.urlString?.let(onServerForgotten)
         currentCoroutineContext().ensureActive()
     }
 

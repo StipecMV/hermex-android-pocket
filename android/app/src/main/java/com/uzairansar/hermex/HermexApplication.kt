@@ -69,6 +69,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import com.uzairansar.hermex.widget.BotWidgetProvider
+import com.uzairansar.hermex.widget.BotWidgetPublisher
+import com.uzairansar.hermex.widget.BotWidgetSnapshotFile
 
 class HermexApplication : Application() {
     lateinit var container: AppContainer
@@ -166,6 +169,12 @@ class AppContainer(private val application: Application) {
         clearCachedServer = { serverUrl ->
             StreamRecoveryService.clearServer(application, serverUrl)
             cacheOwnership.invalidateAndClear(serverUrl) { database.cacheDao().clearServer(serverUrl) }
+        },
+        onServerForgotten = { serverUrl ->
+            BotWidgetPublisher(
+                file = BotWidgetSnapshotFile(application.filesDir),
+                reloadWidget = { BotWidgetProvider.requestUpdate(application) },
+            ).remove(serverUrl)
         },
     )
 
