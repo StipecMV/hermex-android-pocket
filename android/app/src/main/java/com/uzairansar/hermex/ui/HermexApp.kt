@@ -66,6 +66,7 @@ import com.uzairansar.hermex.ui.screen.ScreenRoute
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
+import com.uzairansar.hermex.widget.BotWidgetDestination
 import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
 import com.uzairansar.hermex.ui.workspace.WorkspaceRoute
 import kotlinx.coroutines.CancellationException
@@ -176,7 +177,16 @@ fun HermexApp(
                     regularWidthDestinationRoute(openedRoute, usesRegularWidthShell)
                 }
                 if (route != null) {
-                    val requestedServerId = intent.hermexServerId()
+                    // A Bot widget's tap names its server by URL digest (`BotWidgetDestination`);
+                    // the link carries no account id, so the registry resolves it here, and an
+                    // unknown server opens nothing (iOS `PendingLinks.open`).
+                    val botWidget = intent.botWidgetDestination()
+                    val requestedServerId = intent.hermexServerId() ?: botWidget?.let { destination ->
+                        container.authRepository.servers.value.servers
+                            .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
+                            ?.id
+                    }
+                    if (botWidget != null && requestedServerId == null) return@collect
                     val loggedIn = latestAuthState as? AuthState.LoggedIn
                     val isDebugFixture = BuildConfig.DEBUG && route.startsWith("kanban-lab?scenario=")
                     if (isDebugFixture) {
@@ -288,7 +298,7 @@ fun HermexApp(
                     )
                 }
                 composable(
-                    route = "sessions?shortcutAction={shortcutAction}&shortcutNonce={shortcutNonce}&shortcutProfile={shortcutProfile}&showArchived={showArchived}&openSessionId={openSessionId}&openSessionConsumeShare={openSessionConsumeShare}&openSessionAutoVoice={openSessionAutoVoice}",
+                    route = "sessions?shortcutAction={shortcutAction}&shortcutNonce={shortcutNonce}&shortcutProfile={shortcutProfile}&showArchived={showArchived}&openSessionId={openSessionId}&openSessionConsumeShare={openSessionConsumeShare}&openSessionAutoVoice={openSessionAutoVoice}&botWidgetEntity={botWidgetEntity}&botWidgetNonce={botWidgetNonce}",
                     arguments = listOf(
                         navArgument("shortcutAction") {
                             type = NavType.StringType
@@ -321,6 +331,16 @@ fun HermexApp(
                         navArgument("openSessionAutoVoice") {
                             type = NavType.BoolType
                             defaultValue = false
+                        },
+                        navArgument("botWidgetEntity") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("botWidgetNonce") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
                         },
                     ),
                     deepLinks = listOf(
@@ -374,6 +394,7 @@ fun HermexApp(
                             shortcutAction = shortcutAction,
                             shortcutNonce = entry.arguments?.getString("shortcutNonce"),
                             shortcutProfile = entry.arguments?.getString("shortcutProfile"),
+                            botWidgetEntity = entry.arguments?.getString("botWidgetEntity"),
                             initialArchived = entry.arguments?.getBoolean("showArchived") == true,
                             selectedSessionId = selectedSessionId.takeIf { usesRegularWidthLayout },
                             onOpenChat = { sessionId, startingFolder ->
@@ -853,6 +874,10 @@ internal fun Intent.hermexRoute(): String? {
             ?: ShortcutDestination.sessionsRoute(ShortcutDestination.NewSessionAction)
         "chat", "session" -> uri.hermexSessionId()
             ?.let { sessionId -> "chat/${Uri.encode(sessionId)}" }
+        "bot-widget" -> BotWidgetDestination.parse(uri.toString())
+            ?.let { destination ->
+                "sessions?botWidgetEntity=${Uri.encode(destination.entityId)}&botWidgetNonce=${System.currentTimeMillis()}"
+            }
         "settings" -> "settings"
         "panels" -> uri.getQueryParameter("section")?.takeIf { it.isNotBlank() }?.let { "panels?section=${Uri.encode(it)}" } ?: "panels"
         "kanban-lab" -> if (BuildConfig.DEBUG) {
@@ -878,6 +903,17 @@ internal fun Intent.hermexServerId(): String? = data
             .mapNotNull(uri::getQueryParameter)
             .firstOrNull { it.isNotBlank() }
     }
+
+/**
+ * The bot a Bot widget's tap names, when this intent is one of its `bot-widget` links
+ * (`BotWidgetDestination`); null for every other intent.
+ */
+internal fun Intent.botWidgetDestination(): BotWidgetDestination? {
+    val uri = data ?: return null
+    if (!uri.scheme.equals("hermes-agent", ignoreCase = true)) return null
+    if (!uri.host.equals(BotWidgetDestination.HOST, ignoreCase = true)) return null
+    return BotWidgetDestination.parse(uri.toString())
+}
 
 private fun Uri.hermexSessionId(): String? =
     sequenceOf("sessionId", "id", "session_id")

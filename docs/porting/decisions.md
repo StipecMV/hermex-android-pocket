@@ -1424,3 +1424,19 @@ Review holding one `Missing` and one `Present` chat and pins the report's first 
 copied`, quantity 1); `MoveToHermesJournalTest.every kind of line round-trips` pins that the list
 survives the journal.
 
+### F8: Bot widget on the home screen (issue #405)
+
+**Decision: port iOS's Bot widget (#1643) as Android's own RemoteViews provider, with no Glance dependency.**
+
+| iOS (`BotWidget.swift`, `BotWidgetSnapshot.swift`, `BotWidgetPublisher.swift`, `BotWidgetIntent.swift`) | Android | Why |
+|---|---|---|
+| WidgetKit `AppIntentConfiguration` with a per-widget `Bot` picker (`BotWidgetConfigurationIntent`; 1/4/8 slots by family) | `BotWidgetProvider` + `BotWidgetConfigActivity` (Compose, launched at placement and from the launcher's Edit), config stored per widget id in `BotWidgetConfigStore`; slot count from the widget's dp size (`BotWidgetSlots.count`) | Android has no WidgetKit families or AppIntents; the config activity is the platform's widget-picker idiom, and RemoteViews keeps `deviations.md` row 17's no-new-dependency rule |
+| Snapshot `bot-chats.json` in the app group; server digest = `SHA-256(server.absoluteString)` | Same JSON shape (`BotWidgetSnapshot`, version 1, caps 16 servers x 200 bots, 1 MiB) at `<filesDir>/widgets/bot-chats.json`; the digest is identical (`BotWidgetDestination.serverKey`) | Android has one app process, so no app group; keeping the iOS shape and digest means the links and the reasoning carry over |
+| `BotWidgetPublisher.publish/renderAvatars/remove`; roster from `BotInbox.reload`, removal from `AuthManager.removeServer` | `BotWidgetPublisher.publish` from `SessionListRoute`'s clean roster state, `remove` through `AuthRepository.forget`'s `onServerForgotten`; same merge rules (empty roster drops the server, title sort, caps, write only when changed, reload only after a write) | Same rules, wired where Android's roster read and server removal actually happen |
+| Avatars rendered to PNG files (`renderAvatars`) | Not rendered: a bot's face is its initial on a letter tile (`BotWidgetProvider.initial`); the snapshot's `avatar` field stays empty | Rendering the Compose avatar off-screen is a follow-up; the letter tile is the roster's own fallback |
+| `hermes-agent://bot-widget?server=<digest>&profile=<name>`; `PendingLinks` switches to the server and holds the tap while signed out | `HermexApp.hermexRoute` maps `bot-widget` to `sessions?botWidgetEntity=<digest>|<profile>&botWidgetNonce=...`; the intent collector resolves the digest against the registry and activates that server (or opens nothing); `SessionListRoute` calls `openBotChat` once the roster has the Profile | Android's existing `pendingAuthenticatedRoute` holds the route across onboarding, so the deep-link path reuses it |
+| Webui server with bot mode off: the link opens nothing | The link still routes; a host without the canonical chat answers the roster's existing "missing chat" refusal instead | Android is multi-server and the bot-mode gate lives in the UI (`BotModeGate`); recorded as a deviation |
+
+**Scope that is deliberately not here.** Avatar PNG rendering, the Provider limits widget (#1515, separate follow-up) and iOS's held-tap reset when switching to another server are not in this slice.
+
+**Test.** `BotWidgetTest` (12): digest, url round-trip and unreadable links, equal Profile names on two servers, removal drops only that server, empty roster drops the server, sort/cap/no-reload, 16-server cap, slot counts, slot resolution (chosen/unavailable/empty), snapshot read fallbacks, neutral server title.

@@ -43,7 +43,7 @@ ff3f9ba7	2026-11-12	chore	dev	skip-platform	chore(dev): make the iPhone 17e the 
 70400429	2026-11-12	feat	chat	port-topic	feat(chat): view Mermaid code blocks as diagrams (#1654)
 c546e2f0	2026-11-12	fix	ui	port-1to1	fix(ui): stop screens jumping just after they open (#1653)
 9573196e	2026-11-12	feat	chat	port-topic	feat(chat): view SVG code blocks as pictures (#1651)
-9afd216c	2026-11-12	feat	bots	port-topic	feat(bots): open a bot's chat from a Home Screen widget (#1647)
+9afd216c	2026-11-12	feat	bots	done	feat(bots): open a bot's chat from a Home Screen widget (#1647)
 f4ae8c94	2026-11-12	fix	app	port-1to1	fix(app): support the Clear and Tinted home screen icons (#1648)
 1a586d28	2026-11-12	fix	chat	done	fix(chat): show Hermex photos as pictures in Hermes Desktop (#1646)
 5346b73d	2026-11-11	feat	chat	port-topic	feat(chat): show agent HTML reports right in Hermes chats (#1645)

@@ -155,9 +155,16 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
+import com.uzairansar.hermex.widget.BotWidgetDestination
+import com.uzairansar.hermex.widget.BotWidgetPublisher
+import com.uzairansar.hermex.widget.BotWidgetProvider
+import com.uzairansar.hermex.widget.BotWidgetServerTitle
+import com.uzairansar.hermex.widget.BotWidgetSnapshot
+import com.uzairansar.hermex.widget.BotWidgetSnapshotFile
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -167,6 +174,7 @@ fun SessionListRoute(
     shortcutAction: String? = null,
     shortcutNonce: String? = null,
     shortcutProfile: String? = null,
+    botWidgetEntity: String? = null,
     initialArchived: Boolean = false,
     selectedSessionId: String? = null,
     /**
@@ -223,6 +231,35 @@ fun SessionListRoute(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // A Bot widget's tap arrives as its `bot-widget` link: the digest already chose this server
+    // (HermexApp), so open the bot the link names once the roster read has it (#1647/#405).
+    var openedBotWidgetEntity by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(botWidgetEntity, state.profileOptions, state.isLoadingProfiles) {
+        val entity = botWidgetEntity?.takeIf { it != openedBotWidgetEntity } ?: return@LaunchedEffect
+        if (state.isLoadingProfiles) return@LaunchedEffect
+        openedBotWidgetEntity = entity
+        val destination = BotWidgetDestination.parseEntity(entity) ?: return@LaunchedEffect
+        if (BotWidgetDestination.serverKey(loggedIn.server.toString()) != destination.serverKey) return@LaunchedEffect
+        val bot = BotRoster.fromProfiles(state.profileOptions).firstOrNull { it.id == destination.profile }
+            ?: return@LaunchedEffect
+        viewModel.openBotChat(bot)
+    }
+    // The Bot widget's snapshot is this server's roster as the Bots inbox just read it
+    // (iOS `BotWidgetPublisher.publish`); an empty roster with no error drops the server.
+    val widgetContext = LocalContext.current.applicationContext
+    LaunchedEffect(state.profileOptions, state.isLoadingProfiles, state.profileError, loggedIn.server) {
+        if (state.isLoadingProfiles || state.profileError != null) return@LaunchedEffect
+        val bots = BotRoster.fromProfiles(state.profileOptions)
+            .map { BotWidgetSnapshot.Bot(profile = it.id, title = it.name) }
+        val serverUrl = loggedIn.server.toString()
+        val title = BotWidgetServerTitle.resolve(loggedIn.account.displayName, serverUrl)
+        withContext(Dispatchers.IO) {
+            BotWidgetPublisher(
+                file = BotWidgetSnapshotFile(widgetContext.filesDir),
+                reloadWidget = { BotWidgetProvider.requestUpdate(widgetContext) },
+            ).publish(bots, serverUrl, title)
+        }
+    }
     val hasStreamingRow = state.sessions.any { it.isActiveStreaming }
     // iOS polls only while the list is visible and a row is streaming (`ActiveSessionMonitorTaskID`).
     LaunchedEffect(hasStreamingRow) {

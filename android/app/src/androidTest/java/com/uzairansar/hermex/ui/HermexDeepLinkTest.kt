@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import com.uzairansar.hermex.widget.BotWidgetDestination
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -76,5 +78,28 @@ class HermexDeepLinkTest {
     fun invalidSessionLinksDoNotCreateAChatRoute() {
         assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://session")).hermexRoute())
         assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("https://session?id=s-1")).hermexRoute())
+    }
+
+    @Test
+    fun botWidgetLinkRoutesToSessionsWithItsDigestAndProfile() {
+        val key = BotWidgetDestination.serverKey("https://hermes.example")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://bot-widget?server=$key&profile=work"))
+
+        val route = intent.hermexRoute()!!
+        assertTrue(route.startsWith("sessions?botWidgetEntity=${Uri.encode("$key|work")}&botWidgetNonce="))
+        assertEquals(BotWidgetDestination(key, "work"), intent.botWidgetDestination())
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals(
+            "com.uzairansar.hermex.MainActivity",
+            intent.resolveActivity(context.packageManager)?.className,
+        )
+    }
+
+    @Test
+    fun botWidgetLinksWithoutAServerOrProfileOpenNothing() {
+        assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://bot-widget?profile=work")).hermexRoute())
+        assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://bot-widget?server=abc")).hermexRoute())
+        assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://bot-widget")).hermexRoute())
+        assertNull(Intent(Intent.ACTION_VIEW, Uri.parse("hermes-agent://sessions")).botWidgetDestination())
     }
 }
