@@ -20,7 +20,7 @@ e6b80e3b	2026-11-15	other	-	todo	HTML reports: --muted and --primary-foreground 
 7e575711	2026-11-15	fix	onboarding	port-1to1	fix(onboarding): stop Add Server crashing on a Cloudflare Access header name (#1707)
 1bc3ed3b	2026-11-14	fix	chat	port-1to1	fix(chat): give the session titler the start of a long paste (#1702)
 8624f8fd	2026-11-14	feat	models	port-topic	feat(models): show readable model names in place of raw ids (#1699)
-18529cac	2026-11-13	fix	chat	todo	fix(chat): open the share sheet from the image lightbox (#1697)
+18529cac	2026-11-13	fix	chat	done	fix(chat): open the share sheet from the image lightbox (#1697)
 34a4df01	2026-11-13	feat	i18n	port-topic	feat(i18n): add Persian (fa) localization (#1474)
 ec08613f	2026-11-13	fix	chat	done	fix(chat): let the user dismiss a composer error, and clear it on the next edit (#1695)
 5f07e0a8	2026-11-13	feat	sessions	port-topic	feat(sessions): copy a deeplink to a Hermes session (#1691)

@@ -4719,6 +4719,8 @@ private fun TranscriptMediaPreviewSheet(
     var bytes by remember(reference.id) { mutableStateOf<ByteArray?>(null) }
     var didAttemptLoad by remember(reference.id) { mutableStateOf(false) }
     var isSaving by remember(reference.id) { mutableStateOf(false) }
+    var isPreparingShare by remember(reference.id) { mutableStateOf(false) }
+    var shareFiles by remember(reference.id) { mutableStateOf<List<File>>(emptyList()) }
     var saveMessage by remember(reference.id) { mutableStateOf<String?>(null) }
     var videoFile by remember(reference.id) { mutableStateOf<File?>(null) }
     LaunchedEffect(reference.id) {
@@ -4744,6 +4746,31 @@ private fun TranscriptMediaPreviewSheet(
     val latestVideoFile by rememberUpdatedState(videoFile)
     DisposableEffect(reference.id) {
         onDispose { latestVideoFile?.delete() }
+    }
+    // iOS `18529cac` (#1697/#414): the shared file is deleted when the sheet closes, after the
+    // share sheet (the system chooser here) has had the uri.
+    val latestShareFiles by rememberUpdatedState(shareFiles)
+    DisposableEffect(reference.id) {
+        onDispose { latestShareFiles.forEach { file -> file.delete() } }
+    }
+    val shareMedia: () -> Unit = {
+        val mediaBytes = bytes
+        if (mediaBytes == null) {
+            saveMessage = "Could not share media."
+        } else {
+            scope.launch {
+                isPreparingShare = true
+                try {
+                    shareTranscriptMedia(context, reference, mediaBytes, resolvedKind)
+                        .onSuccess { file -> shareFiles = shareFiles + file }
+                        .onFailure { error ->
+                            saveMessage = "Could not share media: ${error.localizedMessage ?: "Unknown error."}"
+                        }
+                } finally {
+                    isPreparingShare = false
+                }
+            }
+        }
     }
     val saveMedia: () -> Unit = {
         val mediaBytes = bytes
@@ -4858,6 +4885,11 @@ private fun TranscriptMediaPreviewSheet(
                         loadMediaData = loadMediaImage,
                     )
                     HermexPillButton(
+                        label = localizedString("Share"),
+                        onClick = shareMedia,
+                        enabled = !isPreparingShare,
+                    )
+                    HermexPillButton(
                         label = if (isSaving) localizedString("Saving") else localizedString("Save"),
                         onClick = {
                             if (
@@ -4961,17 +4993,6 @@ private fun saveTranscriptMediaVideoToGallery(
     }
 }.getOrElse { error ->
     "Could not save video: ${error.localizedMessage ?: "Unknown error."}"
-}
-
-private fun TranscriptMediaReference.exportFilename(extension: String): String {
-    val rawName = displayName.trim().takeIf { it.isNotBlank() } ?: "hermex-media"
-    if (rawName.substringAfterLast('.', missingDelimiterValue = "").isNotBlank()) return rawName
-    val stem = rawName
-        .replace(Regex("[^A-Za-z0-9._-]+"), "_")
-        .trim('.', '_', '-')
-        .take(80)
-        .ifBlank { "hermex-media" }
-    return "$stem.$extension"
 }
 
 private fun String.galleryMimeType(): String =
