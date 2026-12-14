@@ -2,6 +2,14 @@
 # that touches app code. Docs-only PRs (markdown, docs/, community files) skip
 # the macOS runner entirely and pass via the cheap gate job.
 #
+# The vendored iOS tree is a read-only parity reference pinned at
+# UPSTREAM_PARITY_TAG (v2.2.0); this fork has no Mac or iOS device, and the
+# hosted macos-26 runners (Xcode 26.6) lack the iOS 27.1 SDK the tree needs
+# (`HermesHome.swift:167`, `toolbarVerticalEdge`). The macOS suite therefore
+# never builds here: iOS-tree changes are classified `run_ios=false` with an
+# explicit skip reason, and `CI Gate` passes as "legitimately skipped" — a
+# truthful skip, never a misleading red. See docs/porting/ci-gate.md §9.
+#
 # The required branch-protection check is "CI Gate", not "Build and Test":
 # a skipped required check would block merges forever, so the gate always
 # runs and passes when the suite either succeeded or was legitimately skipped.
@@ -46,13 +54,14 @@ jobs:
           echo "Changed files:"
           echo "${files}"
           # The macOS suite exists to build the vendored iOS tree; nothing else can run in it.
-          # This is an allowlist of what to build (not of what to skip), so an Android-only
-          # change no longer starts a macos-26 job that starves for 15 minutes and then turns
-          # the PR red. Unrecognised paths still fail closed into the macOS suite.
-          # *.xcstrings alone does NOT count: it is the localization source the Android
-          # catalog generators read (ci/generate_android_localization_catalog.py), so an
-          # Android i18n PR that adds keys must not pay for a macOS build of the vendored
-          # tree. It still triggers the suite when a Swift/Xcode file changes with it.
+          # Policy since #416 (no Mac/iOS device on this fork; hosted macos-26/Xcode 26.6
+          # lacks the iOS 27.1 SDK the v2.2.0 tree needs): the suite NEVER builds here.
+          # iOS-tree changes are still detected and logged, then explicitly skipped with the
+          # reason; `CI Gate` passes via its legitimate-skip branch, so a Swift-only PR is
+          # truthful (skipped, reason printed) instead of a misleading SDK red. The vendored
+          # tree stays a read-only parity reference; Android CI (endpoint/catalog/literal
+          # gates) is the real gate. *.xcstrings alone is Android localization data and
+          # never counts as an iOS-tree change (see docs/porting/ci-gate.md section 9).
           ios='^(HermesMobile/.*|HermesMobileTests/.*|HermesShareExtension/.*|HermesLiveActivityWidget/.*|HermesMobile\.xcodeproj(/.*)?|Config/.*|.*\.swift|.*\.pbxproj)$'
           ios_data='^.*\.xcstrings$'
           non_ios='^(android/.*|core/.*|relay/.*|ci/.*|docs/.*|\.github/.*|LICENSE|\.gitignore|.*\.md)$'
@@ -60,10 +69,11 @@ jobs:
           hits_data=$(echo "${files}" | grep -E "${ios_data}" || true)
           unknown=$(echo "${files}" | grep -vE "${ios}" | grep -vE "${ios_data}" | grep -vE "${non_ios}" || true)
           if [[ -n "${hits_ios}" || -n "${unknown}" ]]; then
-            echo "iOS-tree or unrecognised paths — running the macOS suite:"
+            echo "iOS-tree or unrecognised paths detected:"
             echo "${hits_ios}"
             echo "${unknown}"
-            echo "run_ios=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping the macOS suite: this fork has no Mac/iOS device and hosted macos-26 (Xcode 26.6) lacks the iOS 27.1 SDK the vendored v2.2.0 tree needs (HermesHome.swift:167 toolbarVerticalEdge). The tree is a read-only parity reference; Android CI is the gate. See docs/porting/ci-gate.md section 9 (#416)."
+            echo "run_ios=false" >> "$GITHUB_OUTPUT"
           elif [[ -n "${hits_data}" ]]; then
             echo "Localization data only (*.xcstrings) with no Swift/Xcode change — skipping the macOS runner."
             echo "run_ios=false" >> "$GITHUB_OUTPUT"
