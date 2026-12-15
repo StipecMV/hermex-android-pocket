@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.HermesCompatibility
 import com.uzairansar.hermex.core.model.HostStatusResponse
 import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.model.SignInCopy
@@ -193,6 +194,16 @@ class AuthRepository(
             try {
                 val host = probeHost(client)
                     ?: throw ApiError.InvalidResponse("This server is not a Hermes dashboard.")
+                // iOS `beginSignIn` (HermesConnection.swift:257, #626): a release older than
+                // HermesCompatibility.minimumVersion is refused right after the credential-free
+                // /api/status read, before any password goes out.
+                val reportedVersion = host.version
+                if (reportedVersion != null && !HermesCompatibility.isSupported(reportedVersion)) {
+                    throw IllegalStateException(
+                        "This Hermes host runs $reportedVersion. Hermex needs Hermes " +
+                            "${HermesCompatibility.minimumVersion} or later. Update Hermes on the host, then try again.",
+                    )
+                }
                 if (SignInMethod.Password !in host.signInMethods) {
                     val unsupported = if (SignInMethod.Browser in host.signInMethods) {
                         SignInCopy.BrowserOnly

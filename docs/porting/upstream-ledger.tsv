@@ -339,7 +339,7 @@ bc1124df	2026-10-01	feat	push	port-topic	feat(push): restart Hermes from the pho
 38303015	2026-10-01	feat	hermes	port-topic	feat(hermes): add a Hermes server from onboarding and Settings (#972)
 56e076f5	2026-10-01	feat	hermes	port-topic	feat(hermes): a Hermes server kind with its own sign-in (#971)
 d5f389ec	2026-10-01	feat	hermes	port-topic	feat(hermes): send custom headers to the Hermes host (#964)
-44f552b7	2026-10-01	feat	hermes	port-topic	feat(hermes): refuse Hermes releases older than the minimum (#961)
+44f552b7	2026-10-01	feat	hermes	done	feat(hermes): refuse Hermes releases older than the minimum (#961)
 c2d21298	2026-10-01	chore	release	todo	chore(release): close 1.8 and open the 1.9 train (#978)
 b03cd3b9	2026-09-30	fix	push	port-1to1	fix(push): update the plugin without a terminal prompt on current Hermes (#958)
 11cb0fa6	2026-09-30	docs	push	todo	docs(push): a Live Activity run alerts once when it ends (#936)

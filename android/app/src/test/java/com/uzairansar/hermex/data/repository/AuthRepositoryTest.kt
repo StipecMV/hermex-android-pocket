@@ -821,6 +821,32 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun addDashboardServerRefusesAHostOlderThanTheMinimumBeforeSigningIn() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.21.2"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val error = runCatching {
+                repository.addDashboardServer(server.url("/").toString(), "ada", "secret")
+            }.exceptionOrNull()
+
+            assertEquals(
+                "This Hermes host runs 0.21.2. Hermex needs Hermes 0.21.3 or later. " +
+                    "Update Hermes on the host, then try again.",
+                error?.message,
+            )
+            assertEquals(1, server.requestCount)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun addDashboardServerAsksForItsCredentialsBeforeSigningIn() = runBlocking {
         val server = MockWebServer()
         try {

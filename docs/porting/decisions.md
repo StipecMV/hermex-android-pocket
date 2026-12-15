@@ -1660,3 +1660,20 @@ than reordering the sentence. "☑" is the same glyph in every locale. The trail
 **Test.** The gates: `check_localized_string_keys.py` reports 1 303 literal keys, 0 baselined; catalogue generator
 `--check` is clean (3 411 keys / 18 locales); the UI copy gate drops from 41 to 36 literals (five literals now
 resolve through the catalogue).
+
+### F8: refuse a Hermes host older than the minimum before credentials leave (issue #380)
+
+iOS `44f552b7` (#961/#626, `HermesCompatibility.swift:6,46-49`) gates sign-in on the release a host reports at
+`/api/status`: `minimumVersion` is `0.21.3`, `isSupported` compares the leading `MAJOR.MINOR.PATCH` numbers (a canary
+`0.21.4+canary…` reads as its base, `0.21.3.1` as `0.21.3`) and treats a missing or unreadable version as supported
+(so a proxy or fork is not refused on a guess). Android read `host.version` at probe time and stored it, but signed
+in whatever release answered. The port adds `core/model/HermesCompatibility.kt` (`minimumVersion`, `isSupported`,
+`release`) and checks it in `AuthRepository.addDashboardServer` right after `probeHost` — before `POST
+/auth/password-login` — throwing the iOS sentence with the reported version. Platform deltas are in
+`android-notes.md` row 32 (`testedVersion`/`title_preview` gating not ported; REST-only gate).
+
+**Test.** `HermesCompatibilityTest` (3): the 13-row `BotConnectionVersionTests` table ported 1:1 (0.21.2/0.9.99/
+0.20.10 and canary/minimum-adjacent cases), `release()` reading only the leading three numbers, and the minimum
+itself supported. `AuthRepositoryTest.addDashboardServerRefusesAHostOlderThanTheMinimumBeforeSigningIn`: a
+`version: 0.21.2` status throws the sentence, the server sees exactly the `/api/status` request and the registry
+stays empty.
