@@ -253,6 +253,7 @@ import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
+import com.uzairansar.hermex.ui.git.ReviewProgressStore
 import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
 import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
 import com.uzairansar.hermex.ui.workspace.WorkspaceManagerDialog
@@ -285,6 +286,8 @@ fun ChatRoute(
     localSettingsRepository: LocalSettingsRepository? = null,
     activeHeaderColorHex: String? = null,
     sharedDraftStore: SharedDraftStore? = null,
+    /** The chat's review progress, pruned on each complete status read (iOS `ReviewProgressStore`). */
+    reviewProgressStore: ReviewProgressStore? = null,
     consumeSharedDraft: Boolean = false,
     autoStartVoice: Boolean = false,
     /**
@@ -353,7 +356,7 @@ fun ChatRoute(
             factory = object : ViewModelProvider.Factory {
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     @Suppress("UNCHECKED_CAST")
-                    return ChatGitViewModel(sessionId, repo) as T
+                    return ChatGitViewModel(sessionId, repo, reviewProgressStore) as T
                 }
             },
         )

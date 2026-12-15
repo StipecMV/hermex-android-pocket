@@ -67,17 +67,23 @@ fun GitRoute(
     sessionId: String,
     viewModelKey: String = "git:$sessionId",
     repository: GitRepository,
+    reviewProgressStore: ReviewProgressStore,
     onBack: () -> Unit,
 ) {
     val viewModel: GitViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
-            return GitViewModel(sessionId, repository) as T
+            return GitViewModel(sessionId, repository, reviewProgressStore = reviewProgressStore) as T
         }
 
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return GitViewModel(sessionId, repository, extras.createSavedStateHandle()) as T
+            return GitViewModel(
+                sessionId,
+                repository,
+                extras.createSavedStateHandle(),
+                reviewProgressStore = reviewProgressStore,
+            ) as T
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -159,8 +165,12 @@ fun GitRoute(
                             file = file,
                             selected = path == state.selectedPath,
                             checked = path != null && path in state.selectedPaths,
+                            viewed = path != null && path in state.viewedFileIds,
+                            collapsed = path != null && path in state.collapsedFileIds,
                             onClick = { viewModel.selectFile(file) },
                             onCheckedChange = { viewModel.togglePathSelection(file) },
+                            onToggleCollapsed = { path?.let(viewModel::toggleFileCollapsed) },
+                            onToggleViewed = { path?.let(viewModel::toggleFileViewed) },
                         )
                     }
                     if (state.files.size > MAX_RENDERED_GIT_FILES) {
@@ -183,7 +193,11 @@ fun GitRoute(
                     DiffSection(
                         path = state.selectedPath,
                         diff = diff,
+                        collapsed = state.selectedPath != null && state.selectedPath in state.collapsedFileIds,
+                        viewed = state.selectedPath != null && state.selectedPath in state.viewedFileIds,
                         canAct = !state.isMutating && state.selectedPath != null,
+                        onToggleCollapsed = { state.selectedPath?.let(viewModel::toggleFileCollapsed) },
+                        onToggleViewed = { state.selectedPath?.let(viewModel::toggleFileViewed) },
                         onStage = viewModel::stageSelected,
                         onUnstage = viewModel::unstageSelected,
                         onDiscard = viewModel::requestDiscardSelected,
@@ -446,7 +460,11 @@ private fun BranchesSection(
 private fun DiffSection(
     path: String?,
     diff: GitDiffResponse,
+    collapsed: Boolean,
+    viewed: Boolean,
     canAct: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onToggleViewed: () -> Unit,
     onStage: () -> Unit,
     onUnstage: () -> Unit,
     onDiscard: () -> Unit,
@@ -455,13 +473,38 @@ private fun DiffSection(
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HermexPillButton(
+                localizedString(if (collapsed) "Expand file changes" else "Collapse file changes"),
+                onToggleCollapsed,
+            )
+            HermexPillButton(
+                localizedString(if (viewed) "Mark as not viewed" else "Mark as viewed"),
+                onToggleViewed,
+                filled = viewed,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HermexPillButton(localizedString("Stage"), onStage, enabled = canAct)
             HermexPillButton(localizedString("Unstage"), onUnstage, enabled = canAct)
             HermexPillButton(localizedString("Discard"), onDiscard, enabled = canAct)
         }
-        Spacer(Modifier.height(8.dp))
-        HermexGitDiffContent(diff)
+        if (collapsed) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                localizedString("Collapsed"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+            HermexGitDiffContent(diff)
+        }
     }
 }
 
@@ -594,8 +637,12 @@ private fun GitFileRow(
     file: GitFileChange,
     selected: Boolean,
     checked: Boolean,
+    viewed: Boolean,
+    collapsed: Boolean,
     onClick: () -> Unit,
     onCheckedChange: () -> Unit,
+    onToggleCollapsed: () -> Unit,
+    onToggleViewed: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -629,8 +676,22 @@ private fun GitFileRow(
                 if (file.additions != null || file.deletions != null) {
                     SmallTag("+${file.additions ?: 0} -${file.deletions ?: 0}")
                 }
+                if (viewed) {
+                    SmallTag(localizedString("Viewed"))
+                }
             }
         }
+        HermexIconButton(
+            label = localizedString(if (collapsed) "Expand file changes" else "Collapse file changes"),
+            symbol = if (collapsed) ">" else "v",
+            onClick = onToggleCollapsed,
+        )
+        HermexIconButton(
+            label = localizedString(if (viewed) "Mark as not viewed" else "Mark as viewed"),
+            symbol = if (viewed) "\u2713" else "\u25CB",
+            onClick = onToggleViewed,
+            filled = viewed,
+        )
     }
 }
 

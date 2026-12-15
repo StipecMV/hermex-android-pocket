@@ -451,6 +451,7 @@ fun HermexApp(
                                         localSettingsRepository = container.localSettingsRepository,
                                         activeHeaderColorHex = headerLogoColorHex,
                                         sharedDraftStore = container.sharedDraftStore,
+                                        reviewProgressStore = container.reviewProgressStore,
                                         consumeSharedDraft = selectedConsumesShare,
                                         autoStartVoice = selectedAutoStartsVoice,
                                         startingFolder = selectedStartingFolder,
@@ -510,6 +511,7 @@ fun HermexApp(
                             localSettingsRepository = container.localSettingsRepository,
                             activeHeaderColorHex = headerLogoColorHex,
                             sharedDraftStore = container.sharedDraftStore,
+                            reviewProgressStore = container.reviewProgressStore,
                             consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
                             startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
@@ -554,6 +556,7 @@ fun HermexApp(
                             sessionId = requireNotNull(entry.arguments?.getString("sessionId")),
                             viewModelKey = "git:$activeServerKey:${entry.arguments?.getString("sessionId")}",
                             repository = container.gitRepository(server),
+                            reviewProgressStore = container.reviewProgressStore,
                             onBack = { navController.popBackStack() },
                         )
                     }

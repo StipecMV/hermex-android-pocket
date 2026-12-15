@@ -62,6 +62,7 @@ import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.bots.BotAvatarStore
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
+import com.uzairansar.hermex.ui.git.ReviewProgressStore
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.settings.currentAndroidAppInfo
 import kotlinx.coroutines.CoroutineScope
@@ -153,6 +154,8 @@ class AppContainer(private val application: Application) {
     val secureStorageFailure: Throwable? = secretStoreResult.exceptionOrNull() ?: registry.loadFailure
     val localSettingsRepository = LocalSettingsRepository(application)
     val sharedDraftStore = SharedDraftStore(application)
+    /** Per-file folds and viewed marks for the open git review, in memory (iOS `ReviewProgressStore`). */
+    val reviewProgressStore = ReviewProgressStore()
     val diagnosticsStore = DiagnosticsStore(java.io.File(application.filesDir, "diagnostics"))
     private val cookieJar = PersistentCookieJar(secretStore)
     private val okHttpClient = OkHttpClient.Builder()

@@ -153,6 +153,7 @@ class HermexUiFlowTest {
                 GitRoute(
                     sessionId = "s1",
                     repository = container.gitRepository(mockServer.url("/")),
+                    reviewProgressStore = container.reviewProgressStore,
                     onBack = {},
                 )
             }
