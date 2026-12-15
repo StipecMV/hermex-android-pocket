@@ -12,6 +12,7 @@ import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.repository.DetectedHost
 import com.uzairansar.hermex.ui.SavedStatePolicy
+import com.uzairansar.hermex.ui.WebuiReplacePolicy
 import com.uzairansar.hermex.ui.setBoundedString
 import com.uzairansar.hermex.ui.settings.AddServerDetection
 import com.uzairansar.hermex.ui.settings.AddServerProbe
@@ -34,6 +35,12 @@ data class OnboardingUiState(
     val reportedVersion: String? = null,
     /** What the address answered when it is a Hermes dashboard (`AddServerProbe`); empty until then. */
     val detection: AddServerDetection = AddServerDetection(),
+    /**
+     * The last Connect found a webui server saved at the dashboard's address, which
+     * [OnboardingViewModel.connectReplacingWebuiServer] can replace (iOS `offersWebuiReplace`,
+     * #1027).
+     */
+    val offersWebuiReplace: Boolean = false,
 ) {
     /** A dashboard asks for its username and password; a webui keeps the password-only form (#434). */
     val showsUsername: Boolean get() = detection.showsUsername
@@ -63,6 +70,12 @@ object OnboardingConnectPolicy {
 private sealed interface OnboardingConnectOutcome {
     data class Connected(val version: String?) : OnboardingConnectOutcome
     data class DashboardDetected(val host: DetectedHost) : OnboardingConnectOutcome
+
+    /**
+     * A saved server at the dashboard's address stopped the tap (iOS `addHermesServer`'s saved
+     * check, #1027): a webui server offers Replace…, a Hermes server says it is configured.
+     */
+    data class SavedAtAddress(val message: String, val offersReplace: Boolean) : OnboardingConnectOutcome
 }
 
 class OnboardingViewModel(
@@ -88,6 +101,7 @@ class OnboardingViewModel(
             message = null,
             messageIsError = false,
             isPasswordRequired = true,
+            offersWebuiReplace = if (forgotProbe) false else it.offersWebuiReplace,
         )
     }
 
@@ -138,13 +152,29 @@ class OnboardingViewModel(
         }
     }
 
-    fun connect() {
+    fun connect() = connect(replacingWebuiServer = false)
+
+    /**
+     * The confirmed Replace a saved webui server at a dashboard's address offers
+     * (`offersWebuiReplace`): signs in to the dashboard and swaps the saved webui server for it
+     * (iOS `connect(authManager:replacingWebuiServer:)`, #1027).
+     */
+    fun connectReplacingWebuiServer() = connect(replacingWebuiServer = true)
+
+    private fun connect(replacingWebuiServer: Boolean) {
         val snapshot = _state.value
         if (openSavedDashboard(snapshot.serverUrl)) return
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
         viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, message = null, messageIsError = false) }
-            runSuspendCatching { connectOrDetect(snapshot, headers) }
+            _state.update {
+                it.copy(
+                    isBusy = true,
+                    message = null,
+                    messageIsError = false,
+                    offersWebuiReplace = false,
+                )
+            }
+            runSuspendCatching { connectOrDetect(snapshot, headers, replacingWebuiServer) }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is OnboardingConnectOutcome.Connected -> _state.update {
@@ -153,6 +183,14 @@ class OnboardingViewModel(
                         is OnboardingConnectOutcome.DashboardDetected -> {
                             _state.update { it.copy(isBusy = false) }
                             reportDashboard(outcome.host, snapshot.serverUrl)
+                        }
+                        is OnboardingConnectOutcome.SavedAtAddress -> _state.update {
+                            it.copy(
+                                isBusy = false,
+                                message = outcome.message,
+                                messageIsError = true,
+                                offersWebuiReplace = outcome.offersReplace,
+                            )
                         }
                     }
                 }
@@ -174,11 +212,13 @@ class OnboardingViewModel(
     /**
      * One Connect tap's work (#434): a webui is signed in through `configure`; a dashboard is
      * probed first so the username and password fields appear, then signed in through
-     * `addDashboardServer` (iOS `OnboardingViewModel.signInHermes`).
+     * `addDashboardServer` (iOS `OnboardingViewModel.signInHermes`), or through
+     * `replaceWebuiServer` once the saved webui server at its address is confirmed for replacement.
      */
     private suspend fun connectOrDetect(
         snapshot: OnboardingUiState,
         headers: List<CustomHeader>,
+        replacingWebuiServer: Boolean,
     ): OnboardingConnectOutcome {
         if (!snapshot.detection.isDashboard) {
             val host = authRepository.probeServer(snapshot.serverUrl, headers)
@@ -187,14 +227,33 @@ class OnboardingViewModel(
                 )
             return OnboardingConnectOutcome.DashboardDetected(host)
         }
-        return when (
-            val result = authRepository.addDashboardServer(
+        // A saved server at the address stops here, before any sign-in (iOS `addHermesServer`'s
+        // saved check, #1027): a webui server offers Replace…, a Hermes server says it is
+        // configured and is never replaced.
+        val saved = WebuiReplacePolicy.savedServer(snapshot.serverUrl, authRepository.servers.value.servers)
+        if (saved != null && !WebuiReplacePolicy.canReplace(saved, replacingWebuiServer)) {
+            return if (WebuiReplacePolicy.offersReplace(saved)) {
+                OnboardingConnectOutcome.SavedAtAddress(WebuiReplacePolicy.OfferMessage, offersReplace = true)
+            } else {
+                OnboardingConnectOutcome.SavedAtAddress(WebuiReplacePolicy.AlreadyConfiguredMessage, offersReplace = false)
+            }
+        }
+        val result = if (saved == null) {
+            authRepository.addDashboardServer(
                 serverUrlString = snapshot.serverUrl,
                 username = snapshot.username,
                 password = snapshot.password,
                 customHeaders = headers,
             )
-        ) {
+        } else {
+            authRepository.replaceWebuiServer(
+                serverUrlString = snapshot.serverUrl,
+                username = snapshot.username,
+                password = snapshot.password,
+                customHeaders = headers,
+            )
+        }
+        return when (result) {
             is AddServerResult.Added -> OnboardingConnectOutcome.Connected(result.account.serverVersion)
             is AddServerResult.NeedsDashboardSignIn -> OnboardingConnectOutcome.DashboardDetected(result.host)
             AddServerResult.NeedsPassword -> throw IllegalArgumentException("Enter the server password.")

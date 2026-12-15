@@ -192,37 +192,11 @@ class AuthRepository(
             }
             val client = probeClientFactory(url, customHeaders)
             try {
-                val host = probeHost(client)
-                    ?: throw ApiError.InvalidResponse("This server is not a Hermes dashboard.")
-                // iOS `beginSignIn` (HermesConnection.swift:257, #626): a release older than
-                // HermesCompatibility.minimumVersion is refused right after the credential-free
-                // /api/status read, before any password goes out.
-                val reportedVersion = host.version
-                if (reportedVersion != null && !HermesCompatibility.isSupported(reportedVersion)) {
-                    throw IllegalStateException(
-                        "This Hermes host runs $reportedVersion. Hermex needs Hermes " +
-                            "${HermesCompatibility.minimumVersion} or later. Update Hermes on the host, then try again.",
-                    )
-                }
-                if (SignInMethod.Password !in host.signInMethods) {
-                    val unsupported = if (SignInMethod.Browser in host.signInMethods) {
-                        SignInCopy.BrowserOnly
-                    } else {
-                        SignInCopy.OpenDashboard
-                    }
-                    throw IllegalStateException(unsupported)
-                }
+                val host = detectDashboardHost(client)
                 if (username.isBlank() || password.isBlank()) {
                     return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
                 }
-                val login = client.dashboardLogin(username.trim(), password)
-                if (login.ok != true) throw ApiError.Unauthorized
-                ensureCurrentAuthGeneration(url, generation)
-                val identity = client.authIdentity()
-                if (identity.provider != "basic") {
-                    throw ApiError.InvalidResponse("Hermes signed in a different account than the one entered.")
-                }
-                ensureCurrentAuthGeneration(url, generation)
+                signInDashboard(client, url, generation, username, password)
                 accountSelectionGeneration.incrementAndGet()
                 val account = withSecureStorage {
                     registry.activate(
@@ -247,6 +221,123 @@ class AuthRepository(
                 throw error
             }
         }
+    }
+
+    /**
+     * Replaces the webui server saved at [serverUrlString] with a Hermes dashboard (iOS
+     * `AuthManager.replaceWebuiServer(with:)`, #1027): the host moved from hermes-webui to the
+     * dashboard at the same address. It signs the dashboard in first, so a refused sign-in leaves
+     * the saved webui server as it was. Only after that does the webui record, its custom headers,
+     * cached data, cookies and bot hooks go, and the dashboard takes the address with the webui
+     * server's name, initials and colour. Its cookies go before the dashboard signs in, so the
+     * new dashboard session cookie stays. Refuses unless a webui server is saved there. Returns the
+     * dashboard it added.
+     */
+    suspend fun replaceWebuiServer(
+        serverUrlString: String,
+        username: String,
+        password: String,
+        customHeaders: List<CustomHeader> = emptyList(),
+    ): AddServerResult {
+        val url = normalizeServerUrl(serverUrlString)
+        val generation = advanceAuthGeneration(url)
+        return withAuthMutation(url) {
+            ensureCurrentAuthGeneration(url, generation)
+            val serverId = ServerRegistry.normalizedId(url)
+            val saved = registry.snapshot.value.servers.firstOrNull { it.id == serverId }
+            if (saved == null || saved.kind == ServerKind.Dashboard) {
+                throw IllegalArgumentException("This server is already configured.")
+            }
+            val webuiCookies = cookieJar.loadForRequest(url)
+            var cookiesCleared = false
+            val client = probeClientFactory(url, customHeaders)
+            try {
+                val host = detectDashboardHost(client)
+                if (username.isBlank() || password.isBlank()) {
+                    return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
+                }
+                // The webui server's cookies go now, not after the add: the shared cookie jar
+                // would otherwise clear the fresh dashboard session along with them.
+                cookieJar.clear(url)
+                cookiesCleared = true
+                signInDashboard(client, url, generation, username, password)
+                ensureCurrentAuthGeneration(url, generation)
+                // As `forget` removes a server (iOS `removeServer`): its cached data, record,
+                // custom headers and bot hooks. Its cookies already went above.
+                clearCachedServer(url.toString())
+                ensureCurrentAuthGeneration(url, generation)
+                accountSelectionGeneration.incrementAndGet()
+                val account = withSecureStorage {
+                    registry.remove(serverId)
+                    registry.activate(
+                        url = url,
+                        displayName = saved.displayName,
+                        initials = saved.initials,
+                        headerLogoColorHex = saved.headerLogoColorHex,
+                        customHeaders = customHeaders,
+                        loggedOut = false,
+                        serverVersion = host.version,
+                        kind = ServerKind.Dashboard,
+                    )
+                }
+                onServerForgotten(url.toString())
+                _state.value = AuthState.LoggedIn(url, account)
+                _sessionExpired.value = false
+                AddServerResult.Added(account)
+            } catch (error: Throwable) {
+                cookieJar.clear(url)
+                if (cookiesCleared && currentAuthGeneration(url) == generation && webuiCookies.isNotEmpty()) {
+                    cookieJar.saveFromResponse(url, webuiCookies)
+                }
+                discardSupersededCookies(url, generation)
+                throw error
+            }
+        }
+    }
+
+    /**
+     * The credential-free checks before a dashboard sign-in: the address answers `/api/status`
+     * as a dashboard, its release is one Hermex supports, and it takes the password sign-in
+     * (iOS `beginSignIn`, HermesConnection.swift:257, #626). A release older than
+     * [HermesCompatibility.minimumVersion] is refused before any password goes out.
+     */
+    private suspend fun detectDashboardHost(client: HermesApiClient): DetectedHost {
+        val host = probeHost(client)
+            ?: throw ApiError.InvalidResponse("This server is not a Hermes dashboard.")
+        val reportedVersion = host.version
+        if (reportedVersion != null && !HermesCompatibility.isSupported(reportedVersion)) {
+            throw IllegalStateException(
+                "This Hermes host runs $reportedVersion. Hermex needs Hermes " +
+                    "${HermesCompatibility.minimumVersion} or later. Update Hermes on the host, then try again.",
+            )
+        }
+        if (SignInMethod.Password !in host.signInMethods) {
+            val unsupported = if (SignInMethod.Browser in host.signInMethods) {
+                SignInCopy.BrowserOnly
+            } else {
+                SignInCopy.OpenDashboard
+            }
+            throw IllegalStateException(unsupported)
+        }
+        return host
+    }
+
+    /** `POST /auth/password-login` and the `GET /api/auth/me` check that it signed in `basic`. */
+    private suspend fun signInDashboard(
+        client: HermesApiClient,
+        url: okhttp3.HttpUrl,
+        generation: Long,
+        username: String,
+        password: String,
+    ) {
+        val login = client.dashboardLogin(username.trim(), password)
+        if (login.ok != true) throw ApiError.Unauthorized
+        ensureCurrentAuthGeneration(url, generation)
+        val identity = client.authIdentity()
+        if (identity.provider != "basic") {
+            throw ApiError.InvalidResponse("Hermes signed in a different account than the one entered.")
+        }
+        ensureCurrentAuthGeneration(url, generation)
     }
 
     suspend fun configure(

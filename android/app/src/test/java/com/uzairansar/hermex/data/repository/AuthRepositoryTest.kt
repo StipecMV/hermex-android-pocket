@@ -967,6 +967,150 @@ class AuthRepositoryTest {
         }
     }
 
+    @Test
+    fun replacingAWebuiServerSignsInFirstAndKeepsItWhenTheSignInFails() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val cookieJar = PersistentCookieJar(secretStore)
+            val cleared = mutableListOf<String>()
+            val forgotten = mutableListOf<String>()
+            val repository = authRepository(
+                registry,
+                secretStore,
+                cookieJar,
+                clearCachedServer = cleared::add,
+                onServerForgotten = forgotten::add,
+            )
+            val url = server.url("/")
+            // A saved webui server at the address, with its own identity, headers and cookie.
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(
+                json("""{"auth_enabled":false,"password_auth_enabled":true}""").newBuilder()
+                    .addHeader("Set-Cookie", "session=webui; Path=/")
+                    .build(),
+            )
+            repository.configure(url.toString(), password = "")
+            val webui = requireNotNull(registry.activeServer())
+            repository.updateServerIdentity(webui, "Studio Mac", "SM", "#34C759")
+            repository.saveCustomHeaders(webui.id, listOf(CustomHeader("X-Webui", "token")))
+            cleared.clear()
+
+            // The host now runs the dashboard. The first sign-in is refused: the webui server,
+            // its cookie, its headers and its cache stay exactly as they were.
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5"}"""))
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(401)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"error":"invalid_credentials"}""")
+                    .build(),
+            )
+            val refused = runCatching { repository.replaceWebuiServer(url.toString(), "me", "secret") }.exceptionOrNull()
+            assertTrue("expected ApiError.Unauthorized, got $refused", refused is ApiError.Unauthorized)
+            assertEquals(listOf(ServerKind.Webui), registry.snapshot.value.servers.map { it.kind })
+            assertEquals("Studio Mac", registry.activeServer()?.displayName)
+            assertEquals(listOf(CustomHeader("X-Webui", "token")), repository.customHeaders(webui.id))
+            assertEquals("webui", cookieJar.loadForRequest(url).single { it.name == "session" }.value)
+            assertTrue("a refused sign-in clears no cache", cleared.isEmpty())
+            assertTrue("a refused sign-in forgets no server", forgotten.isEmpty())
+
+            // The confirmed Replace signs in once and swaps the servers, keeping the webui's
+            // identity while dropping its headers and cookie for the dashboard's session.
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5"}"""))
+            server.enqueue(
+                json("""{"ok":true,"next":"/"}""").newBuilder()
+                    .addHeader("Set-Cookie", "session=dashboard; Path=/")
+                    .build(),
+            )
+            server.enqueue(json("""{"provider":"basic","user_id":"ada"}"""))
+
+            val result = repository.replaceWebuiServer(url.toString(), "me", "secret")
+
+            assertTrue(result is AddServerResult.Added)
+            val servers = registry.snapshot.value.servers
+            assertEquals(listOf(ServerKind.Dashboard), servers.map { it.kind })
+            assertEquals("Studio Mac", servers.single().displayName)
+            assertEquals("SM", servers.single().initials)
+            assertEquals("#34C759", servers.single().headerLogoColorHex)
+            assertEquals("0.23.5", servers.single().serverVersion)
+            assertTrue(repository.state.value is AuthState.LoggedIn)
+            assertEquals("dashboard", cookieJar.loadForRequest(url).single { it.name == "session" }.value)
+            assertTrue("the webui's headers never go to a Hermes server", repository.customHeaders(servers.single().id).isEmpty())
+            assertEquals(listOf(url.toString()), cleared)
+            assertEquals(listOf(url.toString()), forgotten)
+            assertEquals(
+                listOf(
+                    "/health",
+                    "/api/auth/status",
+                    "/api/status",
+                    "/auth/password-login",
+                    "/api/status",
+                    "/auth/password-login",
+                    "/api/auth/me",
+                ),
+                (1..7).map { server.takeRequest().url.encodedPath },
+            )
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun replaceWebuiServerRefusesASavedHermesServerWithoutTouchingItOrTheNetwork() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"), kind = ServerKind.Dashboard)
+            val repository = authRepository(registry, secretStore)
+
+            val error = runCatching {
+                repository.replaceWebuiServer(server.url("/").toString(), "me", "other")
+            }.exceptionOrNull()
+
+            assertEquals("This server is already configured.", error?.message)
+            assertEquals(0, server.requestCount)
+            assertEquals(listOf(ServerKind.Dashboard), registry.snapshot.value.servers.map { it.kind })
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun replaceWebuiServerAsksForItsCredentialsBeforeSigningInOrRemovingTheWebui() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val cookieJar = PersistentCookieJar(secretStore)
+            val repository = authRepository(registry, secretStore, cookieJar)
+            val url = server.url("/")
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(
+                json("""{"auth_enabled":false,"password_auth_enabled":true}""").newBuilder()
+                    .addHeader("Set-Cookie", "session=webui; Path=/")
+                    .build(),
+            )
+            repository.configure(url.toString(), password = "")
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5"}"""))
+
+            val result = repository.replaceWebuiServer(url.toString(), "", "")
+
+            assertTrue(result is AddServerResult.NeedsDashboardSignIn)
+            assertEquals(listOf(ServerKind.Webui), registry.snapshot.value.servers.map { it.kind })
+            assertEquals("webui", cookieJar.loadForRequest(url).single { it.name == "session" }.value)
+            val paths = (1..3).map { server.takeRequest().url.encodedPath }
+            assertEquals(listOf("/health", "/api/auth/status", "/api/status"), paths)
+        } finally {
+            server.close()
+        }
+    }
+
     private fun authRepository(
         registry: ServerRegistry,
         secretStore: SecretStore,

@@ -1826,6 +1826,7 @@ private fun SettingsDialogs(
             onColorChange = viewModel::updateAddServerHeaderColor,
             onDismiss = viewModel::dismissAddServer,
             onSubmit = viewModel::submitAddServer,
+            onReplace = viewModel::confirmReplaceAddServer,
         )
     }
 
@@ -2386,11 +2387,13 @@ private fun AddServerDialog(
     onColorChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
+    onReplace: () -> Unit,
 ) {
     // Connection Options is a page of its own inside the sheet, as it is in iOS's
     // NavigationStack (#162): the address and its sign-in stay on the first one.
     var showsConnectionOptions by rememberSaveable { mutableStateOf(false) }
     var showsHeaders by remember { mutableStateOf(false) }
+    var isConfirmingReplace by rememberSaveable { mutableStateOf(false) }
     SecureContentEffect(showsHeaders || showsConnectionOptions)
     // What Connection Headers holds right now, for the options row's count; text that does not
     // parse yet counts nothing until Connect reports it.
@@ -2438,6 +2441,7 @@ private fun AddServerDialog(
                         onUsernameChange = onUsernameChange,
                         onPasswordChange = onPasswordChange,
                         onOpenConnectionOptions = { showsConnectionOptions = true },
+                        onReplaceClick = { isConfirmingReplace = true },
                     )
                 }
             }
@@ -2463,6 +2467,34 @@ private fun AddServerDialog(
             }
         },
     )
+    if (isConfirmingReplace) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingReplace = false },
+            title = { Text(localizedString("Replace the webui server?")) },
+            text = {
+                Text(
+                    localizedString(
+                        "Its sign-in, cached chats and drafts are removed from this iPhone. Conversations on the host stay.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingReplace = false
+                        onReplace()
+                    },
+                ) {
+                    Text(localizedString("Replace"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingReplace = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -2477,6 +2509,7 @@ private fun AddServerConnectionPage(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onOpenConnectionOptions: () -> Unit,
+    onReplaceClick: () -> Unit,
 ) {
     OutlinedTextField(
         value = state.addServerUrl,
@@ -2572,6 +2605,17 @@ private fun AddServerConnectionPage(
     )
     state.addServerError?.let { error ->
         Text(localizedString(error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    if (state.addServerOffersWebuiReplace) {
+        // A webui server is saved at the dashboard's address: the confirmed Replace signs in
+        // to the dashboard first and swaps the servers (iOS #1027, f56f4df8).
+        TextButton(
+            onClick = onReplaceClick,
+            enabled = !state.isAddingServer,
+            modifier = Modifier.testTag("add_server_replace"),
+        ) {
+            Text(localizedString("Replace…"))
+        }
     }
 }
 
