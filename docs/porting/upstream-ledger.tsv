@@ -420,7 +420,7 @@ ab283260	2026-09-25	fix	voice	port-1to1	fix(voice): fall back across the user's 
 81029255	2026-09-25	fix	push	port-1to1	fix(push): alert when the agent needs an approval or an answer while a Live Activity is running (#779)
 74cfcb5d	2026-09-25	feat	bots	port-topic	feat(bots): show Working and Waiting for you on inbox rows and sort them first (#796)
 d833e2c5	2026-09-25	fix	bots	port-1to1	fix(bots): draw the Bot search bar with the shared adaptive glass (#795)
-7bd1c796	2026-09-25	feat	chat	port-topic	feat(chat): show diff and patch code blocks with added and removed lines (#793)
+7bd1c796	2026-09-25	feat	chat	done	feat(chat): show diff and patch code blocks with added and removed lines (#793)
 286125fe	2026-09-25	fix	bots	port-1to1	fix(bots): dismiss the keyboard when the Bot Chat transcript is tapped (#774)
 d608432e	2026-09-25	feat	bots	port-topic	feat(bots): user-editable quick-reply chips above the Bot Chat composer (#794)
 edc1651f	2026-09-25	test	bots	todo	test(bots): record real Hermes responses as test fixtures when advancing the pin (#798)

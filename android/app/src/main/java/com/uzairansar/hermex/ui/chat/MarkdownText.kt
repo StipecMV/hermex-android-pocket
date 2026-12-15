@@ -175,6 +175,7 @@ private fun StructuredMarkdownText(
                     language = segment.language,
                     content = segment.content,
                     startsWrapped = wrapsCodeBlockLines,
+                    isStreaming = isStreaming,
                 )
             }
         }
@@ -513,10 +514,16 @@ private fun ChatCodeBlock(
     language: String?,
     content: String,
     startsWrapped: Boolean,
+    isStreaming: Boolean = false,
 ) {
     val context = LocalContext.current
     var wraps by remember(content) { mutableStateOf(startsWrapped) }
     var copied by remember(content) { mutableStateOf(false) }
+    // iOS `MarkdownDiffFormatter.document(for:language:isStreaming:)`: a settled diff or patch
+    // fence becomes a tinted row document; everything else keeps the plain code block.
+    val diff = remember(language, content, isStreaming) {
+        MarkdownDiffFormatter.document(code = content, language = language, isStreaming = isStreaming)
+    }
     val shape = RoundedCornerShape(10.dp)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
@@ -533,15 +540,24 @@ private fun ChatCodeBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    language?.takeIf { it.isNotBlank() } ?: "code",
+                Row(
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        language?.takeIf { it.isNotBlank() } ?: "code",
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (diff != null) {
+                        DiffCountsLabel(additions = diff.additions, deletions = diff.deletions)
+                    }
+                }
                 TextButton(onClick = { wraps = !wraps }) {
                     Text(localizedString("Wrap"))
                 }
@@ -555,16 +571,20 @@ private fun ChatCodeBlock(
                     Text(localizedString(if (copied) "Copied" else "Copy"))
                 }
             }
-            val codeModifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-            val scrollState = rememberScrollState()
-            SelectionContainer {
-                if (wraps) {
-                    CodeText(content = content, modifier = codeModifier)
-                } else {
-                    Row(Modifier.horizontalScroll(scrollState)) {
+            if (diff != null) {
+                ChatDiffBody(diff = diff, wraps = wraps)
+            } else {
+                val codeModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                val scrollState = rememberScrollState()
+                SelectionContainer {
+                    if (wraps) {
                         CodeText(content = content, modifier = codeModifier)
+                    } else {
+                        Row(Modifier.horizontalScroll(scrollState)) {
+                            CodeText(content = content, modifier = codeModifier)
+                        }
                     }
                 }
             }
