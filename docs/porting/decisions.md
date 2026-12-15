@@ -1783,3 +1783,20 @@ host cannot reach stays saved; no holds means no client is built; a hold on anot
 past the deadline stops and keeps the hold. `BotScreenSettingsTest` (2): the enabled and trackpad keys match the iOS
 per-server keys (`botScreen.enabled|…`, `botScreen.usesTrackpad|…`). Targeted 7/7; full suite 2282 / 0 failures;
 lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: paginated Load more for host session lists (issue #351)
+
+iOS pages Hermes host session lists (`SessionListViewModel.swift:1883,1905`) through `HermesREST.sessionList`
+(`GET /api/sessions` with `profile`, `order=recent`, `archived=exclude|only`, `limit=100`, `offset`, `min_messages=1`
+for ordinary lists, and `sources=cron` or `exclude_sources=cron,kanban,oneshot,subagent,tool` depending on the list —
+`HermesREST.swift:565-576`): a page appends with pinned/back-fill dedupe and the list ends on a short page or a page
+that adds no new row, with a Load more row that auto-loads near the end or on tap. Android fetched the host list in one
+request. The port adds `core/model/HermesSessionPage.kt` (`HermesSessionRow`, `HermesSessionPage`, `HermesSessionPages`,
+`HermesProfilePages`), `Endpoint.HermesSessionList` + `HermesApiClient.sessionList`, `SessionRepository` paging, and
+`SessionListViewModel`/`SessionListRoute` Load more rows for the ordinary and scheduled host lists, merged into the
+production refresh. Platform delta (row 38): Android has no All Profiles UI, so pages use the active profile unless
+`showsAllProfiles` is set.
+
+**Test.** `HermesSessionPageTest` (7) + `HermesApiClientSessionPageTest` (3): endpoint query shapes for ordinary,
+archived and scheduled lists, page decoding, dedupe/end conditions, pinned back-fill. Full suite 2292 / 0 failures;
+lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

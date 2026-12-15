@@ -61,6 +61,35 @@ sealed class Endpoint(
         "/api/sessions",
         pathSegments = listOf("api", "sessions", key),
     )
+    /**
+     * One page of a Hermes host's session list (iOS `HermesREST.sessionList`, #1046): `GET
+     * /api/sessions?profile=&order=recent&archived=exclude&limit=100&offset=...&min_messages=1&
+     * exclude_sources=...`. Every value is sent because the host's defaults order by creation,
+     * list empty sessions and keep machine-run sources (`HermesREST.swift:565-576`).
+     */
+    data class HermesSessionList(
+        val profile: String,
+        val offset: Int,
+        val archived: Boolean = false,
+        val scheduled: Boolean = false,
+        val limit: Int = 100,
+    ) : Endpoint(
+        "/api/sessions",
+        buildList {
+            add("profile" to profile)
+            add("order" to "recent")
+            add("archived" to if (archived) "only" else "exclude")
+            add("limit" to limit.toString())
+            add("offset" to offset.toString())
+            if (!archived) add("min_messages" to "1")
+            if (scheduled) {
+                add("sources" to "cron")
+                add("exclude_sources" to "kanban,oneshot,subagent,tool")
+            } else {
+                add("exclude_sources" to if (archived) "kanban,oneshot,subagent,tool" else "cron,kanban,oneshot,subagent,tool")
+            }
+        },
+    )
     data class SessionsSearch(val query: String, val content: Boolean, val depth: Int) : Endpoint(
         "/api/sessions/search",
         listOf("q" to query, "content" to content.asIosQueryFlag(), "depth" to depth.toString()),

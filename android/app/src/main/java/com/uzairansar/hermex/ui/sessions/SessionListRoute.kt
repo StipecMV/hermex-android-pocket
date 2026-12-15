@@ -637,6 +637,7 @@ fun SessionListRoute(
             },
             onRefresh = viewModel::refreshAll,
             onUndoArchive = viewModel::undoArchive,
+            onLoadMoreScheduled = viewModel::loadMoreScheduledSessions,
             sessionRowContent = sessionRowContent,
         )
     } else Box(
@@ -817,6 +818,14 @@ fun SessionListRoute(
                             key = { index, session -> "ordinary:${session.stableId}:$index" },
                         ) { index, session ->
                             sessionRowContent(session, "ordinary:${session.stableId}:$index")
+                        }
+                    }
+                    if (state.isHermesHost && state.hasMoreSessions && !searchIsActive) {
+                        item(key = "load_more_sessions") {
+                            LoadMoreRow(
+                                enabled = !state.isLoadingMoreSessions,
+                                onLoadMore = viewModel::loadMoreSessions,
+                            )
                         }
                     }
                 }
@@ -1087,6 +1096,41 @@ private fun ScheduledSessionsViewAllRow(onClick: () -> Unit) {
 }
 
 /**
+ * The Hermes host list's "Load more" row (iOS `HermesSessionListView.swift:774-786` and
+ * `SessionListComponents.swift:1316-1323`): tapping reads the next page; appearing in view
+ * starts that read too, and a running page disables the row until it lands.
+ */
+@Composable
+private fun LoadMoreRow(
+    enabled: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(Unit) {
+        if (enabled) currentOnLoadMore()
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = currentOnLoadMore)
+            .testTag("load_more")
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            localizedString("Load more"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+        )
+    }
+}
+
+/**
  * The rows waiting on the user, under a "Needs you" header with their count
  * (iOS `NeedsYouSessionsSection`, `SessionListComponents.swift:1234`).
  */
@@ -1142,6 +1186,7 @@ private fun ScheduledSessionsScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onUndoArchive: () -> Unit,
+    onLoadMoreScheduled: () -> Unit,
     sessionRowContent: @Composable (SessionSummary, String) -> Unit,
 ) {
     val sessions = state.scheduledSessions(query)
@@ -1210,6 +1255,14 @@ private fun ScheduledSessionsScreen(
                     key = { index, session -> "scheduled-all:${session.stableId}:$index" },
                 ) { index, session ->
                     sessionRowContent(session, "scheduled-all:${session.stableId}:$index")
+                }
+            }
+            if (state.isHermesHost && state.hasMoreScheduledSessions && query.trim().isEmpty()) {
+                item(key = "scheduled_load_more") {
+                    LoadMoreRow(
+                        enabled = !state.isLoadingMoreScheduledSessions,
+                        onLoadMore = onLoadMoreScheduled,
+                    )
                 }
             }
         }

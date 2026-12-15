@@ -2,6 +2,7 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.ApprovalPendingResponse
 import com.uzairansar.hermex.core.model.ClarificationPendingResponse
+import com.uzairansar.hermex.core.model.HermesSessionPage
 import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.NewSessionRequest
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
@@ -104,6 +105,17 @@ class SessionRepository(
         profile: String,
         scheduled: Boolean = false,
     ): List<HermesSessionSearchResult> = client.hermesSearchSessions(query, profile, scheduled = scheduled)
+
+    /**
+     * One page of a Hermes host's session list (iOS `wire.sessionPage` /
+     * `scheduledSessionPage`): ordinary, scheduled (cron) or archived, at [offset].
+     */
+    suspend fun loadHermesSessionPage(
+        profile: String,
+        offset: Int,
+        archived: Boolean = false,
+        scheduled: Boolean = false,
+    ): HermesSessionPage = client.hermesSessionPage(profile, offset, archived = archived, scheduled = scheduled)
 
     suspend fun loadProjects(): List<ProjectSummary> = client.projects().projects.orEmpty()
     suspend fun createProject(name: String, color: String?): ProjectMutationResponse = client.createProject(name, color)
@@ -216,6 +228,16 @@ class SessionRepository(
         val cacheGeneration = cacheOwnership.generation(serverUrl)
         cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
             cacheDao.upsertSessions(listOf(entity))
+        }
+    }
+
+    /** Refreshes the cached list rows a Hermes host's pages carry, in one write. */
+    suspend fun cacheSessionSummaries(sessions: List<SessionSummary>) {
+        val entities = sessions.mapNotNull { CachedSessionEntity.from(serverUrl, it) }
+        if (entities.isEmpty()) return
+        val cacheGeneration = cacheOwnership.generation(serverUrl)
+        cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
+            cacheDao.upsertSessions(entities)
         }
     }
 

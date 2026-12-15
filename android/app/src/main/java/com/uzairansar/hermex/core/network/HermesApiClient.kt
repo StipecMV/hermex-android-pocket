@@ -281,6 +281,20 @@ class HermesApiClient(
             .build()
         executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
     }
+    /**
+     * One page of `profile`'s sessions on a Hermes host (iOS `BotClient.sessionPage` /
+     * `scheduledSessionPage`, `BotClient.swift:174-191`): the Sessions list's ordinary or
+     * scheduled page, or with [archived] the Archived screen's page.
+     */
+    suspend fun hermesSessionPage(
+        profile: String,
+        offset: Int,
+        archived: Boolean = false,
+        scheduled: Boolean = false,
+        limit: Int = HERMES_SESSION_PAGE_SIZE,
+    ): HermesSessionPage =
+        get(Endpoint.HermesSessionList(profile, offset, archived, scheduled, limit))
+
     suspend fun searchSessions(query: String, content: Boolean, depth: Int): SessionSearchResponse =
         get(Endpoint.SessionsSearch(query, content, depth))
 
