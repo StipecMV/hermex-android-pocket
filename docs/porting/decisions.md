@@ -1885,3 +1885,21 @@ enforces the foreground rule).
 conversation suppressed (and the intake returning `PresenceSuppressed` with nothing posted), every attention kind
 showing, another session / another server / suppression off showing, and no viewer making no suppression decision.
 Full suite 2326 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: tool-result formatting, edit diffs and group summary (issue #342)
+
+iOS formats tool activity through `ToolCallDisplayFormatter` (JSON envelope unwrapping, terminal output, escaped and
+double-encoded previews), `ToolCallDiff` (edit diff resolution from the result, args, old/new or content shapes; diff
+counts; truncation), `ToolCallSummaryFormatter` (one-line verb + detail per call, row status heuristics) and
+`ToolCallGroupSummary` (a grouped fan-out's summary sentence). Android previously drew raw tool output and raw args.
+The port adds `ui/chat/ToolCallDisplayFormatter.kt`, `ToolCallDiff.kt`, `ToolCallSummaryFormatter.kt` and
+`ToolCallGroupSummary.kt` as pure Kotlin (34 unit tests: `ToolCallDiffTest` 15, `ToolCallGroupSummaryTest` 6,
+`ToolCallSummaryFormatterTest` 13) and wires them into the production `ToolActivityCard`/`ToolCallCard`/
+`ToolCallDetails` composables: summary verb + detail, diff counts, the +/- diff body, a partial-diff caption, and the
+group summary title; `MarkdownDiffCodeBlock` gains the shared caption row. Deltas are in `android-notes.md` row 43
+(no `isCompleted`/duration on Android's `ToolCall`, so the row takes an explicit `isCompleted`; the group sentence is
+localized in the composable with the existing plural keys; no `ClarifyResult` model, so iOS's ClarifyResult row body
+is not ported).
+
+**Test.** `ToolCallDiffTest` (15), `ToolCallGroupSummaryTest` (6), `ToolCallSummaryFormatterTest` (13). Full suite
+2360 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
