@@ -239,6 +239,7 @@ import java.util.Locale
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
+import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
 import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
@@ -6154,9 +6155,20 @@ private fun ToolActivityCard(
 ) {
     var userToggledExpansion by remember { mutableStateOf<Boolean?>(null) }
     val expanded = userToggledExpansion ?: startsExpanded
-    val hasFailure = tools.any { it.isError == true }
+    val entries = remember(tools) { ToolCallSummaryFormatter.entries(tools, isLive = false) }
+    val groupSummary = remember(entries) { toolCallGroupSummary(entries) }
+    val hasFailure = entries.any { it.row.isFailure } || tools.any { it.isError == true }
     val accentColor = if (hasFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
-    val summary = tools.joinToString(", ") { it.displayName }.ifBlank { "Tool activity" }
+    val summary = if (tools.size > 1) {
+        if (expanded) {
+            localizedString("Show fewer tool calls")
+        } else {
+            localizedGroupSummarySentence(groupSummary)
+                ?: localizedPluralString("+%lld previous tool calls", entries.size)
+        }
+    } else {
+        tools.firstOrNull()?.let { ToolCallSummaryFormatter.row(it, isLive = false)?.summary } ?: ""
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -6184,7 +6196,7 @@ private fun ToolActivityCard(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = if (tools.size == 1) "Tool" else "${tools.size} tools",
+                text = if (tools.size == 1) localizedString("Tool") else localizedPluralString("%lld tools", tools.size),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -6218,13 +6230,59 @@ private fun ToolActivityCard(
 }
 
 @Composable
+private fun localizedGroupSummarySentence(summary: ToolCallGroupSummary): String? {
+    if (summary.parts.isEmpty()) return null
+    val phrases = summary.parts.map { part ->
+        when (part) {
+            is ToolCallGroupSummary.Part.ChangedFiles -> localizedPluralString("changed %lld files", part.count)
+            is ToolCallGroupSummary.Part.Commands -> localizedPluralString("ran %lld commands", part.count)
+            is ToolCallGroupSummary.Part.DelegatedTasks -> localizedPluralString("delegated %lld tasks", part.count)
+            is ToolCallGroupSummary.Part.Searches -> localizedPluralString("searched %lld times", part.count)
+            is ToolCallGroupSummary.Part.ReadFiles -> localizedPluralString("read %lld files", part.count)
+            is ToolCallGroupSummary.Part.ReadActions -> localizedPluralString("%lld read actions", part.count)
+            is ToolCallGroupSummary.Part.WebPages -> localizedPluralString("fetched %lld pages", part.count)
+        }
+    }.toMutableList()
+    if (summary.otherActionCount > 0) {
+        phrases.add(localizedPluralString("%lld other actions", summary.otherActionCount))
+    }
+    val list = when (phrases.size) {
+        1 -> phrases[0]
+        2 -> "${phrases[0]} and ${phrases[1]}"
+        else -> phrases.dropLast(1).joinToString(", ") + ", and " + phrases.last()
+    }
+    return list.replaceFirstChar { it.uppercaseChar() }
+}
+
+private fun toolRowGlyph(icon: String): String = when (icon) {
+    "terminal" -> ">_"
+    "doc.text" -> "\u25A4"
+    "pencil.line" -> "\u270E"
+    "magnifyingglass" -> "\u2315"
+    "globe" -> "\u25CD"
+    "list.bullet" -> "\u2630"
+    "book" -> "\u25A3"
+    "brain" -> "\u2726"
+    "arrow.triangle.branch" -> "\u2442"
+    "powerplug" -> "\u2398"
+    "play" -> "\u25B6"
+    "checklist" -> "\u2611"
+    "clock" -> "\u25F7"
+    "bubble.left" -> "\u25D7"
+    "eye" -> "\u25C9"
+    else -> "\u2692"
+}
+
+@Composable
 private fun ToolCallCard(
     tool: ToolCall,
     startsExpanded: Boolean = false,
 ) {
     var userToggledExpansion by remember { mutableStateOf<Boolean?>(null) }
     val expanded = userToggledExpansion ?: startsExpanded
-    val accentColor = if (tool.isError == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+    val row = ToolCallSummaryFormatter.row(tool, isLive = false)
+    val isFailure = row?.isFailure == true || tool.isError == true
+    val accentColor = if (isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -6245,22 +6303,33 @@ private fun ToolCallCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (tool.isError == true) "!" else "\u2692",
+                if (isFailure) "!" else toolRowGlyph(row?.icon ?: "wrench"),
                 modifier = Modifier.width(18.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = accentColor,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = tool.displayName,
-                modifier = Modifier.weight(1f),
+                text = row?.summary ?: tool.displayName,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-            tool.collapsedStatusText?.let { status ->
-                TranscriptStatusPill(text = status, color = accentColor)
+            row?.detail?.let { detail ->
+                Text(
+                    text = detail,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } ?: androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            row?.diffCounts?.let { counts ->
+                DiffCountsLabel(additions = counts.additions, deletions = counts.deletions)
+            }
+            (row?.statusText ?: tool.collapsedStatusText)?.let { status ->
+                TranscriptStatusPill(text = localizedString(status), color = accentColor)
             }
             Text(
                 if (expanded) "\u2303" else "\u2304",
@@ -6295,17 +6364,35 @@ private fun TranscriptStatusPill(
 
 @Composable
 private fun ToolCallDetails(tool: ToolCall) {
+    val content = ToolCallDisplayFormatter.openedContent(tool)
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (!tool.preview.isNullOrBlank()) {
-            ToolDetailSection(title = localizedString("Preview"), value = tool.preview)
+        content.diff?.let { diff ->
+            ToolCallDiffSection(diff)
         }
-        val argsText = tool.args?.takeIf { it.isNotEmpty() }?.entries
-            ?.joinToString("\n") { (key, value) -> "$key: ${value.toString().trim()}" }
-        if (!argsText.isNullOrBlank()) {
+        if (content.argumentRows.isNotEmpty()) {
+            val argsText = content.argumentRows.joinToString("\n") { "${it.key}: ${it.value}" }
             ToolDetailSection(title = localizedString("Arguments"), value = argsText)
         }
-        tool.result?.let { result ->
-            ToolDetailSection(title = localizedString("Result"), value = result.toString().trim())
+        content.result?.let { result ->
+            ToolDetailSection(
+                title = localizedString(result.title),
+                value = result.text,
+                monospaced = result.isMonospaced,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolCallDiffSection(diff: ToolCallDiff) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        ChatDiffBody(diff = diff.document, wraps = true)
+        if (diff.isTruncated) {
+            Text(
+                localizedString("Partial diff. The server sent only the first part of this edit."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -6314,10 +6401,11 @@ private fun ToolCallDetails(tool: ToolCall) {
 private fun ToolDetailSection(
     title: String,
     value: String,
+    monospaced: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            localizedString(title),
+            title,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.secondary,
@@ -6325,7 +6413,11 @@ private fun ToolDetailSection(
         SelectionContainer {
             Text(
                 value,
-                style = MaterialTheme.typography.bodySmall,
+                style = if (monospaced) {
+                    MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                } else {
+                    MaterialTheme.typography.bodySmall
+                },
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
