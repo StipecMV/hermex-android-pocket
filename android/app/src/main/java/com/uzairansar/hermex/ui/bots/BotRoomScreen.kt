@@ -84,6 +84,8 @@ fun BotRoomScreen(
     var dismissedErrors by remember { mutableStateOf(emptySet<String>()) }
     var confirmingDiscard by remember { mutableStateOf<BotRoomAction?>(null) }
     var selectedThread by remember { mutableStateOf<String?>(null) }
+    var showsGroupOptions by remember { mutableStateOf(false) }
+    var confirmingDisband by remember { mutableStateOf(false) }
 
     LaunchedEffect(current.events.size, current.status.actions.size) {
         // Follow the latest while the user is at (or near) the bottom; iOS's latch keeps
@@ -157,6 +159,58 @@ fun BotRoomScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // The room's profile options (iOS `BotRoomProfileView`): rename and disband for the
+            // room's owner, gated by the host's `groups.rename` / `groups.disband` methods.
+            if (threadId == null && (current.showsRename || current.showsDisband)) {
+                HermexIconButton(
+                    label = localizedString("Group options"),
+                    symbol = "\u22ef",
+                    onClick = { showsGroupOptions = true },
+                    modifier = Modifier.testTag("room_group_options"),
+                    tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                )
+            }
+        }
+        if (showsGroupOptions) {
+            GroupOptionsDialog(
+                state = current,
+                onRename = { name ->
+                    showsGroupOptions = false
+                    scope.launch { reader.rename(name) }
+                },
+                onRequestDisband = {
+                    showsGroupOptions = false
+                    confirmingDisband = true
+                },
+                onDismiss = { showsGroupOptions = false },
+            )
+        }
+        if (confirmingDisband) {
+            AlertDialog(
+                onDismissRequest = { confirmingDisband = false },
+                title = { Text(localizedString("Disband this group?")) },
+                text = {
+                    Text(
+                        localizedString(
+                            "The room and its history will be removed from every device. " +
+                                "All bots in it will stop. The room cannot be restored.",
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmingDisband = false
+                            scope.launch { reader.disband() }
+                        },
+                        enabled = current.mayDisband,
+                        modifier = Modifier.testTag("room_disband_confirm"),
+                    ) { Text(localizedString("Disband Group"), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmingDisband = false }) { Text(localizedString("Cancel")) }
+                },
+            )
         }
 
         LazyColumn(
@@ -808,3 +862,75 @@ private fun localizedStringStatic(key: String): String = key
 
 /** iOS's `chevron.forward`; a parameter so no literal reaches a `Text` as copy. */
 private const val Chevron = "\u203a"
+
+
+/**
+ * The room's profile options (iOS `BotRoomProfileView`'s rename field and Disband menu, #390):
+ * a Group name field with Save name while the host offers `groups.rename`, Disband Group while it
+ * offers `groups.disband`, and the room's own refusal text.
+ */
+@Composable
+private fun GroupOptionsDialog(
+    state: BotRoomReader.State,
+    onRename: (String) -> Unit,
+    onRequestDisband: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(state.room.name) { mutableStateOf(state.room.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Group options")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.showsRename) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        enabled = state.mayRename,
+                        singleLine = true,
+                        label = { Text(localizedString("Group name")) },
+                        modifier = Modifier.fillMaxWidth().testTag("room_rename_field"),
+                    )
+                    if (!BotRoomRPC.validName(name)) {
+                        Text(
+                            localizedString("Enter a name of up to 200 characters."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (name != state.room.name) {
+                        Button(
+                            onClick = { onRename(name) },
+                            enabled = state.mayRename && BotRoomRPC.validName(name),
+                            modifier = Modifier.testTag("room_rename_save"),
+                        ) { Text(localizedString("Save name")) }
+                    }
+                    state.commandMessage?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (state.finishingStop) {
+                    Text(
+                        localizedString("Finishing stop\u2026"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.showsDisband) {
+                    TextButton(
+                        onClick = onRequestDisband,
+                        enabled = state.mayDisband,
+                        modifier = Modifier.testTag("room_disband"),
+                    ) { Text(localizedString("Disband Group"), color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+        },
+    )
+}

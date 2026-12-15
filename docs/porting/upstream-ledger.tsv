@@ -345,7 +345,7 @@ b03cd3b9	2026-09-30	fix	push	port-1to1	fix(push): update the plugin without a te
 11cb0fa6	2026-09-30	docs	push	todo	docs(push): a Live Activity run alerts once when it ends (#936)
 368c2405	2026-09-30	other	-	todo	docs: correct stale release notes about push signing and CI (#951)
 14437585	2026-09-30	fix	bots	port-1to1	fix(bots): accept a pasted dashboard link (#952)
-08fa1766	2026-09-30	feat	bots	port-topic	feat(bots): show who's in a new group chat (#953)
+08fa1766	2026-09-30	feat	bots	done	feat(bots): show who's in a new group chat (#953)
 0ca16a77	2026-09-30	feat	chat	port-topic	feat(chat): recall your last message with ↑ and preview staged documents (#950)
 ba16348d	2026-09-30	feat	bots	port-topic	feat(bots): say when a request was withdrawn (#948)
 8efaf769	2026-09-30	feat	chat	port-topic	feat(chat): say what Allow session and Always allow cover (#949)
@@ -539,7 +539,7 @@ f8deb176	2026-09-18	feat	bots	port-topic	feat(bots): open a bot conversation fro
 ae8c52de	2026-09-18	test	ci	todo	test(ci): trim the slowest XCTests so PR CI finishes sooner (#568)
 0a9e8c0d	2026-09-18	test	bots	skip-platform	test(bots): fix presentation assertions on iPhone 17e iOS 27 (#567)
 d29dda8a	2026-09-17	feat	bots	port-topic	feat(bots): search room messages and reopen from cache (#541)
-0c3b27c0	2026-09-17	feat	bots	port-topic	feat(bots): create rename and disband group rooms (#539)
+0c3b27c0	2026-09-17	feat	bots	done	feat(bots): create rename and disband group rooms (#539)
 ecac7f22	2026-09-17	feat	settings	port-topic	feat(settings): add an optional coffee tip (#540)
 983a23d0	2026-09-17	feat	bots	port-topic	feat(bots): participate in group rooms (#535)
 190b989f	2026-09-16	feat	settings	port-topic	feat(settings): request ratings at quiet moments (#534) [skip ci]
