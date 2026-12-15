@@ -1528,3 +1528,25 @@ code instead of Foundation's `Duration`).
 active run, starting, recovery over active, cancellation over all, idle, elapsed since run start, recovery kinds drop
 the start, waiting for user), the label keys of every kind, `testWorkingElapsedLabelUsesCompactUnits` ported 1:1
 (`0s`, `5s`, `1m 4s`, `1h 2m 3s`, clamped negative, spoken `1 minute, 4 seconds`) and the spoken pluralisation.
+
+### F8: /sessions, /resume and /yolo in a Hermes chat (issue #346)
+
+iOS `#1053`/`#1036` (`SlashCommandCatalog.swift` 224-251, `hermesSessionList(searching:)`,
+`resumeHermesSession(named:)`, `toggleHermesApprovalBypassFromSlashCommand`) gives a Hermes chat three more slash
+commands. Android knew none: `/yolo` was in the refused set ("YOLO mode is not available in the mobile app."), and
+`/sessions`/`/resume` fell through as plain prompts. The port adds the three entries to
+`SlashAutocompletePolicy.builtInCommands`, `BUILTIN_SLASH_COMMAND_NAMES` and the `/help` text, and routes them in
+`ChatViewModel.handleSlashCommand`: `/sessions` sets `ChatUiState.openSessionsList`, which `ChatRoute` consumes and
+turns into `onBack` (the Sessions list is the screen under the chat); `/resume <name>` searches the chat's Profile
+with `ChatRepository.searchHostSessions` (`/api/sessions/search`), opens `openSessionId` for the one session whose
+title equals the name ignoring case, and otherwise (no title, several, an empty name, a failed search, no Profile)
+falls to the Sessions list so it never opens the wrong chat; `/yolo` flips the session's approval bypass through
+`repository.setSessionYolo` (the REST call the approval UI's Skip already uses) and shows iOS's notices
+("Approvals are skipped in this chat. Run /yolo again to turn them back on." / "Approvals are back on in this
+chat."). Both commands answer iOS's unsupported-command message on a chat with no attached host session (a webui
+chat). Platform deltas are in `android-notes.md` row 28.
+
+**Test.** `SlashSessionsResumeYoloTest` (3): `/yolo` toggles off->on->off over MockWebServer and asserts both POST
+bodies and notices; `/sessions` and `/resume` in a canonical host chat route to the list, open the single title
+match (the search carries the typed name), and fall to the list for two matches, none, and an empty name; `/sessions`
+on a webui chat answers the unsupported message.
