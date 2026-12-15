@@ -12,6 +12,7 @@ import com.uzairansar.hermex.core.model.ApprovalPendingResponse
 import com.uzairansar.hermex.core.model.ApprovalRespondResponse
 import com.uzairansar.hermex.core.model.ClarificationPendingResponse
 import com.uzairansar.hermex.core.model.ClarificationRespondResponse
+import com.uzairansar.hermex.core.model.DirectoryListResponse
 import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.ModelSummary
 import com.uzairansar.hermex.core.model.NewSessionRequest
@@ -516,6 +517,13 @@ class ChatRepository(
     suspend fun transcriptMediaData(sessionId: String, reference: TranscriptMediaReference): ByteArray =
         client.transcriptMediaData(reference, sessionId)
     suspend fun attachmentFile(sessionId: String, path: String): FileResponse = client.file(sessionId, path)
+
+    /**
+     * One folder of a webui session's workspace, for the composer's `@` panel and the transcript's
+     * `@file` references (iOS `APIClient.directoryList(sessionId:path:)`, `/api/list`).
+     */
+    suspend fun directoryList(sessionId: String, path: String?): DirectoryListResponse =
+        client.directoryList(sessionId, path)
     suspend fun synthesizeSpeech(text: String, voice: String = "en-US-AriaNeural"): ByteArray =
         client.synthesizeSpeech(text, voice)
     suspend fun models(): List<ModelSummary> = client.models().flattenedModels

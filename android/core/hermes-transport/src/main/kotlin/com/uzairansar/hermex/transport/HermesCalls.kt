@@ -381,6 +381,19 @@ object HermesCalls {
         }
     }
 
+    /**
+     * `complete.path` for the composer's `@` panel and its `@path` confirmation (iOS
+     * `HermesCall.completePath`, `HermesCall.swift:263`, params at `:802-804`): `{word,
+     * session_id, profile}`. The host completes against the session's working folder and answers
+     * `{items: [{text, meta, display}]}`.
+     */
+    fun completePath(word: String, sessionId: String, profile: String): JsonObject =
+        buildJsonObject {
+            put("word", word)
+            put("session_id", sessionId)
+            put("profile", profile)
+        }
+
     fun sessionSteer(sessionId: String, text: String, fence: HermesFence? = null): JsonObject =
         fenceWith(buildJsonObject {
             put("session_id", sessionId)

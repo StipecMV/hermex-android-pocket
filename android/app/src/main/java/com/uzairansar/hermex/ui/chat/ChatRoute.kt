@@ -86,6 +86,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -136,9 +137,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import com.uzairansar.hermex.ui.workspace.WorkspaceFilePreviewPolicy
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1422,6 +1426,9 @@ fun ChatRoute(
                             onOpenReasoningPicker = { showsReasoningPicker = true },
                             onOpenWorkspacePicker = { showsWorkspacePicker = true },
                             onLoadWorkspaceSuggestions = viewModel::loadWorkspaceSuggestions,
+                            onSearchFilePaths = viewModel::searchFilePaths,
+                            onSelectFileReference = viewModel::recordFileChipReference,
+                            onLoadFileChipReferences = viewModel::loadFileChipReferences,
                             onAttach = { showsAttachmentOptions = true },
                             onVoiceDictation = requestVoiceDictation,
                             onVoiceNote = requestVoiceNote,
@@ -2558,6 +2565,108 @@ private fun SlashAutocompleteSurface(
     }
 }
 
+@Composable
+private fun FileAutocompleteSurface(
+    matches: List<ComposerFilePathMatch>,
+    isLoading: Boolean,
+    onSelect: (ComposerFilePathMatch) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 280.dp)
+            .hermexGlass(
+                shape = RoundedCornerShape(16.dp),
+                surfaceLevel = HermexSurfaceLevel.Floating,
+            ),
+    ) {
+        if (matches.isEmpty()) {
+            Text(
+                text = if (isLoading) localizedString("Searching files…") else localizedString("No matching files or folders."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 280.dp),
+            ) {
+                itemsIndexed(
+                    items = matches,
+                    key = { _, match -> match.path },
+                ) { index, match ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { onSelect(match) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (match.isDirectory) {
+                                Image(
+                                    painter = painterResource(com.uzairansar.hermex.R.drawable.ic_lucide_folder),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                                )
+                            } else {
+                                Text(
+                                    text = WorkspaceFilePreviewPolicy.badgeLabel(match.name, isDirectory = false),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Text(
+                            text = match.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (match.parentPath.isNotEmpty()) {
+                            Text(
+                                text = match.parentPath,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (match.isDirectory) {
+                            Image(
+                                painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_chevron_right),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                            )
+                        }
+                    }
+                    if (index < matches.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComposerSurface(
@@ -2580,6 +2689,9 @@ private fun ComposerSurface(
     onOpenReasoningPicker: () -> Unit,
     onOpenWorkspacePicker: () -> Unit,
     onLoadWorkspaceSuggestions: (String) -> Unit,
+    onSearchFilePaths: (String) -> Unit,
+    onSelectFileReference: (String) -> Unit,
+    onLoadFileChipReferences: (String) -> Unit,
     onAttach: () -> Unit,
     onVoiceDictation: () -> Unit,
     onVoiceNote: () -> Unit,
@@ -2669,8 +2781,73 @@ private fun ComposerSurface(
     ) {
         state.slashAutocompleteContext()
     }
-    val slashAutocompleteResult = remember(state.draft, slashAutocompleteContext) {
-        SlashAutocompletePolicy.evaluate(state.draft, slashAutocompleteContext)
+    var composerField by remember { mutableStateOf(TextFieldValue(state.draft)) }
+    LaunchedEffect(state.draft) {
+        if (state.draft != composerField.text) {
+            composerField = composerField.copy(
+                text = state.draft,
+                selection = TextRange(state.draft.length),
+            )
+        }
+    }
+    val composerSelection = composerField.selection
+    val fileTrigger = remember(
+        state.draft,
+        composerSelection.start,
+        composerSelection.end,
+        state.offersFilePathSearch,
+        state.isViewingCachedData,
+        isVoiceDictating,
+    ) {
+        if (!state.offersFilePathSearch || state.isViewingCachedData || isVoiceDictating) {
+            null
+        } else {
+            ComposerFileTrigger.detect(
+                draft = state.draft,
+                caret = composerSelection.start,
+                selectionLength = (composerSelection.end - composerSelection.start).coerceAtLeast(0),
+            )
+        }
+    }
+    val slashAutocompleteResult = remember(state.draft, slashAutocompleteContext, fileTrigger) {
+        if (fileTrigger != null) {
+            SlashAutocompleteResult(isVisible = false)
+        } else {
+            SlashAutocompletePolicy.evaluate(state.draft, slashAutocompleteContext)
+        }
+    }
+    LaunchedEffect(fileTrigger?.query, state.fileChipScopeRevision) {
+        val query = fileTrigger?.query ?: return@LaunchedEffect
+        onSearchFilePaths(query)
+    }
+    val fileReferenceCandidates = remember(state.draft) {
+        ComposerChipTokenizer.fileReferenceCandidates(state.draft)
+    }
+    LaunchedEffect(fileReferenceCandidates) {
+        if (fileReferenceCandidates.isNotEmpty()) onLoadFileChipReferences(state.draft)
+    }
+    val chipCatalog = remember(state.skillSuggestions, state.fileChipPaths) {
+        ComposerChipCatalog(skills = state.skillSuggestions, filePaths = state.fileChipPaths)
+    }
+    var renderedChips by remember { mutableStateOf(emptyList<ComposerChipToken>()) }
+    val chipTokens = remember(state.draft, chipCatalog) {
+        ComposerChipTokenizer.tokens(
+            inDraft = state.draft,
+            catalog = chipCatalog,
+            preservingTrailing = renderedChips,
+        )
+    }
+    SideEffect {
+        if (renderedChips != chipTokens) renderedChips = chipTokens
+    }
+    val chipBackground = MaterialTheme.colorScheme.secondaryContainer
+    val chipContent = MaterialTheme.colorScheme.onSecondaryContainer
+    val chipVisualTransformation = remember(chipTokens, chipBackground, chipContent) {
+        ComposerChipVisualTransformation(
+            tokens = chipTokens,
+            chipBackground = chipBackground,
+            chipContent = chipContent,
+        )
     }
     val slashWorkspaceQuery = remember(state.draft) {
         SlashAutocompletePolicy.workspaceArgumentQuery(state.draft)
@@ -2698,7 +2875,21 @@ private fun ComposerSurface(
             isVoiceDictating -> ComposerVoiceDictationStatus("Listening...", isError = false)
             voiceDictationError != null -> ComposerVoiceDictationStatus(voiceDictationError, isError = true)
         }
-        if (slashAutocompleteResult.isVisible) {
+        if (fileTrigger != null) {
+            FileAutocompleteSurface(
+                matches = state.filePathMatches,
+                isLoading = state.isLoadingFilePathMatches,
+                onSelect = { match ->
+                    val completed = fileTrigger.applying(
+                        if (match.isDirectory) "@${match.path}/" else "@${match.path} ",
+                        state.draft,
+                    )
+                    composerField = TextFieldValue(completed.draft, TextRange(completed.caret))
+                    onDraftChange(completed.draft)
+                    if (!match.isDirectory) onSelectFileReference(match.path)
+                },
+            )
+        } else if (slashAutocompleteResult.isVisible) {
             SlashAutocompleteSurface(
                 result = slashAutocompleteResult,
                 onSelect = { suggestion -> onDraftChange(suggestion.replacement) },
@@ -2721,8 +2912,12 @@ private fun ComposerSurface(
                 )
             }
             BasicTextField(
-                value = state.draft,
-                onValueChange = onDraftChange,
+                value = composerField,
+                onValueChange = { value ->
+                    composerField = value
+                    if (value.text != state.draft) onDraftChange(value.text)
+                },
+                visualTransformation = chipVisualTransformation,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp, max = 132.dp)

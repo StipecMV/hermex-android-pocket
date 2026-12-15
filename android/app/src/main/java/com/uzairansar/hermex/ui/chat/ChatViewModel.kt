@@ -363,6 +363,15 @@ data class ChatUiState(
     val workspaceRoots: List<WorkspaceRoot> = emptyList(),
     val workspaceSuggestions: List<String> = emptyList(),
     val skillSuggestions: List<SlashSkillSuggestion> = emptyList(),
+    /** One query's rows for the composer's `@` panel (iOS `filePathSearch.matches`). */
+    val filePathMatches: List<ComposerFilePathMatch> = emptyList(),
+    val isLoadingFilePathMatches: Boolean = false,
+    /** Workspace files the composer accepted, drawn as `@path` chips (iOS `fileChipPaths`). */
+    val fileChipPaths: Set<String> = emptySet(),
+    /** Bumped on a workspace switch: an open `@` panel reloads and restored chips are rechecked. */
+    val fileChipScopeRevision: Int = 0,
+    /** Whether the `@` panel has a workspace listing source (iOS `offersFilePathSearch`). */
+    val offersFilePathSearch: Boolean = false,
     val selectedModel: ModelSummary? = null,
     val selectedProfile: ProfileSummary? = null,
     val pendingProfileSwitch: PendingProfileSwitch? = null,
@@ -769,6 +778,11 @@ class ChatViewModel internal constructor(
     private var pendingPromptJob: Job? = null
     private var workspaceSuggestionsJob: Job? = null
     private var workspaceSuggestionsGeneration = 0L
+    private var filePathSearchJob: Job? = null
+    private var filePathSearchGeneration = 0L
+    private val filePathListings = mutableMapOf<String, List<ComposerFilePathMatch>>()
+    private val checkedFileChipCandidates = mutableSetOf<String>()
+    private var fileChipReferenceLoadGeneration = 0L
     private var draftPersistenceJob: Job? = null
     private val backgroundPromptsByTaskId = mutableMapOf<String, BackgroundTaskState>()
     private val pendingLocalUploads = linkedMapOf<String, PendingLocalAttachmentUpload>()
@@ -819,6 +833,7 @@ class ChatViewModel internal constructor(
             // The folder this fresh session's saved draft was keyed by (#1683), so the next
             // save stamps the same one even before a snapshot names a workspace.
             sessionCwd = persisted?.cwd,
+            offersFilePathSearch = sessionId.isNotBlank(),
             pendingAttachments = persisted?.pendingAttachments.orEmpty() +
                 savedAttachments.filter { it.fileName == null }.map { it.upload },
             attachmentUploadsInFlight = pendingLocalUploads.size + restorableCount,
@@ -1512,6 +1527,9 @@ class ChatViewModel internal constructor(
         backgroundPollJob?.cancel()
         pendingPromptJob?.cancel()
         workspaceSuggestionsJob?.cancel()
+        filePathSearchJob?.cancel()
+        filePathSearchGeneration += 1
+        fileChipReferenceLoadGeneration += 1
         persistQueuedDrafts()
         persistBackgroundTasks()
         persistPendingState()
@@ -1794,6 +1812,8 @@ class ChatViewModel internal constructor(
                             isHostSessionCanonical = attached?.canonical == true,
                             hostSessionId = attached?.sessionId,
                             hostSessionProfile = attached?.profile,
+                            offersFilePathSearch = it.offersFilePathSearch ||
+                                (attached != null && attached.profile.isNotBlank()),
                         )
                     }
                 }
@@ -2256,6 +2276,7 @@ class ChatViewModel internal constructor(
         }
         val generation = ++workspaceSwitchGeneration
         workspaceSwitchJob?.cancel()
+        resetFileChipReferences()
         workspaceSwitchJob = viewModelScope.launch {
             runSuspendCatching {
                 repository.updateSessionConfiguration(sessionId, workspace, snapshot.selectedModel)
@@ -2291,6 +2312,234 @@ class ChatViewModel internal constructor(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * One query's rows for the composer's `@` panel (iOS
+     * `ChatViewModel.searchFilePaths(_:)` / `ComposerFilePathSearch`): a Hermes host answers
+     * `complete.path` and ranks its own rows; a webui session lists one folder through
+     * `/api/list` and ranks it here.
+     */
+    fun searchFilePaths(query: String) {
+        val generation = ++filePathSearchGeneration
+        filePathSearchJob?.cancel()
+        val snapshot = _state.value
+        val hostSessionId = snapshot.hostSessionId?.takeIf {
+            snapshot.hostAttached && snapshot.hostSessionProfile != null
+        }
+        val hostProfile = snapshot.hostSessionProfile
+        if (hostSessionId != null && hostProfile != null) {
+            filePathSearchJob = viewModelScope.launch {
+                _state.update { it.copy(isLoadingFilePathMatches = true, filePathMatches = emptyList()) }
+                val reply = runSuspendCatching {
+                    repository.callHostSocket(
+                        HermesMethod.CompletePath,
+                        HermesCalls.completePath(
+                            word = ComposerFilePathPolicy.panelWord(query),
+                            sessionId = hostSessionId,
+                            profile = hostProfile,
+                        ),
+                    )
+                }.getOrNull()
+                if (generation != filePathSearchGeneration) return@launch
+                val matches = when (reply) {
+                    is HostCallReply.Replied -> ComposerFilePathPolicy.matchesFromReply(reply.result)
+                    else -> emptyList()
+                }
+                _state.update {
+                    it.copy(filePathMatches = matches, isLoadingFilePathMatches = false)
+                }
+            }
+            return
+        }
+        if (sessionId.isBlank()) {
+            _state.update { it.copy(filePathMatches = emptyList(), isLoadingFilePathMatches = false) }
+            return
+        }
+        val request = ComposerFilePathRequest.parse(query)
+        if (ComposerFilePathPolicy.climbsOutOfWorkspace(request.directory)) {
+            _state.update { it.copy(filePathMatches = emptyList(), isLoadingFilePathMatches = false) }
+            return
+        }
+        filePathSearchJob = viewModelScope.launch {
+            val cached = filePathListings[request.directory]
+            if (cached == null) {
+                _state.update { it.copy(isLoadingFilePathMatches = true, filePathMatches = emptyList()) }
+            }
+            val nodes = if (cached != null) {
+                cached
+            } else {
+                val result = runSuspendCatching {
+                    repository.directoryList(sessionId, request.directory)
+                }
+                if (generation != filePathSearchGeneration) return@launch
+                result.fold(
+                    onSuccess = { response ->
+                        ComposerFilePathPolicy.matchesFromEntries(
+                            entries = response.entries.orEmpty(),
+                            directory = request.directory,
+                        ).also { filePathListings[request.directory] = it }
+                    },
+                    onFailure = { emptyList() },
+                )
+            }
+            if (generation != filePathSearchGeneration) return@launch
+            val matches = if (cached != null || nodes.isNotEmpty()) {
+                ComposerFilePathPolicy.ranked(nodes, request.segment)
+            } else {
+                emptyList()
+            }
+            _state.update {
+                it.copy(filePathMatches = matches, isLoadingFilePathMatches = false)
+            }
+        }
+    }
+
+    /**
+     * Remembers a workspace file the user picked in the composer, so its `@path` draws as a chip
+     * there and in the sent message (iOS `recordFileChipReference(_:)`).
+     */
+    fun recordFileChipReference(path: String) {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return
+        checkedFileChipCandidates.add(trimmed)
+        if (trimmed in _state.value.fileChipPaths) return
+        _state.update { it.copy(fileChipPaths = it.fileChipPaths + trimmed) }
+    }
+
+    /**
+     * Confirms the `@path` candidates in [draft] and in the transcript's user messages against
+     * the session's workspace (iOS `loadFileChipReferences(draft:)`), so a restored draft or a
+     * reopened chat draws its chips again without storing anything beside the text.
+     */
+    fun loadFileChipReferences(draft: String) {
+        val snapshot = _state.value
+        if (snapshot.isViewingCachedData) return
+        val candidates = buildList {
+            var seen = mutableSetOf<String>()
+            val texts = buildList {
+                add(draft)
+                snapshot.messages.filter { it.role == "user" }.forEach { message ->
+                    message.content?.let(::add)
+                }
+            }
+            for (text in texts) {
+                for (candidate in ComposerChipTokenizer.fileReferenceCandidates(text, isComplete = true)) {
+                    if (
+                        candidate in checkedFileChipCandidates ||
+                        candidate in snapshot.fileChipPaths ||
+                        !seen.add(candidate)
+                    ) {
+                        continue
+                    }
+                    add(candidate)
+                }
+            }
+        }
+        if (candidates.isEmpty()) return
+
+        val scope = snapshot.fileChipScopeRevision
+        val generation = ++fileChipReferenceLoadGeneration
+        viewModelScope.launch {
+            confirmFileChipReferences(candidates, scope)
+            if (generation == fileChipReferenceLoadGeneration) Unit
+        }
+    }
+
+    private suspend fun confirmFileChipReferences(
+        candidates: List<String>,
+        scope: Int,
+    ) {
+        val snapshot = _state.value
+        val hostSessionId = snapshot.hostSessionId?.takeIf {
+            snapshot.hostAttached && snapshot.hostSessionProfile != null
+        }
+        val hostProfile = snapshot.hostSessionProfile
+        var confirmed = emptySet<String>()
+        var settled = emptySet<String>()
+
+        if (hostSessionId != null && hostProfile != null) {
+            val confirmedMutable = mutableSetOf<String>()
+            val settledMutable = mutableSetOf<String>()
+            for (candidate in candidates.sorted()) {
+                val reply = runSuspendCatching {
+                    repository.callHostSocket(
+                        HermesMethod.CompletePath,
+                        HermesCalls.completePath(
+                            word = ComposerFilePathPolicy.listingWord(candidate),
+                            sessionId = hostSessionId,
+                            profile = hostProfile,
+                        ),
+                    )
+                }.getOrNull() as? HostCallReply.Replied ?: continue
+                val matches = ComposerFilePathPolicy.matchesFromReply(reply.result)
+                settledMutable.add(candidate)
+                if (matches.any { it.path == candidate }) confirmedMutable.add(candidate)
+            }
+            confirmed = confirmedMutable
+            settled = settledMutable
+        } else if (sessionId.isNotBlank()) {
+            val wantedByDirectory = linkedMapOf<String, MutableSet<String>>()
+            for (candidate in candidates) {
+                val directory = ComposerFilePathMatch.parentPathOf(candidate)
+                wantedByDirectory.getOrPut(directory) { mutableSetOf() }.add(candidate)
+            }
+            val confirmedMutable = mutableSetOf<String>()
+            val settledMutable = mutableSetOf<String>()
+            for ((directory, wanted) in wantedByDirectory) {
+                if (ComposerFilePathPolicy.climbsOutOfWorkspace(directory)) continue
+                val nodes = filePathListings[directory] ?: run {
+                    val result = runSuspendCatching {
+                        repository.directoryList(sessionId, directory)
+                    }
+                    if (scope != _state.value.fileChipScopeRevision) return
+                    result.fold(
+                        onSuccess = { response ->
+                            ComposerFilePathPolicy.matchesFromEntries(
+                                entries = response.entries.orEmpty(),
+                                directory = directory,
+                            ).also { filePathListings[directory] = it }
+                        },
+                        onFailure = { null },
+                    )
+                } ?: continue
+                val paths = nodes.mapTo(mutableSetOf()) { it.path }
+                confirmedMutable.addAll(wanted.intersect(paths))
+                settledMutable.addAll(wanted)
+            }
+            confirmed = confirmedMutable
+            settled = settledMutable
+        }
+
+        if (scope != _state.value.fileChipScopeRevision) return
+        checkedFileChipCandidates.addAll(settled)
+        if (confirmed.isEmpty()) return
+        _state.update { state ->
+            val newPaths = confirmed - state.fileChipPaths
+            if (newPaths.isEmpty()) state else state.copy(fileChipPaths = state.fileChipPaths + newPaths)
+        }
+    }
+
+    /**
+     * Forgets every confirmed `@path` because the workspace moved (iOS
+     * `resetFileChipReferences`): a path is only a file inside the workspace it was found in, so
+     * switching one takes the chips with it and asks again under the new root.
+     */
+    private fun resetFileChipReferences() {
+        filePathSearchJob?.cancel()
+        filePathSearchJob = null
+        filePathSearchGeneration += 1
+        fileChipReferenceLoadGeneration += 1
+        filePathListings.clear()
+        checkedFileChipCandidates.clear()
+        _state.update {
+            it.copy(
+                filePathMatches = emptyList(),
+                isLoadingFilePathMatches = false,
+                fileChipPaths = emptySet(),
+                fileChipScopeRevision = it.fileChipScopeRevision + 1,
+            )
         }
     }
 
