@@ -914,12 +914,66 @@ class AuthRepositoryTest {
         }
     }
 
+    @Test
+    fun signingOutOfAWebuiServerRemovesItsRecordAndReturnsToOnboarding() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"ok":true}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"), kind = ServerKind.Webui)
+            val cleared = mutableListOf<String>()
+            val forgotten = mutableListOf<String>()
+            val repository = authRepository(
+                registry,
+                secretStore,
+                clearCachedServer = cleared::add,
+                onServerForgotten = forgotten::add,
+            )
+
+            repository.logout()
+
+            assertTrue(repository.state.value is AuthState.Unconfigured)
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+            assertNull(registry.activeServer())
+            assertEquals(listOf(server.url("/").toString()), cleared)
+            assertEquals(listOf(server.url("/").toString()), forgotten)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun signingOutOfAHermesDashboardKeepsItsRecordForItsSignInForm() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"ok":true}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            registry.activate(server.url("/"), kind = ServerKind.Dashboard)
+            val forgotten = mutableListOf<String>()
+            val repository = authRepository(registry, secretStore, onServerForgotten = forgotten::add)
+
+            repository.logout()
+
+            assertTrue(repository.state.value is AuthState.LoggedOut)
+            assertEquals(1, registry.snapshot.value.servers.size)
+            assertNotNull(registry.activeServer())
+            assertTrue(forgotten.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
     private fun authRepository(
         registry: ServerRegistry,
         secretStore: SecretStore,
         cookieJar: PersistentCookieJar = PersistentCookieJar(secretStore),
         clearCachedServer: suspend (String) -> Unit = {},
         logoutTimeoutMillis: Long = AuthRepository.DEFAULT_LOGOUT_TIMEOUT_MILLIS,
+        onServerForgotten: (String) -> Unit = {},
     ): AuthRepository {
         val okHttpClient = OkHttpClient.Builder()
             .cookieJar(cookieJar)
@@ -942,6 +996,7 @@ class AuthRepositoryTest {
             },
             cookieJar = cookieJar,
             clearCachedServer = clearCachedServer,
+            onServerForgotten = onServerForgotten,
             logoutTimeoutMillis = logoutTimeoutMillis,
         )
     }

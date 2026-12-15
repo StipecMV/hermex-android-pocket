@@ -407,7 +407,24 @@ class AuthRepository(
     }
 
     suspend fun logout() {
-        val server = (_state.value as? AuthState.LoggedIn)?.server ?: return
+        val active = _state.value as? AuthState.LoggedIn ?: return
+        val server = active.server
+        if (registry.kindOf(active.account.id) == ServerKind.Webui) {
+            // iOS `AuthManager.signOut` (AuthManager.swift:513-556, #367): a WebUI server is signed
+            // out destructively — a best-effort server logout, then its record, cookies and cached
+            // data go and the app advances to the next remaining server (or onboarding). A Hermes
+            // dashboard stays configured and shows its sign-in form (#899), handled below.
+            try {
+                clientFactory(server).logout(timeoutMillis = logoutTimeoutMillis)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                // Local sign-out must still complete if the server is unavailable.
+            }
+            _sessionExpired.value = false
+            forget(active.account.id)
+            return
+        }
         val generation = advanceAuthGeneration(server)
         withAuthMutation(server) {
             if (currentAuthGeneration(server) != generation) return@withAuthMutation
