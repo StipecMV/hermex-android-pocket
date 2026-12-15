@@ -1,29 +1,4 @@
 {
   "comment": "literal localizedString keys that the catalog does not carry; #391 localises them. Prune with: python3 ci/check_localized_string_keys.py --update-baseline",
-  "missingByDesign": [
-    "%lld providers",
-    "A bot is working on a turn.",
-    "Board Actions",
-    "Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat.",
-    "Bot activity",
-    "Download",
-    "Hermes response complete",
-    "Key: %@",
-    "New Section...",
-    "No bots yet.",
-    "Page %1$lld of %2$lld",
-    "Path",
-    "Replies from your Hermes bots.",
-    "Restore",
-    "Session actions",
-    "Showing %lld of %lld models.",
-    "Stopping...",
-    "The assistant finished responding.",
-    "The record of what was sent can’t be trusted, so nothing more will be sent from it. ",
-    "This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. ",
-    "Workspace Path",
-    "Wrap",
-    "You can close this or quit the app. The move resumes where it stopped. ",
-    "☑"
-  ]
+  "missingByDesign": []
 }

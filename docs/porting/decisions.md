@@ -1644,3 +1644,19 @@ closes and hands the `hermex-agent://` redirect back to the sign-in flow.
 **Consequences.** #152 adds `androidx.browser` to `gradle/libs.versions.toml` + `app/build.gradle.kts`; no REST
 path is added, so the endpoint-parity gate is unaffected. Rejecting this ADR leaves #152 blocked and browser-only
 hosts unreachable from the app.
+
+### i18n: localise the 24 literal localizedString keys missing from the catalogue (issue #391)
+
+`check_localized_string_keys.py` baselined 24 literal `localizedString("…")` keys whose English text is not in the
+iOS String Catalog (Android-only copy: session/move/bot labels such as "Download", "Path", "Wrap", "Board Actions",
+the "…" prose sentences with trailing spaces, "☑"). They were added to `ci/android_supplemental_localizations.json`
+with all 17 non-English locales, the generator regenerated the catalogue (3 411 keys, 18 locales) and the baseline
+was pruned to 0. Format strings keep the placeholder order of the English key (arg 1 before arg 2) because
+`localizedString`'s substitution walks placeholders in order, not by index — the two multi-placeholder keys
+("Page %1$lld of %2$lld", "Showing %lld of %lld models.") use %1$lld / %2$lld in that order in every locale rather
+than reordering the sentence. "☑" is the same glyph in every locale. The trailing spaces the source strings carry
+(deliberate clause joins) are preserved in every translation.
+
+**Test.** The gates: `check_localized_string_keys.py` reports 1 303 literal keys, 0 baselined; catalogue generator
+`--check` is clean (3 411 keys / 18 locales); the UI copy gate drops from 41 to 36 literals (five literals now
+resolve through the catalogue).

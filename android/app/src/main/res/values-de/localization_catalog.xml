@@ -3767,43 +3767,63 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ wurde von diesem Gerät entfernt, daher können seine restlichen Chats nicht kopiert werden."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld archivierte Sitzung"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld archivierte Sitzungen"</string>
+    <string name="l10n_984664760f4d986c" formatted="false">"%lld Anbieter"</string>
+    <string name="l10n_1e4fab0ffcf108e8" formatted="false">"Ein Bot arbeitet an einem Zug."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"Erweitert"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Immer"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Die Wiederherstellung des Streams im Hintergrund konnte nicht gestartet werden."</string>
+    <string name="l10n_61e0bbaa32c40c46" formatted="false">"Board-Aktionen"</string>
+    <string name="l10n_b95b41267c085b9f" formatted="false">"Der Bot-Modus ist eine Vorschau. Bots sind die Profile des Hosts; tippe auf einen, um seinen Chat zu öffnen."</string>
+    <string name="l10n_5a0914d043263682" formatted="false">"Bot-Aktivität"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Auswahl committen"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Verbinde dich über Tailscale mit deiner selbst gehosteten Web UI."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Kontextfenster"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Benutzerdefinierte Header konnten nicht gelesen werden."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Der sichere Speicher konnte nicht zur?ckgesetzt werden."</string>
+    <string name="l10n_a479c9c34e878d07" formatted="false">"Herunterladen"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Gib die genaue HTTPS-Tailscale-Serve-URL ein, die dein Agent zurückgegeben hat, zum Beispiel `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filter"</string>
+    <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes-Antwort abgeschlossen"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex konnte die verschl?sselten Kontodaten nicht ?ffnen. Beim Zur?cksetzen werden gespeicherte Server, Anmelde-Cookies und benutzerdefinierte Header von diesem Ger?t entfernt."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Blendet die Git-Schaltfläche, die Commit-Steuerelemente und die Zusammenfassung der Dateiänderungen im Chat aus."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Inkompatible Kanban-Antwort"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Seine Chats können nicht verschoben werden, weil er nicht mehr eingerichtet ist."</string>
+    <string name="l10n_4b6178d058a0e88e" formatted="false">"Schlüssel: %@"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Externes Bild laden"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"Nach unten"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"Nach oben"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Name: Wert"</string>
+    <string name="l10n_da0c5e115038142e" formatted="false">"Neuer Abschnitt..."</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Es ist kein Hermes-Server eingerichtet. Füge in den Einstellungen einen hinzu und komm zurück."</string>
+    <string name="l10n_025601ed9592b9ba" formatted="false">"Noch keine Bots."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Es ist kein webui-Server eingerichtet, der verschoben werden kann."</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Diff öffnen"</string>
+    <string name="l10n_aae6501c88411717" formatted="false">"Seite %1$lld von %2$lld"</string>
+    <string name="l10n_519e39132bb98418" formatted="false">"Pfad"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Ausstehende Rückfragen: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Wähle den Hermes-Host, der die Chats von %@ übernehmen soll."</string>
+    <string name="l10n_1116570f37c7a356" formatted="false">"Antworten deiner Hermes-Bots."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Sichere Daten zur?cksetzen"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Antwort"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Wiederherstellen"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Erinnerung wird gespeichert..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"Der sichere Speicher muss repariert werden"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"Selbst gehostet"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Server-URLs, benutzerdefinierte Header und Cookies werden im verschlüsselten Android-Speicher gespeichert."</string>
+    <string name="l10n_b086cae428f97c9e" formatted="false">"Sitzungsaktionen"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Teilen"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Antwortauszüge anzeigen"</string>
+    <string name="l10n_63e6e4b8b280cae1" formatted="false">"Zeigt %1$lld von %2$lld Modellen."</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Anmeldung fehlgeschlagen."</string>
+    <string name="l10n_edd6acf86c1b90c7" formatted="false">"Wird gestoppt..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Animation für gestreamten Text"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Wechseln"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"Verbindung testen"</string>
+    <string name="l10n_15ea0a61edd4c28f" formatted="false">"Der Assistent hat geantwortet."</string>
+    <string name="l10n_ae84123484680e85" formatted="false">"Die Aufzeichnung des Gesendeten ist nicht vertrauenswürdig, daher wird daraus nichts weiter gesendet. "</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"Dem Protokoll des Gesendeten ist nicht zu trauen, daher wird auf seiner Grundlage nichts weiter gesendet. Scanne erneut, um zu sehen, was %@ noch fehlt."</string>
+    <string name="l10n_7ce293d8a46f0e21" formatted="false">"Dieses Gerät kann den Fortschritt des Umzugs gerade nicht lesen; das kann passieren, bevor der Speicher zum ersten Mal entsperrt wird. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Dieses Gerät kann den Fortschritt des Umzugs gerade nicht lesen. Das kann passieren, bevor sein Speicher zum ersten Mal entsperrt wird. Bis er lesbar ist, wird nichts weiter gesendet."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Dieser Server wurde entfernt"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"Titel, Anheftungen und Ordner werden vom webui-Server auf den Hermes-Host verschoben. Nichts wird gelöscht."</string>
@@ -3811,5 +3831,9 @@
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Nicht getestete Hermes-Version %@. Hermex wurde mit %@ getestet; einige Funktionen funktionieren möglicherweise nicht."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Sprachdiktat. Lange drücken, um eine Sprachnotiz aufzunehmen."</string>
     <string name="l10n_8ac7aa173f261d8b" formatted="false">"Das bekommst du"</string>
+    <string name="l10n_51632b9dfb942481" formatted="false">"Arbeitsbereichspfad"</string>
+    <string name="l10n_c3447e7954fa5698" formatted="false">"Umbruch"</string>
+    <string name="l10n_ef1762289f20e83b" formatted="false">"Du kannst das schließen oder die App beenden. Der Umzug wird dort fortgesetzt, wo er stehen geblieben ist. "</string>
     <string name="l10n_e972ad1daa70f255" formatted="false">"Dein Hermes-Agent, erreichbar von Android über Tailscale."</string>
+    <string name="l10n_a66e363d25b01046" formatted="false">"☑"</string>
 </resources>
