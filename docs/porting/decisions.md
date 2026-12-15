@@ -1741,3 +1741,23 @@ supplemental key.
 **Test.** `MoveToHermesStateTest` (26) and `MoveToHermesViewModelTest` (21) assert the template + argument structure of
 every row, the list join form of `shortList`/`changeList`, the sentence list of `finishMessage`, and the host error
 as `MoveCopy`; the previous tests read interpolated English and fail against the new code.
+
+### F8: Add Server reachable from the home avatar's server switcher (issue #377)
+
+iOS `AddServerView.swift:4-6` is the sheet titled "Add Server", and the home avatar's held menu
+(`AvatarServerSwitcherMenu`, ported context #283) carries a shortcut into it beside the saved-server list and
+"Manage Servers". Android's home avatar was tap-only (Settings), with no switcher, so Add Server was reachable from
+Settings alone. The port adds an optional `onLongClick` to `HermexIconButton` (when set, the circle draws itself and
+takes click + hold through `combinedClickable`, same content and haptics) and a `HomeServerSwitcherMenu` composable
+with a pure `HomeServerSwitcherModel.from(servers, activeServerId)` (display name = server name or host fallback,
+active row recorded). The menu shows a `Servers` header, each entry as a `DropdownMenuItem` (active disabled with the
+check icon, `%@, active server` / `Switch to %@` accessibility labels), a divider, `Add Server…` and `Manage
+Servers`; switching calls `AuthRepository.activate(id)` inside `runSuspendCatching` from the route's scope. `Add
+Server…` navigates to the new `settings?addServer=true` route (Bool nav argument, `settingsRoute(openAddServer)`), and
+`SettingsRoute(startWithAddServer)` fires `SettingsViewModel.openAddServer()` once (rememberSaveable guard) so the
+existing Add Server sheet opens — no duplicate Add Server UI. Delta: iOS presents the sheet over home, Android lands
+on Settings with the sheet open; everything uses existing catalogue keys.
+
+**Test.** `HomeServerSwitcherModelTest` (4): display names/active marking, host fallback, empty list, unknown active
+id. `SettingsAddServerRouteTest` (2): `settingsRoute()` shapes (`settings`, `settings?addServer=true`). Full suite
+2275 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

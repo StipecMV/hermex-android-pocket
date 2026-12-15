@@ -151,6 +151,8 @@ fun SettingsRoute(
      * a container get the inert session, which explains itself instead of offering a run.
      */
     pushSessionFor: (String) -> HermesPushPairingSession = { HermesPushPairingSession.Unavailable() },
+    /** Opens the Add Server sheet on arrival (the home switcher's Add Server…, #377). */
+    startWithAddServer: Boolean = false,
 ) {
     val activeServerKey = (authState as? AuthState.LoggedIn)?.server?.toString() ?: "disconnected"
     val viewModel: SettingsViewModel = viewModel(
@@ -174,6 +176,13 @@ fun SettingsRoute(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var handledStartWithAddServer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startWithAddServer) {
+        if (startWithAddServer && !handledStartWithAddServer) {
+            handledStartWithAddServer = true
+            viewModel.openAddServer()
+        }
+    }
     val latestOnSignedOut by rememberUpdatedState(onSignedOut)
     val loggedIn = authState as? AuthState.LoggedIn
     val context = LocalContext.current
