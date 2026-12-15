@@ -192,8 +192,7 @@ fun BotRoomScreen(
                 text = {
                     Text(
                         localizedString(
-                            "The room and its history will be removed from every device. " +
-                                "All bots in it will stop. The room cannot be restored.",
+                            "The room and its history will be removed from every device. All bots in it will stop. The room cannot be restored.",
                         ),
                     )
                 },
