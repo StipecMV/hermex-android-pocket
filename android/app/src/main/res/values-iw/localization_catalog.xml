@@ -3767,43 +3767,63 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ הוסר מהמכשיר הזה, ולכן לא ניתן להעתיק את הצ׳אטים שנותרו בו."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld הפעלה בארכיון"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld הפעלות בארכיון"</string>
+    <string name="l10n_984664760f4d986c" formatted="false">"%lld ספקים"</string>
+    <string name="l10n_1e4fab0ffcf108e8" formatted="false">"בוט עובד על תור."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"מתקדם"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"תמיד"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ????? ??? ????."</string>
+    <string name="l10n_61e0bbaa32c40c46" formatted="false">"פעולות הלוח"</string>
+    <string name="l10n_b95b41267c085b9f" formatted="false">"מצב בוט הוא תצוגה מקדימה. בוטים הם הפרופילים של המארח; הקישו על אחד כדי לפתוח את הצ'אט שלו."</string>
+    <string name="l10n_5a0914d043263682" formatted="false">"פעילות הבוט"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"בצע Commit לנבחרים"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"התחבר אל ה-Web UI המתארח בעצמך דרך Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"חלון הקשר"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?? ???? ??? ???? ?? ??????? ???????? ?????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ???? ???? ?? ?????? ???????."</string>
+    <string name="l10n_a479c9c34e878d07" formatted="false">"הורדה"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"הזן את כתובת ה-URL המדויקת של HTTPS Tailscale Serve שהסוכן שלך החזיר, לדוגמה `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"מסננים"</string>
+    <string name="l10n_4f56108f827cebaf" formatted="false">"תגובת Hermes הושלמה"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ????? ????? ?? ????? ?????? ????????. ?????? ???? ??????? ????? ??????, ????? Cookie ?????? ??????? ??????? ?????."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"מסתיר את כפתור Git, פקדי הביצוע וסיכום שינויי הקבצים בצ׳אט."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"תגובת Kanban לא תואמת"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"אי אפשר להעביר את הצ׳אטים שלו כי הוא כבר לא מוגדר."</string>
+    <string name="l10n_4b6178d058a0e88e" formatted="false">"מפתח: %@"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"טען תמונה מרוחקת"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"הזז למטה"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"הזז למעלה"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"שם: ערך"</string>
+    <string name="l10n_da0c5e115038142e" formatted="false">"סעיף חדש..."</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"לא הוגדר שרת Hermes. הוסיפו אחד בהגדרות וחזרו."</string>
+    <string name="l10n_025601ed9592b9ba" formatted="false">"עדיין אין בוטים."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"לא הוגדר שרת webui להעברה."</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"פתח הבדלים"</string>
+    <string name="l10n_aae6501c88411717" formatted="false">"עמוד %1$lld מתוך %2$lld"</string>
+    <string name="l10n_519e39132bb98418" formatted="false">"נתיב"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"בקשות ממתינות: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"יש לבחור את מארח Hermes שיקבל את הצ׳אטים של %@."</string>
+    <string name="l10n_1116570f37c7a356" formatted="false">"תשובות מהבוטים שלך ב-Hermes."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ?????? ????????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"תשובה"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"שחזור"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"שומר זיכרון..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?????? ??????? ???? ?????"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"באירוח עצמי"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"כתובות URL של שרתים, כותרות מותאמות אישית וקובצי Cookie נשמרים באחסון המוצפן של Android."</string>
+    <string name="l10n_b086cae428f97c9e" formatted="false">"פעולות הפעלה"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"שתף"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"הצג קטעי תשובה"</string>
+    <string name="l10n_63e6e4b8b280cae1" formatted="false">"מציג %1$lld מתוך %2$lld מודלים."</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"?????? ?????."</string>
+    <string name="l10n_edd6acf86c1b90c7" formatted="false">"עוצר..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"אנימציית טקסט בזרימה"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"החלף"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"בדיקת חיבור"</string>
+    <string name="l10n_15ea0a61edd4c28f" formatted="false">"העוזר סיים להשיב."</string>
+    <string name="l10n_ae84123484680e85" formatted="false">"לא ניתן לסמוך על התיעוד של מה שנשלח, ולכן לא יישלח ממנו עוד דבר. "</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"אי אפשר לסמוך על הרישום של מה שנשלח, ולכן לא יישלח ממנו דבר נוסף. סרוק שוב כדי לראות מה עדיין חסר ב־%@."</string>
+    <string name="l10n_7ce293d8a46f0e21" formatted="false">"המכשיר הזה לא יכול לקרוא את התקדמות ההעברה כרגע, וזה יכול לקרות לפני שהאחסון שלו נפתח לראשונה. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"המכשיר הזה לא יכול לקרוא כרגע את התקדמות ההעברה, מה שעלול לקרות לפני שהאחסון שלו נפתח בפעם הראשונה. לא יישלח דבר נוסף עד שניתן יהיה לקרוא אותה."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"השרת הזה הוסר"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"כותרות, הצמדות ותיקיות עוברות משרת webui למארח Hermes. שום דבר לא נמחק."</string>
@@ -3811,5 +3831,9 @@
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"גרסת Hermes לא נבדקת %@. Hermex נבדקה עם %@; ייתכן שחלק מהתכונות לא יעבדו."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"הכתבה קולית. לחץ לחיצה ארוכה כדי להקליט הערה קולית."</string>
     <string name="l10n_8ac7aa173f261d8b" formatted="false">"מה תקבל"</string>
+    <string name="l10n_51632b9dfb942481" formatted="false">"נתיב סביבת העבודה"</string>
+    <string name="l10n_c3447e7954fa5698" formatted="false">"גלישה"</string>
+    <string name="l10n_ef1762289f20e83b" formatted="false">"אפשר לסגור את זה או לצאת מהאפליקציה. ההעברה ממשיכה מהמקום שבו נעצרה. "</string>
     <string name="l10n_e972ad1daa70f255" formatted="false">"סוכן ה-Hermes שלך, נגיש מ-Android דרך Tailscale."</string>
+    <string name="l10n_a66e363d25b01046" formatted="false">"☑"</string>
 </resources>

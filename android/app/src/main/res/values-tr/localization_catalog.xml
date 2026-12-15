@@ -3767,43 +3767,63 @@
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ bu cihazdan kaldırıldığı için kalan sohbetleri kopyalanamaz."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld arşivlenmiş oturum"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld arşivlenmiş oturum"</string>
+    <string name="l10n_984664760f4d986c" formatted="false">"%lld sağlayıcı"</string>
+    <string name="l10n_1e4fab0ffcf108e8" formatted="false">"Bir bot bir tur üzerinde çalışıyor."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"Gelişmiş"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Her zaman"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Arka planda ak?? kurtarma ba?lat?lamad?."</string>
+    <string name="l10n_61e0bbaa32c40c46" formatted="false">"Pano İşlemleri"</string>
+    <string name="l10n_b95b41267c085b9f" formatted="false">"Bot modu bir önizlemedir. Botlar ana makinenin profilleridir; sohbetini açmak için birine dokunun."</string>
+    <string name="l10n_5a0914d043263682" formatted="false">"Bot etkinliği"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Seçilenleri işle"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale üzerinden kendi barındırdığınız Web UI'ye bağlanın."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Bağlam penceresi"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?zel ba?l?klar ayr??t?r?lamad?."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"G?venli depolama s?f?rlanamad?."</string>
+    <string name="l10n_a479c9c34e878d07" formatted="false">"İndir"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Aracınızın döndürdüğü tam HTTPS Tailscale Serve URL'sini girin, örneğin `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtreler"</string>
+    <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes yanıtı tamamlandı"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?ifrelenmi? hesap verilerini a?amad?. S?f?rlama, kay?tl? sunucular?, oturum a?ma ?erezlerini ve ?zel ba?l?klar? bu cihazdan kald?r?r."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git düğmesini, commit denetimlerini ve sohbetteki dosya değişikliği özetini gizler."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Uyumsuz Kanban yanıtı"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Artık yapılandırılmadığı için sohbetleri taşınamıyor."</string>
+    <string name="l10n_4b6178d058a0e88e" formatted="false">"Anahtar: %@"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Uzak görseli yükle"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"Aşağı taşı"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"Yukarı taşı"</string>
     <string name="l10n_2563f2298c5e7405" formatted="false">"Ad: Değer"</string>
+    <string name="l10n_da0c5e115038142e" formatted="false">"Yeni Bölüm..."</string>
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Yapılandırılmış Hermes sunucusu yok. Ayarlar’dan bir tane ekleyip geri dönün."</string>
+    <string name="l10n_025601ed9592b9ba" formatted="false">"Henüz bot yok."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Taşınacak yapılandırılmış webui sunucusu yok."</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Farkı aç"</string>
+    <string name="l10n_aae6501c88411717" formatted="false">"Sayfa %1$lld / %2$lld"</string>
+    <string name="l10n_519e39132bb98418" formatted="false">"Yol"</string>
     <string name="l10n_bfa710ae1583142c" formatted="false">"Bekleyen istemler: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"%@ sunucusunun sohbetlerini alacak Hermes ana makinesini seçin."</string>
+    <string name="l10n_1116570f37c7a356" formatted="false">"Hermes botlarından yanıtlar."</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"G?venli verileri s?f?rla"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Yanıt"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Geri Yükle"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Bellek kaydediliyor..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"G?venli depolaman?n kurtar?lmas? gerekiyor"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"Kendi barındırılan"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Sunucu URL'leri, özel başlıklar ve çerezler Android'in şifreli depolamasında saklanır."</string>
+    <string name="l10n_b086cae428f97c9e" formatted="false">"Oturum işlemleri"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Paylaş"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Yanıt alıntılarını göster"</string>
+    <string name="l10n_63e6e4b8b280cae1" formatted="false">"%1$lld / %2$lld model gösteriliyor."</string>
     <string name="l10n_7cdb45a0a913f5a9" formatted="false">"Oturum a??lamad?."</string>
+    <string name="l10n_edd6acf86c1b90c7" formatted="false">"Durduruluyor..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Akış Metni Animasyonu"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Değiştir"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"Bağlantıyı test et"</string>
+    <string name="l10n_15ea0a61edd4c28f" formatted="false">"Asistan yanıtı tamamladı."</string>
+    <string name="l10n_ae84123484680e85" formatted="false">"Gönderilenlerin kaydına güvenilemiyor, bu yüzden ondan daha fazla bir şey gönderilmeyecek. "</string>
     <string name="l10n_1dac75315ddc559d" formatted="false">"Neyin gönderildiğine dair kayda güvenilemiyor, bu yüzden ona dayanarak başka bir şey gönderilmeyecek. %@ ana makinesinde nelerin hâlâ eksik olduğunu görmek için yeniden tarayın."</string>
+    <string name="l10n_7ce293d8a46f0e21" formatted="false">"Bu cihaz taşımanın ilerlemesini şu anda okuyamıyor; bu, depolaması ilk kez kilidi açılmadan önce olabilir. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Bu cihaz taşımanın ilerlemesini şu anda okuyamıyor; bu, depolamasının kilidi ilk kez açılmadan önce olabilir. Okunabilene kadar başka bir şey gönderilmez."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Bu sunucu kaldırıldı"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"Başlıklar, sabitlemeler ve klasörler webui sunucusundan Hermes ana makinesine taşınır. Hiçbir şey silinmez."</string>
@@ -3811,5 +3831,9 @@
     <string name="l10n_85b4a4cbfb5b7aea" formatted="false">"Test edilmemiş Hermes sürümü %@. Hermex %@ ile test edildi; bazı özellikler çalışmayabilir."</string>
     <string name="l10n_435367d05b81fd7e" formatted="false">"Sesli dikte. Sesli not kaydetmek için basılı tutun."</string>
     <string name="l10n_8ac7aa173f261d8b" formatted="false">"Neler elde edersiniz"</string>
+    <string name="l10n_51632b9dfb942481" formatted="false">"Çalışma Alanı Yolu"</string>
+    <string name="l10n_c3447e7954fa5698" formatted="false">"Satır kaydırma"</string>
+    <string name="l10n_ef1762289f20e83b" formatted="false">"Bunu kapatabilir veya uygulamadan çıkabilirsin. Taşıma kaldığı yerden devam eder. "</string>
     <string name="l10n_e972ad1daa70f255" formatted="false">"Android'den Tailscale üzerinden erişilebilen Hermes aracınız."</string>
+    <string name="l10n_a66e363d25b01046" formatted="false">"☑"</string>
 </resources>
