@@ -332,7 +332,7 @@ internal val MarkdownDiffLineKind.isMuted: Boolean
 @Composable
 internal fun DiffCountsLabel(
     additions: Int,
-    deletions: Int,
+    deletions: Int?,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.labelSmall.copy(
@@ -346,12 +346,14 @@ internal fun DiffCountsLabel(
             color = Color(0xFF34C759),
             maxLines = 1,
         )
-        Text(
-            text = "\u2212$deletions",
-            style = style,
-            color = Color(0xFFFF3B30),
-            maxLines = 1,
-        )
+        if (deletions != null) {
+            Text(
+                text = "\u2212$deletions",
+                style = style,
+                color = Color(0xFFFF3B30),
+                maxLines = 1,
+            )
+        }
     }
 }
 
