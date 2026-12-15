@@ -639,6 +639,9 @@ fun HermexApp(
                         onOpenScreen = { profile ->
                             navController.navigateSingleTop("screen/${Uri.encode(profile)}")
                         },
+                        onBotScreenDisabled = { serverKey ->
+                            container.handBackScreens(serverKey)
+                        },
                         onSignedOut = {
                             navController.navigate("onboarding") {
                                 popUpTo(navController.graph.id) { inclusive = true }

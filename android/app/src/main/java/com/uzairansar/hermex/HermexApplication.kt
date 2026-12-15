@@ -25,10 +25,13 @@ import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
 import com.uzairansar.hermex.data.screen.BitmapRfbJpegDecoder
+import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.data.screen.OkHttpRfbSocket
 import com.uzairansar.hermex.data.screen.ScreenEnvironment
 import com.uzairansar.hermex.data.screen.ScreenHoldStore
+import com.uzairansar.hermex.data.screen.ScreenHostCalls
 import com.uzairansar.hermex.data.screen.ScreenHostClient
+import com.uzairansar.hermex.data.screen.ScreenHolds
 import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
@@ -171,6 +174,11 @@ class AppContainer(private val application: Application) {
             cacheOwnership.invalidateAndClear(serverUrl) { database.cacheDao().clearServer(serverUrl) }
         },
         onServerForgotten = { serverUrl ->
+            // iOS `removeBotConnection` drops the server's Bot Screen switch and saved holds
+            // (`AuthManager.swift:687-689`).
+            val serverKey = serverUrl.toHttpUrlOrNull()?.let(ServerRegistry::normalizedId) ?: serverUrl
+            BotScreenSettings.remove(BotScreenSettings.preferences(application), serverKey)
+            screenHolds.removeAll(serverKey)
             BotWidgetPublisher(
                 file = BotWidgetSnapshotFile(application.filesDir),
                 reloadWidget = { BotWidgetProvider.requestUpdate(application) },
@@ -419,15 +427,42 @@ class AppContainer(private val application: Application) {
             holds = screenHolds,
             socketFactory = { url -> OkHttpRfbSocket.open(okHttpClient, url) },
             callsFactory = { onLeaseEvent ->
-                ScreenHostClient(
-                    transport = hostSocketTransport(client, baseUrl),
-                    api = client,
-                    baseUrl = baseUrl.toString(),
-                    profile = profile,
-                    jpegDecoder = BitmapRfbJpegDecoder,
-                    onLeaseEvent = onLeaseEvent,
-                )
+                screenHostClient(baseUrl, profile, onLeaseEvent, client)
             },
+        )
+    }
+
+    /**
+     * The host calls one Screen makes (#157): one gateway socket and the dashboard's script
+     * routes, with the Profile the screen names. Shared by the Screen route and the Bot Screen
+     * switch's hand-back (#376).
+     */
+    private fun screenHostClient(
+        baseUrl: HttpUrl,
+        profile: String,
+        onLeaseEvent: (kotlinx.serialization.json.JsonObject) -> Unit = {},
+        client: HermesApiClient = apiClient(baseUrl),
+    ): ScreenHostCalls = ScreenHostClient(
+        transport = hostSocketTransport(client, baseUrl),
+        api = client,
+        baseUrl = baseUrl.toString(),
+        profile = profile,
+        jpegDecoder = BitmapRfbJpegDecoder,
+        onLeaseEvent = onLeaseEvent,
+    )
+
+    /**
+     * Hands back every Bot Screen hold on [serverKey] (#376), as iOS
+     * `ScreenHolds.handBackAll(server:)` does when the Bot Screen switch is turned off
+     * (`SettingsServerPage.swift:473-476`).
+     */
+    internal suspend fun handBackScreens(serverKey: String) {
+        val baseUrl = serverKey.toHttpUrlOrNull() ?: return
+        val normalizedKey = ServerRegistry.normalizedId(baseUrl)
+        ScreenHolds.handBackAll(
+            serverKey = normalizedKey,
+            holds = screenHolds,
+            clientFor = { profile -> screenHostClient(baseUrl, profile) },
         )
     }
 
