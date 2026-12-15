@@ -68,6 +68,8 @@ import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import com.uzairansar.hermex.core.model.WorkspaceEntry
 import com.uzairansar.hermex.core.model.WorkspaceRoot
+import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
+import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
 import com.uzairansar.hermex.ui.chat.MarkdownText
 import com.uzairansar.hermex.ui.createExportDirectory
@@ -78,6 +80,7 @@ import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHairline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -88,6 +91,7 @@ fun WorkspaceRoute(
     sessionId: String,
     viewModelKey: String = "workspace:$sessionId",
     repository: WorkspaceRepository,
+    localSettingsRepository: LocalSettingsRepository? = null,
     onBack: () -> Unit,
 ) {
     val viewModel: WorkspaceViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
@@ -102,8 +106,25 @@ fun WorkspaceRoute(
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val chatDisplaySettings by remember(localSettingsRepository) {
+        localSettingsRepository?.chatDisplaySettings ?: flowOf(ChatDisplaySettings())
+    }.collectAsStateWithLifecycle(initialValue = ChatDisplaySettings())
+    var fallbackWrapsLines by rememberSaveable { mutableStateOf(false) }
+    val wrapsLines = if (localSettingsRepository != null) {
+        chatDisplaySettings.wrapsCodeBlockLines
+    } else {
+        fallbackWrapsLines
+    }
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
+    val toggleWrapLines: () -> Unit = {
+        val next = !wrapsLines
+        if (localSettingsRepository != null) {
+            shareScope.launch { localSettingsRepository.setWrapsCodeBlockLines(next) }
+        } else {
+            fallbackWrapsLines = next
+        }
+    }
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
     val saveFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { destination ->
         val pendingFile = pendingSavePath?.let(::File)
@@ -194,6 +215,9 @@ fun WorkspaceRoute(
                     content = state.preview?.content,
                     textSizeBytes = state.preview?.size,
                     textLineCount = WorkspaceFilePreviewPolicy.lineCount(state.preview?.content),
+                    language = state.preview?.language,
+                    wrapsLines = wrapsLines,
+                    onToggleWrap = toggleWrapLines,
                     binaryPreview = null,
                     onClose = viewModel::closePreview,
                     onSaveAs = { savePreviewAs(state.preview?.path, state.preview?.content, null) },
@@ -216,6 +240,9 @@ fun WorkspaceRoute(
                     content = null,
                     textSizeBytes = null,
                     textLineCount = null,
+                    language = null,
+                    wrapsLines = wrapsLines,
+                    onToggleWrap = toggleWrapLines,
                     binaryPreview = state.binaryPreview,
                     onClose = viewModel::closePreview,
                     onSaveAs = { savePreviewAs(state.binaryPreview?.path, null, state.binaryPreview) },
@@ -475,6 +502,9 @@ private fun FilePreview(
     content: String?,
     textSizeBytes: Long?,
     textLineCount: Int?,
+    language: String?,
+    wrapsLines: Boolean,
+    onToggleWrap: () -> Unit,
     binaryPreview: BinaryPreview?,
     onClose: () -> Unit,
     onSaveAs: () -> Unit,
@@ -560,6 +590,12 @@ private fun FilePreview(
                 )
                 if (content != null) {
                     HermexPillButton(
+                        localizedString("Wrap Lines"),
+                        onToggleWrap,
+                        enabled = !isLoading,
+                        filled = wrapsLines,
+                    )
+                    HermexPillButton(
                         localizedString("Copy"),
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -620,6 +656,39 @@ private fun FilePreview(
                 path = displayPath,
                 metadata = metadata,
             )
+        } else if (content != null && WorkspaceFilePreviewPolicy.isMarkdown(displayPath)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermexGlass(shape = HermexCardShape, castsShadow = false)
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                MarkdownText(
+                    markdown = content,
+                    modifier = Modifier.fillMaxWidth(),
+                    wrapsCodeBlockLines = wrapsLines,
+                )
+            }
+        } else if (content != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermexGlass(shape = HermexCardShape, castsShadow = false)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                SourceFileReader(
+                    content = content,
+                    path = displayPath,
+                    serverLanguage = language,
+                    wrapsLines = wrapsLines,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
         } else {
             Column(
                 modifier = Modifier
@@ -630,20 +699,13 @@ private fun FilePreview(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FilePreviewHeader(displayPath, metadata)
-                if (content != null && WorkspaceFilePreviewPolicy.isMarkdown(displayPath)) {
-                    MarkdownText(
-                        markdown = content,
-                        modifier = Modifier.fillMaxWidth(),
+                SelectionContainer {
+                    Text(
+                        text = localizedString("Preview is not available for this file type."),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
                     )
-                } else {
-                    SelectionContainer {
-                        Text(
-                            text = content ?: "Preview is not available for this file.",
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
             }
         }
