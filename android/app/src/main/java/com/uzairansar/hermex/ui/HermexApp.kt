@@ -412,7 +412,8 @@ fun HermexApp(
                             onOpenPanels = { navController.navigateSingleTop("panels") },
                             onOpenPanel = { section -> navController.navigateSingleTop("panels?section=$section") },
                             onOpenKanban = { navController.navigateSingleTop("kanban") },
-                            onOpenSettings = { navController.navigateSingleTop("settings") },
+                            onOpenSettings = { navController.navigateSingleTop(settingsRoute()) },
+                            onAddServer = { navController.navigateSingleTop(settingsRoute(openAddServer = true)) },
                             onNeedsOnboarding = {
                                 navController.navigate("onboarding") {
                                     popUpTo("sessions") { inclusive = true }
@@ -612,9 +613,15 @@ fun HermexApp(
                     }
                 }
                 composable(
-                    route = "settings",
+                    route = "settings?addServer={addServer}",
+                    arguments = listOf(
+                        navArgument("addServer") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                    ),
                     deepLinks = listOf(navDeepLink { uriPattern = ShortcutDestination.SettingsUri }),
-                ) {
+                ) { entry ->
                     val server = (authState as? AuthState.LoggedIn)?.server
                     SettingsRoute(
                         authRepository = container.authRepository,
@@ -623,6 +630,7 @@ fun HermexApp(
                         panelsRepository = server?.let { container.panelsRepository(it) },
                         authState = authState,
                         pushSessionFor = pushSessionFor,
+                        startWithAddServer = entry.arguments?.getBoolean("addServer") == true,
                         onBack = { navController.popBackStack() },
                         onOpenArchivedSessions = { navController.navigateSingleTop("sessions?showArchived=true") },
                         onOpenMoveToHermes = { sourceId ->
@@ -728,6 +736,10 @@ fun HermexApp(
 }
 
 internal fun usesRegularWidthSessionLayout(screenWidthDp: Int): Boolean = screenWidthDp >= 840
+
+/** The Settings destination, optionally opening its Add Server sheet straight away (#377). */
+internal fun settingsRoute(openAddServer: Boolean = false): String =
+    if (openAddServer) "settings?addServer=true" else "settings"
 
 @Composable
 private fun currentWindowWidthDp(): Int {

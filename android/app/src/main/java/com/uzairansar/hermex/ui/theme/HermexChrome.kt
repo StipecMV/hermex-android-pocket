@@ -468,6 +468,7 @@ fun HermexSelectorPill(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HermexIconButton(
     label: String,
@@ -480,6 +481,9 @@ fun HermexIconButton(
     filledContentColor: Color? = null,
     tonalContainerColor: Color? = null,
     tonalContentColor: Color? = null,
+    /** A hold on the button (the home avatar's server switcher, #377); null keeps a plain click. */
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val view = LocalView.current
     val hapticsEnabled = LocalHermexHapticsEnabled.current
@@ -513,28 +517,60 @@ fun HermexIconButton(
             surfaceLevel = HermexSurfaceLevel.Raised,
         )
     }
-    TextButton(
-        onClick = {
-            if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            onClick()
-        },
-        enabled = enabled,
-        modifier = styledModifier,
-        shape = CircleShape,
-        contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = content),
-    ) {
-        Box(Modifier.padding(bottom = 1.dp)) {
-            if (iconResource != null) {
-                Image(
-                    painter = painterResource(iconResource),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(content),
-                )
-            } else {
-                Text(displaySymbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
+    if (onLongClick != null) {
+        // A TextButton has no hold gesture, so the held button draws the same circle itself and
+        // takes the click and the hold through `combinedClickable`.
+        Box(
+            modifier = styledModifier.combinedClickable(
+                enabled = enabled,
+                onClickLabel = label,
+                onLongClickLabel = onLongClickLabel,
+                onClick = {
+                    if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                },
+                onLongClick = {
+                    if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onLongClick()
+                },
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            HermexIconButtonContent(iconResource, displaySymbol, content)
+        }
+    } else {
+        TextButton(
+            onClick = {
+                if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            },
+            enabled = enabled,
+            modifier = styledModifier,
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = content),
+        ) {
+            HermexIconButtonContent(iconResource, displaySymbol, content)
+        }
+    }
+}
+
+@Composable
+private fun HermexIconButtonContent(
+    iconResource: Int?,
+    displaySymbol: String,
+    content: Color,
+) {
+    Box(Modifier.padding(bottom = 1.dp)) {
+        if (iconResource != null) {
+            Image(
+                painter = painterResource(iconResource),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                colorFilter = ColorFilter.tint(content),
+            )
+        } else {
+            Text(displaySymbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }

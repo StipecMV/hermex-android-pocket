@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -189,6 +190,8 @@ fun SessionListRoute(
     onOpenPanel: (String) -> Unit = { onOpenPanels() },
     onOpenKanban: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** Opens the Add Server flow from the home avatar's server switcher (#377). */
+    onAddServer: () -> Unit = onOpenSettings,
     onNeedsOnboarding: () -> Unit,
     /** Opens a group room (#225 S2): one room's screen over its own socket. */
     onOpenRoom: (String) -> Unit = {},
@@ -271,6 +274,12 @@ fun SessionListRoute(
         }
     }
     val headerLogoColorHex = loggedIn.account.headerLogoColorHex
+    // The home avatar's long-press server switcher (iOS `AvatarServerSwitcherMenu`, #377).
+    val serverSnapshot by container.authRepository.servers.collectAsStateWithLifecycle()
+    val serverSwitcherModel = remember(serverSnapshot) {
+        HomeServerSwitcherModel.from(serverSnapshot.servers, serverSnapshot.activeServerId)
+    }
+    val serverSwitchScope = rememberCoroutineScope()
     val shortcutKey = listOfNotNull(shortcutAction, shortcutNonce).joinToString(":")
     var shortcutConsumed by rememberSaveable(shortcutKey) { mutableStateOf(false) }
     var pendingShortcutAction by rememberSaveable(shortcutKey) { mutableStateOf<String?>(null) }
@@ -654,6 +663,7 @@ fun SessionListRoute(
                     SessionsHeader(
                         avatarInitials = loggedIn.account.initials.ifBlank { "MU" },
                         avatarColorHex = headerLogoColorHex,
+                        servers = serverSwitcherModel,
                         query = state.searchQuery,
                         searchExpanded = searchExpanded,
                         onSearchExpandedChange = { searchExpanded = it },
@@ -661,6 +671,13 @@ fun SessionListRoute(
                         onSearch = viewModel::searchNow,
                         onClear = viewModel::clearSearch,
                         onSettings = onOpenSettings,
+                        onSwitchServer = { id ->
+                            serverSwitchScope.launch {
+                                runSuspendCatching { container.authRepository.activate(id) }
+                            }
+                        },
+                        onAddServer = onAddServer,
+                        onManageServers = onOpenSettings,
                     )
                 }
                 if (state.botModeEnabled && !state.showArchived) {
@@ -1242,6 +1259,7 @@ private fun SessionsBotsSwitch(
 private fun SessionsHeader(
     avatarInitials: String,
     avatarColorHex: String,
+    servers: HomeServerSwitcherModel,
     query: String,
     searchExpanded: Boolean,
     onSearchExpandedChange: (Boolean) -> Unit,
@@ -1249,6 +1267,9 @@ private fun SessionsHeader(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onSettings: () -> Unit,
+    onSwitchServer: (String) -> Unit,
+    onAddServer: () -> Unit,
+    onManageServers: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1270,12 +1291,16 @@ private fun SessionsHeader(
             query = query,
             avatarInitials = avatarInitials,
             avatarColorHex = avatarColorHex,
+            servers = servers,
             expanded = searchExpanded,
             onExpandedChange = onSearchExpandedChange,
             onQueryChange = onQueryChange,
             onSearch = onSearch,
             onClear = onClear,
             onSettings = onSettings,
+            onSwitchServer = onSwitchServer,
+            onAddServer = onAddServer,
+            onManageServers = onManageServers,
             modifier = if (searchExpanded) Modifier.weight(1f) else Modifier,
         )
     }
@@ -1286,14 +1311,19 @@ private fun SessionSearchChrome(
     query: String,
     avatarInitials: String,
     avatarColorHex: String,
+    servers: HomeServerSwitcherModel,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onSettings: () -> Unit,
+    onSwitchServer: (String) -> Unit,
+    onAddServer: () -> Unit,
+    onManageServers: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var switcherExpanded by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(expanded) {
@@ -1350,23 +1380,49 @@ private fun SessionSearchChrome(
                 tonalContainerColor = Color.Transparent,
             )
         }
-        HermexIconButton(
-            label = if (expanded) stringResource(R.string.close_search) else stringResource(R.string.settings_title),
-            symbol = if (expanded) "x" else avatarInitials,
-            onClick = {
-                if (expanded) {
-                    keyboardController?.hide()
-                    onClear()
-                    onExpandedChange(false)
-                } else {
-                    onSettings()
+        Box {
+            HermexIconButton(
+                label = if (expanded) stringResource(R.string.close_search) else stringResource(R.string.settings_title),
+                symbol = if (expanded) "x" else avatarInitials,
+                onClick = {
+                    if (expanded) {
+                        keyboardController?.hide()
+                        onClear()
+                        onExpandedChange(false)
+                    } else {
+                        onSettings()
+                    }
+                },
+                filled = !expanded,
+                filledContainerColor = hermexColorFromHex(avatarColorHex) ?: HermexColors.HeaderGold,
+                filledContentColor = Color.Black,
+                tonalContainerColor = Color.Transparent,
+                onLongClick = if (expanded) null else ({ switcherExpanded = true }),
+                onLongClickLabel = if (expanded) null else localizedString("Switch"),
+            )
+            if (!expanded) {
+                DropdownMenu(
+                    expanded = switcherExpanded,
+                    onDismissRequest = { switcherExpanded = false },
+                ) {
+                    HomeServerSwitcherMenu(
+                        model = servers,
+                        onSwitchServer = { id ->
+                            switcherExpanded = false
+                            onSwitchServer(id)
+                        },
+                        onAddServer = {
+                            switcherExpanded = false
+                            onAddServer()
+                        },
+                        onManageServers = {
+                            switcherExpanded = false
+                            onManageServers()
+                        },
+                    )
                 }
-            },
-            filled = !expanded,
-            filledContainerColor = hermexColorFromHex(avatarColorHex) ?: HermexColors.HeaderGold,
-            filledContentColor = Color.Black,
-            tonalContainerColor = Color.Transparent,
-        )
+            }
+        }
     }
 }
 
