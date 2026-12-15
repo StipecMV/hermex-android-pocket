@@ -455,6 +455,11 @@ fun HermexApp(
                                         autoStartVoice = selectedAutoStartsVoice,
                                         startingFolder = selectedStartingFolder,
                                         pushSessionFor = pushSessionFor,
+                                        onOpenNotificationSettings = {
+                                            navController.navigateSingleTop(
+                                                settingsRoute(openNotifications = true),
+                                            )
+                                        },
                                         onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
                                         onBack = { selectedSessionId = null },
                                         onOpenWorkspace = { navController.navigate("workspace/$detailSessionId") },
@@ -509,6 +514,11 @@ fun HermexApp(
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
                             startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
                             pushSessionFor = pushSessionFor,
+                            onOpenNotificationSettings = {
+                                navController.navigateSingleTop(
+                                    settingsRoute(openNotifications = true),
+                                )
+                            },
                             onOpenChat = { sessionId -> navController.navigateSingleTop("chat/$sessionId") },
                             onBack = { navController.popBackStack() },
                             onOpenWorkspace = {
@@ -614,9 +624,13 @@ fun HermexApp(
                     }
                 }
                 composable(
-                    route = "settings?addServer={addServer}",
+                    route = "settings?addServer={addServer}&openNotifications={openNotifications}",
                     arguments = listOf(
                         navArgument("addServer") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                        navArgument("openNotifications") {
                             type = NavType.BoolType
                             defaultValue = false
                         },
@@ -632,6 +646,7 @@ fun HermexApp(
                         authState = authState,
                         pushSessionFor = pushSessionFor,
                         startWithAddServer = entry.arguments?.getBoolean("addServer") == true,
+                        openNotifications = entry.arguments?.getBoolean("openNotifications") == true,
                         diagnosticsStore = container.diagnosticsStore,
                         onOpenDiagnostics = { navController.navigateSingleTop("diagnostics") },
                         onTroubleshootWithHermes = { prompt ->
@@ -756,9 +771,17 @@ fun HermexApp(
 
 internal fun usesRegularWidthSessionLayout(screenWidthDp: Int): Boolean = screenWidthDp >= 840
 
-/** The Settings destination, optionally opening its Add Server sheet straight away (#377). */
-internal fun settingsRoute(openAddServer: Boolean = false): String =
-    if (openAddServer) "settings?addServer=true" else "settings"
+/**
+ * The Settings destination, optionally opening its Add Server sheet straight away (#377) or
+ * its Notifications section (#863).
+ */
+internal fun settingsRoute(openAddServer: Boolean = false, openNotifications: Boolean = false): String =
+    when {
+        openAddServer && openNotifications -> "settings?addServer=true&openNotifications=true"
+        openAddServer -> "settings?addServer=true"
+        openNotifications -> "settings?openNotifications=true"
+        else -> "settings"
+    }
 
 @Composable
 private fun currentWindowWidthDp(): Int {

@@ -13,4 +13,9 @@ class SettingsAddServerRouteTest {
     fun homeSwitcherAddServerRouteAsksSettingsToOpenAddServer() {
         assertEquals("settings?addServer=true", settingsRoute(openAddServer = true))
     }
+
+    @Test
+    fun notificationOfferRouteAsksSettingsToOpenNotifications() {
+        assertEquals("settings?openNotifications=true", settingsRoute(openNotifications = true))
+    }
 }

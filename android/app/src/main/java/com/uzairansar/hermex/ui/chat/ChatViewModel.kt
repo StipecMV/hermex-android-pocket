@@ -458,7 +458,14 @@ data class ChatUiState(
     val isCancellingStream: Boolean = false,
     val activeStreamRecoveryState: ActiveStreamRecoveryState = ActiveStreamRecoveryState.Idle,
     val activeStreamId: String? = null,
+    /** Every run-ended notification trigger is answered once; see `responseCompletionTrigger`. */
     val responseCompletionTrigger: Int = 0,
+    /**
+     * Bumped when a normal send or voice note actually started a run (iOS ChatView
+     * `offerNotificationsIfNeeded`, #863). Steers, queued admissions, slash commands,
+     * waiting sends and failed sends never bump it, so they never use the offer up.
+     */
+    val notificationOfferTrigger: Int = 0,
     val responseCompletionNeedsTranscriptRefresh: Boolean = false,
     val isViewingCachedData: Boolean = false,
     val liveReasoning: String = "",
@@ -2996,7 +3003,7 @@ class ChatViewModel internal constructor(
                         isTranscribingVoiceNote = false,
                     )
                     _state.update { it.copy(isTranscribingVoiceNote = false) }
-                    submitMessage(transcript, snapshot)
+                    submitMessage(transcript, snapshot, requestNotificationOffer = true)
                 }
                 .onFailure { error ->
                     _state.update { it.copy(isTranscribingVoiceNote = false, error = error.message ?: "Could not send voice note.") }
@@ -3052,7 +3059,7 @@ class ChatViewModel internal constructor(
             return
         }
         viewModelScope.launch {
-            submitMessage(text, snapshot)
+            submitMessage(text, snapshot, requestNotificationOffer = true)
         }
     }
 
@@ -3793,6 +3800,7 @@ class ChatViewModel internal constructor(
         text: String,
         snapshot: ChatUiState,
         appendOptimisticUser: Boolean = true,
+        requestNotificationOffer: Boolean = false,
     ): Boolean {
         // A canonical host takes a fresh Send itself, photos as the prompt's own attachments
         // (#1644/#404): the typed text goes alone and the host stores its own image notes, so
@@ -3802,7 +3810,7 @@ class ChatViewModel internal constructor(
             appendOptimisticUser && snapshot.isHostSessionCanonical && !snapshot.isStreaming &&
             !snapshot.isViewingCachedData && snapshot.waitingSend == null && snapshot.hostSessionId != null
         ) {
-            return submitCanonicalMessage(text, snapshot)
+            return submitCanonicalMessage(text, snapshot, requestNotificationOffer)
         }
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
@@ -3894,6 +3902,11 @@ class ChatViewModel internal constructor(
                         isStreaming = true,
                         activeStreamId = streamId,
                         pendingExplicitModelPick = if (snapshot.pendingExplicitModelPick) false else it.pendingExplicitModelPick,
+                        notificationOfferTrigger = if (requestNotificationOffer) {
+                            it.notificationOfferTrigger + 1
+                        } else {
+                            it.notificationOfferTrigger
+                        },
                     )
                 }
                 // The message owns these uploads now; the draft's copies and records are
@@ -3950,7 +3963,11 @@ class ChatViewModel internal constructor(
      * (the host's `pending` lists text only). A refusal, or a receipt that admits nothing,
      * restores the draft and staged attachments like a failed REST send — never a resend.
      */
-    private suspend fun submitCanonicalMessage(text: String, snapshot: ChatUiState): Boolean {
+    private suspend fun submitCanonicalMessage(
+        text: String,
+        snapshot: ChatUiState,
+        requestNotificationOffer: Boolean = false,
+    ): Boolean {
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
         sendStartJob?.takeIf { it !== operationJob }?.cancel(CancellationException("Superseded by a newer send."))
@@ -4149,6 +4166,11 @@ class ChatViewModel internal constructor(
                 it.copy(
                     isStreaming = true,
                     pendingExplicitModelPick = if (snapshot.pendingExplicitModelPick) false else it.pendingExplicitModelPick,
+                    notificationOfferTrigger = if (requestNotificationOffer) {
+                        it.notificationOfferTrigger + 1
+                    } else {
+                        it.notificationOfferTrigger
+                    },
                 )
             }
         } else if (acceptedNoTurn) {

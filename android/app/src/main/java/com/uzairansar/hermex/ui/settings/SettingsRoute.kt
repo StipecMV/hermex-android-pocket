@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -165,6 +166,8 @@ fun SettingsRoute(
     pushSessionFor: (String) -> HermesPushPairingSession = { HermesPushPairingSession.Unavailable() },
     /** Opens the Add Server sheet on arrival (the home switcher's Add Server…, #377). */
     startWithAddServer: Boolean = false,
+    /** Scrolls to the Notifications section on arrival (the chat's notification offer, #863). */
+    openNotifications: Boolean = false,
     /** The app's one diagnostics store (About -> Diagnostics, #1397); null in tests renders no count. */
     diagnosticsStore: DiagnosticsStore? = null,
     onOpenDiagnostics: () -> Unit = {},
@@ -270,6 +273,12 @@ fun SettingsRoute(
     // open); the row follows it instead of assuming only this screen changes it.
     LaunchedEffect(pushState) { pushController.refresh() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val settingsListState = rememberLazyListState()
+    LaunchedEffect(openNotifications, loggedIn) {
+        if (openNotifications && loggedIn != null) {
+            settingsListState.scrollToItem(NOTIFICATIONS_SECTION_INDEX)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -312,6 +321,7 @@ fun SettingsRoute(
         Column(Modifier.fillMaxSize()) {
             SettingsHeader(onBack)
             LazyColumn(
+            state = settingsListState,
             modifier = Modifier
                 .weight(1f)
                 .navigationBarsPadding()
@@ -2940,6 +2950,9 @@ private fun openAndroidAppSettings(context: Context) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
+
+/** The 12th LazyColumn item when signed in: Identity through Active Server come first. */
+private const val NOTIFICATIONS_SECTION_INDEX = 11
 
 private const val MOVE_TO_HERMES_SECTION = "Move to Hermes"
 
