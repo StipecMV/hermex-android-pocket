@@ -95,6 +95,26 @@ class HermesCallsTest {
     }
 
     @Test
+    fun anApprovalSummaryIsAStatelessLlmOneshot() {
+        val params = HermesCalls.approvalSummary(
+            input = "Command: rm -rf build",
+            language = "Slovak",
+            sessionId = "s-1",
+            profile = "work",
+        )
+        assertTrue(params.toString().contains("\"instructions\":\"Explain this flagged shell command"))
+        assertTrue(params.toString().contains("plain sentences in Slovak."))
+        assertTrue(params.toString().contains("\"max_tokens\":160"))
+        assertTrue(params.toString().contains("\"temperature\":0.2"))
+        assertTrue(params.toString().contains("\"session_id\":\"s-1\""))
+        assertFalse(
+            HermesCalls.approvalSummary("Command: ls", "English", null, "work").toString()
+                .contains("session_id"),
+        )
+        assertEquals("llm.oneshot", HermesMethod.LlmOneshot)
+    }
+
+    @Test
     fun aDetachNamesTheSubscription() {
         val params = HermesCalls.sessionDetach("work", "s-1", "sub-7").toString()
 

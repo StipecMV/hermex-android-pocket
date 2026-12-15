@@ -784,6 +784,10 @@ class SettingsViewModel(
         localSettingsRepository.setShowsChatGitControls(enabled)
     }
 
+    fun setExplainsApprovals(enabled: Boolean) = updateChatDisplay {
+        localSettingsRepository.setExplainsApprovals(enabled)
+    }
+
     fun setSessionRowShowMessageCount(enabled: Boolean) {
         viewModelScope.launch {
             runSuspendCatching { localSettingsRepository.setSessionRowShowMessageCount(enabled) }
