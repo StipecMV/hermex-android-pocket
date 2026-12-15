@@ -6,6 +6,7 @@ import com.uzairansar.hermex.core.model.ChatStartRequest
 import com.uzairansar.hermex.core.model.CompressionAnchorResolver
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
+import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.ApprovalChoice
 import com.uzairansar.hermex.core.model.ApprovalPendingResponse
 import com.uzairansar.hermex.core.model.ApprovalRespondResponse
@@ -397,6 +398,13 @@ class ChatRepository(
             ?: return SessionDuplicateResult(errorMessage = "The server did not return the forked session.")
         return SessionDuplicateResult(session = branch.toSummary())
     }
+
+    /**
+     * The host's session search for one Profile (iOS `wire.searchSessions(query:profile:)`, `/resume`
+     * in a Hermes chat #1053): its matches, read for a title to open.
+     */
+    suspend fun searchHostSessions(query: String, profile: String): List<HermesSessionSearchResult> =
+        client.hermesSearchSessions(query, profile, scheduled = false)
 
     suspend fun sessionYolo(sessionId: String) = client.sessionYolo(sessionId)
     suspend fun setSessionYolo(sessionId: String, enabled: Boolean) = client.setSessionYolo(sessionId, enabled)

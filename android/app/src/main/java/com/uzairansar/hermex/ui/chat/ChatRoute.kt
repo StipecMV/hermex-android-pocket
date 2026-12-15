@@ -454,6 +454,14 @@ fun ChatRoute(
         viewModel.consumeOpenSession()
     }
 
+    // `/sessions`, and a `/resume` that found no single title match (iOS openedHermesSessionList):
+    // leave this chat for the Sessions list.
+    LaunchedEffect(state.openSessionsList) {
+        if (!state.openSessionsList) return@LaunchedEffect
+        viewModel.consumeOpenSessionsList()
+        onBack()
+    }
+
     // Leaving the chat flushes the composer draft now rather than after the debounce, so a
     // prompt typed just before going back survives under its folder's key (#1683).
     DisposableEffect(viewModel) {

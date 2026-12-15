@@ -482,6 +482,11 @@ data class ChatUiState(
     /** The host's saved row for the plan's prompt, when it is known. */
     val planTurnMessageId: String? = null,
     val openSessionId: String? = null,
+    /**
+     * `/sessions` and a `/resume` that found no single title match ask the route to leave this chat
+     * for the Sessions list (iOS `openedHermesSessionList`). The route consumes it and calls onBack.
+     */
+    val openSessionsList: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
     /**
@@ -1450,6 +1455,9 @@ class ChatViewModel internal constructor(
     }
     fun updateClarificationDraft(value: String) = _state.update { it.copy(clarificationDraft = value, error = null) }
     fun consumeOpenSession() = _state.update { it.copy(openSessionId = null) }
+
+    /** The route has left for the Sessions list on `/sessions` or an unmatched `/resume`. */
+    fun consumeOpenSessionsList() = _state.update { it.copy(openSessionsList = false) }
 
     override fun onCleared() {
         isClearing = true
@@ -4167,6 +4175,9 @@ class ChatViewModel internal constructor(
             "workspace" -> switchWorkspace(args)
             "rollback" -> rollbackFromSlashCommand(args)
             "status" -> appendLocalAssistant(statusText())
+            "sessions" -> openSessionsListFromSlashCommand()
+            "resume" -> resumeSessionFromSlashCommand(args)
+            "yolo" -> toggleApprovalBypassFromSlashCommand()
             else -> {
                 when {
                     isKnownUnsupportedSlashCommand(command) -> {
@@ -4184,6 +4195,95 @@ class ChatViewModel internal constructor(
             }
         }
         return true
+    }
+
+    /**
+     * `/sessions` in a Hermes chat (iOS `hermesSessionList(searching: "")`, #1053): opens the
+     * Sessions list. A webui chat has no Profile-scoped list of its own, so it answers like iOS's
+     * unsupported command.
+     */
+    private fun openSessionsListFromSlashCommand() {
+        if (_state.value.hostSessionId == null) {
+            val message = "This command is not available in the mobile app."
+            _state.update { it.copy(draft = "", error = message) }
+            appendLocalAssistant(message)
+            return
+        }
+        _state.update { it.copy(draft = "", error = null, notice = null, openSessionsList = true) }
+    }
+
+    /**
+     * `/resume <name>` in a Hermes chat (#1053, iOS `resumeHermesSession(named:)`): searches the
+     * Profile for `name` and opens the one session titled exactly that, ignoring case. Anything
+     * else (no such title, several, a failed search) opens the Sessions list, so it never opens
+     * the wrong chat.
+     */
+    private fun resumeSessionFromSlashCommand(rawName: String) {
+        val name = rawName.trim()
+        if (_state.value.hostSessionId == null) {
+            val message = "This command is not available in the mobile app."
+            _state.update { it.copy(draft = "", error = message) }
+            appendLocalAssistant(message)
+            return
+        }
+        _state.update { it.copy(draft = "") }
+        if (name.isEmpty()) {
+            openSessionsListFromSlashCommand()
+            return
+        }
+        val profile = _state.value.hostSessionProfile
+            ?: _state.value.selectedProfile?.name
+            ?: _state.value.sessionProfile
+            ?: _state.value.activeProfileName
+        if (profile == null) {
+            openSessionsListFromSlashCommand()
+            return
+        }
+        viewModelScope.launch {
+            val results = resultOrNullPreservingCancellation { repository.searchHostSessions(name, profile) }.orEmpty()
+            val titled = results.filter { it.title?.equals(name, ignoreCase = true) == true }
+            val match = titled.singleOrNull()?.rowId
+            if (match == null) {
+                openSessionsListFromSlashCommand()
+                return@launch
+            }
+            if (match == sessionId) {
+                _state.update { it.copy(error = null, notice = null) }
+                return@launch
+            }
+            _state.update { it.copy(openSessionId = match, error = null, notice = null) }
+        }
+    }
+
+    /**
+     * `/yolo` in a Hermes chat (#1036, iOS `toggleApprovalBypass`): turns this session's approval
+     * bypass on, or off when it holds it, and says so in the notice line.
+     */
+    private fun toggleApprovalBypassFromSlashCommand() {
+        val enabled = !_state.value.isSessionApprovalBypassEnabled
+        _state.update { it.copy(draft = "", error = null) }
+        viewModelScope.launch {
+            runSuspendCatching { repository.setSessionYolo(sessionId, enabled = enabled) }
+                .onSuccess { response ->
+                    val nowEnabled = response.isEnabled
+                    _state.update {
+                        it.copy(
+                            isSessionApprovalBypassEnabled = nowEnabled,
+                            pendingApproval = if (nowEnabled) null else it.pendingApproval,
+                            pendingApprovalCount = if (nowEnabled) 0 else it.pendingApprovalCount,
+                            notice = if (nowEnabled) {
+                                "Approvals are skipped in this chat. Run /yolo again to turn them back on."
+                            } else {
+                                "Approvals are back on in this chat."
+                            },
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(error = error.message ?: "Could not change approval bypass.") }
+                }
+        }
     }
 
     /**
@@ -6318,19 +6418,21 @@ private fun File.isInside(directory: File): Boolean {
             "compact",
             "undo",
             "rollback",
+            "sessions",
+            "resume",
+            "yolo",
             "retry",
             "status",
         )
 
         fun isKnownUnsupportedSlashCommand(command: String): Boolean =
-            command in setOf("terminal", "theme", "voice", "yolo")
+            command in setOf("terminal", "theme", "voice")
 
         fun unsupportedSlashCommandMessage(command: String): String =
             when (command) {
                 "terminal" -> "Terminal is not available in the mobile app."
                 "theme" -> "Theme switching is not available from mobile slash commands."
                 "voice" -> "Voice commands are not available in the mobile app."
-                "yolo" -> "YOLO mode is not available in the mobile app."
                 else -> "This command is not available in the mobile app."
             }
 
@@ -6362,6 +6464,9 @@ private fun File.isInside(directory: File): Boolean {
             `/undo` - Undo the last exchange.
             `/retry` - Retry the last turn.
             `/status` - Show local session status.
+            `/sessions` - Show this Profile's sessions.
+            `/resume <name>` - Open a session by its title.
+            `/yolo` - Skip approvals in this chat, or ask again.
         """.trimIndent()
     }
 }
