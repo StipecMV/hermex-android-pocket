@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uzairansar.hermex.data.repository.BotRoomHost
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
@@ -152,6 +153,14 @@ fun BotsPreviewScreen(
     onDuplicateConfirm: (BotDuplicatePrefill, String) -> Unit = { _, _ -> },
     /** True while a duplicate create is in flight. */
     isDuplicating: Boolean = false,
+    /** The host offers group creation (iOS `inbox.roomCapabilities`, #390): `groups.create`. */
+    canCreateRoom: Boolean = false,
+    /** The host socket one create attempt dials; null keeps the New Group Chat entry hidden. */
+    roomHostFactory: (() -> BotRoomHost?)? = null,
+    /** The room a New Group Chat sheet made: open it (iOS `onCreated`). */
+    onRoomCreated: (BotGroupRoom) -> Unit = {},
+    /** A create attempt's reconcile read: replaces the roster's rooms (iOS `inbox.reconcileRooms`). */
+    onRoomsReconciled: (List<BotGroupRoom>) -> Unit = {},
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -177,6 +186,7 @@ fun BotsPreviewScreen(
         BotRosterLayout.reorderableSectionNames(bots, sectionOrder)
     }
     var showingSectionOrder by remember { mutableStateOf(false) }
+    var creatingRoom by remember { mutableStateOf(false) }
     val hiddenCount = remember(bots, rooms, roomFlags) { BotRosterLayout.hiddenCount(bots, rooms, roomFlags) }
     val isSearching = query.isNotEmpty()
     val headed = sections.any { it.name != null }
@@ -210,6 +220,18 @@ fun BotsPreviewScreen(
                         bots.size.toString(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // iOS's inbox toolbar offers "New Group Chat" beside the room capabilities the
+                // roster read (`BotsInboxView.swift:300-315`, #390); it only shows while the host
+                //'s `groups.create` is offered.
+                if (canCreateRoom && roomHostFactory != null) {
+                    HermexIconButton(
+                        label = localizedString("New Group Chat"),
+                        symbol = "+",
+                        onClick = { creatingRoom = true },
+                        modifier = Modifier.testTag("bots_new_group_chat"),
+                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                     )
                 }
                 // iOS's filter/new-chat menus carry "Reorder Sections…" (disabled below two
@@ -424,6 +446,26 @@ fun BotsPreviewScreen(
                 }
             }
         }
+    }
+    // "New Group Chat" (iOS `BotRoomCreateView`/`BotRoomCreator`, #390): each opening owns one
+    // create attempt; a landed room goes to the caller, and a reconcile read replaces the rooms.
+    if (creatingRoom) {
+        val creator = remember {
+            BotRoomCreator(
+                roster = bots,
+                hostFactory = { roomHostFactory?.invoke() },
+                onReconciled = onRoomsReconciled,
+            )
+        }
+        BotRoomCreateSheet(
+            creator = creator,
+            avatars = avatars,
+            onCreated = { room ->
+                onRoomCreated(room)
+                creatingRoom = false
+            },
+            onDismiss = { creatingRoom = false },
+        )
     }
     // "Reorder Sections…" (iOS `BotSectionOrderView`): every move saves the whole list at
     // once through the device-local placement; Reset to A–Z forgets it. The unfiled block

@@ -115,6 +115,7 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
@@ -562,6 +563,16 @@ fun SessionListRoute(
             // phone-local (`BotRoomOrganizeStore`) and persist per server.
             rooms = state.botRooms,
             onOpenRoom = { room -> onOpenRoom(room.id) },
+            // "New Group Chat" (iOS `BotsInboxView.swift:300-315`, #390): the host's capabilities
+            // must offer `groups.create`, and one create attempt dials the room socket itself.
+            canCreateRoom = state.botRoomCapabilities.enabled &&
+                state.botRoomCapabilities.methods.contains(HermesMethod.GroupsCreate),
+            roomHostFactory = {
+                val server = (authState as? AuthState.LoggedIn)?.server
+                server?.let { container.botRoomHost(it) }
+            },
+            onRoomCreated = { room -> onOpenRoom(room.id) },
+            onRoomsReconciled = viewModel::reconcileBotRooms,
             roomFlags = state.botRoomFlags,
             onRoomPinnedChange = viewModel::setBotRoomPinned,
             onRoomHiddenChange = viewModel::setBotRoomHidden,

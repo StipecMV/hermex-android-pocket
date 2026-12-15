@@ -867,6 +867,15 @@ class SessionListViewModel(
     }
 
     /**
+     * Replaces the roster's rooms from a create attempt's reconcile read (iOS
+     * `inbox.reconcileRooms`, #390): the list the host answered when an uncertain create was
+     * checked, so the roster shows the room it made, or none it did not.
+     */
+    fun reconcileBotRooms(rooms: List<BotGroupRoom>) {
+        _state.update { it.copy(botRooms = rooms) }
+    }
+
+    /**
      * Reads the active Profile's project lanes over the host socket (#1052) and replaces the
      * REST projects with them, so each lane carries its host folder. Runs beside the profiles
      * read, as iOS reads its lanes when the list opens. A read that never landed keeps the

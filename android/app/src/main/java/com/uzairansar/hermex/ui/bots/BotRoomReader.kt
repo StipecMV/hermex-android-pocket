@@ -75,6 +75,8 @@ class BotRoomReader(
         val uncertainSends: Map<String, Send> = emptyMap(),
         val threads: List<BotRoomThread> = emptyList(),
         val uncertainDisband: Boolean = false,
+        /** The room is gone: a confirmed disband closes it and the route leaves (iOS `onDisbanded`). */
+        val disbanded: Boolean = false,
         val busy: Boolean = false,
         val awaitingStop: Boolean = false,
         val inactiveActions: Set<BotRoomAction.Identity> = emptySet(),
@@ -97,6 +99,22 @@ class BotRoomReader(
         val mayStop: Boolean
             get() = allows(HermesMethod.GroupsStop) && !busy && !awaitingStop &&
                 status.stopping == 0 && status.stoppable > 0
+
+        /** Whether the room's options offer Rename (iOS `showsRename`, `BotRoomReader.swift:265`). */
+        val showsRename: Boolean
+            get() = !foreignAuthority && capabilities.methods.contains(HermesMethod.GroupsRename)
+
+        /** Whether the room's options offer Disband Group (iOS `showsDisband`, `:266`). */
+        val showsDisband: Boolean
+            get() = !foreignAuthority && capabilities.methods.contains(HermesMethod.GroupsDisband)
+
+        val mayRename: Boolean get() = allows(HermesMethod.GroupsRename) && !busy
+
+        /** A stop still landing blocks Disband (iOS `finishingStop`, `:268`). */
+        val finishingStop: Boolean get() = status.stopping > 0 || awaitingStop
+
+        val mayDisband: Boolean
+            get() = allows(HermesMethod.GroupsDisband) && !busy && !finishingStop
 
         fun allows(method: String): Boolean = canParticipate && capabilities.methods.contains(method)
 
@@ -286,6 +304,56 @@ class BotRoomReader(
         )
     }
 
+    /**
+     * Renames the room (iOS `rename(_:)`, `BotRoomReader.swift:271-281`): only a valid name that
+     * differs from the current one, and the reply's room — same id, not disbanded — replaces the
+     * room this reader shows.
+     */
+    suspend fun rename(name: String) {
+        val current = current() ?: return
+        if (!current.mayRename || !BotRoomRPC.validName(name) || name == current.room.name) return
+        renaming = true
+        val call = HermesRoomCalls.renameRequest(current.room.id, UUID.randomUUID().toString(), name)
+        command(call, validate = {}, accept = { result ->
+            val body = result as? JsonObject ?: throw BotRoomReaderFailure.Unsupported
+            val updated = (body["room"] as? JsonObject)?.let(BotGroupRoom::fromJson)
+                ?: throw BotRoomReaderFailure.Unsupported
+            if (updated.id != current.room.id || updated.disbanded) throw BotRoomReaderFailure.Unsupported
+            stateRevision += 1
+            _state.update { it?.copy(room = updated) }
+        })
+    }
+
+    /**
+     * Disbands the room (iOS `disband()`, `BotRoomReader.swift:282-292`): the room is marked
+     * uncertain before the write and the tombstone's room id confirms it; a stopped reader
+     * reopens, which reconciles the uncertain disband against the room list.
+     */
+    suspend fun disband() {
+        val current = current() ?: return
+        if (!current.mayDisband) return
+        val owner = viewOwner ?: return
+        val call = HermesRoomCalls.disbandRequest(current.room.id)
+        command(call, validate = {
+            if (cur().finishingStop) throw BotRoomReaderFailure.Stale
+            _state.update { it?.copy(uncertainDisband = true) }
+        }, accept = { result ->
+            val body = result as? JsonObject ?: throw BotRoomReaderFailure.Unsupported
+            val tombstone = body["tombstone"] as? JsonObject
+            val disbandedAt = tombstone?.get("disbanded_at")
+            if (tombstone?.text("room_id") != current.room.id || disbandedAt == null || disbandedAt is JsonNull) {
+                throw BotRoomReaderFailure.Unsupported
+            }
+            finishDisband()
+        })
+        // A disconnect may invalidate the write's continuation. Recover with reads only while the
+        // room is still on screen: a background or close leaves the link idle (iOS `:289-291`).
+        val after = current()
+        if (viewOwner == owner && after?.uncertainDisband == true && after.link == Link.Stopped) {
+            open(current.room, owner)
+        }
+    }
+
     suspend fun act(action: BotRoomAction, choice: BotApprovalRequest.Choice? = null) {
         val current = current() ?: return
         if (!current.mayAct(action)) return
@@ -350,7 +418,7 @@ class BotRoomReader(
     }
 
     private fun finishDisband() {
-        _state.update { it?.copy(uncertainDisband = false) }
+        _state.update { it?.copy(uncertainDisband = false, disbanded = true) }
         closeInternal()
     }
 

@@ -1585,3 +1585,28 @@ take `shownPrompt` plus `copiedPrompts`/`bypassedPrompts`; a copy or a bypass ap
 (Web UI copied does not excuse the dashboard prompt and vice versa) and
 `thePromptPageOpensOnTheDashboardPromptAndSwapsToTheWebUiOne` (initial prompt, `alternative` both ways, the Hermes
 prompt text says Android phone and names the dashboard, `dashboard.public_url` and the 400 Invalid Host header line).
+
+### F8: group-chat roster entry — New Group Chat, rename, disband (issue #390, closes #225)
+
+iOS `0c3b27c0` (#539) and `08fa1766` (#953) finish the group-chat roster: `BotsInboxView.swift:300-315` offers
+“New Group Chat” beside the room capabilities, `BotRoomCreator`/`BotRoomCreateView` run an idempotent create
+(`groups.capabilities` → `groups.create` + authority gate, latest `seatable_profiles` re-checked at create, one
+immutable `RoomCreation` reused on retry, a lost/refused reply reconciled through `groups.list`), and
+`BotRoomProfileView` offers Rename (`groups.rename`) and Disband (`groups.disband`, blocked while a stop lands,
+tombstone confirmed, uncertain disband reconciled on reopen). Android's `HermesRoomCalls` already built the
+`create`/`rename`/`disband` requests and the reader already carried `uncertainDisband`, but nothing called them. The
+port adds `BotRoomCreator` (State + `create()` + `suspend()`), `BotRoomCreateSheet` (members step: chips + query +
+2–6 footer + remaining list; name step: avatars + name + Create/Try Again), `BotRoomReader.rename`/`disband` with
+the `showsRename`/`showsDisband`/`mayRename`/`mayDisband`/`finishingStop` gates and a `disbanded` State flag (the
+route leaves the room on it), the roster's “New Group Chat” header button (shown when
+`botRoomCapabilities.enabled` and `groups.create` is offered, wired through `SessionListRoute`'s `botRoomHost`
+factory, with `SessionListViewModel.reconcileBotRooms` for the reconciled read), and the room header's “Group
+options” dialog with the `Disband this group?` confirmation. Platform deltas are in `android-notes.md` row 31
+(full-screen dialog + AlertDialog instead of navigation-stack sheet/menu, avatars drawn from the selection instead
+of a `preview` room, a refusal fallback sentence, `State.disbanded` instead of the `onDisbanded` callback).
+
+**Test.** `BotRoomCreatorTest` (6): capabilities → one `groups.create` → accepts its room; a refused reply keeps the
+attempt and a retry reuses the room id (and the name is frozen); a bot the host no longer seats is dropped before
+sending; a 4110 refusal reconciles against `groups.list` and lands the room; `suspend()` after dispatch reports the
+unknown outcome; the reader's rename/disband gates follow the host's methods, foreign authority and busy/stopping
+state.

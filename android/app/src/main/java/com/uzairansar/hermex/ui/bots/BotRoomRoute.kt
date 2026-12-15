@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,12 @@ fun BotRoomRoute(
     LaunchedEffect(reader, current.id) { reader.open(current, owner) }
     DisposableEffect(reader, owner) {
         onDispose { reader.leave(owner) }
+    }
+
+    // A confirmed disband closes the room (iOS `onDisbanded`): leave for the roster.
+    val readerState by reader.state.collectAsState()
+    LaunchedEffect(readerState?.disbanded) {
+        if (readerState?.disbanded == true) onBack()
     }
 
     BotRoomScreen(reader = reader, onBack = onBack)
