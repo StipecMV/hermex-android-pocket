@@ -15,6 +15,11 @@ on:
       - ci/android_compose_strings.py
       - ci/check_android_ui_copy.py
       - ci/check_android_ui_copy_test.py
+      - ci/check_localized_string_keys.py
+      - ci/android_localized_string_keys_baseline.json
+      - ci/check_localized_string_keys_test.py
+      - ci/preflight.py
+      - ci/preflight_test.py
       - ci/android_ui_copy_baseline.json
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
@@ -36,6 +41,11 @@ on:
       - ci/android_compose_strings.py
       - ci/check_android_ui_copy.py
       - ci/check_android_ui_copy_test.py
+      - ci/check_localized_string_keys.py
+      - ci/android_localized_string_keys_baseline.json
+      - ci/check_localized_string_keys_test.py
+      - ci/preflight.py
+      - ci/preflight_test.py
       - ci/android_ui_copy_baseline.json
       - ci/android_localization_aliases.json
       - ci/android_supplemental_localizations.json
@@ -99,6 +109,10 @@ jobs:
         run: |
           python3 ci/generate_android_localization_catalog.py --check
           python3 ci/migrate_android_compose_literals.py --check
+          python3 ci/check_localized_string_keys.py
+
+      - name: Test the localizedString key check
+        run: python3 ci/check_localized_string_keys_test.py
 
       # Android port of iOS 952c7477: new Compose UI copy must exist in the string
       # catalog. The committed baseline keeps pre-existing copy green.

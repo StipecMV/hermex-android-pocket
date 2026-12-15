@@ -33,6 +33,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `android/local.properties` holds `sdk.dir` and is not committed.
 
+Before pushing, run the pre-push gate (#407) — endpoint parity, the localization catalog and literal
+checks, the localizedString key check and the UI copy gate, then a compile smoke, in a few minutes:
+
+```bash
+python3 ci/preflight.py             # add --skip-compile for the script-only checks
+```
+
 ## Rules
 
 1. **Functional parity, not pixel parity.** Reproduce what a feature does; use the
