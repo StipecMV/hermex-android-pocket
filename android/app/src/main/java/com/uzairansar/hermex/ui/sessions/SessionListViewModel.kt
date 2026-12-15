@@ -7,6 +7,8 @@ import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.setBoundedEncodedState
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.core.model.HERMES_SESSION_PAGE_SIZE
+import com.uzairansar.hermex.core.model.HermesProfilePages
 import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProjectMutationResponse
@@ -41,6 +43,7 @@ import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.resolveBotChat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -156,6 +159,16 @@ data class SessionListUiState(
     /** The archive confirmed a moment ago, with its undo window still open. */
     val archiveUndo: SessionArchiveUndo? = null,
     val isSearchingRemoteSessions: Boolean = false,
+    /** Whether a Hermes host's ordinary list has another page to load (iOS `hasMoreSessions`). */
+    val hasMoreSessions: Boolean = false,
+    /** A Hermes host's "Load more" for the ordinary list is reading now. */
+    val isLoadingMoreSessions: Boolean = false,
+    /** Whether a Hermes host's scheduled list has another page to load. */
+    val hasMoreScheduledSessions: Boolean = false,
+    /** A Hermes host's "Load more" for the scheduled list is reading now. */
+    val isLoadingMoreScheduledSessions: Boolean = false,
+    /** The host's scheduled total across unread pages, for the section count badge. */
+    val hermesScheduledTotal: Int? = null,
     val searchError: String? = null,
     val showArchived: Boolean = false,
     val showCliSessions: Boolean = true,
@@ -284,7 +297,7 @@ data class SessionListUiState(
                 ordinary = visible.filterNot { it.isCronSession || it.sessionId in waitingIds },
                 scheduled = visible.filter { it.isCronSession && it.archived != true },
                 totalScheduledCount = if (sessionRowDisplaySettings.showCronSessions) {
-                    sessions.count { it.isCronSession && it.archived != true }
+                    hermesScheduledTotal ?: sessions.count { it.isCronSession && it.archived != true }
                 } else {
                     0
                 },
@@ -454,6 +467,14 @@ class SessionListViewModel(
     private var botRoomsJob: Job? = null
     private var projectLanesJob: Job? = null
     private var archiveUndoJob: Job? = null
+    /** Hermes host list pages read so far (iOS `hermesPages` / `hermesScheduledPages`). */
+    private var hermesPages = HermesProfilePages()
+    private var hermesScheduledPages = HermesProfilePages()
+    /** Bumped by every list read; a "Load more" whose serial moved on applies nothing. */
+    private var hermesReadSerial = 0L
+    /** The Profile and archive mode the held pages belong to, so a switch starts at offset 0. */
+    private var hermesPagesProfile: String? = null
+    private var hermesPagesArchived: Boolean? = null
     /** The archive toast's Undo window; [SessionListUiState.archiveUndo] mirrors it. */
     private val archiveUndoWindow = SessionArchiveUndoWindow()
     private var returnedFromSessionId: String? = null
@@ -574,6 +595,15 @@ class SessionListViewModel(
                         }
                     }
             }
+            if (isHermesHost) {
+                refreshHost(
+                    requestedArchivedMode = requestedArchivedMode,
+                    returnedFromIds = returnedFromIds,
+                    snapshot = snapshot,
+                    cachedPreview = cachedPreview,
+                )
+                return@launch
+            }
             val projects = async { runSuspendCatching { repository.loadProjects() } }
             val result = repository.loadSessions(includeArchived = requestedArchivedMode)
             if (_state.value.showArchived != requestedArchivedMode) return@launch
@@ -626,6 +656,301 @@ class SessionListViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * A Hermes host's pull-to-refresh, ordinary and scheduled pages read together, mirroring
+     * iOS `reloadHermes()` (`SessionListViewModel.swift:1944-2013`).
+     */
+    private suspend fun CoroutineScope.refreshHost(
+        requestedArchivedMode: Boolean,
+        returnedFromIds: Set<String>,
+        snapshot: SessionListUiState,
+        cachedPreview: SessionPage?,
+    ) {
+        val projects = async { runSuspendCatching { repository.loadProjects() } }
+        hermesReadSerial += 1
+        val serial = hermesReadSerial
+        val profile = resolveHermesListProfile()
+        if (profile == null) {
+            if (_state.value.showArchived == requestedArchivedMode) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = it.profileError ?: "Could not load profiles.",
+                    )
+                }
+            }
+            projects.await().onSuccess { loaded ->
+                if (_state.value.showArchived == requestedArchivedMode) {
+                    _state.update { it.copy(projects = loaded) }
+                }
+            }
+            return
+        }
+        val sameContext = hermesPagesProfile == profile && hermesPagesArchived == requestedArchivedMode
+        val previousOrdinary = if (sameContext) hermesPages else HermesProfilePages(defaultArchived = requestedArchivedMode)
+        val previousScheduled = if (sameContext && !requestedArchivedMode) {
+            hermesScheduledPages
+        } else {
+            HermesProfilePages()
+        }
+        val loadingMoreOrdinary = _state.value.isLoadingMoreSessions
+        val loadingMoreScheduled = _state.value.isLoadingMoreScheduledSessions
+        val profiles = hermesListedProfiles(profile)
+        try {
+            val ordinary = readHermesPages(
+                previous = previousOrdinary,
+                loadingMore = loadingMoreOrdinary,
+                scheduled = false,
+                archived = requestedArchivedMode,
+                profiles = profiles,
+                serial = serial,
+            )
+            val scheduled = if (requestedArchivedMode) {
+                HermesProfilePages()
+            } else {
+                readHermesPages(
+                    previous = previousScheduled,
+                    loadingMore = loadingMoreScheduled,
+                    scheduled = true,
+                    archived = false,
+                    profiles = profiles,
+                    serial = serial,
+                )
+            }
+            if (serial != hermesReadSerial || _state.value.showArchived != requestedArchivedMode) return
+            hermesPagesProfile = profile
+            hermesPagesArchived = requestedArchivedMode
+            applyHermes(ordinary, scheduled, requestedArchivedMode)
+            val rows = _state.value.sessions
+            runSuspendCatching { repository.cacheSessionSummaries(rows) }
+            reconcileUnread(
+                visible = rows.filter { it.archived != true },
+                all = rows,
+                returnedFromIds = returnedFromIds,
+            )
+            refreshAttentionStates()
+            scheduleRemoteSearch(
+                query = _state.value.searchQuery.normalizedSearchQuery(),
+                delayMillis = 0L,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            if (serial != hermesReadSerial) return
+            val shouldRevertCachedPreview = cachedPreview?.let { preview -> _state.value.sessions == preview.sessions } == true
+            _state.update {
+                it.copy(
+                    sessions = if (shouldRevertCachedPreview) snapshot.sessions else it.sessions,
+                    archivedCount = if (shouldRevertCachedPreview) snapshot.archivedCount else it.archivedCount,
+                    isLoading = false,
+                    isViewingCachedData = false,
+                    error = error.userMessage(),
+                )
+            }
+        } finally {
+            if (serial == hermesReadSerial) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingMoreSessions = false,
+                        isLoadingMoreScheduledSessions = false,
+                    )
+                }
+            }
+        }
+        projects.await().onSuccess { loadedProjects ->
+            if (_state.value.showArchived == requestedArchivedMode) {
+                _state.update { it.copy(projects = loadedProjects) }
+            }
+        }
+    }
+
+    /**
+     * Reads one ordered page chain of a Hermes host's list (iOS `readHermesPages`,
+     * `SessionListViewModel.swift:2018-2042`). A refresh re-reads the pages held so far, plus the
+     * page a "Load more" in flight is reading, so a concurrent Load more never loses its depth.
+     */
+    private suspend fun readHermesPages(
+        previous: HermesProfilePages,
+        loadingMore: Boolean,
+        scheduled: Boolean,
+        archived: Boolean,
+        profiles: List<String>,
+        serial: Long,
+    ): HermesProfilePages {
+        var pages = HermesProfilePages(defaultArchived = archived)
+        val pageSize = HERMES_SESSION_PAGE_SIZE
+        for (profile in profiles) {
+            val wanted = maxOf(previous[profile].nextOffset + (if (loadingMore) pageSize else 0), pageSize)
+            while (pages[profile].hasMore && pages[profile].nextOffset < wanted) {
+                if (serial != hermesReadSerial) return pages
+                val offset = pages[profile].nextOffset
+                val page = repository.loadHermesSessionPage(
+                    profile = profile,
+                    offset = offset,
+                    archived = archived,
+                    scheduled = scheduled,
+                )
+                if (serial != hermesReadSerial) return pages
+                pages = pages.withProfile(profile, pages[profile].append(page))
+            }
+        }
+        return pages
+    }
+
+    /**
+     * Reads the next page of a Hermes host's ordinary list, one page per listed Profile with
+     * more (iOS `loadMoreHermesSessions`, `SessionListViewModel.swift:1883-1900`).
+     */
+    fun loadMoreSessions() {
+        if (!isHermesHost) return
+        val snapshot = _state.value
+        if (!snapshot.hasMoreSessions || snapshot.isLoadingMoreSessions) return
+        viewModelScope.launch {
+            val serial = hermesReadSerial
+            _state.update { it.copy(isLoadingMoreSessions = true, error = null) }
+            try {
+                val profile = resolveHermesListProfile() ?: return@launch
+                var pages = hermesPages
+                for (listed in hermesListedProfiles(profile)) {
+                    if (!pages[listed].hasMore) continue
+                    val page = repository.loadHermesSessionPage(
+                        profile = listed,
+                        offset = pages[listed].nextOffset,
+                        archived = snapshot.showArchived,
+                        scheduled = false,
+                    )
+                    if (serial != hermesReadSerial) return@launch
+                    pages = pages.withProfile(listed, pages[listed].append(page))
+                }
+                if (serial != hermesReadSerial) return@launch
+                applyHermes(pages, hermesScheduledPages, snapshot.showArchived)
+                runSuspendCatching { repository.cacheSessionSummaries(_state.value.sessions) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                if (serial == hermesReadSerial) {
+                    _state.update { it.copy(error = error.userMessage()) }
+                }
+            } finally {
+                if (serial == hermesReadSerial) {
+                    _state.update { it.copy(isLoadingMoreSessions = false) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Reads the next page of a Hermes host's scheduled (cron) sessions, as [loadMoreSessions]
+     * does the ordinary ones (iOS `loadMoreHermesScheduledSessions`,
+     * `SessionListViewModel.swift:1905-1926`).
+     */
+    fun loadMoreScheduledSessions() {
+        if (!isHermesHost) return
+        val snapshot = _state.value
+        if (!snapshot.hasMoreScheduledSessions || snapshot.isLoadingMoreScheduledSessions) return
+        viewModelScope.launch {
+            val serial = hermesReadSerial
+            _state.update { it.copy(isLoadingMoreScheduledSessions = true, error = null) }
+            try {
+                val profile = resolveHermesListProfile() ?: return@launch
+                var pages = hermesScheduledPages
+                for (listed in hermesListedProfiles(profile)) {
+                    if (!pages[listed].hasMore) continue
+                    val page = repository.loadHermesSessionPage(
+                        profile = listed,
+                        offset = pages[listed].nextOffset,
+                        archived = false,
+                        scheduled = true,
+                    )
+                    if (serial != hermesReadSerial) return@launch
+                    pages = pages.withProfile(listed, pages[listed].append(page))
+                }
+                if (serial != hermesReadSerial) return@launch
+                applyHermesScheduled(pages)
+                runSuspendCatching { repository.cacheSessionSummaries(_state.value.sessions) }
+                _state.update { it.copy(error = null) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                if (serial == hermesReadSerial) {
+                    _state.update { it.copy(error = error.userMessage()) }
+                }
+            } finally {
+                if (serial == hermesReadSerial) {
+                    _state.update { it.copy(isLoadingMoreScheduledSessions = false) }
+                }
+            }
+        }
+    }
+
+    private fun applyHermes(
+        pages: HermesProfilePages,
+        scheduledPages: HermesProfilePages,
+        archivedMode: Boolean,
+    ) {
+        hermesPages = pages
+        if (!archivedMode) hermesScheduledPages = scheduledPages
+        val rows = hermesRows(pages) + if (archivedMode) emptyList() else hermesRows(scheduledPages)
+        _state.update { state ->
+            state.copy(
+                sessions = rows,
+                hasMoreSessions = pages.hasMore,
+                hasMoreScheduledSessions = if (archivedMode) false else scheduledPages.hasMore,
+                hermesScheduledTotal = if (archivedMode) state.hermesScheduledTotal else scheduledPages.totalCount,
+                archivedCount = if (archivedMode) pages.totalCount else state.archivedCount,
+                isViewingCachedData = false,
+                error = null,
+            )
+        }
+    }
+
+    private fun applyHermesScheduled(pages: HermesProfilePages) {
+        hermesScheduledPages = pages
+        val rows = hermesRows(hermesPages) + hermesRows(pages)
+        _state.update { state ->
+            state.copy(
+                sessions = rows,
+                hasMoreScheduledSessions = pages.hasMore,
+                hermesScheduledTotal = pages.totalCount,
+                error = null,
+            )
+        }
+    }
+
+    private fun hermesRows(pages: HermesProfilePages): List<SessionSummary> =
+        pages.rows.map { (profile, row) -> row.summary(profile) }
+
+    /** The Profiles a Hermes list reads: the picked one, or every listed one for All Profiles. */
+    private fun hermesListedProfiles(profile: String): List<String> {
+        val snapshot = _state.value
+        if (!snapshot.showsAllProfiles) return listOf(profile)
+        val listed = snapshot.profileOptions.mapNotNull { it.name?.takeIf(String::isNotBlank) }
+        return listed.ifEmpty { listOf(profile) }
+    }
+
+    /**
+     * The Profile the host list shows: the active one, or the host's roster answer when the list
+     * opened before `refreshProfiles` landed (iOS `resolveHermesProfile` / `profilesActive`).
+     */
+    private suspend fun resolveHermesListProfile(): String? {
+        _state.value.activeProfileName?.takeIf { it.isNotBlank() }?.let { return it }
+        val response = runSuspendCatching { panelsRepository.profiles() }.getOrNull() ?: return null
+        val profiles = response.profiles.orEmpty()
+        val active = response.active?.takeIf { it.isNotBlank() }
+            ?: profiles.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+            ?: profiles.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
+            ?: profiles.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+        _state.update {
+            it.copy(
+                profileOptions = profiles,
+                activeProfileName = active ?: it.activeProfileName,
+                isSingleProfileMode = response.singleProfileMode == true,
+            )
+        }
+        return active
     }
 
     fun refreshAll() {
