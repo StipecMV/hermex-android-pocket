@@ -1550,3 +1550,21 @@ chat). Platform deltas are in `android-notes.md` row 28.
 bodies and notices; `/sessions` and `/resume` in a canonical host chat route to the list, open the single title
 match (the search carries the typed name), and fall to the list for two matches, none, and an empty name; `/sessions`
 on a webui chat answers the unsupported message.
+
+### F8: choose Queue, Steer or Stop & send per message (issue #345)
+
+iOS `c9561057` (#916) puts the Send While Responding default on the Send control and offers a per-message
+choice on a hold: `ChatComposerSendButton.choices` rows (Steer, Queue, Interrupt in the settings order; a Hermes
+session's staged files drop Steer (#1012) and staged files alone queue under every default so no card; a webui
+session keeps Steer because its Steer attaches the files, #856). Android already routed the mid-run default through
+`StreamingSendRouter`/`submitStreamingDraft` but had no per-send choice. The port adds `ChatSendChoicePolicy`
+(`stagedFilesDropSteer`, `choices`), an `onLongClick` on `HermexPillButton` (the filled pill draws its own capsule
+when it takes a hold) and `SendChoiceSheet` in `ChatRoute` — a `PickerSheet` of `SelectorRow`s whose pick calls
+`onStreamingSendBehavior(behavior)` (wired to `viewModel.submitStreamingDraft(behavior)`); it closes through a
+`LaunchedEffect(sendChoices)` when the run ends or the draft stops offering rows. Platform deltas are in
+`android-notes.md` row 29 (bottom sheet instead of the card, Compose long-press without the hold-timer/release-drop
+state, no keyboard alternate chord).
+
+**Test.** `ChatSendChoicePolicyTest` (6): the three-rows text draft, staged files on a Hermes session dropping
+Steer, webui keeping Steer, staged files alone offering no card, an empty draft offering none, and
+`stagedFilesDropSteer` only for a canonical session with attachments.

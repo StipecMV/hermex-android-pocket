@@ -1384,6 +1384,12 @@ fun ChatRoute(
                                 isReadingOlderTranscript = false
                                 viewModel.submitStreamingDraft(streamingSendBehavior)
                             },
+                            onStreamingSendBehavior = { behavior ->
+                                followsTranscriptBottom = true
+                                transcriptScrollCooldownActive = false
+                                isReadingOlderTranscript = false
+                                viewModel.submitStreamingDraft(behavior)
+                            },
                             onCancel = requestStop,
                             onOpenModelPicker = { showsModelPicker = true },
                             onOpenProfilePicker = { showsProfilePicker = true },
@@ -2540,6 +2546,8 @@ private fun ComposerSurface(
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStreamingSend: () -> Unit,
+    /** Sends this one message with a held-out behavior picked from the send-choice card (#345). */
+    onStreamingSendBehavior: (StreamingSendBehavior) -> Unit,
     onCancel: () -> Unit,
     onOpenModelPicker: () -> Unit,
     onOpenProfilePicker: () -> Unit,
@@ -2588,6 +2596,33 @@ private fun ComposerSurface(
     val submitStreamingDraft: () -> Unit = {
         onStreamingSend()
         dismissComposerKeyboard()
+    }
+    // The send-choice card (iOS `ChatComposerSendButton.choices`, #345): mid-run a hold on the
+    // send-while-responding pill opens it; picking a row sends this one message that way.
+    var showsSendChoices by remember { mutableStateOf(false) }
+    val stagedFilesDropSteer = ChatSendChoicePolicy.stagedFilesDropSteer(
+        hasStagedAttachments = state.pendingAttachments.isNotEmpty(),
+        isHostSessionCanonical = state.isHostSessionCanonical,
+    )
+    val sendChoices = ChatSendChoicePolicy.choices(
+        hasText = state.draft.isNotBlank(),
+        hasStagedAttachments = state.pendingAttachments.isNotEmpty(),
+        stagedFilesDropSteer = stagedFilesDropSteer,
+    )
+    // The run ending, or Send turning into Stop, closes the card (iOS `.onChange(of: sendChoices)`).
+    LaunchedEffect(sendChoices) {
+        if (sendChoices.isEmpty()) showsSendChoices = false
+    }
+    if (showsSendChoices) {
+        SendChoiceSheet(
+            choices = sendChoices,
+            onPick = { behavior ->
+                showsSendChoices = false
+                onStreamingSendBehavior(behavior)
+                dismissComposerKeyboard()
+            },
+            onDismiss = { showsSendChoices = false },
+        )
     }
     val messageDescription = localizedString("message").replaceFirstChar { character ->
         if (character.isLowerCase()) character.titlecase() else character.toString()
@@ -2791,6 +2826,11 @@ private fun ComposerSurface(
                         submitStreamingDraft,
                         enabled = !state.isRunningSessionAction,
                         filled = true,
+                        onLongClick = if (sendChoices.isEmpty()) {
+                            null
+                        } else {
+                            { showsSendChoices = true }
+                        },
                     )
                 }
             }
@@ -3249,6 +3289,43 @@ private fun AttachmentOptionsSheet(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.padding(start = 52.dp),
             )
+        }
+    }
+}
+
+/**
+ * The send-choice card (iOS `SendChoiceCard`, #345): Steer / Queue / Stop and send for this one
+ * message while a response runs. Android shows the rows in a bottom PickerSheet — the same picker
+ * chrome its other composer menus use — instead of iOS's card beside the Send button.
+ */
+@Composable
+private fun SendChoiceSheet(
+    choices: List<StreamingSendBehavior>,
+    onPick: (StreamingSendBehavior) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    PickerSheet(
+        title = "Send choices",
+        onDismiss = onDismiss,
+        heightFraction = 0.42f,
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            PickerSectionHeader("Send choices")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            choices.forEachIndexed { index, behavior ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(start = 52.dp),
+                    )
+                }
+                SelectorRow(
+                    title = localizedString(behavior.title),
+                    subtitle = localizedString(behavior.settingsDescription),
+                    selected = false,
+                    onClick = { onPick(behavior) },
+                )
+            }
         }
     }
 }

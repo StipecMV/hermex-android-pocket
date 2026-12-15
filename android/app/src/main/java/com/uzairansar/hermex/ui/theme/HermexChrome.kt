@@ -4,10 +4,13 @@ import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -292,6 +296,7 @@ fun hermexPrimaryActionContentColor(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HermexPillButton(
     label: String,
@@ -305,6 +310,8 @@ fun HermexPillButton(
     outlinedContentColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
     leading: (@Composable RowScope.() -> Unit)? = null,
+    /** A hold on the pill (the send-while-responding choices, #345); null keeps a plain click. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     val hapticsEnabled = LocalHermexHapticsEnabled.current
@@ -317,19 +324,41 @@ fun HermexPillButton(
     val outlinedContent = outlinedContentColor ?: MaterialTheme.colorScheme.onSurface
 
     if (filled) {
-        androidx.compose.material3.Button(
-            onClick = hapticClick,
-            enabled = enabled,
-            modifier = modifier.defaultMinSize(minHeight = 0.dp),
-            shape = HermexPillShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = filledContainer,
-                contentColor = filledContent,
-            ),
-            contentPadding = contentPadding,
-        ) {
-            if (leading != null) leading()
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        if (onLongClick != null) {
+            // A Button has no hold gesture, so the held pill draws the same capsule itself and
+            // takes the click and the hold through `combinedClickable`.
+            Row(
+                modifier = modifier
+                    .defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = 0.dp)
+                    .clip(HermexPillShape)
+                    .background(if (enabled) filledContainer else filledContainer.copy(alpha = 0.38f))
+                    .combinedClickable(enabled = enabled, onClick = hapticClick, onLongClick = onLongClick)
+                    .padding(contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leading != null) leading()
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) filledContent else filledContent.copy(alpha = 0.38f),
+                )
+            }
+        } else {
+            androidx.compose.material3.Button(
+                onClick = hapticClick,
+                enabled = enabled,
+                modifier = modifier.defaultMinSize(minHeight = 0.dp),
+                shape = HermexPillShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = filledContainer,
+                    contentColor = filledContent,
+                ),
+                contentPadding = contentPadding,
+            ) {
+                if (leading != null) leading()
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
     } else {
         val outlinedModifier = if (outlinedContainerColor == null) {
