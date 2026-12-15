@@ -1484,3 +1484,25 @@ string, cleared by the first edit as before).
 
 **Test.** `AuthRepositoryTest` +2: a runtime 401 on a webui sets `sessionExpired` and `configure` clears it; a 401 on
 a dashboard leaves the session logged in and `sessionExpired` false.
+
+### F8: diff and patch fences render as a tinted diff (issue #343)
+
+iOS `7bd1c796` (#793) renders a settled ```diff or ```patch fence as a tinted row document instead of plain code
+(`MarkdownDiffFormatter`, `MarkdownDiffCodeBlock.swift`): an `@@ -a[,b] +c[,d] @@` header opens a counted hunk whose
+old/new line counts bound it (so a counted `--- x` / `+++ y` line is a change, and the next file's `---`/`+++` lines
+are headers once the counts run out), git metadata lines (`diff `, `index `, `new file mode`, …) read as file headers,
+bare `@@` and hunk-less diffs fall back to prefix rules, a `\ No newline at end of file` note counts toward neither
+side, the header shows `+N` / `−M`, rows are tinted (add/remove 14 %, hunk accent 10 %) with headers and notes muted,
+and a block longer than 80 lines collapses behind a Show all row that keeps the whole source for Copy. Android's
+`ChatCodeBlock` (`MarkdownText.kt`) drew every fence as monospace (#343). The port adds `MarkdownDiffFormatter`,
+`MarkdownDiffDocument`/`MarkdownDiffLine` and the Compose body (`ChatDiffBody`, `DiffCountsLabel`, `DiffLineRow`) in
+`ui/chat/MarkdownDiffCodeBlock.kt`; `StructuredMarkdownText` passes `isStreaming` to `ChatCodeBlock`, which asks
+`MarkdownDiffFormatter.document(content, language, isStreaming)` and falls back to plain code for a streaming fence,
+another language, an empty body or one past the guards (80 000 chars, 2 000 lines, 4 000 per line). Platform deltas
+are recorded in `android-notes.md` row 26 (remembered document instead of NSCache, one Text per row instead of
+500-char segments, UTF-16 guard counting, tint width in the non-wrapped layout).
+
+**Test.** `MarkdownDiffCodeBlockTest` (12): the 11 `MarkdownDiffFormatterTests` cases from iOS ported 1:1 (two-file git
+diff, diff -u without git lines, counted `--- x` / `+++ y`, omitted counts, maximal counts, bare `@@`, the no-newline
+note, hunk-less prefix rules, CRLF input, the settled-fence gate and the 80-line collapse) plus the fence-language
+gate.
