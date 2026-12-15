@@ -1610,3 +1610,37 @@ attempt and a retry reuses the room id (and the name is frozen); a bot the host 
 sending; a 4110 refusal reconciles against `groups.list` and lands the room; `suspend()` after dispatch reports the
 unknown outcome; the reader's rename/disband gates follow the host's methods, foreign authority and busy/stopping
 state.
+
+### ADR: androidx.browser (Custom Tabs) for browser sign-in (issue #395, part of #152)
+
+**Status.** Proposed — the recommendation below needs the maintainer's approval before #152 takes the dependency
+(AGENTS.android.md: no new third-party dependency without approval).
+
+**Context.** iOS `HermesBrowserSignIn.swift` signs in to a host that only offers browser sign-in
+(`BotProtocol.swift:515-525`, `.browserSignIn`: "This Hermes host only offers sign-in with a browser"): it opens
+`ASWebAuthenticationSession`, the host's browser sign-in redirects back to the app's scheme, and the app finishes
+the PKCE exchange itself. Android's `HostSignIn.kt` says "today only Password can complete here" — it has no
+browser surface, so a browser-only host cannot be added (#152). Android already has the deep-link scheme
+(`hermex-agent://`) and an intent filter for it; what is missing is an in-app browser that reports when the tab
+closes and hands the `hermex-agent://` redirect back to the sign-in flow.
+
+**Decision (recommended).** Approve `androidx.browser:browser` (Chrome Custom Tabs):
+- `CustomTabsIntent` + `CustomTabsServiceConnection`/`CustomTabsCallback` is the platform-standard equivalent of
+  `ASWebAuthenticationSession`: the app learns when the tab closed or left, so a cancelled sign-in ends at once
+  instead of hanging until a timeout, and the existing `hermex-agent://` intent filter carries the redirect with the
+  `state`/`code` the flow verifies exactly like iOS.
+- AndroidX library, same vendor and versioning as the rest of the app, no heavy transitive dependencies.
+- The user's cookies and passwords stay in the browser they already trust; an embedded `WebView` login would not
+  get that.
+
+**Alternatives considered.**
+1. Plain `Intent(ACTION_VIEW, https://…)` — no callback when the user closes the tab; only the deep-link redirect
+   tells the app anything, so a cancelled sign-in can only time out.
+2. `WebView` — many OIDC providers refuse embedded webviews, Play policy discourages app-controlled logins, and it
+   needs a JS bridge for the redirect.
+3. Loopback `http://127.0.0.1:<port>` listener without Custom Tabs — still needs a browser surface to show the
+   page; the listener alone solves only half the flow.
+
+**Consequences.** #152 adds `androidx.browser` to `gradle/libs.versions.toml` + `app/build.gradle.kts`; no REST
+path is added, so the endpoint-parity gate is unaffected. Rejecting this ADR leaves #152 blocked and browser-only
+hosts unreachable from the app.
