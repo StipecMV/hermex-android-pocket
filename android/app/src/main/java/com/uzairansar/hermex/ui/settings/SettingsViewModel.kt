@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.ui.SavedStatePolicy
+import com.uzairansar.hermex.ui.WebuiReplacePolicy
 import com.uzairansar.hermex.ui.setBoundedEncodedState
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.network.HermesJson
@@ -144,6 +145,11 @@ data class SettingsUiState(
     /** What the credential-free probe answered for [addServerUrl]; reset when that text changes. */
     val addServerDetection: AddServerDetection = AddServerDetection(),
     val addServerError: String? = null,
+    /**
+     * The last Add found a webui server saved at the dashboard's address, which
+     * [SettingsViewModel.confirmReplaceAddServer] can replace (iOS `offersWebuiReplace`, #1027).
+     */
+    val addServerOffersWebuiReplace: Boolean = false,
     val clearCacheServer: ServerAccount? = null,
     val forgetServer: ServerAccount? = null,
     val isForgettingServer: Boolean = false,
@@ -1074,6 +1080,7 @@ class SettingsViewModel(
                 addServerNeedsPassword = false,
                 addServerDetection = AddServerDetection(),
                 addServerError = null,
+                addServerOffersWebuiReplace = false,
                 notice = null,
                 error = null,
             )
@@ -1097,6 +1104,7 @@ class SettingsViewModel(
                 addServerNeedsPassword = false,
                 addServerDetection = AddServerDetection(),
                 addServerError = null,
+                addServerOffersWebuiReplace = false,
             )
         }
     }
@@ -1117,16 +1125,29 @@ class SettingsViewModel(
                 addServerPassword = if (forgotProbe) "" else current.addServerPassword,
                 addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
                 addServerError = null,
+                addServerOffersWebuiReplace = false,
             )
         }
     }
 
     fun updateAddServerUsername(value: String) {
-        _state.update { it.copy(addServerUsername = SavedStatePolicy.boundedInput(value), addServerError = null) }
+        _state.update {
+            it.copy(
+                addServerUsername = SavedStatePolicy.boundedInput(value),
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+            )
+        }
     }
 
     fun updateAddServerPassword(value: String) {
-        _state.update { it.copy(addServerPassword = value, addServerError = null) }
+        _state.update {
+            it.copy(
+                addServerPassword = value,
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+            )
+        }
     }
 
     fun updateAddServerHeadersText(value: String) {
@@ -1139,6 +1160,7 @@ class SettingsViewModel(
                 addServerPassword = if (forgotProbe) "" else current.addServerPassword,
                 addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
                 addServerError = null,
+                addServerOffersWebuiReplace = false,
             )
         }
     }
@@ -1167,20 +1189,39 @@ class SettingsViewModel(
                 addServerPassword = if (forgotProbe) "" else current.addServerPassword,
                 addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
                 addServerError = null,
+                addServerOffersWebuiReplace = false,
             )
         }
     }
 
     fun updateAddServerDisplayName(value: String) {
-        _state.update { it.copy(addServerDisplayName = SavedStatePolicy.boundedInput(value), addServerError = null) }
+        _state.update {
+            it.copy(
+                addServerDisplayName = SavedStatePolicy.boundedInput(value),
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+            )
+        }
     }
 
     fun updateAddServerInitials(value: String) {
-        _state.update { it.copy(addServerInitials = normalizedInitials(value), addServerError = null) }
+        _state.update {
+            it.copy(
+                addServerInitials = normalizedInitials(value),
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+            )
+        }
     }
 
     fun updateAddServerHeaderColor(hex: String) {
-        _state.update { it.copy(addServerHeaderColorHex = normalizedHeaderColorHex(hex), addServerError = null) }
+        _state.update {
+            it.copy(
+                addServerHeaderColorHex = normalizedHeaderColorHex(hex),
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+            )
+        }
     }
 
     /**
@@ -1190,7 +1231,16 @@ class SettingsViewModel(
      * that is not a dashboard falls through to the webui path, which asks for its password once
      * (iOS `configureWebui`) and then adds the server as before.
      */
-    fun submitAddServer() {
+    fun submitAddServer() = submitAddServer(replacingWebuiServer = false)
+
+    /**
+     * The confirmed Replace a saved webui server at a dashboard's address offers
+     * (`addServerOffersWebuiReplace`): signs in to the dashboard and swaps the saved webui
+     * server for it (iOS `AddServerView.submit(replacingWebuiServer: true)`, #1027).
+     */
+    fun confirmReplaceAddServer() = submitAddServer(replacingWebuiServer = true)
+
+    private fun submitAddServer(replacingWebuiServer: Boolean) {
         val snapshot = _state.value
         if (snapshot.addServerUrl.isBlank()) {
             _state.update { it.copy(addServerError = "Server URL is required.") }
@@ -1228,8 +1278,16 @@ class SettingsViewModel(
                 )
             } ?: return
         viewModelScope.launch {
-            _state.update { it.copy(isAddingServer = true, addServerError = null, notice = null, error = null) }
-            runSuspendCatching { detectOrAddServer(snapshot, headers) }
+            _state.update {
+                it.copy(
+                    isAddingServer = true,
+                    addServerError = null,
+                    addServerOffersWebuiReplace = false,
+                    notice = null,
+                    error = null,
+                )
+            }
+            runSuspendCatching { detectOrAddServer(snapshot, headers, replacingWebuiServer) }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is AddServerOutcome.Detected -> {
@@ -1239,6 +1297,7 @@ class SettingsViewModel(
                                     addServerDetection = outcome.detection,
                                     addServerNeedsPassword = false,
                                     addServerError = null,
+                                    addServerOffersWebuiReplace = false,
                                     notice = null,
                                 )
                             }
@@ -1250,24 +1309,44 @@ class SettingsViewModel(
                                     addServerNeedsPassword = true,
                                     addServerDetection = AddServerProbe.webuiAnswered(snapshot.addServerUrl),
                                     addServerError = null,
+                                    addServerOffersWebuiReplace = false,
+                                    notice = null,
+                                )
+                            }
+                        }
+                        is AddServerOutcome.OffersReplace -> {
+                            _state.update {
+                                it.copy(
+                                    isAddingServer = false,
+                                    addServerError = outcome.message,
+                                    addServerOffersWebuiReplace = outcome.offersReplace,
                                     notice = null,
                                 )
                             }
                         }
                         is AddServerOutcome.Added -> {
                             val result = outcome
-                            val finalName = snapshot.addServerDisplayName.trim().ifBlank { result.account.displayName }
-                            val finalInitials = displayInitials(
-                                displayName = finalName,
-                                storedInitials = snapshot.addServerInitials,
-                                fallbackFullName = result.account.displayName,
-                            )
-                            val savedAccount = authRepository.updateServerIdentity(
-                                account = result.account,
-                                displayName = finalName,
-                                initials = finalInitials,
-                                headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
-                            ) ?: result.account
+                            // A replaced webui server keeps its name, initials and colour unless
+                            // new ones were chosen (iOS `AddServerView.submit`, #1027).
+                            val choseIdentity = snapshot.addServerDisplayName.isNotEmpty() ||
+                                snapshot.addServerInitials.isNotEmpty() ||
+                                snapshot.addServerHeaderColorHex != DefaultServerHeaderColorHex
+                            val savedAccount = if (replacingWebuiServer && !choseIdentity) {
+                                result.account
+                            } else {
+                                val finalName = snapshot.addServerDisplayName.trim().ifBlank { result.account.displayName }
+                                val finalInitials = displayInitials(
+                                    displayName = finalName,
+                                    storedInitials = snapshot.addServerInitials,
+                                    fallbackFullName = result.account.displayName,
+                                )
+                                authRepository.updateServerIdentity(
+                                    account = result.account,
+                                    displayName = finalName,
+                                    initials = finalInitials,
+                                    headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
+                                ) ?: result.account
+                            }
                             _state.update {
                                 it.copy(
                                     isAddingServer = false,
@@ -1284,6 +1363,7 @@ class SettingsViewModel(
                                     addServerNeedsPassword = false,
                                     addServerDetection = AddServerDetection(),
                                     addServerError = null,
+                                    addServerOffersWebuiReplace = false,
                                     notice = "Server added: ${savedAccount.displayName}.",
                                     error = null,
                                 )
@@ -1307,11 +1387,14 @@ class SettingsViewModel(
      * One tap's work, whichever path it takes. A dashboard is signed in through
      * `addDashboardServer`, a webui through `addServer`; neither registers anything until it
      * succeeds. [AddServerOutcome.Detected] is a dashboard this tap only found, which iOS also
-     * leaves on screen for its sign-in.
+     * leaves on screen for its sign-in. A saved server at the dashboard's address stops before
+     * any sign-in: a webui server offers Replace…, a Hermes server says it is configured
+     * (iOS `addHermesServer`'s saved check, #1027).
      */
     private suspend fun detectOrAddServer(
         snapshot: SettingsUiState,
         headers: List<CustomHeader>,
+        replacingWebuiServer: Boolean,
     ): AddServerOutcome {
         val detection = snapshot.addServerDetection
         if (!detection.isDashboard) {
@@ -1337,8 +1420,16 @@ class SettingsViewModel(
                     AddServerOutcome.Detected(AddServerProbe.detected(result.host, snapshot.addServerUrl))
             }
         }
-        return when (
-            val result = authRepository.addDashboardServer(
+        val saved = WebuiReplacePolicy.savedServer(snapshot.addServerUrl, authRepository.servers.value.servers)
+        if (saved != null && !WebuiReplacePolicy.canReplace(saved, replacingWebuiServer)) {
+            return if (WebuiReplacePolicy.offersReplace(saved)) {
+                AddServerOutcome.OffersReplace(WebuiReplacePolicy.OfferMessage, offersReplace = true)
+            } else {
+                AddServerOutcome.OffersReplace(WebuiReplacePolicy.AlreadyConfiguredMessage, offersReplace = false)
+            }
+        }
+        val result = if (saved == null) {
+            authRepository.addDashboardServer(
                 serverUrlString = snapshot.addServerUrl,
                 username = snapshot.addServerUsername,
                 password = snapshot.addServerPassword,
@@ -1347,7 +1438,15 @@ class SettingsViewModel(
                 initials = snapshot.addServerInitials,
                 headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
             )
-        ) {
+        } else {
+            authRepository.replaceWebuiServer(
+                serverUrlString = snapshot.addServerUrl,
+                username = snapshot.addServerUsername,
+                password = snapshot.addServerPassword,
+                customHeaders = headers,
+            )
+        }
+        return when (result) {
             is AddServerResult.Added -> AddServerOutcome.Added(result.account)
             is AddServerResult.NeedsDashboardSignIn ->
                 AddServerOutcome.Detected(AddServerProbe.detected(result.host, snapshot.addServerUrl))
@@ -1865,6 +1964,8 @@ private sealed interface AddServerOutcome {
     data class Detected(val detection: AddServerDetection) : AddServerOutcome
     data object NeedsPassword : AddServerOutcome
     data class Added(val account: ServerAccount) : AddServerOutcome
+    /** A saved server at the dashboard's address stopped the add (iOS `addHermesServer`'s saved check, #1027). */
+    data class OffersReplace(val message: String, val offersReplace: Boolean) : AddServerOutcome
 }
 
 val ServerHeaderColorPresets = listOf(

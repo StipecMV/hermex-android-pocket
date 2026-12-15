@@ -1839,3 +1839,27 @@ worded keys pending #438).
 **Test.** `DiagnosticsStoreTest` (9), `DiagnosticsRowsTest` (4), `AndroidSupportReportTest` (9), `SettingsAppInfoTest`
 (2): 24/24. Full suite 2296 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
 green.
+
+### F8: offer to replace a saved WebUI server with a Hermes dashboard at the same address (issues #365, #412)
+
+iOS `f56f4df8` (#1032, issue #1027) stops the add flow when the detected dashboard's address already has a saved
+WebUI server: the state carries "A webui server is saved at this address." and a Replace… action in both onboarding's
+Connect and Settings → Add Server, with the iOS confirmation copy. Confirming signs in to the dashboard **first** — a
+refused sign-in or missing credentials leaves the WebUI record, cookie and cache untouched — then removes the WebUI
+record with its custom headers, cached data and Bot hooks and adds the dashboard carrying the WebUI server's display
+name, initials and colour. A saved Hermes dashboard still answers "This server is already configured." and is never
+replaced (refused with no network call); the plain WebUI add/configure paths are unchanged. The port adds
+`AuthRepository.replaceWebuiServer` (repository-level guards + sign-in-first ordering), the pure shared
+`ui/WebuiReplacePolicy.kt` (when the offer shows, the copy keys, the identity carry-over rule), and wires the offer,
+confirmation dialog and confirmed replace into `OnboardingViewModel`/`OnboardingRoute` and
+`SettingsViewModel`/`SettingsRoute` (Settings keeps the WebUI identity unless new identity fields were entered, as iOS
+does). Both issues are closed by this slice: #412 is the offer, #365 the replacement. Deltas are in `android-notes.md`
+row 41 (shared cookie jar cleared just before the dashboard sign-in and restored on failure; no best-effort WebUI
+logout request after the switch because it would hit the same host and could end the new session;
+`SettingsViewModel`'s decision logic lives in the tested `WebuiReplacePolicy`).
+
+**Test.** `AuthRepositoryTest` (+3: sign-in-first replace keeps identity/headers/cookie cleanup; saved Hermes refusal
+with zero requests; missing credentials leaves the WebUI server), `OnboardingViewModelWebuiReplaceTest` (1: offer with
+no sign-in, refused sign-in keeps the WebUI server, confirmed replace swaps with the WebUI identity),
+`WebuiReplacePolicyTest` (4). Full suite 2306 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green.

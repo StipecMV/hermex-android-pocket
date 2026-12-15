@@ -238,6 +238,7 @@ private fun OnboardingRouteContent(
                         onUsernameChange = viewModel::updateUsername,
                         onPasswordChange = viewModel::updatePassword,
                         onCustomHeadersChange = viewModel::updateCustomHeadersText,
+                        onReplaceWebuiServer = viewModel::connectReplacingWebuiServer,
                     )
                 }
             }
@@ -800,9 +801,11 @@ private fun OnboardingConnectPage(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onCustomHeadersChange: (String) -> Unit,
+    onReplaceWebuiServer: () -> Unit,
 ) {
     var isShowingAdvanced by rememberSaveable { mutableStateOf(false) }
     var showsCustomHeaders by remember { mutableStateOf(false) }
+    var isConfirmingReplace by rememberSaveable { mutableStateOf(false) }
     SecureContentEffect(showsCustomHeaders)
     val advancedDescription = localizedString("Advanced")
     Column(
@@ -959,12 +962,52 @@ private fun OnboardingConnectPage(
                     },
                 )
             }
+            if (state.offersWebuiReplace) {
+                // A webui server is saved at the dashboard's address: the confirmed Replace
+                // signs in to the dashboard first and swaps the servers (iOS #1027, f56f4df8).
+                OnboardingActionButton(
+                    label = localizedString("Replace…"),
+                    icon = null,
+                    primary = false,
+                    enabled = !state.isBusy,
+                    onClick = { isConfirmingReplace = true },
+                )
+            }
             UntestedHermesVersionNote(
                 reportedRelease = state.reportedVersion,
                 modifier = Modifier.padding(top = 8.dp),
                 color = OnboardingCoral,
             )
         }
+    }
+
+    if (isConfirmingReplace) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingReplace = false },
+            title = { Text(localizedString("Replace the webui server?")) },
+            text = {
+                Text(
+                    localizedString(
+                        "Its sign-in, cached chats and drafts are removed from this iPhone. Conversations on the host stay.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingReplace = false
+                        onReplaceWebuiServer()
+                    },
+                ) {
+                    Text(localizedString("Replace"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingReplace = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+        )
     }
 }
 
