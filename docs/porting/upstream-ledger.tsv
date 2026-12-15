@@ -374,7 +374,7 @@ f652ea2b	2026-09-29	feat	sessions	port-topic	feat(sessions): undo archive from a
 121941a3	2026-09-29	feat	chat	port-topic	"feat(chat): transcript polish — reading width, table edge fade, tool-row entrance, ""Forked from"" row (#915)"
 cd64a45d	2026-09-29	feat	chat	port-topic	feat(chat): show file edits as diffs in tool rows (#912)
 4d5a3f2b	2026-09-29	feat	chat	port-topic	feat(chat): smoother Send and Stop, a tap on autocomplete, and a shorter composer in landscape (#918)
-c9561057	2026-09-29	feat	chat	port-topic	feat(chat): choose Queue, Steer or Stop & send per message (#916)
+c9561057	2026-09-29	feat	chat	done	feat(chat): choose Queue, Steer or Stop & send per message (#916)
 2cbef96a	2026-09-29	fix	chat	port-1to1	fix(chat): keep queued messages when leaving a chat mid-run (#913)
 74d220df	2026-09-29	fix	chat	done	fix(chat): a refused steer must not stop the run (#906)
 214b2824	2026-09-29	feat	notifications	port-topic	feat(notifications): offer notifications once after the first run (#910)
