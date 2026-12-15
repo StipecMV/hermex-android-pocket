@@ -1506,3 +1506,25 @@ are recorded in `android-notes.md` row 26 (remembered document instead of NSCach
 diff, diff -u without git lines, counted `--- x` / `+++ y`, omitted counts, maximal counts, bare `@@`, the no-newline
 note, hunk-less prefix rules, CRLF input, the settled-fence gate and the 80-line collapse) plus the fence-language
 gate.
+
+### F8: elapsed-time run pill while the transcript is scrolled away (issue #349)
+
+iOS `fcafd000` (#904) puts a run-status pill above the composer whenever the transcript is scrolled away from its
+bottom: a static dot, a kind label (`Starting response`, `Hermes is working`, `Checking stream`, `Reconnecting
+stream`, `Waiting for network`, `Stopping response`, `Waiting for you`) and, for an active run with a known start, its
+elapsed time ticking once a second (`Hermes is working · 2m 13s`, spoken `Hermes has been working for 2 minutes, 13
+seconds`). Priority order is cancellation, starting, recovery states, waiting-for-user, then an active stream;
+everything hides at the bottom. The start is the stream coordinator's `activeRunStartedAt`, seeded from the server's
+`pending_started_at`, else the latest user turn's timestamp, else the moment the stream was seen, and kept keyed to
+the stream. The port adds `ChatActiveRunStatusKind`/`Presentation`/`Policy` and `ChatWorkingElapsedFormatter` in
+`ui/chat/ChatActiveRunStatus.kt`; `ChatUiState` gains `activeRunStartedAtMillis` (seeded by `runStartSeedMillis` on
+the `isStreaming` false -> true edge, cleared when it ends) and `isCancellingStream` (spans the `repository.cancel`
+call, like iOS's `defer`); `ChatActiveRunStatusPill` lives in `ChatRoute.kt` above the jump-to-latest button and
+ticks its label in a one-second loop. Platform deltas are in `android-notes.md` row 27 (optimistic Android streaming
+makes Starting policy-only, no waitingForNetwork recovery state, no `pending_started_at` yet, the units formatted in
+code instead of Foundation's `Duration`).
+
+**Test.** `ChatActiveRunStatusTest` (12): the 9 `ChatActiveRunStatusPolicyTests` cases from iOS (`statusHides…`,
+active run, starting, recovery over active, cancellation over all, idle, elapsed since run start, recovery kinds drop
+the start, waiting for user), the label keys of every kind, `testWorkingElapsedLabelUsesCompactUnits` ported 1:1
+(`0s`, `5s`, `1m 4s`, `1h 2m 3s`, clamped negative, spoken `1 minute, 4 seconds`) and the spoken pluralisation.
