@@ -10,6 +10,8 @@ import com.uzairansar.hermex.data.db.HermexDatabase
 import com.uzairansar.hermex.data.db.MoveJournalDatabase
 import com.uzairansar.hermex.data.db.RoomMoveJournalStorage
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.diagnostics.AndroidDiagnosticsLog
+import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
 import com.uzairansar.hermex.data.move.ProductionMoveToHermesEnvironment
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.AuthRepository
@@ -61,6 +63,7 @@ import com.uzairansar.hermex.ui.bots.BotAvatarStore
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
+import com.uzairansar.hermex.ui.settings.currentAndroidAppInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,7 +87,20 @@ class HermexApplication : Application() {
         super.onCreate()
         AppVisibilityTracker.register(this)
         container = AppContainer(this)
+        installDiagnosticsLog()
         reportPushToken()
+    }
+
+    /**
+     * Keeps uncaught exceptions for About -> Diagnostics (#1397). The store is the container's
+     * single one, so the settings page and this handler read and write the same files.
+     */
+    private fun installDiagnosticsLog() {
+        AndroidDiagnosticsLog.install(
+            store = container.diagnosticsStore,
+            appVersion = { currentAndroidAppInfo().version.takeUnless { it == "Unknown" } },
+            appBuildVersion = { currentAndroidAppInfo().build.takeUnless { it == "Unknown" } },
+        )
     }
 
     /**
@@ -137,6 +153,7 @@ class AppContainer(private val application: Application) {
     val secureStorageFailure: Throwable? = secretStoreResult.exceptionOrNull() ?: registry.loadFailure
     val localSettingsRepository = LocalSettingsRepository(application)
     val sharedDraftStore = SharedDraftStore(application)
+    val diagnosticsStore = DiagnosticsStore(java.io.File(application.filesDir, "diagnostics"))
     private val cookieJar = PersistentCookieJar(secretStore)
     private val okHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)

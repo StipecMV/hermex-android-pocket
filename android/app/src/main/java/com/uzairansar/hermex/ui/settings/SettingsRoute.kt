@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +74,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,7 +93,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.network.CustomHeader
@@ -109,6 +113,7 @@ import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsController
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsSection
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
+import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.data.secure.ServerAccount
@@ -160,6 +165,14 @@ fun SettingsRoute(
     pushSessionFor: (String) -> HermesPushPairingSession = { HermesPushPairingSession.Unavailable() },
     /** Opens the Add Server sheet on arrival (the home switcher's Add Server…, #377). */
     startWithAddServer: Boolean = false,
+    /** The app's one diagnostics store (About -> Diagnostics, #1397); null in tests renders no count. */
+    diagnosticsStore: DiagnosticsStore? = null,
+    onOpenDiagnostics: () -> Unit = {},
+    /**
+     * Queues the triage prompt as a new chat draft on the active Hermes server (#1476).
+     * Returns false when the text could not be saved, so About can show the failure alert.
+     */
+    onTroubleshootWithHermes: (String) -> Boolean = { false },
 ) {
     val activeServerKey = (authState as? AuthState.LoggedIn)?.server?.toString() ?: "disconnected"
     val viewModel: SettingsViewModel = viewModel(
@@ -203,6 +216,20 @@ fun SettingsRoute(
     }
     val botScreenScope = rememberCoroutineScope()
     val appInfo = remember(context) { context.currentAndroidAppInfo() }
+    val supportReport = remember(appInfo, state.serverSnapshot) {
+        AndroidSupportReport.of(
+            server = state.serverSnapshot.servers.firstOrNull { it.id == state.serverSnapshot.activeServerId },
+            appInfo = appInfo,
+        )
+    }
+    var showSupportDetails by rememberSaveable { mutableStateOf(false) }
+    var troubleshootingCanNotOpen by rememberSaveable { mutableStateOf(false) }
+    var diagnosticsCount by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(diagnosticsStore) {
+        diagnosticsCount = diagnosticsStore?.let { store ->
+            withContext(Dispatchers.IO) { store.entries().size }
+        }
+    }
     val appIconManager = remember(context) { AppIconManager(context) }
     var selectedAppIcon by remember(appIconManager) {
         mutableStateOf(runCatching(appIconManager::currentChoice).getOrDefault(AppIconChoice.Default))
@@ -813,33 +840,52 @@ fun SettingsRoute(
                 }
             }
             item {
-                SettingsSection(title = "App") {
-                    SettingsInfoRow(localizedString("Version"), appInfo.version)
-                    SettingsInfoRow(localizedString("Build"), appInfo.build)
-                    val supportReport = remember(appInfo, state.serverSnapshot) {
-                        AndroidSupportReport.of(
-                            server = state.serverSnapshot.servers.firstOrNull { it.id == state.serverSnapshot.activeServerId },
-                            appInfo = appInfo,
+                SettingsSection(title = "Troubleshooting") {
+                    if (activeAccount?.kind == ServerKind.Dashboard) {
+                        SettingsActionRow(
+                            label = localizedString("Troubleshoot with Hermes"),
+                            value = "",
+                            onClick = {
+                                if (!onTroubleshootWithHermes(supportReport.troubleshootingPrompt)) {
+                                    troubleshootingCanNotOpen = true
+                                }
+                            },
                         )
+                        SettingsFootnote(
+                            localizedString("Opens a new chat with your support details for you to review before sending."),
+                        )
+                        SettingsDivider()
                     }
                     SettingsActionRow(
                         label = localizedString("Copy Support Details"),
                         value = localizedString("Copy"),
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Hermex support details", supportReport.text))
-                        },
+                        onClick = { showSupportDetails = true },
                     )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        label = localizedString("Diagnostics"),
+                        value = diagnosticsCount?.let(Int::toString).orEmpty(),
+                        onClick = onOpenDiagnostics,
+                    )
+                    SettingsDivider()
                     SettingsActionRow(
                         label = localizedString("Report a Problem"),
                         value = "GitHub",
                         onClick = { openExternalUrl(context, supportReport.issueUrl) },
                     )
+                }
+            }
+            item {
+                SettingsSection(title = "App") {
+                    SettingsInfoRow(localizedString("Version"), appInfo.version)
+                    SettingsInfoRow(localizedString("Build"), appInfo.build)
+                    SettingsDivider()
                     SettingsActionRow(
                         label = localizedString("Privacy Policy"),
                         value = "Open in browser",
                         onClick = { openExternalUrl(context, HermexAppLinks.PRIVACY_POLICY_URL) },
                     )
+                    SettingsDivider()
                     SettingsActionRow(
                         label = localizedString("Support"),
                         value = "Open in browser",
@@ -877,6 +923,79 @@ fun SettingsRoute(
     if (showProviders) {
         ProvidersDialog(state = state, onDismiss = { showProviders = false })
     }
+    if (showSupportDetails) {
+        SupportDetailsDialog(
+            text = supportReport.text,
+            onDismiss = { showSupportDetails = false },
+        )
+    }
+    if (troubleshootingCanNotOpen) {
+        AlertDialog(
+            onDismissRequest = { troubleshootingCanNotOpen = false },
+            title = { Text(localizedString("Troubleshooting Can’t Open")) },
+            text = { Text(localizedString("Hermex couldn’t save the text. Try again.")) },
+            confirmButton = {
+                TextButton(onClick = { troubleshootingCanNotOpen = false }) {
+                    Text(localizedString("OK"))
+                }
+            },
+        )
+    }
+}
+
+/**
+ * The exact text Copy puts on the pasteboard, selectable, to read before sharing (iOS
+ * `SupportDetailsSheet`, #1396). A server switch while open rebuilds the text, which clears
+ * Copied because it no longer describes what Copy would put on the pasteboard.
+ */
+@Composable
+private fun SupportDetailsDialog(
+    text: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var isCopied by remember(text) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Support Details")) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                Text(
+                    localizedString("Read this before you share it. It has no server address, name or credentials."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Hermex support details", text))
+                    isCopied = true
+                },
+            ) {
+                Text(localizedString(if (isCopied) "Copied" else "Copy"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(localizedString("Done"))
+            }
+        },
+    )
 }
 
 @Composable
@@ -2770,25 +2889,6 @@ private fun responseCompletionNotificationStatusText(
             state.hasRequestedResponseCompletionNotificationPermission && !canPostAndroidNotifications(context) -> "Android notifications disabled."
             else -> null
         }
-
-private fun Context.currentAndroidAppInfo(): AndroidAppInfo {
-    val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-    } else {
-        @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0)
-    }
-    val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        packageInfo.longVersionCode
-    } else {
-        @Suppress("DEPRECATION")
-        packageInfo.versionCode.toLong()
-    }
-    return AndroidAppInfo(
-        version = displayAppVersion(packageInfo.versionName),
-        build = displayAppBuild(versionCode),
-    )
-}
 
 private fun openAndroidAppSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

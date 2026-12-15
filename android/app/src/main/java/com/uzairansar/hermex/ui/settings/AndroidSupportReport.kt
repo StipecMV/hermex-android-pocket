@@ -69,6 +69,21 @@ data class AndroidSupportReport(
             }
         }
 
+    /**
+     * The chat text Troubleshoot with Hermes queues (iOS `SupportReport.troubleshootingPrompt`,
+     * #1476): the triage playbook's starter prompt, then this report. English like the report;
+     * the agent fetches the playbook only once the user sends it. Android names the Android app
+     * because the same agent playbook serves both platforms.
+     */
+    val troubleshootingPrompt: String
+        get() = listOf(
+            "I'm having a problem with Hermex, the Android app I use to reach you. Fetch",
+            TRIAGE_PLAYBOOK_URL,
+            "and follow it to help me triage it.",
+            "",
+            text,
+        ).joinToString("\n")
+
     private val serverKindName: String?
         get() = when (serverKind) {
             ServerKind.Dashboard -> "Hermes"
@@ -82,6 +97,8 @@ data class AndroidSupportReport(
             "https://github.com/$REPOSITORY/issues/new?template=bug_report.yml"
         const val REPORT_PROBLEM_URL =
             "https://github.com/$REPOSITORY/issues/new/choose"
+        const val TRIAGE_PLAYBOOK_URL =
+            "https://raw.githubusercontent.com/uzairansaruzi/hermex/master/.github/triage/PLAYBOOK.md"
 
         /**
          * This install's report for [server], the active server. The branch build is told apart

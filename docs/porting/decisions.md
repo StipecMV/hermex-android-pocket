@@ -1818,3 +1818,24 @@ reuses the existing download/save helpers (`TranscriptMediaDownloadButton` and t
 
 **Test.** `ImageLightboxPagerPolicyTest` (6). Full suite 2288 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: About page — support details, troubleshooting and diagnostics (issue #372)
+
+iOS `SettingsAboutPage.swift` + `SupportReport.swift` give the About page a Support Details preview (selectable
+report text, Copy → Copied, state reset when the active server changes), a Troubleshoot with Hermes action for
+dashboard servers that queues a triage prompt as a new chat, a Diagnostics count opening a Diagnostics page, and the
+About links folded under a Troubleshooting section. Android's About page only listed app/version rows. The port adds
+`data/diagnostics/DiagnosticReport.kt` (report model + serialization), `DiagnosticsRows.kt` (pure row text),
+`DiagnosticsStore.kt` (local JSON files: retention 10 reports / 14 days / 2 MB, content-hash dedupe, delete,
+delete-all, in-flight delete guard) and `AndroidDiagnosticsLog.kt` (crash reports from an uncaught-exception handler
+wired in `HermexApplication`), plus `ui/settings/DiagnosticsRoute.kt`, `AndroidSupportReport.kt`, `SettingsAppInfo.kt`
+and the reworked About section in `SettingsRoute` (Support Details `AlertDialog` with selectable text and Copy/Done,
+Troubleshoot with Hermes through the shared-draft/new-chat path with a failure alert, Diagnostics row and screen,
+links under Troubleshooting), routed from `HermexApp`. Deltas are in `android-notes.md` row 40 (unported Usage
+Reports/Acknowledgements/supporter links; single-slot `SharedDraftStore` instead of a 10-slot queue; no
+`HermesAttemptRecord` last-attempt data; JVM uncaught exceptions only; AlertDialog instead of a navigation sheet; iOS
+worded keys pending #438).
+
+**Test.** `DiagnosticsStoreTest` (9), `DiagnosticsRowsTest` (4), `AndroidSupportReportTest` (9), `SettingsAppInfoTest`
+(2): 24/24. Full suite 2296 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
+green.
