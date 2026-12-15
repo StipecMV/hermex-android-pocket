@@ -3784,6 +3784,7 @@
     <string name="l10n_a479c9c34e878d07" formatted="false">"Descargar"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Introduce la URL exacta de HTTPS Tailscale Serve que devolvió tu agente, por ejemplo `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtros"</string>
+    <string name="l10n_18a88df1eb35f85e" formatted="false">"Finalizando"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Respuesta de Hermes completada"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex no pudo abrir los datos cifrados de la cuenta. Al restablecer se eliminar?n de este dispositivo los servidores guardados, las cookies de inicio de sesi?n y los encabezados personalizados."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Oculta el botón de Git, los controles de commit y el resumen de cambios en los archivos en el chat."</string>

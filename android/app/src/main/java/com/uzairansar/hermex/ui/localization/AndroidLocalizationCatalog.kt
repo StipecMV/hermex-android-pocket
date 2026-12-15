@@ -3366,6 +3366,7 @@ internal object AndroidLocalizationCatalog {
         "Download" to R.string.l10n_a479c9c34e878d07,
         "Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`." to R.string.l10n_6332c9abaf956af9,
         "Filters" to R.string.l10n_96e578211aa29531,
+        "Finishing" to R.string.l10n_18a88df1eb35f85e,
         "Hermes response complete" to R.string.l10n_4f56108f827cebaf,
         "Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device." to R.string.l10n_1ce5eec83a4626a6,
         "Hides the git button, the commit controls, and the file changes recap in chat." to R.string.l10n_d9b5bd39bf29908c,

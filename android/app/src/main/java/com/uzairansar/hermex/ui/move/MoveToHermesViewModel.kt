@@ -158,7 +158,7 @@ class MoveToHermesViewModel(
             _state.update {
                 it.copy(
                     checking = it.checking.copy(
-                        hostError = error.message?.takeIf { message -> message.isNotBlank() },
+                        hostError = error.message?.takeIf { message -> message.isNotBlank() }?.let(MoveCopy::Key),
                     ),
                 )
             }
@@ -166,7 +166,11 @@ class MoveToHermesViewModel(
         }
         if (profiles.isEmpty()) {
             _state.update {
-                it.copy(checking = it.checking.copy(hostError = "Couldn't read ${name(destination)}'s Profiles. Try again."))
+                it.copy(
+                    checking = it.checking.copy(
+                        hostError = MoveCopy.format("Couldn’t read %@’s Profiles. Try again.", name(destination)),
+                    ),
+                )
             }
             return
         }
