@@ -13,6 +13,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.widget.MediaController
 import android.widget.Toast
@@ -149,8 +150,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.core.runSuspendCatching
@@ -203,10 +206,13 @@ import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.push.AndroidBotTurnNotificationSink
 import com.uzairansar.hermex.push.BotTurnNotificationRelay
+import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPresence
 import com.uzairansar.hermex.data.secure.ServerRegistry
+import com.uzairansar.hermex.ui.notifications.AndroidNotificationPermissionPolicy
 import com.uzairansar.hermex.ui.push.HermesPushNotificationGate
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
+import com.uzairansar.hermex.ui.push.NotificationOffer
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexGlassShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
@@ -226,6 +232,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -286,6 +293,8 @@ fun ChatRoute(
      * turn card is ever drawn. The one production caller passes `container::pushSession`.
      */
     pushSessionFor: ((String) -> HermesPushPairingSession)? = null,
+    /** Opens Settings at its Notifications section (iOS `openNotificationSettings`, #863). */
+    onOpenNotificationSettings: () -> Unit = {},
     onOpenChat: (String) -> Unit = {},
     onBack: () -> Unit,
     onOpenWorkspace: () -> Unit,
@@ -409,6 +418,9 @@ fun ChatRoute(
     val responseCompletionNotificationsEnabled by remember(localSettingsRepository) {
         localSettingsRepository?.responseCompletionNotificationsEnabled ?: flowOf(false)
     }.collectAsStateWithLifecycle(initialValue = false)
+    val hasRequestedResponseCompletionNotificationPermission by remember(localSettingsRepository) {
+        localSettingsRepository?.hasRequestedResponseCompletionNotificationPermission ?: flowOf(false)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val favoriteModelKeys by remember(localSettingsRepository) {
         localSettingsRepository?.favoriteModelKeys ?: flowOf(emptyList<ModelFavoriteKey>())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -456,14 +468,16 @@ fun ChatRoute(
     // The session comes from the container, over the same pairing document the settings screen
     // reads, so turning push off takes effect on the turn's next update.
     val botTurnScope = rememberCoroutineScope()
-    val botTurnNotifications = remember(botTurnScope, pushSessionFor, serverId, sessionId) {
-        val pushSession = pushSessionFor?.invoke(serverId) ?: HermesPushPairingSession.Unavailable()
+    val chatPushSession = remember(pushSessionFor, serverId) {
+        pushSessionFor?.invoke(serverId) ?: HermesPushPairingSession.Unavailable()
+    }
+    val botTurnNotifications = remember(botTurnScope, chatPushSession, serverId, sessionId) {
         BotTurnNotifications(
             serverId = serverId,
             sessionId = sessionId,
             relay = BotTurnNotificationRelay(
                 sink = HermesPushNotificationGate.of(
-                    session = pushSession,
+                    session = chatPushSession,
                     delegate = AndroidBotTurnNotificationSink(context.applicationContext),
                 ),
                 scope = botTurnScope,
@@ -683,6 +697,45 @@ fun ChatRoute(
     var editMessageDraft by remember { mutableStateOf("") }
     var showsClearConversationConfirmation by rememberSaveable { mutableStateOf(false) }
     var showsStopConfirmation by rememberSaveable { mutableStateOf(false) }
+    var pendingNotificationOffer by remember { mutableStateOf<NotificationOffer.Offer?>(null) }
+    var enableAlertsAfterPermission by remember { mutableStateOf(false) }
+    val notificationOfferScope = rememberCoroutineScope()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (enableAlertsAfterPermission) {
+            enableAlertsAfterPermission = false
+            notificationOfferScope.launch {
+                localSettingsRepository?.setResponseCompletionNotificationsEnabled(granted)
+            }
+        }
+    }
+    val enableLocalAlerts: () -> Unit = {
+        val repository = localSettingsRepository
+        if (repository != null) {
+            when {
+                canPostAndroidNotifications(context) -> {
+                    notificationOfferScope.launch {
+                        repository.setResponseCompletionNotificationsEnabled(true)
+                    }
+                }
+                hasPostNotificationPermission(context) ||
+                    hasRequestedResponseCompletionNotificationPermission -> {
+                    notificationOfferScope.launch {
+                        repository.setResponseCompletionNotificationsEnabled(false)
+                    }
+                    openAndroidAppSettings(context)
+                }
+                else -> {
+                    enableAlertsAfterPermission = true
+                    notificationOfferScope.launch {
+                        repository.setHasRequestedResponseCompletionNotificationPermission(true)
+                    }
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
     val requestStop: () -> Unit = {
         // iOS `ChatView.cancelStream` asks first only when the stop would discard a queued
         // prompt or deny an open request; any other Stop cancels at once.
@@ -1006,6 +1059,35 @@ fun ChatRoute(
 
     LaunchedEffect(state.responseCompletionTrigger) {
         if (state.responseCompletionTrigger > 0) viewModel.refreshCompletedTranscriptIfNeeded()
+    }
+
+    // The one-time notification offer after a run starts from the phone (iOS
+    // `ChatView.offerNotificationsIfNeeded`, #863). Claiming marks it offered before the
+    // alert shows, so it is asked once per install and never again; a chat that left the
+    // screen while the answer was read shows nothing and leaves the offer for a later run.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnOpenNotificationSettings by rememberUpdatedState(onOpenNotificationSettings)
+    val latestLocalSettingsRepository by rememberUpdatedState(localSettingsRepository)
+    LaunchedEffect(state.notificationOfferTrigger) {
+        if (state.notificationOfferTrigger <= 0) return@LaunchedEffect
+        val repository = latestLocalSettingsRepository ?: return@LaunchedEffect
+        val offer = NotificationOffer.claim(
+            hasOffered = { repository.notificationOfferHasOffered.first() },
+            localAlertsEnabled = { repository.responseCompletionNotificationsEnabled.first() },
+            authorizationStatus = {
+                androidNotificationAuthorizationStatus(
+                    context = context,
+                    hasRequestedPermission = repository
+                        .hasRequestedResponseCompletionNotificationPermission
+                        .first(),
+                )
+            },
+            isCurrent = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
+            isPaired = { chatPushSession.state.value is PushPairingState.Paired },
+            canPair = { chatPushSession.deviceRegistrationAvailable },
+            markOffered = { repository.setNotificationOfferHasOffered(true) },
+        ) ?: return@LaunchedEffect
+        pendingNotificationOffer = offer
     }
 
     LaunchedEffect(viewModel, sessionId, hapticsEnabled) {
@@ -1584,6 +1666,44 @@ fun ChatRoute(
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmHermesRollback(request) }) {
                     Text(localizedString("Restore"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+        )
+    }
+
+    pendingNotificationOffer?.let { offer ->
+        val offerMessage = when (offer) {
+            NotificationOffer.Offer.LocalAlerts -> localizedString(
+                "Hermex can alert you when a reply finishes or fails while the app is in the background. You can change this in Settings → Notifications.",
+            )
+            NotificationOffer.Offer.Push -> localizedString(
+                "Push notifications reach this iPhone even when Hermex is closed. Setup can change your Hermes host, so it runs step by step in Settings.",
+            )
+        }
+        val offerConfirmLabel = when (offer) {
+            NotificationOffer.Offer.LocalAlerts -> localizedString("Notify Me")
+            NotificationOffer.Offer.Push -> localizedString("Open Settings")
+        }
+        AlertDialog(
+            onDismissRequest = { pendingNotificationOffer = null },
+            title = { Text(localizedString("Want a notification when it’s done?")) },
+            text = { Text(offerMessage) },
+            dismissButton = {
+                TextButton(onClick = { pendingNotificationOffer = null }) {
+                    Text(localizedString("Not now"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingNotificationOffer = null
+                        when (offer) {
+                            NotificationOffer.Offer.LocalAlerts -> enableLocalAlerts()
+                            NotificationOffer.Offer.Push -> latestOnOpenNotificationSettings()
+                        }
+                    },
+                ) {
+                    Text(offerConfirmLabel)
                 }
             },
         )
@@ -8110,6 +8230,34 @@ private val unsupportedBinaryAttachmentExtensions = setOf(
     "xz",
     "zip",
 )
+
+private fun hasPostNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun canPostAndroidNotifications(context: Context): Boolean =
+    AndroidNotificationPermissionPolicy.canPostNotifications(
+        sdkInt = Build.VERSION.SDK_INT,
+        permissionGranted = hasPostNotificationPermission(context),
+    ) && StreamStatusNotifier(context.applicationContext).canPostCompletionNotifications()
+
+private fun androidNotificationAuthorizationStatus(
+    context: Context,
+    hasRequestedPermission: Boolean,
+): AndroidNotificationPermissionPolicy.AuthorizationStatus =
+    AndroidNotificationPermissionPolicy.authorizationStatus(
+        sdkInt = Build.VERSION.SDK_INT,
+        permissionGranted = hasPostNotificationPermission(context),
+        notificationsEnabled = StreamStatusNotifier(context.applicationContext).canPostCompletionNotifications(),
+        hasRequestedPermission = hasRequestedPermission,
+    )
+
+private fun openAndroidAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
 
 private fun attachmentExtension(vararg candidates: String?): String =
     candidates.firstNotNullOfOrNull { candidate ->

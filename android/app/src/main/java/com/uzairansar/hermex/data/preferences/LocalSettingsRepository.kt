@@ -179,6 +179,15 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         preferences[RESPONSE_COMPLETION_NOTIFICATION_PERMISSION_REQUESTED] ?: false
     }
 
+    /**
+     * The one-time notification offer after a run starts from the phone (iOS
+     * `NotificationOffer.hasOfferedKey`, #863): per install, and set before the offer is
+     * shown so a relaunch or another chat never asks again.
+     */
+    val notificationOfferHasOffered: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[NOTIFICATION_OFFER_HAS_OFFERED] ?: false
+    }
+
     val favoriteModelKeys: Flow<List<ModelFavoriteKey>> = dataStore.data.map { preferences ->
         decodeModelKeys(preferences[FAVORITE_MODEL_KEYS]).deduplicatedModelKeys()
     }
@@ -422,6 +431,12 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         }
     }
 
+    suspend fun setNotificationOfferHasOffered(offered: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[NOTIFICATION_OFFER_HAS_OFFERED] = offered
+        }
+    }
+
     suspend fun toggleFavoriteModel(model: ModelSummary) {
         val key = model.favoriteKeyOrNull() ?: return
         dataStore.edit { preferences ->
@@ -598,6 +613,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         val MAIN_PAGE_SHOW_PROJECTS = booleanPreferencesKey("mainPage.showProjects")
         val RESPONSE_COMPLETION_NOTIFICATIONS_ENABLED = booleanPreferencesKey("responseCompletionNotifications.isEnabled")
         val RESPONSE_COMPLETION_NOTIFICATION_PERMISSION_REQUESTED = booleanPreferencesKey("responseCompletionNotifications.hasRequestedPermission")
+        val NOTIFICATION_OFFER_HAS_OFFERED = booleanPreferencesKey("notificationOffer.hasOffered")
         val FAVORITE_MODEL_KEYS = stringPreferencesKey("chatComposer.favoriteModels")
         val RECENT_MODEL_KEYS = stringPreferencesKey("chatComposer.recentModels")
 

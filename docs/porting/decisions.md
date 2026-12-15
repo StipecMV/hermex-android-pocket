@@ -1922,3 +1922,22 @@ scope with no Android bot composer mention path).
 **Test.** `ComposerFileTriggerTest` (11), `ComposerChipTokenTest` (18), `ComposerFilePathSearchTest` (7),
 `ComposerFileAutocompleteWiringTest` (2); `SlashAutocompletePolicyTest` still green. Full suite 2398 / 0 failures;
 lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: first-run notification-when-done offer (issue #384)
+
+iOS `NotificationOffer` asks once per install — after a user's first normal send or voice note actually starts a run —
+whether Hermex should notify when a reply is done: a per-install `notificationOffer.hasOffered` flag claimed before
+the offer shows, a pure decision that skips the offer when notifications are already paired or alerts are on, when
+permission was denied, or once claimed; accepting local alerts runs the notification permission / response-complete
+enable flow, accepting push opens the notifications settings, and declining changes no setting with the claim
+suppressing the offer forever. The port adds `ui/push/NotificationOffer.kt` (pure `decide`/`claim` plus the
+`SharedPreferences`-backed `hasOffered`), extends `AndroidNotificationPermissionPolicy` with the iOS authorization
+status mapping (2 more test cases), persists the flag through `LocalSettingsRepository`, claims it in `ChatViewModel`
+when a send or voice note starts a run, and offers from `ChatRoute` (both `HermexApp` chat call sites): local alerts
+reuse the existing permission/response-complete flow, push opens Settings scrolled to Notifications through the new
+`settingsRoute(openNotifications = true)` (`SettingsRoute` gains the same one-shot handling as #377's Add Server).
+Deltas are in `android-notes.md` row 45.
+
+**Test.** `NotificationOfferTest` (8), `AndroidNotificationPermissionPolicyTest` (4), `SettingsAddServerRouteTest` (3):
+15/15. Full suite 2409 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
+green.
