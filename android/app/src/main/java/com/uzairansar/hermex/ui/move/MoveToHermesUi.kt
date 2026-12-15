@@ -22,7 +22,7 @@ sealed interface MoveRefusal {
 data class MoveCheckingUi(
     val signedIn: Boolean = false,
     /** The destination's Profile roster failed, with the connection advice to show. */
-    val hostError: String? = null,
+    val hostError: MoveCopy? = null,
     /** The source's chats, once its list was read. */
     val chats: Int? = null,
     val located: Int = 0,
@@ -116,18 +116,46 @@ enum class MoveToolbarAction {
     Close,
 }
 
+/**
+ * One piece of Move copy: a catalogue key with the values its `%@` / `%lld` placeholders read in
+ * order (iOS `String(localized: "\(count) … \(name)")` interpolation), or pieces the screen joins
+ * (#393). Keeping the template and its values apart lets the pure presentation functions be
+ * asserted without a device, and the composable resolve them in the active locale.
+ */
+sealed interface MoveCopy {
+    /** A catalogue key; [quantity] fills a leading plural `%lld`, then [arguments] fill the rest. */
+    data class Key(
+        val template: String,
+        val arguments: List<Any?> = emptyList(),
+        val quantity: Int? = null,
+    ) : MoveCopy
+
+    /** Pieces joined with [separator]. */
+    data class Joined(val pieces: List<MoveCopy>, val separator: String = ", ") : MoveCopy
+
+    /** Up to three pieces joined as a list in the active locale (iOS `ListFormatter`). */
+    data class ListJoin(val pieces: List<MoveCopy>) : MoveCopy
+
+    companion object {
+        /** A sentence key with no placeholders. */
+        fun plain(template: String): MoveCopy = Key(template)
+
+        /** A key whose placeholders read [arguments] in order. */
+        fun format(template: String, vararg arguments: Any?): MoveCopy = Key(template, arguments.toList())
+
+        /** A plural key whose leading `%lld` reads [quantity], the rest [arguments]. */
+        fun plural(template: String, quantity: Int, vararg arguments: Any?): MoveCopy =
+            Key(template, arguments.toList(), quantity)
+    }
+}
+
 /** One row the screen renders: a step, its title and an optional second line. */
 data class MoveStepRow(
     val state: MoveStepState,
-    val title: String,
-    val detail: String? = null,
+    val title: MoveCopy,
+    val detail: MoveCopy? = null,
     /** The number iOS draws inside a current step's glyph. */
     val number: Int? = null,
-    /**
-     * The count a plural [title]'s `%lld` reads, resolved through the catalogue's plural resource
-     * (iOS resolves the same key with `String(localized:)`). Null for a title with no count.
-     */
-    val quantity: Int? = null,
 )
 
 /**
@@ -178,7 +206,7 @@ object MoveToHermesPresentation {
                     checking.hostError != null -> MoveStepState.Failed
                     else -> MoveStepState.Waiting
                 },
-                title = "Signed in to $destination",
+                title = MoveCopy.format("Signed in to %@", destination),
                 detail = checking.hostError,
                 number = if (!checking.signedIn && checking.hostError == null) 1 else null,
             ),
@@ -189,11 +217,15 @@ object MoveToHermesPresentation {
                     checking.signedIn -> MoveStepState.Waiting
                     else -> MoveStepState.Waiting
                 },
-                title = if (checking.sourceFailed) "Couldn't read $source's chats" else "Read $source's chats",
-                detail = if (checking.sourceFailed) {
-                    "$source didn't answer. Check that it's running and that you're signed in."
+                title = if (checking.sourceFailed) {
+                    MoveCopy.format("Couldn’t read %@’s chats", source)
                 } else {
-                    checking.chats?.let { "$it chats" }
+                    MoveCopy.format("Read %@’s chats", source)
+                },
+                detail = if (checking.sourceFailed) {
+                    MoveCopy.format("%@ didn’t answer. Check that it’s running and that you’re signed in.", source)
+                } else {
+                    checking.chats?.let { MoveCopy.plural("%lld chats", it) }
                 },
                 number = if (checking.signedIn && checking.chats == null && !checking.sourceFailed) 2 else null,
             ),
@@ -202,8 +234,8 @@ object MoveToHermesPresentation {
                     checking.chats == null || failed -> MoveStepState.Waiting
                     else -> MoveStepState.Waiting
                 },
-                title = "Checking which are in $destination",
-                detail = checking.chats?.let { "Checked ${checking.located} of $it" },
+                title = MoveCopy.format("Checking which are in %@", destination),
+                detail = checking.chats?.let { MoveCopy.format("Checked %lld of %lld", checking.located, it) },
                 number = if (checking.chats != null && !failed) 3 else null,
             ),
         )
@@ -224,18 +256,18 @@ object MoveToHermesPresentation {
         return listOf(
             MoveStepRow(
                 state = if (destinationAdded) MoveStepState.Done else MoveStepState.Waiting,
-                title = "$destination added",
-                detail = if (destinationAdded) "Signed in" else null,
+                title = MoveCopy.format("%@ added", destination),
+                detail = if (destinationAdded) MoveCopy.plain("Signed in") else null,
                 number = if (!destinationAdded) 1 else null,
             ),
             MoveStepRow(
                 state = if (index > 0) MoveStepState.Done else MoveStepState.Waiting,
-                title = "Applying titles, pins and folders",
+                title = MoveCopy.plain("Applying titles, pins and folders"),
                 number = number(0),
             ),
             MoveStepRow(
                 state = state(1),
-                title = "Finishing",
+                title = MoveCopy.plain("Finishing"),
                 number = number(1),
             ),
         )
@@ -249,44 +281,54 @@ object MoveToHermesPresentation {
             // when the copy fails; Android has no import, so every one of them stays (issue #204).
             rows += MoveStepRow(
                 MoveStepState.Attention,
-                "%lld not copied",
-                quantity = report.notCopied.size,
+                MoveCopy.plural("%lld not copied", report.notCopied.size),
             )
         }
         if (report.changesApplied > 0) {
-            rows += MoveStepRow(MoveStepState.Done, "${report.changesApplied} titles, pins and archives applied")
+            rows += MoveStepRow(
+                MoveStepState.Done,
+                MoveCopy.plural("%lld titles, pins and archives applied", report.changesApplied),
+            )
         }
         val notApplied = report.changesNotApplied.size + report.changesRejected.size
         if (notApplied > 0) {
-            rows += MoveStepRow(MoveStepState.Attention, "$notApplied titles, pins or folders not applied")
+            rows += MoveStepRow(
+                MoveStepState.Attention,
+                MoveCopy.plural("%lld titles, pins or folders not applied", notApplied),
+            )
         }
         if (report.notReconciled.isNotEmpty()) {
             rows += MoveStepRow(
                 MoveStepState.Attention,
-                "${report.notReconciled.size} chats weren't checked for titles, pins, folders or drafts.",
+                MoveCopy.plural(
+                    "%lld chats weren’t checked for titles, pins, folders or drafts.",
+                    report.notReconciled.size,
+                ),
             )
         }
         if (report.changesUnconfirmed.isNotEmpty()) {
             rows += MoveStepRow(
                 MoveStepState.Attention,
-                "${report.changesUnconfirmed.size} changes couldn't be confirmed",
-                "${changeList(report, report.changesUnconfirmed)}. Check them in $destination.",
+                MoveCopy.plural("%lld changes couldn’t be confirmed", report.changesUnconfirmed.size),
+                MoveCopy.format("%@. Check them in %@.", changeList(report, report.changesUnconfirmed), destination),
             )
         }
         if (report.foldersMissing.isNotEmpty()) {
             rows += MoveStepRow(
                 MoveStepState.Attention,
                 // One folder write per chat, so the count is chats, not folders (iOS 6518fdcf).
-                "%lld chats open without a folder",
-                "This host doesn’t have a matching folder.",
-                quantity = report.chatsMissingFolder,
+                MoveCopy.plural("%lld chats open without a folder", report.chatsMissingFolder),
+                MoveCopy.plain("This host doesn’t have a matching folder."),
             )
         }
         if (report.recovered) {
             rows += MoveStepRow(
                 MoveStepState.Attention,
-                "This move started over, so earlier results are unknown.",
-                "Scan again to see what $destination still lacks.",
+                MoveCopy.format(
+                    "The record of what was sent can’t be trusted, so nothing more will be sent from it. " +
+                        "Scan again to see what %@ still lacks.",
+                    destination,
+                ),
             )
         }
         return rows
@@ -298,20 +340,27 @@ object MoveToHermesPresentation {
         if (pause == MovePause.SaveFailed) {
             rows += MoveStepRow(
                 MoveStepState.Failed,
-                "This device couldn't save the move's progress, so nothing more was sent.",
+                MoveCopy.plain("This iPhone couldn’t save the move’s progress, so nothing more was sent."),
             )
         }
         if (snapshot != null) {
             val report = snapshot.report
             val applied = if (snapshot.changesLeft > 0) {
-                "${report.changesApplied} applied. ${snapshot.changesLeft} still to send."
+                MoveCopy.format("%lld applied. %lld still to send.", report.changesApplied, snapshot.changesLeft)
             } else {
-                "${report.changesApplied} applied."
+                MoveCopy.format("%lld applied.", report.changesApplied)
             }
             rows += MoveStepRow(
                 state = if (snapshot.changesLeft + snapshot.unplanned > 0) MoveStepState.Attention else MoveStepState.Done,
-                title = "Titles, pins and folders",
-                detail = if (snapshot.unplanned > 0) "$applied ${snapshot.unplanned} chats still to check." else applied,
+                title = MoveCopy.plain("Titles, pins and folders"),
+                detail = if (snapshot.unplanned > 0) {
+                    MoveCopy.Joined(
+                        listOf(applied, MoveCopy.plural("%lld chats still to check.", snapshot.unplanned)),
+                        separator = " ",
+                    )
+                } else {
+                    applied
+                },
             )
         }
         return rows
@@ -324,55 +373,69 @@ object MoveToHermesPresentation {
     }
 
     /** Why nothing started (iOS `couldNotStart`). */
-    fun couldNotStartReason(failure: MoveStartFailure, source: String): String = when (failure) {
-        MoveStartFailure.ALREADY_STARTED -> "A move from $source is already in progress. Resume or finish it first."
-        MoveStartFailure.JOURNAL -> "This device couldn't save the move."
+    fun couldNotStartReason(failure: MoveStartFailure, source: String): MoveCopy = when (failure) {
+        MoveStartFailure.ALREADY_STARTED ->
+            MoveCopy.format("A move from %@ is already in progress. Resume or finish it first.", source)
+        MoveStartFailure.JOURNAL -> MoveCopy.plain("This iPhone couldn’t save the move.")
     }
 
     /** Finish-early A2's confirmation, with the counts as they stand (iOS `finishMessage`). */
-    fun finishMessage(report: MoveToHermesReport?, destination: String): String {
-        if (report == null) return "The move stops retrying."
-        val sentences = mutableListOf("The move stops retrying.")
+    fun finishMessage(report: MoveToHermesReport?, destination: String): List<MoveCopy> {
+        if (report == null) return listOf(MoveCopy.plain("The move stops retrying."))
+        val sentences = mutableListOf(MoveCopy.plain("The move stops retrying."))
         val notApplied = report.changesNotApplied.size + report.changesRejected.size
         if (notApplied > 0) {
-            sentences += "$notApplied titles, pins or folders won't be applied."
+            sentences += MoveCopy.plural("%lld titles, pins or folders won’t be applied.", notApplied)
         }
         if (report.notReconciled.isNotEmpty()) {
-            sentences += "${report.notReconciled.size} chats weren't checked for titles, pins, folders or drafts."
+            sentences += MoveCopy.plural(
+                "%lld chats weren’t checked for titles, pins, folders or drafts.",
+                report.notReconciled.size,
+            )
         }
         if (report.changesUnconfirmed.isNotEmpty()) {
-            sentences += "${report.changesUnconfirmed.size} changes were sent without a reply, so they may or " +
-                "may not be in $destination. They're listed for you to check."
+            sentences += MoveCopy.format(
+                "%lld chats were sent without a reply, so they may or may not be in %@. " +
+                    "They’re listed for you to check.",
+                report.changesUnconfirmed.size,
+                destination,
+            )
         }
-        sentences += "Nothing in $destination is undone."
-        return sentences.joinToString(" ")
+        sentences += MoveCopy.format(
+            "Nothing in %@ is undone. Copy Missing Chats Again can later copy chats %@ still lacks, with " +
+                "their titles, pins and drafts. It can’t finish the titles, pins, folders or drafts left " +
+                "undone for chats already in %@.",
+            destination,
+            destination,
+            destination,
+        )
+        return sentences
     }
 
-    /** Up to three changes by chat title, so the user knows which to look at. */
-    fun changeList(report: MoveToHermesReport, operations: List<MoveToHermesReconcile.Operation>): String =
+    /** Up to three changes by chat title, so the user knows which to look at (iOS `changeList`). */
+    fun changeList(report: MoveToHermesReport, operations: List<MoveToHermesReconcile.Operation>): MoveCopy =
         shortList(
             operations.map { operation ->
                 val title = report.titles[operation.id] ?: operation.id
                 when (operation.change) {
-                    is MoveToHermesReconcile.Change.Title -> "Title on “$title”"
-                    is MoveToHermesReconcile.Change.Pinned -> "Pin on “$title”"
-                    is MoveToHermesReconcile.Change.Folder -> "Folder on “$title”"
+                    is MoveToHermesReconcile.Change.Title -> MoveCopy.format("Title on “%@”", title)
+                    is MoveToHermesReconcile.Change.Pinned -> MoveCopy.format("Pin on “%@”", title)
+                    is MoveToHermesReconcile.Change.Folder -> MoveCopy.format("Folder on “%@”", title)
                 }
             },
         )
 
     /**
-     * Three items joined naturally, or the first three and how many more (iOS `shortList`): only
-     * the shown ones are ever formatted.
+     * Three items joined as a list in the active locale, or the first three joined with commas and
+     * how many more (iOS `shortList`): only the shown ones are ever formatted.
      */
-    fun shortList(items: List<String>): String {
+    fun shortList(items: List<MoveCopy>): MoveCopy {
+        if (items.isEmpty()) return MoveCopy.plain("")
         val shown = items.take(3)
-        val joined = when (shown.size) {
-            0 -> return ""
-            1 -> shown[0]
-            2 -> "${shown[0]} and ${shown[1]}"
-            else -> "${shown[0]}, ${shown[1]} and ${shown[2]}"
+        return if (items.size > 3) {
+            MoveCopy.Key("%@ and %lld more", listOf(MoveCopy.Joined(shown)), items.size - 3)
+        } else {
+            MoveCopy.ListJoin(shown)
         }
-        return if (items.size > 3) "$joined and ${items.size - 3} more" else joined
     }
 }

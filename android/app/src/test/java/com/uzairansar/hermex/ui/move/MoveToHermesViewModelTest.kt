@@ -105,7 +105,7 @@ class MoveToHermesViewModelTest {
         runCurrent()
 
         assertEquals(MoveToHermesScreen.Checking, model.state.value.screen)
-        assertEquals("Check the address.", model.state.value.checking.hostError)
+        assertEquals(MoveCopy.Key("Check the address."), model.state.value.checking.hostError)
         assertFalse(model.state.value.checking.signedIn)
 
         environment.profilesError = null
@@ -129,7 +129,10 @@ class MoveToHermesViewModelTest {
         runCurrent()
 
         assertEquals(MoveToHermesScreen.Checking, model.state.value.screen)
-        assertEquals("Couldn't read Hermes's Profiles. Try again.", model.state.value.checking.hostError)
+        assertEquals(
+            MoveCopy.format("Couldn’t read %@’s Profiles. Try again.", "Hermes"),
+            model.state.value.checking.hostError,
+        )
     }
 
     @Test

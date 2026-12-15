@@ -3784,6 +3784,7 @@
     <string name="l10n_a479c9c34e878d07" formatted="false">"Pobierz"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Wprowadź dokładny adres HTTPS Tailscale Serve URL zwrócony przez agenta, na przykład `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtry"</string>
+    <string name="l10n_18a88df1eb35f85e" formatted="false">"Kończenie"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Odpowiedź Hermes jest gotowa"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex nie m?g? otworzy? zaszyfrowanych danych konta. Resetowanie usunie z tego urz?dzenia zapisane serwery, pliki cookie logowania i niestandardowe nag??wki."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Ukrywa przycisk Git, opcje zatwierdzania zmian i podsumowanie zmian w plikach na czacie."</string>

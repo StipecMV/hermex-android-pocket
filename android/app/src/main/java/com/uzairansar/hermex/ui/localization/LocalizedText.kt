@@ -20,26 +20,40 @@ internal fun localizedString(englishText: String): String {
 internal fun localizedString(englishTemplate: String, vararg arguments: Any?): String {
     val localizedTemplate = localizedString(englishTemplate)
     if (arguments.isEmpty()) return localizedTemplate
-    var argumentIndex = 0
-    return IOS_FORMAT_PLACEHOLDER.replace(localizedTemplate) {
-        arguments.getOrNull(argumentIndex++)?.toString().orEmpty()
-    }
+    return substitutePlaceholders(localizedTemplate, arguments.asList())
 }
 
 @Composable
 internal fun localizedStringFormat(englishTemplate: String, vararg arguments: Any?): String {
     val localizedTemplate = localizedString(englishTemplate)
+    return substitutePlaceholders(localizedTemplate, arguments.asList())
+}
+
+@Composable
+internal fun localizedPluralString(englishTemplate: String, quantity: Int): String =
+    localizedPluralString(englishTemplate, quantity, *emptyArray())
+
+/**
+ * A plural catalogue key whose sentence also reads [arguments] after its leading count: the plural
+ * resource fills the `%lld` with [quantity] and [arguments] fill the placeholders left in order
+ * (iOS `String(localized: "\(count) … \(name)")` interpolation, #393).
+ */
+@Composable
+internal fun localizedPluralString(englishTemplate: String, quantity: Int, vararg arguments: Any?): String {
+    val resourceId = AndroidLocalizationCatalog.pluralResourceId(englishTemplate)
+    if (resourceId == null) {
+        return substitutePlaceholders(localizedString(englishTemplate), listOf(quantity) + arguments.asList())
+    }
+    val localized = pluralStringResource(resourceId, quantity, quantity)
+    if (arguments.isEmpty()) return localized
+    return substitutePlaceholders(localized, arguments.asList())
+}
+
+private fun substitutePlaceholders(localizedTemplate: String, arguments: List<Any?>): String {
     var argumentIndex = 0
     return IOS_FORMAT_PLACEHOLDER.replace(localizedTemplate) {
         arguments.getOrNull(argumentIndex++)?.toString().orEmpty()
     }
-}
-
-@Composable
-internal fun localizedPluralString(englishTemplate: String, quantity: Int): String {
-    val resourceId = AndroidLocalizationCatalog.pluralResourceId(englishTemplate)
-        ?: return localizedStringFormat(englishTemplate, quantity)
-    return pluralStringResource(resourceId, quantity, quantity)
 }
 
 private val IOS_FORMAT_PLACEHOLDER = Regex("%(?:\\d+\\$)?(?:lld|ld|d|@)")

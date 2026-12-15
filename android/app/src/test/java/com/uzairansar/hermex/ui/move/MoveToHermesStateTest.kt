@@ -76,9 +76,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Waiting, "Signed in to Hermes", null, number = 1),
-                MoveStepRow(MoveStepState.Waiting, "Read WebUI's chats", null, number = null),
-                MoveStepRow(MoveStepState.Waiting, "Checking which are in Hermes", null, number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Signed in to %@", "Hermes"), null, number = 1),
+                MoveStepRow(MoveStepState.Waiting, fmt("Read %@’s chats", "WebUI"), null, number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Checking which are in %@", "Hermes"), null, number = null),
             ),
             rows,
         )
@@ -90,9 +90,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "Signed in to Hermes", null, number = null),
-                MoveStepRow(MoveStepState.Waiting, "Read WebUI's chats", null, number = 2),
-                MoveStepRow(MoveStepState.Waiting, "Checking which are in Hermes", null, number = null),
+                MoveStepRow(MoveStepState.Done, fmt("Signed in to %@", "Hermes"), null, number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Read %@’s chats", "WebUI"), null, number = 2),
+                MoveStepRow(MoveStepState.Waiting, fmt("Checking which are in %@", "Hermes"), null, number = null),
             ),
             rows,
         )
@@ -101,16 +101,16 @@ class MoveToHermesStateTest {
     @Test
     fun `a host error stops the check on its first step`() {
         val rows = MoveToHermesPresentation.checkingRows(
-            MoveCheckingUi(hostError = "Check the address."),
+            MoveCheckingUi(hostError = MoveCopy.Key("Check the address.")),
             "WebUI",
             "Hermes",
         )
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Failed, "Signed in to Hermes", "Check the address.", number = null),
-                MoveStepRow(MoveStepState.Waiting, "Read WebUI's chats", null, number = null),
-                MoveStepRow(MoveStepState.Waiting, "Checking which are in Hermes", null, number = null),
+                MoveStepRow(MoveStepState.Failed, fmt("Signed in to %@", "Hermes"), MoveCopy.Key("Check the address."), number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Read %@’s chats", "WebUI"), null, number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Checking which are in %@", "Hermes"), null, number = null),
             ),
             rows,
         )
@@ -126,9 +126,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "Signed in to Hermes", null, number = null),
-                MoveStepRow(MoveStepState.Done, "Read WebUI's chats", "4 chats", number = null),
-                MoveStepRow(MoveStepState.Waiting, "Checking which are in Hermes", "Checked 2 of 4", number = 3),
+                MoveStepRow(MoveStepState.Done, fmt("Signed in to %@", "Hermes"), null, number = null),
+                MoveStepRow(MoveStepState.Done, fmt("Read %@’s chats", "WebUI"), plural("%lld chats", 4), number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Checking which are in %@", "Hermes"), fmt("Checked %lld of %lld", 2, 4), number = 3),
             ),
             rows,
         )
@@ -144,14 +144,14 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "Signed in to Hermes", null, number = null),
+                MoveStepRow(MoveStepState.Done, fmt("Signed in to %@", "Hermes"), null, number = null),
                 MoveStepRow(
                     MoveStepState.Failed,
-                    "Couldn't read WebUI's chats",
-                    "WebUI didn't answer. Check that it's running and that you're signed in.",
+                    fmt("Couldn’t read %@’s chats", "WebUI"),
+                    fmt("%@ didn’t answer. Check that it’s running and that you’re signed in.", "WebUI"),
                     number = null,
                 ),
-                MoveStepRow(MoveStepState.Waiting, "Checking which are in Hermes", "Checked 0 of 4", number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("Checking which are in %@", "Hermes"), fmt("Checked %lld of %lld", 0, 4), number = null),
             ),
             rows,
         )
@@ -165,9 +165,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Waiting, "Hermes added", null, number = 1),
-                MoveStepRow(MoveStepState.Waiting, "Applying titles, pins and folders", null, number = null),
-                MoveStepRow(MoveStepState.Waiting, "Finishing", null, number = null),
+                MoveStepRow(MoveStepState.Waiting, fmt("%@ added", "Hermes"), null, number = 1),
+                MoveStepRow(MoveStepState.Waiting, plain("Applying titles, pins and folders"), null, number = null),
+                MoveStepRow(MoveStepState.Waiting, plain("Finishing"), null, number = null),
             ),
             rows,
         )
@@ -179,9 +179,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "Hermes added", "Signed in", number = null),
-                MoveStepRow(MoveStepState.Waiting, "Applying titles, pins and folders", null, number = 2),
-                MoveStepRow(MoveStepState.Waiting, "Finishing", null, number = null),
+                MoveStepRow(MoveStepState.Done, fmt("%@ added", "Hermes"), plain("Signed in"), number = null),
+                MoveStepRow(MoveStepState.Waiting, plain("Applying titles, pins and folders"), null, number = 2),
+                MoveStepRow(MoveStepState.Waiting, plain("Finishing"), null, number = null),
             ),
             rows,
         )
@@ -193,9 +193,9 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "Hermes added", "Signed in", number = null),
-                MoveStepRow(MoveStepState.Done, "Applying titles, pins and folders", null, number = null),
-                MoveStepRow(MoveStepState.Waiting, "Finishing", null, number = 3),
+                MoveStepRow(MoveStepState.Done, fmt("%@ added", "Hermes"), plain("Signed in"), number = null),
+                MoveStepRow(MoveStepState.Done, plain("Applying titles, pins and folders"), null, number = null),
+                MoveStepRow(MoveStepState.Waiting, plain("Finishing"), null, number = 3),
             ),
             rows,
         )
@@ -222,7 +222,7 @@ class MoveToHermesStateTest {
 
         assertEquals(listOf("a"), report.notCopied)
         assertEquals(
-            MoveStepRow(MoveStepState.Attention, "%lld not copied", quantity = 1),
+            MoveStepRow(MoveStepState.Attention, plural("%lld not copied", 1)),
             MoveToHermesPresentation.reportRows(report, "Hermes").first(),
         )
     }
@@ -241,8 +241,8 @@ class MoveToHermesStateTest {
 
         assertEquals(
             listOf(
-                MoveStepRow(MoveStepState.Done, "2 titles, pins and archives applied"),
-                MoveStepRow(MoveStepState.Attention, "1 titles, pins or folders not applied"),
+                MoveStepRow(MoveStepState.Done, plural("%lld titles, pins and archives applied", 2)),
+                MoveStepRow(MoveStepState.Attention, plural("%lld titles, pins or folders not applied", 1)),
             ),
             rows,
         )
@@ -263,12 +263,12 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "2 chats weren't checked for titles, pins, folders or drafts.",
+                    plural("%lld chats weren’t checked for titles, pins, folders or drafts.", 2),
                 ),
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "1 changes couldn't be confirmed",
-                    "Title on “Gamma”. Check them in Hermes.",
+                    plural("%lld changes couldn’t be confirmed", 1),
+                    fmt("%@. Check them in %@.", MoveCopy.ListJoin(listOf(fmt("Title on “%@”", "Gamma"))), "Hermes"),
                 ),
             ),
             rows,
@@ -289,14 +289,16 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "%lld chats open without a folder",
-                    "This host doesn’t have a matching folder.",
-                    quantity = 2,
+                    plural("%lld chats open without a folder", 2),
+                    plain("This host doesn’t have a matching folder."),
                 ),
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "This move started over, so earlier results are unknown.",
-                    "Scan again to see what Hermes still lacks.",
+                    fmt(
+                        "The record of what was sent can’t be trusted, so nothing more will be sent from it. " +
+                            "Scan again to see what %@ still lacks.",
+                        "Hermes",
+                    ),
                 ),
             ),
             rows,
@@ -314,9 +316,8 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "%lld chats open without a folder",
-                    "This host doesn’t have a matching folder.",
-                    quantity = 1,
+                    plural("%lld chats open without a folder", 1),
+                    plain("This host doesn’t have a matching folder."),
                 ),
             ),
             rows,
@@ -333,7 +334,7 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Failed,
-                    "This device couldn't save the move's progress, so nothing more was sent.",
+                    plain("This iPhone couldn’t save the move’s progress, so nothing more was sent."),
                 ),
             ),
             rows,
@@ -357,8 +358,8 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Attention,
-                    "Titles, pins and folders",
-                    "1 applied. 2 still to send.",
+                    plain("Titles, pins and folders"),
+                    fmt("%lld applied. %lld still to send.", 1, 2),
                 ),
             ),
             rows,
@@ -379,7 +380,7 @@ class MoveToHermesStateTest {
         )
 
         assertEquals(
-            listOf(MoveStepRow(MoveStepState.Done, "Titles, pins and folders", "2 applied.")),
+            listOf(MoveStepRow(MoveStepState.Done, plain("Titles, pins and folders"), fmt("%lld applied.", 2))),
             rows,
         )
     }
@@ -410,11 +411,11 @@ class MoveToHermesStateTest {
     @Test
     fun `could not start names the running move and the unsaved journal`() {
         assertEquals(
-            "A move from WebUI is already in progress. Resume or finish it first.",
+            fmt("A move from %@ is already in progress. Resume or finish it first.", "WebUI"),
             MoveToHermesPresentation.couldNotStartReason(MoveStartFailure.ALREADY_STARTED, "WebUI"),
         )
         assertEquals(
-            "This device couldn't save the move.",
+            plain("This iPhone couldn’t save the move."),
             MoveToHermesPresentation.couldNotStartReason(MoveStartFailure.JOURNAL, "WebUI"),
         )
     }
@@ -422,14 +423,29 @@ class MoveToHermesStateTest {
     @Test
     fun `the finish message counts what stays behind`() {
         assertEquals(
-            "The move stops retrying.",
+            listOf(plain("The move stops retrying.")),
             MoveToHermesPresentation.finishMessage(null, "Hermes"),
         )
         assertEquals(
-            "The move stops retrying. 2 titles, pins or folders won't be applied. " +
-                "1 chats weren't checked for titles, pins, folders or drafts. " +
-                "1 changes were sent without a reply, so they may or may not be in Hermes. " +
-                "They're listed for you to check. Nothing in Hermes is undone.",
+            listOf(
+                plain("The move stops retrying."),
+                plural("%lld titles, pins or folders won’t be applied.", 2),
+                plural("%lld chats weren’t checked for titles, pins, folders or drafts.", 1),
+                fmt(
+                    "%lld chats were sent without a reply, so they may or may not be in %@. " +
+                        "They’re listed for you to check.",
+                    1,
+                    "Hermes",
+                ),
+                fmt(
+                    "Nothing in %@ is undone. Copy Missing Chats Again can later copy chats %@ still lacks, " +
+                        "with their titles, pins and drafts. It can’t finish the titles, pins, folders or " +
+                        "drafts left undone for chats already in %@.",
+                    "Hermes",
+                    "Hermes",
+                    "Hermes",
+                ),
+            ),
             MoveToHermesPresentation.finishMessage(
                 MoveToHermesReport(
                     changesNotApplied = listOf(title("a")),
@@ -445,12 +461,31 @@ class MoveToHermesStateTest {
     // MARK: Lists and names
 
     @Test
-    fun `short lists join up to three and count the rest`() {
-        assertEquals("", MoveToHermesPresentation.shortList(emptyList()))
-        assertEquals("A", MoveToHermesPresentation.shortList(listOf("A")))
-        assertEquals("A and B", MoveToHermesPresentation.shortList(listOf("A", "B")))
-        assertEquals("A, B and C", MoveToHermesPresentation.shortList(listOf("A", "B", "C")))
-        assertEquals("A, B and C and 2 more", MoveToHermesPresentation.shortList(listOf("A", "B", "C", "D", "E")))
+    fun `short lists join up to three as a locale list and count the rest`() {
+        // iOS `shortList`: up to three go through `ListFormatter.localizedString(byJoining:)`, so the
+        // screen joins them with the active locale's list words (not English "and"); more than
+        // three read "%@ and %lld more" (HermesMobile/Features/MoveToHermes/MoveToHermesView.swift:694).
+        assertEquals(plain(""), MoveToHermesPresentation.shortList(emptyList()))
+        assertEquals(
+            MoveCopy.ListJoin(listOf(plain("A"))),
+            MoveToHermesPresentation.shortList(listOf(plain("A"))),
+        )
+        assertEquals(
+            MoveCopy.ListJoin(listOf(plain("A"), plain("B"))),
+            MoveToHermesPresentation.shortList(listOf(plain("A"), plain("B"))),
+        )
+        assertEquals(
+            MoveCopy.ListJoin(listOf(plain("A"), plain("B"), plain("C"))),
+            MoveToHermesPresentation.shortList(listOf(plain("A"), plain("B"), plain("C"))),
+        )
+        assertEquals(
+            MoveCopy.Key(
+                "%@ and %lld more",
+                listOf(MoveCopy.Joined(listOf(plain("A"), plain("B"), plain("C")))),
+                2,
+            ),
+            MoveToHermesPresentation.shortList(listOf(plain("A"), plain("B"), plain("C"), plain("D"), plain("E"))),
+        )
     }
 
     @Test
@@ -458,14 +493,26 @@ class MoveToHermesStateTest {
         val report = MoveToHermesReport(titles = mapOf("a" to "Alpha", "b" to "Beta"))
 
         assertEquals(
-            "Title on “Alpha” and Pin on “Beta”",
+            MoveCopy.ListJoin(listOf(fmt("Title on “%@”", "Alpha"), fmt("Pin on “%@”", "Beta"))),
             MoveToHermesPresentation.changeList(
                 report,
                 listOf(title("a"), Operation("b", "default", Change.Pinned(from = false, to = true))),
             ),
         )
         assertEquals(
-            "Folder on “Alpha”, Title on “Beta” and Title on “c” and 1 more",
+            MoveCopy.Key(
+                "%@ and %lld more",
+                listOf(
+                    MoveCopy.Joined(
+                        listOf(
+                            fmt("Folder on “%@”", "Alpha"),
+                            fmt("Title on “%@”", "Beta"),
+                            fmt("Title on “%@”", "c"),
+                        ),
+                    ),
+                ),
+                1,
+            ),
             MoveToHermesPresentation.changeList(
                 report,
                 listOf(
@@ -490,6 +537,13 @@ class MoveToHermesStateTest {
             MoveToHermesPresentation.name(testServer("https://hermes.example", "   ", ServerKind.Dashboard)),
         )
     }
+
+    private fun plain(template: String) = MoveCopy.plain(template)
+
+    private fun fmt(template: String, vararg arguments: Any?) = MoveCopy.format(template, *arguments)
+
+    private fun plural(template: String, quantity: Int, vararg arguments: Any?) =
+        MoveCopy.plural(template, quantity, *arguments)
 
     private fun title(id: String) = Operation(id, "default", Change.Title(from = null, to = "Title"))
 

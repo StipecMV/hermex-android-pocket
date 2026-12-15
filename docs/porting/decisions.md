@@ -1716,3 +1716,28 @@ is unchanged (`markLoggedOut`). Platform deltas are in `android-notes.md` row 34
 logout request goes out, state `Unconfigured`, registry empty, active server null, cache cleared, widget hook
 called) and `signingOutOfAHermesDashboardKeepsItsRecordForItsSignInForm` (state `LoggedOut`, record and active
 server kept, widget hook untouched).
+
+### F8: Move copy as catalogue keys with values resolved in the composable (issue #393)
+
+iOS writes Move copy as `String(localized: "\(count) … \(destination)")`, so the string catalog key is the
+template and the interpolated values are substituted after lookup; `shortList` joins up to three items with
+`ListFormatter.localizedString(byJoining:)` and four or more as `"%lld more"` (`"%@ and %lld more"`)
+(`MoveToHermesView.swift:174,331,405,479,487,588-599,692-695`). Android's `MoveToHermesPresentation` interpolated
+English before the lookup (`"Signed in to $destination"`), so those literals asked the catalogue for keys it does not
+carry and stayed English. The port introduces `MoveCopy` — a `Key` carrying the catalogue template, its ordered
+`arguments` and an optional leading plural `quantity`, `Joined` (pieces with a separator) and `ListJoin` (locale list
+join) — and returns it from every composed presentation function (`checkingRows`, `progressRows`, `reportRows`,
+`pausedRows`, `couldNotStartReason` as one copy, `finishMessage` as its list of sentences, `changeList`/`shortList`);
+`MoveStepRow` carries `MoveCopy` title/detail and `MoveCheckingUi.hostError` is a `MoveCopy`. The route resolves
+through `MoveCopy.resolved()`: a plural key goes through `localizedPluralString(template, quantity, vararg
+arguments)` (new overload: plural resource for the count, then ordered substitution of the other values), plain keys
+through `localizedString(template, vararg arguments)`, `ListJoin` through `android.icu.text.ListFormatter` in the
+active configuration's locale (minSdk 26). Copy decisions: the recovered row uses the iOS catalogue sentence (the
+supplemental `The record of what was sent can’t be trusted…` key) instead of the Android-only wording; the saved-move
+wording comes from the iOS keys (`This iPhone couldn’t save…`) because those are the translated ones — #438 does the
+Android wording pass before 2.2.0; `Finishing` (Android's third progress step, absent from iOS) is a new 18-locale
+supplemental key.
+
+**Test.** `MoveToHermesStateTest` (26) and `MoveToHermesViewModelTest` (21) assert the template + argument structure of
+every row, the list join form of `shortList`/`changeList`, the sentence list of `finishMessage`, and the host error
+as `MoveCopy`; the previous tests read interpolated English and fail against the new code.

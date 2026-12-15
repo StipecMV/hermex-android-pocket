@@ -3784,6 +3784,7 @@
     <string name="l10n_a479c9c34e878d07" formatted="false">"下載"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"請輸入你的代理回傳的確切 HTTPS Tailscale Serve URL，例如 `https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"篩選條件"</string>
+    <string name="l10n_18a88df1eb35f85e" formatted="false">"正在完成"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 回應已完成"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????? Cookie ??????"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"隱藏 Git 按鈕、提交控制項，以及聊天中的檔案變更摘要。"</string>

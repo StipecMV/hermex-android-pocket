@@ -3784,6 +3784,7 @@
     <string name="l10n_a479c9c34e878d07" formatted="false">"ダウンロード"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"エージェントが返した HTTPS Tailscale Serve URL を正確に入力してください。例：`https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"フィルター"</string>
+    <string name="l10n_18a88df1eb35f85e" formatted="false">"完了中"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes の応答が完了しました"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????????????????????????????? Cookie?????????????????"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git ボタン、コミット操作、チャット内のファイル変更の概要を非表示にします。"</string>

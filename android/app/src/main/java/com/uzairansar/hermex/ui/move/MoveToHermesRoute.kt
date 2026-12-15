@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import android.icu.text.ListFormatter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -224,7 +226,11 @@ fun MoveToHermesRoute(
                 tint = MaterialTheme.colorScheme.error,
                 title = localizedString("Couldn’t start the move"),
                 message = buildString {
-                    append(localizedString(MoveToHermesPresentation.couldNotStartReason(screen.failure, MoveToHermesPresentation.name(state.source))))
+                    append(
+                        MoveToHermesPresentation
+                            .couldNotStartReason(screen.failure, MoveToHermesPresentation.name(state.source))
+                            .resolved(),
+                    )
                     append(' ')
                     append(localizedString("Nothing was changed."))
                 },
@@ -245,7 +251,10 @@ fun MoveToHermesRoute(
         AlertDialog(
             onDismissRequest = { finishDialog = false },
             title = { Text(localizedString("Finish without the rest?")) },
-            text = { Text(localizedString(MoveToHermesPresentation.finishMessage(report, destinationName(state)))) },
+            text = {
+                val sentences = MoveToHermesPresentation.finishMessage(report, destinationName(state))
+                Text(sentences.map { it.resolved() }.joinToString(" "))
+            },
             confirmButton = {
                 TextButton(onClick = {
                     finishDialog = false
@@ -618,6 +627,32 @@ private fun MoveDestinationRow(
     }
 }
 
+/**
+ * The copy in the active locale: a key fills its leading plural count then its values in order,
+ * and the composed pieces join here (iOS `String(localized:)` interpolation, `ListFormatter`).
+ * Composable so it reads the catalogue; the presentation functions stay pure (#393).
+ */
+@Composable
+private fun MoveCopy.resolved(): String = when (this) {
+    is MoveCopy.Key -> {
+        val values = arguments.map { argument -> if (argument is MoveCopy) argument.resolved() else argument }
+        if (quantity != null) {
+            localizedPluralString(template, quantity, *values.toTypedArray())
+        } else {
+            localizedString(template, *values.toTypedArray())
+        }
+    }
+    is MoveCopy.Joined -> pieces.map { it.resolved() }.joinToString(separator)
+    is MoveCopy.ListJoin -> when (pieces.size) {
+        0 -> ""
+        1 -> pieces[0].resolved()
+        else -> {
+            val locale = LocalConfiguration.current.locales[0]
+            ListFormatter.getInstance(locale).format(pieces.map { it.resolved() })
+        }
+    }
+}
+
 @Composable
 private fun MoveStepLine(row: MoveStepRow) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -635,10 +670,9 @@ private fun MoveStepLine(row: MoveStepRow) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Column(Modifier.weight(1f)) {
-            val title = row.quantity?.let { localizedPluralString(row.title, it) } ?: localizedString(row.title)
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            row.detail?.takeIf { it.isNotEmpty() }?.let {
-                Text(localizedString(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Text(row.title.resolved(), style = MaterialTheme.typography.bodyMedium)
+            row.detail?.let {
+                Text(it.resolved(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
     }
