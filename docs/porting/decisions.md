@@ -1863,3 +1863,25 @@ with zero requests; missing credentials leaves the WebUI server), `OnboardingVie
 no sign-in, refused sign-in keeps the WebUI server, confirmed replace swaps with the WebUI identity),
 `WebuiReplacePolicyTest` (4). Full suite 2306 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green.
+
+### F8: enforce presence suppression with the attention-kind escape (issue #378)
+
+iOS `PushPresence` (`PushNotificationRouter.swift:206-257`) records the conversation on screen: chat screens enter a
+`Viewer(server, sessionID)` — a webui session's own ID, or a Hermes session's current stored key — and only the
+entering owner can clear it; the app lock hides the viewer while locked so its chat's banners still show (#885); and
+`presentation` returns no options when a relay push is about that viewer's conversation on the server that sent it,
+that pairing's `presenceSuppression` is on, and the payload's `kind` is not one of the attention kinds (`approval`,
+`clarify`, `input`, `turn_error`). Android carried `presence_suppression` in `PushPreferences` but never enforced it.
+The port adds `push/PushPresence.kt` — viewer record with owner-scoped `leave`, a lock hook, `attentionKinds`,
+`suppressesBanner(payload, viewer, match)` (same server key, same session id, suppression on, kind not attention),
+and the app-wide `shared` instance — and `RelayPushIntake.receive` returns the new
+`RelayPushDropReason.PresenceSuppressed` before posting; `RelayPushIntake.of` / `RelayMessagingIntake.create` wire the
+production viewer (`PushPresence.shared.viewer`), and `ChatRoute` enters/leaves the viewer from
+`hostSessionId ?: sessionId` and the chat's normalized server key (`ServerRegistry.normalizedId`). Deltas are in
+`android-notes.md` row 42 (lock hook defaults to unlocked until #370 App Lock; the intake check is where Android
+enforces the foreground rule).
+
+**Test.** `PushPresenceTest` (6): owner-scoped enter/leave, the locked hook hiding the viewer, a reply to the on-screen
+conversation suppressed (and the intake returning `PresenceSuppressed` with nothing posted), every attention kind
+showing, another session / another server / suppression off showing, and no viewer making no suppression decision.
+Full suite 2326 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
