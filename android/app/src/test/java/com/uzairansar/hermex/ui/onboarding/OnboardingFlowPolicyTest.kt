@@ -17,22 +17,88 @@ class OnboardingFlowPolicyTest {
 
     @Test
     fun setupPromptMustBeCopiedBeforeMovingForwardUnlessBypassed() {
-        assertTrue(OnboardingFlowPolicy.shouldShowCopyReminder(2, hasCopiedAgentPrompt = false))
-        assertFalse(OnboardingFlowPolicy.shouldShowCopyReminder(2, hasCopiedAgentPrompt = true))
+        assertTrue(
+            OnboardingFlowPolicy.shouldShowCopyReminder(
+                page = 2,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = emptySet(),
+            ),
+        )
         assertFalse(
             OnboardingFlowPolicy.shouldShowCopyReminder(
                 page = 2,
-                hasCopiedAgentPrompt = false,
-                hasBypassedCopyReminder = true,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = setOf(OnboardingSetupPrompt.Hermes),
+            ),
+        )
+        assertFalse(
+            OnboardingFlowPolicy.shouldShowCopyReminder(
+                page = 2,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = emptySet(),
+                bypassedPrompts = setOf(OnboardingSetupPrompt.Hermes),
             ),
         )
         assertTrue(
             OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
                 oldPage = 2,
                 newPage = 3,
-                hasCopiedAgentPrompt = false,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = emptySet(),
             ),
         )
+    }
+
+    /** Swapping prompts asks for the new prompt's copy again, even when the other was copied or skipped. */
+    @Test
+    fun swappingPromptAsksForTheOtherPromptsCopy() {
+        val copiedWebui = setOf(OnboardingSetupPrompt.WebUI)
+        assertTrue(
+            OnboardingFlowPolicy.shouldShowCopyReminder(
+                page = 2,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = copiedWebui,
+            ),
+        )
+        assertFalse(
+            OnboardingFlowPolicy.shouldShowCopyReminder(
+                page = 2,
+                shownPrompt = OnboardingSetupPrompt.WebUI,
+                copiedPrompts = copiedWebui,
+            ),
+        )
+        assertTrue(
+            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
+                oldPage = 2,
+                newPage = 3,
+                shownPrompt = OnboardingSetupPrompt.Hermes,
+                copiedPrompts = copiedWebui,
+            ),
+        )
+        assertFalse(
+            OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
+                oldPage = 2,
+                newPage = 3,
+                shownPrompt = OnboardingSetupPrompt.WebUI,
+                copiedPrompts = copiedWebui,
+            ),
+        )
+    }
+
+    @Test
+    fun thePromptPageOpensOnTheDashboardPromptAndSwapsToTheWebUiOne() {
+        assertEquals(OnboardingSetupPrompt.Hermes, OnboardingSetupPrompt.initial)
+        assertEquals(OnboardingSetupPrompt.WebUI, OnboardingSetupPrompt.initial.alternative)
+        assertEquals(OnboardingSetupPrompt.Hermes, OnboardingSetupPrompt.WebUI.alternative)
+        assertTrue(OnboardingSetupPrompt.Hermes.promptText.contains("Android phone"))
+        assertTrue(OnboardingSetupPrompt.Hermes.promptText.contains("hermes dashboard"))
+        assertTrue(OnboardingSetupPrompt.Hermes.promptText.contains("dashboard.public_url"))
+        assertTrue(OnboardingSetupPrompt.Hermes.promptText.contains("400 Invalid Host header"))
+        assertFalse(OnboardingSetupPrompt.Hermes.promptText.contains("iPhone"))
+        assertEquals("Set up Hermes", OnboardingSetupPrompt.Hermes.titleKey)
+        assertEquals("Using Hermes Web UI instead?", OnboardingSetupPrompt.Hermes.switchTitleKey)
+        assertEquals("Back to the Hermes setup", OnboardingSetupPrompt.WebUI.switchTitleKey)
+        assertEquals(OnboardingFlowPolicy.AgentSetupPrompt, OnboardingSetupPrompt.WebUI.promptText)
     }
 
     @Test

@@ -1568,3 +1568,20 @@ state, no keyboard alternate chord).
 **Test.** `ChatSendChoicePolicyTest` (6): the three-rows text draft, staged files on a Hermes session dropping
 Steer, webui keeping Steer, staged files alone offering no card, an empty draft offering none, and
 `stagedFilesDropSteer` only for a canonical session with attachments.
+
+### F8: the setup prompt page offers the dashboard prompt with a switch link (issue #366)
+
+iOS `OnboardingFlowPolicy` (#1540) gives the agent prompt page two prompts: `hermesSetupPrompt` (the dashboard, opening
+the page) and `webUISetupPrompt`, one switch link away (`OnboardingSetupPrompt.switchTitle`, `alternative`), with the
+copy reminder keyed per prompt so swapping asks for the other prompt's copy again. Android showed only the Web UI
+prompt, with a single copied/bypassed boolean. The port adds `OnboardingFlowPolicy.HermesSetupPrompt` (iOS wording
+with Android's "Android phone"), the `OnboardingSetupPrompt` enum carrying the catalog keys for the titles,
+descriptions, switch titles and copy reminders, `OnboardingRoute` state opening on `Hermes` with per-prompt
+copied/bypassed flags, the step-1 page rendering the shown prompt and a `TextButton` switch link, and the reminder
+dialog keyed to the shown prompt. `shouldShowCopyReminder` and `shouldInterceptForwardNavigationFromAgentPrompt` now
+take `shownPrompt` plus `copiedPrompts`/`bypassedPrompts`; a copy or a bypass applies only to the prompt it was for.
+
+**Test.** `OnboardingFlowPolicyTest`: the rewritten reminder/intercept cases, `swappingPromptAsksForTheOtherPromptsCopy`
+(Web UI copied does not excuse the dashboard prompt and vice versa) and
+`thePromptPageOpensOnTheDashboardPromptAndSwapsToTheWebUiOne` (initial prompt, `alternative` both ways, the Hermes
+prompt text says Android phone and names the dashboard, `dashboard.public_url` and the 400 Invalid Host header line).
