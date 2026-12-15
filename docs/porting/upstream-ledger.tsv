@@ -380,7 +380,7 @@ c9561057	2026-09-29	feat	chat	port-topic	feat(chat): choose Queue, Steer or Stop
 214b2824	2026-09-29	feat	notifications	port-topic	feat(notifications): offer notifications once after the first run (#910)
 16cf0a56	2026-09-29	feat	notifications	port-topic	feat(notifications): local alerts name the chat, open it, and cover failed runs (#905)
 36a70585	2026-09-29	feat	chat	port-topic	"feat(chat): reconnect when the network returns and say ""Waiting for network"" (#908)"
-fcafd000	2026-09-29	feat	chat	port-topic	"feat(chat): show elapsed time in the ""Hermes is working"" pill (#904)"
+fcafd000	2026-09-29	feat	chat	done	"feat(chat): show elapsed time in the ""Hermes is working"" pill (#904)"
 a9034a7f	2026-09-29	fix	privacy	port-1to1	fix(privacy): declare required-reason APIs in the app and share extension (#927)
 a5dda218	2026-09-29	fix	bots	port-1to1	fix(bots): answer connection cards in the shape the host's release takes (#907)
 699074e7	2026-09-28	fix	sessions	port-1to1	fix(sessions): refresh the session list when the app returns to the foreground (#337)

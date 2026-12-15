@@ -133,6 +133,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -1398,7 +1399,28 @@ fun ChatRoute(
                     }
                 }
             }
-            if (!isTranscriptNearBottomNow && (!state.isStreaming || !followsTranscriptBottom)) {
+            val showsJumpToLatest = !isTranscriptNearBottomNow && (!state.isStreaming || !followsTranscriptBottom)
+            // iOS `ChatView.activeRunStatusPresentation` / `ChatActiveRunStatusPolicy`: the pill
+            // above the composer while the transcript is scrolled away from its bottom.
+            val activeRunStatus = ChatActiveRunStatusPolicy.presentation(
+                isStartingChat = state.isStreaming && state.activeRunStartedAtMillis == null,
+                hasActiveStream = state.isStreaming,
+                activeStreamRecoveryState = state.activeStreamRecoveryState,
+                isCancellingStream = state.isCancellingStream,
+                isScrolledNearBottom = isTranscriptNearBottomNow,
+                activeRunStartedAtMillis = state.activeRunStartedAtMillis,
+                isWaitingForUser = state.pendingServerRequest != null,
+            )
+            if (activeRunStatus != null) {
+                ChatActiveRunStatusPill(
+                    presentation = activeRunStatus,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = composerHeight + if (showsJumpToLatest) 76.dp else 20.dp)
+                        .testTag("chat_active_run_status"),
+                )
+            }
+            if (showsJumpToLatest) {
                 HermexIconButton(
                     label = localizedString("Go to latest message"),
                     symbol = "↓",
@@ -7688,4 +7710,63 @@ private fun attachmentExtension(vararg candidates: String?): String =
 private fun String.lastPathComponentFallback(): String {
     val trimmed = trim().trimEnd('/', '\\')
     return trimmed.substringAfterLast('/').substringAfterLast('\\').ifBlank { this }
+}
+
+
+/**
+ * The run-status pill above the composer (iOS `ChatActiveRunStatusView`): a static dot and a label;
+ * an active run's elapsed time ticks once a second in a loop that wraps only this label, so
+ * nothing else re-renders and the tick stops when the pill hides.
+ */
+@Composable
+private fun ChatActiveRunStatusPill(
+    presentation: ChatActiveRunStatusPresentation,
+    modifier: Modifier = Modifier,
+) {
+    val startedAtMillis = presentation.startedAtMillis
+    var nowMillis by remember(startedAtMillis) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAtMillis) {
+        while (startedAtMillis != null) {
+            nowMillis = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val elapsed = startedAtMillis?.let {
+        ChatWorkingElapsedFormatter.label(startedAtMillis = it, nowMillis = nowMillis)
+    }
+    val label = if (elapsed != null) {
+        localizedString("Hermes is working · %@", elapsed)
+    } else {
+        localizedString(presentation.kind.labelKey)
+    }
+    val accessibility = if (elapsed != null && startedAtMillis != null) {
+        localizedString(
+            "Hermes has been working for %@",
+            ChatWorkingElapsedFormatter.spokenLabel(startedAtMillis = startedAtMillis, nowMillis = nowMillis),
+        )
+    } else {
+        localizedString(presentation.kind.accessibilityKey)
+    }
+    Row(
+        modifier = modifier
+            .hermexGlass(shape = CircleShape, castsShadow = false)
+            .padding(horizontal = 11.dp, vertical = 7.dp)
+            .clearAndSetSemantics { contentDescription = accessibility },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondary),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

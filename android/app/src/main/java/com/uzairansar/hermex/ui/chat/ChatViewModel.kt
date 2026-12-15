@@ -79,6 +79,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.currentCoroutineContext
@@ -434,6 +436,17 @@ data class ChatUiState(
     val isEditingMessage: Boolean = false,
     val isForkingMessage: Boolean = false,
     val isStreaming: Boolean = false,
+    /**
+     * Start of the active run in epoch millis (iOS `ChatStreamCoordinator.activeRunStartedAt`):
+     * seeded from the latest user message's timestamp, else the moment the run was seen; null when
+     * no run is active. The run-status pill and the Working-for counter count from the same start.
+     */
+    val activeRunStartedAtMillis: Long? = null,
+    /**
+     * Stop was asked while the stream is still active (iOS `isCancellingStream`): the pill says
+     * Stopping response and drops the elapsed time. Cleared when the stream ends.
+     */
+    val isCancellingStream: Boolean = false,
     val activeStreamRecoveryState: ActiveStreamRecoveryState = ActiveStreamRecoveryState.Idle,
     val activeStreamId: String? = null,
     val responseCompletionTrigger: Int = 0,
@@ -814,6 +827,33 @@ class ChatViewModel internal constructor(
         refreshApprovalBypassState()
         resumePendingLocalUploads()
         restoreSavedDraftAttachments()
+        // The run clock (iOS `ChatStreamCoordinator.activeRunStartedAt`): a run counts from its
+        // start while the chat is streaming, seeded from the latest user message's timestamp, and
+        // stops counting the moment streaming ends. A stream that resumes into a chat already
+        // running (a session load that attached it) walks the same false -> true edge.
+        viewModelScope.launch {
+            _state.map { it.isStreaming }.distinctUntilChanged().collect { streaming ->
+                _state.update { current ->
+                    when {
+                        streaming && current.activeRunStartedAtMillis == null ->
+                            current.copy(activeRunStartedAtMillis = runStartSeedMillis(current))
+                        !streaming && current.activeRunStartedAtMillis != null ->
+                            current.copy(activeRunStartedAtMillis = null)
+                        else -> current
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * When the active run started, for the run-status pill's elapsed time: the latest user turn's
+     * timestamp (the turn boundary, iOS `ChatViewModel.activeRunStartDate`), else the moment the
+     * run was seen. `pending_started_at` is not read on Android yet (android-notes row 27).
+     */
+    private fun runStartSeedMillis(state: ChatUiState): Long {
+        val latestUserTimestamp = state.messages.lastOrNull { it.role == "user" }?.timestamp?.takeIf { it > 0 }
+        return latestUserTimestamp?.let { (it * 1_000).toLong() } ?: System.currentTimeMillis()
     }
 
     /** Dismisses a composer error without touching the draft (iOS ec08613f / #1695). */
@@ -4001,6 +4041,9 @@ class ChatViewModel internal constructor(
         if (streamId != null) {
             var completedBeforeCancellation = false
             isStoppingHere = true
+            // iOS `cancelActiveStream`: `isCancellingStream` spans only the Stop request in flight,
+            // so the pill says "Stopping response" while the server is asked, then stops saying it.
+            _state.update { it.copy(isCancellingStream = true) }
             val cancelError = try {
                 runSuspendCatching { repository.cancel(streamId) }
                     .fold(
@@ -4013,6 +4056,7 @@ class ChatViewModel internal constructor(
                     )
             } finally {
                 isStoppingHere = false
+                _state.update { it.copy(isCancellingStream = false) }
             }
 
             if (cancelError != null) {
