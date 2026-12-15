@@ -77,6 +77,7 @@ class RelayMessagingIntake(
                     lookup = RelayPushPairingLookup.of({ store.all() }, activeServerKey),
                     sink = RelayPushNotificationSink { data -> sink.post(data) },
                     activeServerKey = activeServerKey,
+                    presenceViewer = { PushPresence.shared.viewer },
                 ),
                 tokenRefresh = registrar.asRelayPushTokenRefresh(),
             )

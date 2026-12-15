@@ -19,6 +19,12 @@ enum class RelayPushDropReason {
     /** The payload names no session a tap could open. */
     UnusablePayload,
 
+    /**
+     * The conversation the push is about is on screen, the server has presence suppression on,
+     * and the push asks nothing of the user (#378, iOS `PushPresence`).
+     */
+    PresenceSuppressed,
+
     /** The sink could not draw the banner; nothing was posted. */
     SinkFailed,
 }
@@ -149,6 +155,11 @@ class RelayPushIntake(
     private val lookup: RelayPushPairingLookup,
     private val sink: RelayPushNotificationSink,
     private val activeServerKey: () -> String? = { null },
+    /**
+     * The conversation on screen (iOS `PushPresence.shared.viewer`); the default reports none,
+     * so the suppression rule only applies where a chat screen has entered one (#378).
+     */
+    private val presenceViewer: () -> PushPresence.Viewer? = { null },
 ) {
     /**
      * Handles the relay's `data` map. Safe to call on the messaging service's background
@@ -170,6 +181,11 @@ class RelayPushIntake(
         }
         if (!payload.routesToSession) {
             return RelayPushIntakeDecision.Dropped(RelayPushDropReason.UnusablePayload)
+        }
+        // The conversation on screen, with presence suppression on for its server and a kind that
+        // asks nothing of the user, shows no banner (iOS `PushPresence.presentation`, #378).
+        if (PushPresence.suppressesBanner(payload, presenceViewer(), match)) {
+            return RelayPushIntakeDecision.Dropped(RelayPushDropReason.PresenceSuppressed)
         }
 
         // Resolved here so the decision states the route the tap will take; the sink resolves
@@ -194,10 +210,12 @@ class RelayPushIntake(
             store: PushPairingStore,
             sink: RelayPushNotificationSink,
             activeServerKey: () -> String? = { null },
+            presenceViewer: () -> PushPresence.Viewer? = { null },
         ): RelayPushIntake = RelayPushIntake(
             lookup = RelayPushPairingLookup.of({ store.all() }, activeServerKey),
             sink = sink,
             activeServerKey = activeServerKey,
+            presenceViewer = presenceViewer,
         )
     }
 }

@@ -199,6 +199,8 @@ import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.push.AndroidBotTurnNotificationSink
 import com.uzairansar.hermex.push.BotTurnNotificationRelay
+import com.uzairansar.hermex.push.PushPresence
+import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.ui.push.HermesPushNotificationGate
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.theme.HermexCardShape
@@ -226,6 +228,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.text.NumberFormat
 import java.time.Instant
@@ -308,6 +311,28 @@ fun ChatRoute(
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The conversation on screen, so a relay push about it draws no banner while it is the one
+    // being read (iOS `pushPresence(_:)` modifier and `ChatViewModel.pushPresence`, #378):
+    // the session pushes report under — a Hermes host session's stored key, or the route's own
+    // session id — and the chat's normalized server key, which is how pairings are stored.
+    val pushPresenceOwner = remember { Any() }
+    val pushPresenceViewer = remember(state.hostSessionId, sessionId, serverId) {
+        val serverKey = serverId.toHttpUrlOrNull()?.let(ServerRegistry::normalizedId)
+        val sessionKey = state.hostSessionId ?: sessionId
+        if (serverKey != null && sessionKey.isNotBlank()) {
+            PushPresence.Viewer(serverKey = serverKey, sessionId = sessionKey)
+        } else {
+            null
+        }
+    }
+    DisposableEffect(pushPresenceViewer) {
+        if (pushPresenceViewer != null) {
+            PushPresence.shared.enter(pushPresenceViewer, pushPresenceOwner)
+        } else {
+            PushPresence.shared.leave(pushPresenceOwner)
+        }
+        onDispose { PushPresence.shared.leave(pushPresenceOwner) }
+    }
     val gitViewModel: ChatGitViewModel? = gitRepository?.let { repo ->
         viewModel(
             key = "$viewModelKey:git",
