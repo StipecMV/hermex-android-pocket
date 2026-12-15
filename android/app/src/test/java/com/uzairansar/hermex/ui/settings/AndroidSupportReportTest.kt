@@ -99,6 +99,25 @@ class AndroidSupportReportTest {
     }
 
     @Test
+    fun theTroubleshootingPromptStartsWithThePlaybookAndEndsWithTheReport() {
+        val report = report(server(ServerKind.Dashboard, "0.21.1"))
+        val prompt = report.troubleshootingPrompt
+        assertEquals(
+            listOf(
+                "I'm having a problem with Hermex, the Android app I use to reach you. Fetch",
+                AndroidSupportReport.TRIAGE_PLAYBOOK_URL,
+                "and follow it to help me triage it.",
+                "",
+            ).joinToString("\n") + "\n" + report.text,
+            prompt,
+        )
+        assertEquals("Hermex support details", prompt.lines()[4])
+        assertTrue(prompt.endsWith(report.text))
+        assertFalse(prompt.contains("hermes.example.com"))
+        assertFalse(prompt.contains("Private Laptop"))
+    }
+
+    @Test
     fun theChannelTellsDebugBranchAndReleaseApart() {
         assertEquals(
             AndroidSupportReport.Channel.Debug,

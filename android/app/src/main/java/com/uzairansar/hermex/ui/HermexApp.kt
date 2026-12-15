@@ -64,6 +64,7 @@ import com.uzairansar.hermex.ui.panels.PanelsRoute
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.screen.ScreenRoute
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
+import com.uzairansar.hermex.ui.settings.DiagnosticsRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
 import com.uzairansar.hermex.widget.BotWidgetDestination
@@ -631,6 +632,15 @@ fun HermexApp(
                         authState = authState,
                         pushSessionFor = pushSessionFor,
                         startWithAddServer = entry.arguments?.getBoolean("addServer") == true,
+                        diagnosticsStore = container.diagnosticsStore,
+                        onOpenDiagnostics = { navController.navigateSingleTop("diagnostics") },
+                        onTroubleshootWithHermes = { prompt ->
+                            val saved = container.sharedDraftStore.savePendingDraft(prompt, emptyList())
+                            if (saved) {
+                                navController.navigateSingleTop(ShortcutDestination.shareRoute())
+                            }
+                            saved
+                        },
                         onBack = { navController.popBackStack() },
                         onOpenArchivedSessions = { navController.navigateSingleTop("sessions?showArchived=true") },
                         onOpenMoveToHermes = { sourceId ->
@@ -648,6 +658,12 @@ fun HermexApp(
                                 launchSingleTop = true
                             }
                         },
+                    )
+                }
+                composable(route = "diagnostics") {
+                    DiagnosticsRoute(
+                        store = container.diagnosticsStore,
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 composable(
