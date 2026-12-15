@@ -3,7 +3,6 @@ package com.uzairansar.hermex.ui.screen
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.SharedPreferences
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -91,6 +90,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.data.screen.RfbButton
 import com.uzairansar.hermex.data.screen.RfbFrame
 import com.uzairansar.hermex.data.screen.ScreenEnvironment
@@ -1127,16 +1127,13 @@ private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
 
 /** Whether the trackpad is this server's remembered touch mode (`BotScreenSettings.trackpadKey`). */
 private fun screenTrackpad(context: Context, environment: ScreenEnvironment): Boolean =
-    screenPreferences(context, environment).getBoolean("botScreen.usesTrackpad|${environment.serverKey}", false)
+    BotScreenSettings.preferences(context).getBoolean(BotScreenSettings.trackpadKey(environment.serverKey), false)
 
 private fun saveScreenTrackpad(context: Context, environment: ScreenEnvironment, usesTrackpad: Boolean) {
-    screenPreferences(context, environment).edit {
-        putBoolean("botScreen.usesTrackpad|${environment.serverKey}", usesTrackpad)
+    BotScreenSettings.preferences(context).edit {
+        putBoolean(BotScreenSettings.trackpadKey(environment.serverKey), usesTrackpad)
     }
 }
-
-private fun screenPreferences(context: Context, environment: ScreenEnvironment): SharedPreferences =
-    context.getSharedPreferences("hermex_screen", Context.MODE_PRIVATE)
 
 @Composable
 private fun StatusPill(label: String, modifier: Modifier = Modifier) {

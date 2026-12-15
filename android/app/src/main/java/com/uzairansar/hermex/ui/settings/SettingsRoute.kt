@@ -91,6 +91,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.network.CustomHeader
@@ -109,6 +110,7 @@ import com.uzairansar.hermex.ui.push.HermesPushNotificationsController
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsSection
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.data.repository.PanelsRepository
+import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
@@ -144,6 +146,11 @@ fun SettingsRoute(
     onOpenMoveToHermes: (String) -> Unit = {},
     /** Opens the Screen for one Profile (#157), as iOS's Plugins page manages hermex-screen. */
     onOpenScreen: (String) -> Unit = {},
+    /**
+     * Hands back every Bot Screen hold on the active server when its switch is turned off
+     * (#376), as iOS `BotScreenToggleSection` does (`SettingsServerPage.swift:473-476`).
+     */
+    onBotScreenDisabled: suspend (String) -> Unit = {},
     onSignedOut: () -> Unit,
     /**
      * How this screen gets its push session for one server. `AppContainer` supplies the
@@ -186,6 +193,15 @@ fun SettingsRoute(
     val latestOnSignedOut by rememberUpdatedState(onSignedOut)
     val loggedIn = authState as? AuthState.LoggedIn
     val context = LocalContext.current
+    val activeAccount = state.serverSnapshot.servers.firstOrNull { it.id == state.serverSnapshot.activeServerId }
+    val botScreenServerKey = activeAccount?.id
+    val screenPreferences = remember(context) { BotScreenSettings.preferences(context) }
+    var botScreenEnabled by remember(botScreenServerKey, screenPreferences) {
+        mutableStateOf(
+            botScreenServerKey != null && BotScreenSettings.isEnabled(screenPreferences, botScreenServerKey),
+        )
+    }
+    val botScreenScope = rememberCoroutineScope()
     val appInfo = remember(context) { context.currentAndroidAppInfo() }
     val appIconManager = remember(context) { AppIconManager(context) }
     var selectedAppIcon by remember(appIconManager) {
@@ -665,6 +681,31 @@ fun SettingsRoute(
                             )
                             state.serverSettings?.botName?.takeIf { it.isNotBlank() }?.let { DetailLine(localizedString("Bot Name"), it) }
                             ServerUpdateControls(state, viewModel)
+                            if (activeAccount?.kind == ServerKind.Dashboard) {
+                                SettingsDivider()
+                                // iOS's "Bot Screen (beta)" switch (#1567, #376): per-server, off by
+                                // default, and turning it off hands back any control it held.
+                                SettingsToggleRow(
+                                    label = localizedString("Bot Screen (beta)"),
+                                    value = botScreenEnabled,
+                                    switchTestTag = "bot_screen_toggle",
+                                    onValueChange = { enabled ->
+                                        botScreenEnabled = enabled
+                                        val serverKey = botScreenServerKey
+                                        if (serverKey != null) {
+                                            BotScreenSettings.setEnabled(screenPreferences, serverKey, enabled)
+                                            if (!enabled) {
+                                                botScreenScope.launch { onBotScreenDisabled(serverKey) }
+                                            }
+                                        }
+                                    },
+                                )
+                                SettingsFootnote(
+                                    localizedString(
+                                        "Watch and control this host's screen. Anyone with this server's login could do the same.",
+                                    ),
+                                )
+                            }
                             Spacer(Modifier.height(12.dp))
                             SettingsPickerSummaryRow(
                                 title = localizedString("Default Model"),
