@@ -1677,3 +1677,23 @@ in whatever release answered. The port adds `core/model/HermesCompatibility.kt` 
 itself supported. `AuthRepositoryTest.addDashboardServerRefusesAHostOlderThanTheMinimumBeforeSigningIn`: a
 `version: 0.21.2` status throws the sentence, the server sees exactly the `/api/status` request and the registry
 stays empty.
+
+### F8: project canonical snapshot prompts into open_requests (issue #379)
+
+iOS `HermesCanonicalPrompts` (`HermesCanonicalProtocol.swift:152-172`) turns a canonical snapshot's `prompts`
+(`{prompt_id, kind, execution_generation, …}` with kind `approval` or `clarify`) into server-request envelopes and
+adds them to `open_requests`, which the snapshot keeps for server requests only; the chat coordinator projects
+before handing the snapshot to its requests object (`HermesChatTurnCoordinator.swift:1610`). Android's attach
+snapshot path read `pending` and the theme rows of `open_requests` only, so a canonical prompt waiting in `prompts`
+was never shown. The port adds `ui/chat/HermesCanonicalPrompts.kt` (`envelope`: id = prompt_id, method = kind,
+params = prompt keys minus `kind`/`prompt_id` plus `session_id` and, for an approval, `request_id`; `projecting`:
+appends the envelopes to `open_requests` and returns the snapshot untouched when it holds no prompt; `frame` builds
+the `ServerRequest` with its `executionGeneration`) and `ChatViewModel.applyOpenRequests`, which answers theme rows
+through `answersTheme` and raises approval/clarify envelopes through `applyHostServerRequest` once per envelope id;
+the attach snapshot collector projects with `activeHostSessionId` before `applyHostPending`/`applyOpenRequests`.
+Platform deltas are in `android-notes.md` row 33.
+
+**Test.** `HermesCanonicalPromptsTest` (6): the approval envelope (id/method/params/request_id/generation, lifted
+`kind`/`prompt_id`), a clarify envelope without `request_id`, the skipped shapes (no/empty prompt_id, unknown kind,
+missing or string generation), `projecting` keeping existing `open_requests` and dropping invalid prompts, the
+untouched snapshot without prompts, and `frame` carrying the generation.

@@ -684,6 +684,9 @@ class ChatViewModel internal constructor(
      * nor an attach that still lists one answers it twice. Kept across attaches (#1727).
      */
     private val themeRequestsTaken: MutableSet<String> = mutableSetOf()
+
+    /** The canonical snapshot prompts already raised as a card, so a reattach does not re-raise them. */
+    private val projectedPromptsTaken: MutableSet<String> = mutableSetOf()
     private val themeTakenLock = Any()
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
     private val _state = MutableStateFlow(ChatUiState())
@@ -1052,6 +1055,27 @@ class ChatViewModel internal constructor(
             }
         }
         return true
+    }
+
+    /**
+     * Reads an attach snapshot's `open_requests` (iOS `HermesChatRequests` restore, #379): theme
+     * requests go through [answersTheme]; a projected approval or clarify prompt (iOS
+     * `HermesCanonicalPrompts.projecting`) is raised as this chat's pending server request, once
+     * per envelope id. Envelopes of any other kind are left alone.
+     */
+    fun applyOpenRequests(rows: kotlinx.serialization.json.JsonElement?) {
+        val list = rows as? kotlinx.serialization.json.JsonArray ?: return
+        for (row in list) {
+            val frame = HermesCanonicalPrompts.frame(row) ?: continue
+            if (frame.method in HermesThemeRequest.methods) {
+                answersTheme(frame)
+                continue
+            }
+            if (frame.method != "approval" && frame.method != "clarify") continue
+            val firstTime = synchronized(projectedPromptsTaken) { projectedPromptsTaken.add(frame.id) }
+            if (!firstTime) continue
+            applyHostServerRequest(frame)
+        }
     }
 
     /**
@@ -1743,8 +1767,12 @@ class ChatViewModel internal constructor(
             // opening so the reply's queued and lost admissions are never missed (#235).
             viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 repository.hostSessionAttachSnapshots().collect { snapshot ->
-                    applyHostPending(snapshot["pending"])
-                    applyOpenThemeRequests(snapshot["open_requests"])
+                    // iOS `HermesChatTurnCoordinator.swift:1610`: a canonical snapshot's prompts are
+                    // projected into `open_requests` before the open requests are read, so an
+                    // approval or clarify waiting in `prompts` reaches the card on reattach (#379).
+                    val projected = HermesCanonicalPrompts.projecting(snapshot, activeHostSessionId)
+                    applyHostPending(projected["pending"])
+                    applyOpenRequests(projected["open_requests"])
                 }
             },
             viewModelScope.launch {
