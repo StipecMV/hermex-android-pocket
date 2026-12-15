@@ -33,12 +33,32 @@ data class HealthResponse(
     val version: String? = null,
 )
 
+/**
+ * `GET /api/auth/status` (iOS `AuthStatusResponse` in `Models/ServerInfo.swift`).
+ *
+ * Finer-grained capabilities newer servers report stay optional so older servers that omit them
+ * decode unchanged. `password_auth_enabled == false` (and only an explicit false) marks a
+ * passkey-only server we can't sign into yet (#255); a missing value means "unknown" → treat as
+ * today. `oidc_enabled` is set when the server offers single sign-on and `trusted_auth_enabled`
+ * when an identity proxy in front of the server authenticates the request: `is_auth_enabled()`
+ * upstream covers password, OIDC *and* trusted-header, so "auth on, password off" on its own never
+ * meant passkeys (#3).
+ */
 @Serializable
 data class AuthStatusResponse(
     @SerialName("auth_enabled") val authEnabled: Boolean? = null,
     @SerialName("logged_in") val loggedIn: Boolean? = null,
     @SerialName("password_auth_enabled") val passwordAuthEnabled: Boolean? = null,
-)
+    @SerialName("oidc_enabled") val oidcEnabled: Boolean? = null,
+    @SerialName("trusted_auth_enabled") val trustedAuthEnabled: Boolean? = null,
+) {
+    /**
+     * The server already considers this client signed in. Trusted-header deployments authenticate
+     * at the proxy, so there is no credential for the app to send and no login step to perform
+     * (iOS `AuthStatusResponse.isAlreadySignedIn`).
+     */
+    val isAlreadySignedIn: Boolean get() = loggedIn == true
+}
 
 @Serializable
 data class LoginResponse(
