@@ -1697,3 +1697,22 @@ Platform deltas are in `android-notes.md` row 33.
 `kind`/`prompt_id`), a clarify envelope without `request_id`, the skipped shapes (no/empty prompt_id, unknown kind,
 missing or string generation), `projecting` keeping existing `open_requests` and dropping invalid prompts, the
 untouched snapshot without prompts, and `frame` carrying the generation.
+
+### F8: destructive WebUI sign-out advances to the next server (issue #367)
+
+iOS `AuthManager.signOut` (`AuthManager.swift:513-556`) treats the two server kinds differently: a Hermes dashboard
+stays configured after sign-out (its record and data kept, the sign-in form shows with its address, #899), while a
+WebUI server is removed destructively — best-effort server logout, then caches, drafts, unread marks, push pairing
+and Bot caches go, the active server advances to the next remaining one, and onboarding shows only when none remain.
+Android's `AuthRepository.logout()` only ran the non-destructive `markLoggedOut` for either kind, so a signed-out
+WebUI server stayed in the registry and stayed active. The port checks `registry.kindOf(active.account.id) ==
+ServerKind.Webui` first: best-effort `client.logout(timeoutMillis = logoutTimeoutMillis)` (a cancellation is
+rethrown, other failures swallowed as before), `_sessionExpired` cleared, then the existing `forget(id)` path —
+cached data cleared, cookies cleared under the origin lock, registry row removed, `restoreState()` resolves the next
+remaining server (or `Unconfigured`), and `onServerForgotten` removes the Bot widget snapshot. The dashboard branch
+is unchanged (`markLoggedOut`). Platform deltas are in `android-notes.md` row 34.
+
+**Test.** `AuthRepositoryTest.signingOutOfAWebuiServerRemovesItsRecordAndReturnsToOnboarding` (the best-effort
+logout request goes out, state `Unconfigured`, registry empty, active server null, cache cleared, widget hook
+called) and `signingOutOfAHermesDashboardKeepsItsRecordForItsSignInForm` (state `LoggedOut`, record and active
+server kept, widget hook untouched).
