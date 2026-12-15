@@ -153,23 +153,38 @@ private fun OnboardingRouteContent(
     )
     val scope = rememberCoroutineScope()
     var lastSettledPage by remember { mutableIntStateOf(initialPage) }
-    var hasCopiedAgentPrompt by rememberSaveable { mutableStateOf(false) }
-    var hasBypassedCopyReminder by rememberSaveable { mutableStateOf(false) }
+    // The setup prompt page offers two prompts (#366, iOS `OnboardingSetupPrompt`): the Hermes
+    // dashboard prompt opens it, the Web UI one is a link away. Copying or skipping one and
+    // swapping to the other asks for the other's copy again.
+    var shownPrompt by rememberSaveable { mutableStateOf(OnboardingSetupPrompt.initial) }
+    var hasCopiedHermesPrompt by rememberSaveable { mutableStateOf(false) }
+    var hasCopiedWebuiPrompt by rememberSaveable { mutableStateOf(false) }
+    var hasBypassedHermesReminder by rememberSaveable { mutableStateOf(false) }
+    var hasBypassedWebuiReminder by rememberSaveable { mutableStateOf(false) }
+    val copiedPrompts: Set<OnboardingSetupPrompt> = buildSet {
+        if (hasCopiedHermesPrompt) add(OnboardingSetupPrompt.Hermes)
+        if (hasCopiedWebuiPrompt) add(OnboardingSetupPrompt.WebUI)
+    }
+    val bypassedPrompts: Set<OnboardingSetupPrompt> = buildSet {
+        if (hasBypassedHermesReminder) add(OnboardingSetupPrompt.Hermes)
+        if (hasBypassedWebuiReminder) add(OnboardingSetupPrompt.WebUI)
+    }
     var isShowingCopyReminder by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.isConnected) {
         if (state.isConnected) latestOnConnected()
     }
 
-    LaunchedEffect(pagerState, hasCopiedAgentPrompt, hasBypassedCopyReminder) {
+    LaunchedEffect(pagerState, copiedPrompts, bypassedPrompts, shownPrompt) {
         snapshotFlow { pagerState.settledPage }.collect { newPage ->
             val oldPage = lastSettledPage
             if (
                 OnboardingFlowPolicy.shouldInterceptForwardNavigationFromAgentPrompt(
                     oldPage = oldPage,
                     newPage = newPage,
-                    hasCopiedAgentPrompt = hasCopiedAgentPrompt,
-                    hasBypassedCopyReminder = hasBypassedCopyReminder,
+                    shownPrompt = shownPrompt,
+                    copiedPrompts = copiedPrompts,
+                    bypassedPrompts = bypassedPrompts,
                 )
             ) {
                 isShowingCopyReminder = true
@@ -205,8 +220,16 @@ private fun OnboardingRouteContent(
                     0 -> OnboardingWelcomePage()
                     1 -> OnboardingFeaturesPage()
                     2 -> OnboardingAgentPromptPage(
-                        hasCopied = hasCopiedAgentPrompt,
-                        onCopy = { hasCopiedAgentPrompt = true },
+                        prompt = shownPrompt,
+                        hasCopied = shownPrompt in copiedPrompts,
+                        onCopy = {
+                            if (shownPrompt == OnboardingSetupPrompt.Hermes) {
+                                hasCopiedHermesPrompt = true
+                            } else {
+                                hasCopiedWebuiPrompt = true
+                            }
+                        },
+                        onShowOtherPrompt = { shownPrompt = shownPrompt.alternative },
                     )
                     3 -> OnboardingTailscalePage()
                     else -> OnboardingConnectPage(
@@ -228,8 +251,9 @@ private fun OnboardingRouteContent(
                     if (
                         OnboardingFlowPolicy.shouldShowCopyReminder(
                             page = currentPage,
-                            hasCopiedAgentPrompt = hasCopiedAgentPrompt,
-                            hasBypassedCopyReminder = hasBypassedCopyReminder,
+                            shownPrompt = shownPrompt,
+                            copiedPrompts = copiedPrompts,
+                            bypassedPrompts = bypassedPrompts,
                         )
                     ) {
                         isShowingCopyReminder = true
@@ -253,9 +277,7 @@ private fun OnboardingRouteContent(
             onDismissRequest = { isShowingCopyReminder = false },
             title = { Text(localizedString("Copy the setup prompt first")) },
             text = {
-                Text(
-                    localizedString("Copy the agent setup prompt on your desktop before continuing so Hermes Web UI and Tailscale are configured correctly."),
-                )
+                Text(localizedString(shownPrompt.copyReminderMessageKey))
             },
             dismissButton = {
                 TextButton(onClick = { isShowingCopyReminder = false }) {
@@ -266,7 +288,11 @@ private fun OnboardingRouteContent(
                 TextButton(
                     onClick = {
                         isShowingCopyReminder = false
-                        hasBypassedCopyReminder = true
+                        if (shownPrompt == OnboardingSetupPrompt.Hermes) {
+                            hasBypassedHermesReminder = true
+                        } else {
+                            hasBypassedWebuiReminder = true
+                        }
                         scope.launch {
                             pagerState.animateScrollToPage(
                                 (pagerState.settledPage + 1)
@@ -579,8 +605,10 @@ private fun OnboardingFeatureRow(feature: OnboardingFeature) {
 
 @Composable
 private fun OnboardingAgentPromptPage(
+    prompt: OnboardingSetupPrompt,
     hasCopied: Boolean,
     onCopy: () -> Unit,
+    onShowOtherPrompt: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -594,8 +622,8 @@ private fun OnboardingAgentPromptPage(
         OnboardingStepHeader(
             stepNumber = 1,
             icon = R.drawable.ic_hermex_ellipsis,
-            title = "Set up Hermes Web UI",
-            description = "Send this prompt to your Hermes Agent. It audits existing state, keeps Hermes Web UI on localhost, and configures private HTTPS with Tailscale Serve.",
+            title = localizedString(prompt.titleKey),
+            description = localizedString(prompt.descriptionKey),
         )
         Column(
             modifier = Modifier
@@ -609,7 +637,7 @@ private fun OnboardingAgentPromptPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = OnboardingFlowPolicy.AgentSetupPrompt,
+                text = prompt.promptText,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
@@ -626,10 +654,21 @@ private fun OnboardingAgentPromptPage(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(
-                        ClipData.newPlainText("Hermex agent setup", OnboardingFlowPolicy.AgentSetupPrompt),
+                        ClipData.newPlainText("Hermex agent setup", prompt.promptText),
                     )
                     onCopy()
                 },
+            )
+        }
+        // iOS `OnboardingSetupPrompt.switchTitle`: swaps this setup prompt for the other one.
+        TextButton(
+            onClick = onShowOtherPrompt,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                localizedString(prompt.switchTitleKey),
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }
