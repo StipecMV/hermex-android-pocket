@@ -4059,6 +4059,7 @@ private fun MessageRow(
     }
     var previewAttachment by remember { mutableStateOf<MessageAttachment?>(null) }
     var previewTranscriptMedia by remember { mutableStateOf<TranscriptMediaReference?>(null) }
+    var transcriptImageGallery by remember { mutableStateOf<ImageLightboxGallery?>(null) }
     var showsMessageActions by remember { mutableStateOf(false) }
     message.markerKind?.let { markerKind ->
         MarkerMessageCard(
@@ -4125,7 +4126,13 @@ private fun MessageRow(
             linkPreviewUrl = linkPreviewUrl,
             loadTranscriptMediaImage = loadTranscriptMediaImage,
             onPreviewAttachment = { previewAttachment = it },
-            onPreviewTranscriptMedia = { previewTranscriptMedia = it },
+            onPreviewTranscriptMedia = { reference, replyMedia ->
+                if (reference.opensInImageLightbox) {
+                    transcriptImageGallery = ImageLightboxGallery.of(reference, replyMedia)
+                } else {
+                    previewTranscriptMedia = reference
+                }
+            },
             onShowActions = { showsMessageActions = true },
         )
     }
@@ -4142,6 +4149,13 @@ private fun MessageRow(
             reference = reference,
             loadMediaImage = loadTranscriptMediaImage,
             onDismiss = { previewTranscriptMedia = null },
+        )
+    }
+    transcriptImageGallery?.let { gallery ->
+        TranscriptImageLightboxPager(
+            gallery = gallery,
+            loadMediaImage = loadTranscriptMediaImage,
+            onDismiss = { transcriptImageGallery = null },
         )
     }
     if (showsMessageActions && actionContext != null) {
@@ -4395,13 +4409,16 @@ private fun AssistantMessageRow(
     linkPreviewUrl: HttpUrl?,
     loadTranscriptMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
     onPreviewAttachment: (MessageAttachment) -> Unit,
-    onPreviewTranscriptMedia: (TranscriptMediaReference) -> Unit,
+    onPreviewTranscriptMedia: (TranscriptMediaReference, List<TranscriptMediaReference>) -> Unit,
     onShowActions: () -> Unit,
 ) {
     val hasHiddenCards = !showThinkingAndToolCards && (reasoningTexts.isNotEmpty() || tools.isNotEmpty())
     if (visibleText.isBlank() && attachments.isEmpty() && linkPreviewUrl == null && hasHiddenCards) return
     val transcriptMediaSegments = remember(visibleText) { TranscriptMediaParser.segments(visibleText) }
     val containsTranscriptMedia = transcriptMediaSegments.any { it is TranscriptMediaSegment.Media }
+    val replyMedia = remember(transcriptMediaSegments) {
+        transcriptMediaSegments.filterIsInstance<TranscriptMediaSegment.Media>().map { it.reference }
+    }
 
     Column(
         modifier = Modifier
@@ -4439,7 +4456,7 @@ private fun AssistantMessageRow(
                 TranscriptMediaContentView(
                     segments = transcriptMediaSegments,
                     loadMediaImage = loadTranscriptMediaImage,
-                    onPreviewMedia = onPreviewTranscriptMedia,
+                    onPreviewMedia = { reference -> onPreviewTranscriptMedia(reference, replyMedia) },
                     wrapsCodeBlockLines = wrapsCodeBlockLines,
                     isStreaming = isStreamingMessage,
                     streamedTextAnimationEnabled = streamedTextAnimationEnabled,
@@ -4744,7 +4761,7 @@ private fun TranscriptMediaFileDownloadView(
 }
 
 @Composable
-private fun TranscriptMediaDownloadButton(
+internal fun TranscriptMediaDownloadButton(
     reference: TranscriptMediaReference,
     loadMediaData: suspend (TranscriptMediaReference) -> ByteArray?,
     initialData: ByteArray? = null,
@@ -5062,7 +5079,7 @@ private fun TranscriptMediaPreviewSheet(
     }
 }
 
-private fun saveTranscriptMediaImageToGallery(
+internal fun saveTranscriptMediaImageToGallery(
     context: Context,
     reference: TranscriptMediaReference,
     bytes: ByteArray,
@@ -5136,7 +5153,7 @@ private fun saveTranscriptMediaVideoToGallery(
     "Could not save video: ${error.localizedMessage ?: "Unknown error."}"
 }
 
-private fun String.galleryMimeType(): String =
+internal fun String.galleryMimeType(): String =
     when (substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.US)) {
         "bmp" -> "image/bmp"
         "gif" -> "image/gif"
@@ -7241,7 +7258,7 @@ private fun AttachmentPreviewImage(
 }
 
 @Composable
-private fun rememberDecodedBitmap(
+internal fun rememberDecodedBitmap(
     bytes: ByteArray?,
     maxDimension: Int,
     maxPixels: Long,
@@ -7254,7 +7271,7 @@ private fun rememberDecodedBitmap(
     return bitmap
 }
 
-private fun decodeSampledBitmap(
+internal fun decodeSampledBitmap(
     bytes: ByteArray,
     maxDimension: Int,
     maxPixels: Long,

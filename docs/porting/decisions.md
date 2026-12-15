@@ -1800,3 +1800,21 @@ production refresh. Platform delta (row 38): Android has no All Profiles UI, so 
 **Test.** `HermesSessionPageTest` (7) + `HermesApiClientSessionPageTest` (3): endpoint query shapes for ordinary,
 archived and scheduled lists, page decoding, dedupe/end conditions, pinned back-fill. Full suite 2292 / 0 failures;
 lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: transcript image pager (issue #348)
+
+iOS `ImageLightboxPager.swift` (`df6bca1f` #1518) shows a reply's images as one full-screen gallery: opening at the
+tapped image, `HorizontalPager` swiping across that reply's raster images in order (deduped), an `n of N` counter, a
+shared chrome toggle on tap, paging locked while the displayed image is zoomed, a ±1 admission window around the
+current page, per-page loading/retry/detail and pinch/double-tap zoom; the Share action comes from `18529cac` (#1697).
+Android could only open one transcript image in `TranscriptMediaPreviewSheet` (with Share since #414). The port adds
+`ui/chat/ImageLightboxPager.kt` (`ImageLightboxGallery`, `TranscriptImageLightboxPager`) and pure
+`ImageLightboxPagerPolicy.kt` (gallery composition from the tapped reference plus the reply's media, admission window,
+zoom-lock rule, counter text) with 6 unit tests, and wires `ChatRoute`'s transcript MEDIA tap: a reference whose kind
+opens in the image lightbox sets the gallery state (the tap passes the reply's `replyMedia` list alongside the
+reference), others keep `previewTranscriptMedia`; the pager renders over the chat with the transcript media loader and
+reuses the existing download/save helpers (`TranscriptMediaDownloadButton` and the save-to-gallery function are now
+`internal`). Delta (row 39): flick-down dismiss is not ported.
+
+**Test.** `ImageLightboxPagerPolicyTest` (6). Full suite 2288 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.
