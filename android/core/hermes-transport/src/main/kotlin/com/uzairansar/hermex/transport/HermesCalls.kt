@@ -393,6 +393,15 @@ object HermesCalls {
             put("session_id", sessionId)
             put("profile", profile)
         }
+    /**
+     * `prompt.btw` in a Hermes session (iOS `HermesCall.promptBtw`, #1013): a side question
+     * answered over a snapshot of the conversation with tools off. The host answers
+     * `{task_id}`, and `btw.complete` follows on the session's runtime.
+     */
+    fun promptBtw(sessionId: String, text: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("text", text)
+    }
 
     fun sessionSteer(sessionId: String, text: String, fence: HermesFence? = null): JsonObject =
         fenceWith(buildJsonObject {
