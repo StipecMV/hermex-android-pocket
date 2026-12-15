@@ -234,3 +234,20 @@ option "exclude the vendored build until the SDK lands", taken permanently for t
 No Android behaviour changes. The external/internal TestFlight workflows are upstream artefacts
 and were not touched.
 
+## Pre-push preflight (#407) and the localizedString key check (#394)
+
+`python3 ci/preflight.py` runs the fast gates a PR runs, locally, before pushing: endpoint parity
+and its test, the localization catalog check, the compose literal migration check, the
+localizedString key check and its test, the UI copy gate and its test, then a compile smoke
+(`./gradlew :app:compileDebugKotlin` in `android/`). `--skip-compile` keeps it to the script-only
+checks; it stops at the first failure and prints which step. `ci/preflight_test.py` covers the
+step list and the stop-at-first-failure rule. It is not the full suite — the unit tests, lint and
+APK build stay in Android CI.
+
+`ci/check_localized_string_keys.py` fails when a literal `localizedString("…")`,
+`localizedStringFormat("…", …)` or `localizedPluralString("…", count)` key in
+`android/app/src/main/java` does not resolve in the generated `AndroidLocalizationCatalog` — such a
+key falls back to English at runtime. It runs in `android-ci.yml` next to the catalog parity step,
+with `ci/check_localized_string_keys_test.py`. The keys that predate the gate are listed in
+`ci/android_localized_string_keys_baseline.json` (#391 localises them);
+`--update-baseline` rewrites that list.
