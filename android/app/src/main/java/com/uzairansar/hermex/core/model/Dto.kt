@@ -1791,7 +1791,14 @@ data class WorkspaceEntry(
     val type: String? = null,
     val size: Long? = null,
     @SerialName("modified_at") val modifiedAt: Double? = null,
-)
+    val isDirectory: Boolean? = null,
+    @SerialName("is_dir") val isDir: Boolean? = null,
+    @SerialName("target_outside_workspace") val targetOutsideWorkspace: Boolean? = null,
+) {
+    /** iOS `WorkspaceEntry.isBrowsableDirectory`: the server's flag or a `dir` type. */
+    val isBrowsableDirectory: Boolean
+        get() = isDirectory == true || isDir == true || type == "dir"
+}
 
 @Serializable
 data class FileResponse(

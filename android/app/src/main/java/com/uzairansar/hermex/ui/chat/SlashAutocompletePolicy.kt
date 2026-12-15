@@ -128,6 +128,11 @@ data class SlashAutocompleteResult(
 )
 
 object SlashAutocompletePolicy {
+    /** Built-in command names, lowercased: a skill with the same slug never replaces one. */
+    internal val builtInNames: Set<String> by lazy {
+        builtInCommands.mapTo(mutableSetOf()) { it.name.lowercase(Locale.ROOT) }
+    }
+
     private enum class ArgumentSource {
         None,
         Models,
