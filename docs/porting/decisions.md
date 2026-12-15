@@ -1761,3 +1761,25 @@ on Settings with the sheet open; everything uses existing catalogue keys.
 **Test.** `HomeServerSwitcherModelTest` (4): display names/active marking, host fallback, empty list, unknown active
 id. `SettingsAddServerRouteTest` (2): `settingsRoute()` shapes (`settings`, `settings?addServer=true`). Full suite
 2275 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: per-server Bot Screen switch and hold hand-back (issue #376)
+
+iOS `SettingsServerPage.swift:455-478` (`BotScreenToggleSection`) is a per-server "Bot Screen (beta)" switch, off by
+default, shown only on a Hermes dashboard server page; turning it off hands back every hold via
+`ScreenHolds.handBackAll(server:)` (`ScreenControl.swift:108-185` — each held Profile released through its host
+client, forgotten only when the host answers, unreachable holds kept, 4 s deadline), and forgetting a server removes
+its Bot Screen settings and holds (`AuthManager.swift:687-689`). Android kept the screen trackpad flag in an inline
+`hermex_screen` preference key and had no switch or outside hand-back. The port adds `data/screen/BotScreenSettings.kt`
+(`botScreen.enabled|` and `botScreen.usesTrackpad|` under `ServerRegistry.normalizedId`, `remove`), points
+`ScreenRoute`'s trackpad reads/writes at it, and adds `data/screen/ScreenHolds.kt.handBackAll` built on
+`ScreenHostCalls` with `withTimeoutOrNull(DEADLINE_MILLIS)`; `AppContainer.handBackScreens(serverKey)` builds one
+client per Profile through the shared `screenHostClient`, and `onServerForgotten` removes the prefs and holds.
+`SettingsRoute` gains `onBotScreenDisabled: suspend (String) -> Unit` (wired in `HermexApp` to
+`container.handBackScreens`) and renders the `Bot Screen (beta)` toggle + footnote for the active Dashboard account's
+server, flipping the stored value and handing back on off. Deltas are in `android-notes.md` row 37.
+
+**Test.** `ScreenHoldsTest` (5): handing back releases every hold and forgets what the host answered; a hold the
+host cannot reach stays saved; no holds means no client is built; a hold on another server is untouched; a hand-back
+past the deadline stops and keeps the hold. `BotScreenSettingsTest` (2): the enabled and trackpad keys match the iOS
+per-server keys (`botScreen.enabled|…`, `botScreen.usesTrackpad|…`). Targeted 7/7; full suite 2282 / 0 failures;
+lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
