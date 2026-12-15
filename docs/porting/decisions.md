@@ -1903,3 +1903,22 @@ is not ported).
 
 **Test.** `ToolCallDiffTest` (15), `ToolCallGroupSummaryTest` (6), `ToolCallSummaryFormatterTest` (13). Full suite
 2360 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: @file autocomplete and composer chips (issue #338)
+
+iOS composes `@file` mentions through `ComposerFileTrigger.swift` (trigger + query parsing), `ComposerChipToken.swift`
+(token grammar + catalog), `FilePathSearch.swift` and `BotFilePathSearch.swift` (search over the workspace: Hermes
+`complete.path`, webui `/api/list`), with the chips drawn as attachments in the composer while the prompt is
+serialized from the exact draft source text. Android's composer was plain text. The port adds
+`ui/chat/ComposerFileTrigger.kt`, `ComposerChipToken.kt`, `ComposerFilePathSearch.kt` and
+`ComposerChipVisualTransformation.kt` as pure Kotlin (38 tests across `ComposerFileTriggerTest` 11,
+`ComposerChipTokenTest` 18, `ComposerFilePathSearchTest` 7, `ComposerFileAutocompleteWiringTest` 2), adds
+`HermesCalls.completePath` and `ChatRepository.directoryList`, extends `Dto.kt`'s `WorkspaceEntry` with `is_dir` and
+`target_outside_workspace`, wires the search/confirmation/recording for both hosts in `ChatViewModel`, and tracks
+`TextFieldValue` selection, the autocomplete surface and the chips in `ChatRoute`. Deltas are in `android-notes.md`
+row 44 (chips as styled spans in `BasicTextField` — no `NSTextAttachment`; the bot-mention chip variant is out of
+scope with no Android bot composer mention path).
+
+**Test.** `ComposerFileTriggerTest` (11), `ComposerChipTokenTest` (18), `ComposerFilePathSearchTest` (7),
+`ComposerFileAutocompleteWiringTest` (2); `SlashAutocompletePolicyTest` still green. Full suite 2398 / 0 failures;
+lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
