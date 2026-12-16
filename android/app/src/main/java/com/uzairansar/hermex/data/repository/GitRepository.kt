@@ -2,7 +2,10 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.*
 import com.uzairansar.hermex.core.network.HermesApiClient
+import com.uzairansar.hermex.ui.git.GitBranchReviewPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 class GitRepository(private val client: HermesApiClient) {
     suspend fun info(sessionId: String): GitInfoResponse = client.gitInfo(sessionId)
@@ -36,6 +39,36 @@ class GitRepository(private val client: HermesApiClient) {
     suspend fun commitMessage(sessionId: String): GitCommitMessageResponse = client.gitCommitMessage(sessionId)
     suspend fun commitMessageSelected(sessionId: String, paths: List<String>): GitCommitMessageResponse =
         client.gitCommitMessageSelected(sessionId, paths)
+
+    /** The repository root a chat's workspace resolves to, or nil outside a repository. */
+    suspend fun repositoryRoot(sessionId: String): String? =
+        info(sessionId).repo?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * This Branch (#1386): `git/status` at the repository root and `review/list?scope=branch`,
+     * mapped as iOS `HermesGitClient.branchReview()` does. Nil outside a repository (a blank
+     * root), so the sheet shows its non-repository state rather than an empty range.
+     */
+    suspend fun branchReview(repositoryRoot: String): GitBranchReview? {
+        val root = repositoryRoot.trim()
+        if (root.isEmpty()) return null
+        return coroutineScope {
+            val summary = async { client.gitHostStatus(root) }
+            val changes = async { client.gitReviewList(root, "branch") }
+            GitBranchReviewPolicy.review(summary.await(), changes.await())
+        }
+    }
+
+    /**
+     * One branch row's diff over its range, `review/diff?path=<root>&file=<path>&scope=branch`
+     * (iOS `HermesGitClient.diff(for:in:)`).
+     */
+    suspend fun branchDiff(repositoryRoot: String, path: String): GitDiffResponse {
+        val root = repositoryRoot.trim()
+        if (root.isEmpty()) return GitBranchReviewPolicy.diff(null, path)
+        val response = client.gitReviewDiff(root, path, "branch")
+        return GitBranchReviewPolicy.diff(response.diff, path)
+    }
 
     /**
      * The checked-out branch's pull request (#1391) for [repositoryRoot], read via ship-info.

@@ -716,6 +716,11 @@ class HermesApiClient(
         val response: GitDiffEnvelope = get(Endpoint.GitDiff(sessionId, path, kind))
         return response.diff ?: throw ApiError.InvalidResponse(response.error ?: "The server did not return a Git diff.")
     }
+    suspend fun gitHostStatus(repository: String): GitStatusResponse = get(Endpoint.GitHostStatus(repository))
+    suspend fun gitReviewList(repository: String, scope: String): GitReviewListResponse =
+        get(Endpoint.GitReviewList(repository, scope))
+    suspend fun gitReviewDiff(repository: String, file: String, scope: String): GitDiffResponse =
+        get(Endpoint.GitReviewDiff(repository, file, scope))
     suspend fun gitFetch(sessionId: String): GitRemoteActionResponse = post(Endpoint.GitFetch, GitSessionRequest(sessionId))
     suspend fun gitPull(sessionId: String): GitRemoteActionResponse = post(Endpoint.GitPull, GitSessionRequest(sessionId))
     suspend fun gitPush(sessionId: String): GitRemoteActionResponse = post(Endpoint.GitPush, GitSessionRequest(sessionId))

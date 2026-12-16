@@ -2619,6 +2619,7 @@ data class GitStatusResponse(
     val files: List<GitFileChange>? = null,
     val branch: String? = null,
     @SerialName("is_git") val isGit: Boolean? = null,
+    val detached: Boolean? = null,
     val truncated: Boolean? = null,
     @SerialName("changed_count") val changedCount: Int? = null,
     @SerialName("total_additions") val totalAdditions: Int? = null,
@@ -2642,6 +2643,42 @@ data class GitFileChange(
     val deletions: Int? = null,
     val untracked: Boolean? = null,
 )
+
+/**
+ * One row of the Hermes host's `GET /api/git/review/list`: `{path, added, removed, status, staged}`.
+ * Rows carry counts as `added`/`removed` (iOS `HermesGitClient.branchReview`), unlike webui's
+ * `GitFileChange` which uses `additions`/`deletions`.
+ */
+@Serializable
+data class GitReviewFile(
+    val path: String? = null,
+    val added: Int? = null,
+    val removed: Int? = null,
+    val status: String? = null,
+    val staged: Boolean? = null,
+)
+
+/** `GET /api/git/review/list?scope=...` answer: rows changed since `base`, or none with a null base. */
+@Serializable
+data class GitReviewListResponse(
+    val base: String? = null,
+    val files: List<GitReviewFile>? = null,
+)
+
+/**
+ * This Branch (#1386): a Hermes host's branch committed changes against the merge-base it picked
+ * itself. Rows keep only path and counts: the host's `M`/`staged: false` says nothing about the
+ * change, as iOS `GitBranchReview` does.
+ */
+data class GitBranchReview(
+    val files: List<GitFileChange> = emptyList(),
+    val base: String? = null,
+    val branch: String? = null,
+    val detached: Boolean = false,
+) {
+    val totalAdditions: Int get() = files.sumOf { it.additions ?: 0 }
+    val totalDeletions: Int get() = files.sumOf { it.deletions ?: 0 }
+}
 
 @Serializable
 data class GitBranchesResponse(

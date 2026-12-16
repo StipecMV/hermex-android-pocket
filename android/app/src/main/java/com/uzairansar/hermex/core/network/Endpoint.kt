@@ -207,6 +207,32 @@ sealed class Endpoint(
         "/api/git/diff",
         listOf("session_id" to sessionId, "path" to pathValue, "kind" to kind),
     )
+    /**
+     * The repository's summary at its root, `GET /api/git/status?path=<repository>` (iOS
+     * `HermesREST.gitStatus`, `.gitStatus(repository:)`): what This Branch reads for the branch
+     * name and detached flag.
+     */
+    data class GitHostStatus(val repository: String) : Endpoint(
+        "/api/git/status",
+        listOf("path" to repository),
+    )
+    /**
+     * Review rows for one range, `GET /api/git/review/list?path=<repository>&scope=<scope>`
+     * (iOS `HermesREST.gitChanges` / `.gitBranchChanges`, #1386): `scope=branch` lists what the
+     * branch committed since its merge-base, which the host picks itself.
+     */
+    data class GitReviewList(val repository: String, val scope: String) : Endpoint(
+        "/api/git/review/list",
+        listOf("path" to repository, "scope" to scope),
+    )
+    /**
+     * One file's diff over a range, `GET /api/git/review/diff?path=<repository>&file=<file>&scope=<scope>`
+     * (iOS `HermesREST.gitDiff` / `.gitBranchDiff`, #1386). The host hands `file` to git as a path.
+     */
+    data class GitReviewDiff(val repository: String, val file: String, val scope: String) : Endpoint(
+        "/api/git/review/diff",
+        listOf("path" to repository, "file" to file, "scope" to scope),
+    )
     data object GitFetch : Endpoint("/api/git/fetch")
     data object GitPull : Endpoint("/api/git/pull")
     data object GitPush : Endpoint("/api/git/push")
