@@ -2014,3 +2014,19 @@ command block, AI summary, scope line and the iOS action labels.
 **Test.** New `ApprovalSummaryPolicyTest` (7) and `ApprovalSummaryFlowTest` (2); extended `ApprovalScopeTest` (13),
 `HostPromptCoordinatorTest` (14), `ChatDisplaySettingsTest` (6), transport `HermesCallsTest` (11). Full suite 2443 /
 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: /btw as a side panel instead of a transcript message (issue #336)
+
+iOS `HermesBtwPanel` / `HermesChatSideTasks` (v2.2.0) treat `/btw <question>` in a Hermes host session as a side
+question: it sends `prompt.btw` over the host socket, opens a side panel (waiting → answered / unavailable) fed by
+`btw.complete` keyed by `task_id` — a completion that arrives before the task is recorded still lands — closing the
+panel ignores later answers, the panel collapses to a one-line bar while a host request owns the slot, and toggles to
+a full-screen presentation. Android sent `/btw` as an ordinary prompt and appended the answer to the transcript. The
+port adds `ui/chat/HermesBtwPanel.kt` + pure `HermesBtwPanelPolicy.kt`, `HermesCalls.promptBtw`, and wires the
+`prompt.btw` send, `btw.complete` handling by `task_id`, the `ChatUiState` panel state, close/ignore, the collapsed
+bar and the full-screen toggle into `ChatViewModel`/`ChatRoute`; the legacy non-host WebUI `/btw` path stays, as it
+does on iOS.
+
+**Test.** `HermesBtwPanelPolicyTest` (9), `HermesBtwPanelTest` (1): panel transitions, early completion, close/late
+answer, collapsed bar, full-screen toggle, prompt.btw send shape. Full suite 2448 / 0 failures; lint + androidTest
+compile + parity/parity_test/catalog/literals/UI copy/keys green.

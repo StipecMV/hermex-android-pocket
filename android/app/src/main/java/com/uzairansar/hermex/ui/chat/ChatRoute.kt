@@ -743,6 +743,10 @@ fun ChatRoute(
             }
         }
     }
+    var showsBtwFullScreen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.btw?.id) {
+        if (state.btw == null) showsBtwFullScreen = false
+    }
     val requestStop: () -> Unit = {
         // iOS `ChatView.cancelStream` asks first only when the stop would discard a queued
         // prompt or deny an open request; any other Stop cancels at once.
@@ -1472,6 +1476,21 @@ fun ChatRoute(
                                 },
                             )
                         }
+                        state.btw?.let { btw ->
+                            val requestTakesSlot = state.pendingServerRequest != null ||
+                                state.pendingApproval != null ||
+                                state.pendingClarification != null
+                            HermesBtwSlot(
+                                btw = btw,
+                                collapsed = requestTakesSlot,
+                                onExpand = { showsBtwFullScreen = true },
+                                onClose = viewModel::closeBtw,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 6.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
                         state.pinnedPlan?.let { plan ->
                             PlanStrip(
                                 plan = plan,
@@ -1735,6 +1754,30 @@ fun ChatRoute(
                 viewModel.cancel()
             },
         )
+    }
+
+    state.btw?.let { btw ->
+        if (showsBtwFullScreen) {
+            val btwRunStatus = ChatActiveRunStatusPolicy.presentation(
+                isStartingChat = state.isStreaming && state.activeRunStartedAtMillis == null,
+                hasActiveStream = state.isStreaming,
+                activeStreamRecoveryState = state.activeStreamRecoveryState,
+                isCancellingStream = state.isCancellingStream,
+                isScrolledNearBottom = false,
+                activeRunStartedAtMillis = null,
+                isWaitingForUser = state.pendingServerRequest != null,
+            )
+            HermesBtwFullScreen(
+                btw = btw,
+                sessionTitle = state.headerTitle,
+                runStatus = btwRunStatus,
+                onCollapse = { showsBtwFullScreen = false },
+                onClose = {
+                    showsBtwFullScreen = false
+                    viewModel.closeBtw()
+                },
+            )
+        }
     }
 
     if (showsModelPicker) {
@@ -8363,7 +8406,7 @@ private fun String.lastPathComponentFallback(): String {
  * nothing else re-renders and the tick stops when the pill hides.
  */
 @Composable
-private fun ChatActiveRunStatusPill(
+internal fun ChatActiveRunStatusPill(
     presentation: ChatActiveRunStatusPresentation,
     modifier: Modifier = Modifier,
 ) {

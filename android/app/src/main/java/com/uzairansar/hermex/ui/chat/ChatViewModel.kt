@@ -477,6 +477,8 @@ data class ChatUiState(
     val isViewingCachedData: Boolean = false,
     val liveReasoning: String = "",
     val liveToolActivity: String? = null,
+    /** The Hermes session's `/btw` side question (iOS `HermesChatSideTasks.btw`): a panel, not a row. */
+    val btw: HermesBtw? = null,
     /** The newest plan the host reported; drawn as a strip while pinned and a row once settled. */
     val plan: ChatPlan? = null,
     /** Prompts the user queued while a turn was running (iOS `queuedPrompts`). */
@@ -719,6 +721,7 @@ class ChatViewModel internal constructor(
     private val hostPrompts = HostPromptSlot()
     /** The Settings opt-in for approval summaries (iOS `ApprovalSummaries.enabledKey`). */
     private val explainApprovals = MutableStateFlow(false)
+    private val btwPanel = HermesBtwPanel()
 
     /** The collector of the host socket's events; null while the chat is on the SSE path. */
     private var hostEventsJob: Job? = null
@@ -1005,8 +1008,32 @@ class ChatViewModel internal constructor(
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
+            is HermesEvent.Other -> if (event.type == "btw.complete") receiveBtwComplete(event.payload)
             else -> Unit
         }
+    }
+
+    /**
+     * A `btw.complete` frame (iOS `HermesChatSideTasks.receive`): matched by task id, never a
+     * transcript row. Unknown ids are ignored unless an ask is in flight, which keeps them
+     * until its reply names the task.
+     */
+    private fun receiveBtwComplete(payload: JsonObject) {
+        val completion = HermesBtwPolicy.complete(payload) ?: return
+        val before = btwPanel.btw
+        btwPanel.receiveComplete(completion.taskId, completion.text)
+        if (btwPanel.btw != before) publishBtw()
+    }
+
+    private fun publishBtw() {
+        val current = btwPanel.btw
+        _state.update { if (it.btw == current) it else it.copy(btw = current) }
+    }
+
+    /** Closes the `/btw` panel. The host still answers; the answer is ignored. */
+    fun closeBtw() {
+        btwPanel.close()
+        publishBtw()
     }
 
     /**
@@ -4359,6 +4386,7 @@ class ChatViewModel internal constructor(
                     persistBackgroundTasks()
                     BtwTaskRegistry.clear(registryKey)
                     currentBtwTask = null
+                    btwPanel.forgetChat()
                     queuedSlashMessages.clear()
                     persistQueuedDrafts()
                     draftAttachments.values.forEach { record -> draftAttachmentStore?.delete(record.fileName) }
@@ -4370,6 +4398,7 @@ class ChatViewModel internal constructor(
                             isRunningSessionAction = false,
                             draft = "",
                             pendingAttachments = emptyList(),
+                            btw = null,
                             pendingApproval = null,
                             pendingApprovalCount = 0,
                             pendingClarification = null,
@@ -5192,13 +5221,17 @@ class ChatViewModel internal constructor(
     }
 
     private fun askBtwFromSlashCommand(args: String) {
-        val question = args.trim()
-        if (question.isBlank()) {
-            _state.update { it.copy(error = "Usage: /btw <question>") }
+        val question = HermesBtwPolicy.question(args)
+        if (question == null) {
+            _state.update { it.copy(error = HermesBtwPolicy.UsageError) }
+            return
+        }
+        if (_state.value.hostSessionId != null) {
+            askHermesBtw(question, sentDraft = _state.value.draft)
             return
         }
         if (_state.value.isViewingCachedData) {
-            _state.update { it.copy(error = "Reconnect to the server to ask a side question.") }
+            _state.update { it.copy(error = HermesBtwPolicy.ReconnectError) }
             return
         }
         viewModelScope.launch {
@@ -5258,6 +5291,65 @@ class ChatViewModel internal constructor(
                 .onFailure { error ->
                     _state.update { it.copy(isRunningSessionAction = false, error = error.message ?: "Could not ask the side question.") }
                 }
+        }
+    }
+
+    /**
+     * `/btw` in a Hermes session (iOS `askHermesBtw`, #1013): asked even while a turn runs,
+     * answered in the side panel through `prompt.btw` and `btw.complete`, never the transcript.
+     * One at a time. A question that was not sent or was refused keeps its draft; an
+     * unconfirmed ask leaves the panel saying the answer is unavailable.
+     */
+    private fun askHermesBtw(question: String, sentDraft: String) {
+        if (btwPanel.isAsking) {
+            _state.update { it.copy(error = HermesBtwPolicy.AskingError) }
+            return
+        }
+        val askId = UUID.randomUUID().toString()
+        btwPanel.ask(askId, question)
+        publishBtw()
+        btwPanel.beginStart()
+        viewModelScope.launch {
+            var errorMessage: String? = null
+            var delivered = false
+            try {
+                val hostSessionId = _state.value.hostSessionId
+                if (hostSessionId == null || !_state.value.hostAttached) {
+                    btwPanel.dismiss(askId)
+                    errorMessage = HermesBtwPolicy.ReconnectError
+                } else {
+                    val params = HermesCalls.promptBtw(sessionId = hostSessionId, text = question)
+                    when (val reply = repository.callHostSocket(HermesMethod.PromptBtw, params)) {
+                        is HostCallReply.Replied -> {
+                            val taskId = (reply.result["task_id"] as? JsonPrimitive)?.contentOrNull
+                            btwPanel.acceptTaskId(askId, taskId)
+                            delivered = true
+                        }
+                        is HostCallReply.Refused -> {
+                            btwPanel.dismiss(askId)
+                            errorMessage = HermesBtwPolicy.RefusedError
+                        }
+                        HostCallReply.Uncertain -> {
+                            btwPanel.markUnavailable(askId)
+                            delivered = true
+                        }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                btwPanel.markUnavailable(askId)
+                delivered = true
+            } finally {
+                btwPanel.endStart()
+                publishBtw()
+                _state.update {
+                    it.copy(
+                        error = errorMessage ?: if (delivered) null else it.error,
+                        draft = if (delivered) draftAfterConsuming(it.draft, sentDraft) else it.draft,
+                    )
+                }
+            }
         }
     }
 
