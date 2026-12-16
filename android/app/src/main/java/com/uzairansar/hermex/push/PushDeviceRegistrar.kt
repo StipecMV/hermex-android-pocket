@@ -20,6 +20,30 @@ sealed interface PushRegistrationOutcome {
     data object Unusable : PushRegistrationOutcome
 }
 
+/**
+ * What one preference write produced (iOS `PushRegistrarError` cases from
+ * `updatePreferences`). Only [Saved] means relay and stored pairing agree on the new values.
+ */
+sealed interface PushPreferencesOutcome {
+    /** The relay accepted the new preferences and the pairing was saved without the marker. */
+    data object Saved : PushPreferencesOutcome
+
+    /**
+     * The relay refused or could not be reached, and the old preferences were confirmed
+     * again at the relay and restored in storage: nothing is pending.
+     */
+    data object Failed : PushPreferencesOutcome
+
+    /**
+     * Neither the change nor the rollback could be confirmed at the relay. The durable
+     * `preferencesNeedSync` marker stays set so the next reload or refresh retries.
+     */
+    data object Unconfirmed : PushPreferencesOutcome
+
+    /** The stored pairing vanished or its keys changed while the write was in flight. */
+    data object PairingChanged : PushPreferencesOutcome
+}
+
 /** What one `revoke` produced. Only [Revoked] means the keys were removed. */
 sealed interface PushRevocationOutcome {
     data object Revoked : PushRevocationOutcome
@@ -161,6 +185,67 @@ class PushDeviceRegistrar(
     }
 
     /**
+     * Changes the stored pairing's preferences at the relay (iOS
+     * `PushRegistrar.updatePreferences`, `Push/PushRegistrar.swift:263-309`).
+     *
+     * The stored pairing is the journal: [PushPreferencesJournal.pending] writes the old
+     * values with `preferencesNeedSync` set before the relay is asked, and the marker is
+     * cleared only once relay and document agree. A relay that refuses or cannot be reached
+     * is rolled back by re-registering the old values; when even that cannot be confirmed
+     * the marker stays set ([PushPreferencesOutcome.Unconfirmed]) so the next refresh or
+     * settings reload retries, never trusting stale values as confirmed.
+     */
+    suspend fun updatePreferences(
+        serverKey: String,
+        preferences: PushPreferences,
+    ): PushPreferencesOutcome = lock.withLock {
+        val original = store.pairing(serverKey)
+            ?: return@withLock PushPreferencesOutcome.PairingChanged
+        val token = original.registeredToken?.takeIf { it.isNotBlank() }
+            ?: return@withLock PushPreferencesOutcome.PairingChanged
+
+        // Journal uncertainty first. If secure storage is unavailable, do not change the
+        // relay; if the process ends later, reload can still reconcile.
+        runCatching { store.save(serverKey, PushPreferencesJournal.pending(original)) }
+            .getOrElse { return@withLock PushPreferencesOutcome.Failed }
+
+        val accepted = PushPreferencesJournal.accepted(original, preferences)
+        val call = relay.registerDevice(token, identity, accepted)
+        if (call is PushRelayCall.Ok) {
+            if (!isStillPaired(serverKey, original)) {
+                retire(token, original, serverKey)
+                return@withLock PushPreferencesOutcome.PairingChanged
+            }
+            if (runCatching { store.save(serverKey, accepted) }.isSuccess) {
+                return@withLock PushPreferencesOutcome.Saved
+            }
+        }
+
+        // Failure: even a transport failure may have reached the relay. Confirm the rollback
+        // before clearing the durable marker.
+        if (!isStillPaired(serverKey, original)) {
+            retire(token, original, serverKey)
+            return@withLock PushPreferencesOutcome.PairingChanged
+        }
+        val restored = PushPreferencesJournal.restored(original)
+        val rollbackConfirmed = runCatching {
+            val rollback = relay.registerDevice(token, identity, restored)
+            if (rollback !is PushRelayCall.Ok) return@runCatching false
+            if (!isStillPaired(serverKey, original)) return@runCatching false
+            store.save(serverKey, restored)
+            true
+        }.getOrDefault(false)
+        if (!rollbackConfirmed) {
+            if (!isStillPaired(serverKey, original)) {
+                retire(token, original, serverKey)
+                return@withLock PushPreferencesOutcome.PairingChanged
+            }
+            return@withLock PushPreferencesOutcome.Unconfirmed
+        }
+        PushPreferencesOutcome.Failed
+    }
+
+    /**
      * Sends the Settings test notification for [serverKey]'s stored pairing (iOS
      * `PushRelayClient.sendTestNotification`, reached from `HermexPushProvisioner`). The
      * screen asks the session, the session asks here, and only here are the stored keys used
@@ -177,7 +262,11 @@ class PushDeviceRegistrar(
 
     /** Drops the device the relay just accepted if its keys could not be written. */
     private suspend fun saveAfterAccepting(serverKey: String, pairing: PushPairing, token: String) {
-        val accepted = pairing.withRegisteredToken(token, identity.appInstanceId)
+        // The relay just accepted this pairing's stored preferences, so a pending journal
+        // marker is confirmed and cleared (iOS `reregisterAllPairings`, lines 383-392).
+        val accepted = PushPreferencesJournal.confirmed(
+            pairing.withRegisteredToken(token, identity.appInstanceId),
+        )
         try {
             store.save(serverKey, accepted)
         } catch (error: Throwable) {
@@ -201,6 +290,27 @@ class PushDeviceRegistrar(
         }
         if (heldByAnotherEntry(serverKey, pairing, previous)) return
         runCatching { relay.deleteDevice(previous, pairing) }
+    }
+
+    /**
+     * Whether the stored pairing is still the one this write started from. A key change made
+     * outside the queue (a re-enable after the user removed the server) must not be written
+     * over with a snapshot from the old install (iOS `isStillPaired`).
+     */
+    private fun isStillPaired(serverKey: String, pairing: PushPairing): Boolean {
+        val stored = store.pairing(serverKey) ?: return false
+        return stored.installKey == pairing.installKey &&
+            stored.relayUrl == pairing.relayUrl &&
+            stored.previewKey == pairing.previewKey
+    }
+
+    /**
+     * Undoes a device write whose pairing left [serverKey] while it was in flight, unless
+     * another entry for the host still holds that registration (iOS `retire(token:of:removedFrom:)`).
+     */
+    private suspend fun retire(token: String, pairing: PushPairing, serverKey: String) {
+        if (heldByAnotherEntry(serverKey, pairing, token)) return
+        runCatching { relay.deleteDevice(token, pairing) }
     }
 
     /** Whether this pairing and token could become a request the relay can address at all. */

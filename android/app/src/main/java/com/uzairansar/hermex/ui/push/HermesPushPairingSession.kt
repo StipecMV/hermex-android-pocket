@@ -13,6 +13,8 @@ import com.uzairansar.hermex.push.PushPairingMachine
 import com.uzairansar.hermex.push.PushPairingRead
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
+import com.uzairansar.hermex.push.PushPreferences
+import com.uzairansar.hermex.push.PushPreferencesOutcome
 import com.uzairansar.hermex.push.PushRegistrationOutcome
 import com.uzairansar.hermex.push.PushRelayTestOutcome
 import com.uzairansar.hermex.push.PushRevocationOutcome
@@ -85,6 +87,24 @@ interface HermesPushPairingSession {
      * tap while this server is paired.
      */
     suspend fun sendTestNotification(): PushRelayTestOutcome
+
+    /**
+     * Writes the stored pairing's device preferences at the relay with the durable journal
+     * (iOS `HermexPushProvisioner.updatePreferences` → `PushRegistrar.updatePreferences`).
+     * The session reflects the stored pairing in [state] afterwards, including a journal
+     * marker a failed rollback left behind. A session with nothing stored answers
+     * [PushPreferencesOutcome.PairingChanged] and sends nothing.
+     */
+    suspend fun updatePreferences(preferences: PushPreferences): PushPreferencesOutcome =
+        PushPreferencesOutcome.PairingChanged
+
+    /**
+     * Finishes a preference write the journal left unconfirmed, with the stored values
+     * (iOS `HermexPushProvisioner.reload`: `if pairing.preferencesNeedSync == true { await
+     * updatePreferences(pairing.effectivePreferences) }`). Returns null when nothing is
+     * pending, so a screen resume with a clear journal sends nothing.
+     */
+    suspend fun syncPendingPreferences(): PushPreferencesOutcome? = null
 
     /**
      * Stands in for the registrar until #50 lands it: no token, no host call, no store.
@@ -185,6 +205,39 @@ interface HermesPushPairingSession {
         override suspend fun sendTestNotification(): PushRelayTestOutcome =
             runCatching { registrar.sendTestNotification(serverKey) }
                 .getOrDefault(PushRelayTestOutcome.Unreachable)
+
+        /**
+         * Saves the preferences through the registrar that owns the pairing document, then
+         * re-reads the document into [state] the way iOS sets `pairing = registrar.pairing(for:)`
+         * after a write. A failed store read is reported as [PushPreferencesOutcome.Failed]
+         * instead of taking Settings down; the journal on disk is what decides a retry.
+         */
+        override suspend fun updatePreferences(preferences: PushPreferences): PushPreferencesOutcome {
+            val outcome = runCatching { registrar.updatePreferences(serverKey, preferences) }
+                .getOrElse { PushPreferencesOutcome.Failed }
+            reloadPairing()
+            return outcome
+        }
+
+        /**
+         * iOS `HermexPushProvisioner.reload()`: a pairing whose journal is still pending has
+         * its stored preferences confirmed at the relay again. Nothing pending means no
+         * relay call at all (the null answer), so a resume is free when the journal is clear.
+         */
+        override suspend fun syncPendingPreferences(): PushPreferencesOutcome? {
+            val pending = stored() ?: return null
+            if (!pending.preferencesNeedSync || pending.registeredToken.isNullOrBlank()) return null
+            return updatePreferences(pending.preferences)
+        }
+
+        /** Refreshes [state] from the stored document after a preference write. */
+        private fun reloadPairing() {
+            val current = stored()
+            _state.value = current
+                ?.takeIf { it.registeredToken != null }
+                ?.let(PushPairingState::Paired)
+                ?: PushPairingState.Unpaired
+        }
 
         /**
          * The enable run in the only order the machine allows: ask the host what it needs,

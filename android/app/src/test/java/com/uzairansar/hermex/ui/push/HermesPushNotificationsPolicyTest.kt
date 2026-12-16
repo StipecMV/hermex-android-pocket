@@ -7,10 +7,13 @@ import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingStage
 import com.uzairansar.hermex.push.PushPairingState
+import com.uzairansar.hermex.push.PushPreferences
 import com.uzairansar.hermex.push.PushRouteMissing
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Effect
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.HostStatus
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preference
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preferences
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Settings
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Snapshot
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.StepState
@@ -399,5 +402,75 @@ class HermesPushNotificationsPolicyTest {
         assertEquals("relay.example.test", HermesPushNotificationsPolicy.relayHost("https://relay.example.test/"))
         assertEquals("127.0.0.1", HermesPushNotificationsPolicy.relayHost("http://127.0.0.1:8787"))
         assertNull(HermesPushNotificationsPolicy.relayHost("   "))
+    }
+
+    // --- #381: the four device preferences and the sync journal -------------------------
+
+    @Test
+    fun thePairedRowDrawsTheFourPreferenceSwitchesInIosOrder() {
+        val snapshot = decide(PushPairingState.Paired(pairedPairing), Action.TurnOn).snapshot
+        val editable = snapshot.preferences as Preferences.Editable
+
+        assertEquals(
+            listOf(
+                "Reply Notifications",
+                "Subagent Notifications",
+                "Show Previews",
+                "Quiet the Open Chat",
+            ),
+            editable.toggles.map { it.titleKey },
+        )
+        assertEquals(
+            listOf(
+                Preference.Replies,
+                Preference.Subagents,
+                Preference.Previews,
+                Preference.PresenceSuppression,
+            ),
+            editable.toggles.map { it.preference },
+        )
+        assertEquals(
+            "defaults: replies, previews and quiet-the-open-chat on; the subagent switch is inverted",
+            listOf(true, false, true, true),
+            editable.toggles.map { it.checked },
+        )
+        assertEquals("Previews include message text.", editable.footnoteKey)
+    }
+
+    @Test
+    fun aJournaledPairingOffersTryAgainInsteadOfTheSwitches() {
+        val pending = pairedPairing.copy(
+            preferencesNeedSync = true,
+            preferences = PushPreferences(previews = false),
+        )
+
+        val decision = decide(PushPairingState.Paired(pending), Action.RetryPreferences)
+        val preferences = decision.snapshot.preferences as Preferences.PendingSync
+
+        assertEquals("Not synced with the relay yet.", preferences.messageKey)
+        assertEquals("Try again.", preferences.retry.labelKey)
+        assertEquals(Action.RetryPreferences, preferences.retry.action)
+        assertEquals(Effect.RetryPreferences, decision.effect)
+        assertEquals(
+            "a stale tap without the journal marker sends nothing",
+            Effect.None,
+            decide(PushPairingState.Paired(pairedPairing), Action.RetryPreferences).effect,
+        )
+    }
+
+    @Test
+    fun oneSwitchMovedChangesOnlyItsPreferenceAndInvertsTheSubagentKey() {
+        val defaults = PushPreferences()
+        fun apply(preference: Preference, checked: Boolean) =
+            HermesPushNotificationsPolicy.applyPreference(defaults, preference, checked)
+
+        assertEquals(defaults.copy(replies = false), apply(Preference.Replies, false))
+        assertEquals(
+            "turning the Subagent Notifications switch on writes muteSubagents = false",
+            defaults.copy(muteSubagents = false),
+            apply(Preference.Subagents, true),
+        )
+        assertEquals(defaults.copy(previews = false), apply(Preference.Previews, false))
+        assertEquals(defaults.copy(presenceSuppression = false), apply(Preference.PresenceSuppression, false))
     }
 }

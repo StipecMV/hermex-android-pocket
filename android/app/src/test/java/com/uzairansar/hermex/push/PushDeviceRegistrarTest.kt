@@ -388,6 +388,34 @@ class PushDeviceRegistrarTest {
             inner.sendTestNotification(pairing)
     }
 
+    /**
+     * Refuses the first registration and forwards the rest, so a test can watch a refusal
+     * followed by the rollback registration it triggers.
+     */
+    private class RefuseOnceRelay(private val inner: FakeRelay) : PushRelayRegistering {
+        val registerPreferences = mutableListOf<PushPreferences>()
+        private var refused = false
+
+        override suspend fun registerDevice(
+            token: String,
+            identity: PushDeviceIdentity,
+            pairing: PushPairing,
+        ): PushRelayCall {
+            registerPreferences += pairing.preferences
+            if (!refused) {
+                refused = true
+                return PushRelayCall.Refused(503)
+            }
+            return inner.registerDevice(token, identity, pairing)
+        }
+
+        override suspend fun deleteDevice(token: String, pairing: PushPairing): PushRelayCall =
+            inner.deleteDevice(token, pairing)
+
+        override suspend fun sendTestNotification(pairing: PushPairing): PushRelayTestOutcome =
+            inner.sendTestNotification(pairing)
+    }
+
     @Test
     fun anUnpairedServerIsAlreadyRevoked() = runBlocking {
         assertEquals(PushRevocationOutcome.Revoked, rig().registrar.revoke("unknown"))
@@ -404,5 +432,129 @@ class PushDeviceRegistrarTest {
         )
         assertTrue(rig.relay.calls.isEmpty())
         assertNull(rig.store.pairing("server"))
+    }
+
+    // --- #381: preference writes with the durable sync journal -------------------------
+
+    private fun pairedPairing(preferences: PushPreferences = PushPreferences()) =
+        pairing().withRegisteredToken("tok-1", appInstance).copy(preferences = preferences)
+
+    @Test
+    fun aPreferenceChangeIsRegisteredAtTheRelayAndSavedWithoutTheJournalMarker() = runBlocking {
+        val rig = rig()
+        rig.store.save("server", pairedPairing())
+        val updated = PushPreferences(
+            replies = false,
+            muteSubagents = false,
+            previews = false,
+            presenceSuppression = false,
+        )
+
+        val outcome = rig.registrar.updatePreferences("server", updated)
+
+        assertEquals(PushPreferencesOutcome.Saved, outcome)
+        assertEquals(
+            "the relay is sent the new choices through the normal registration route",
+            updated,
+            rig.relay.devices.values.single().preferences,
+        )
+        assertEquals("the same device is replaced, not duplicated", 1, rig.relay.devices.size)
+        val stored = rig.store.pairing("server")!!
+        assertEquals(updated, stored.preferences)
+        assertFalse("the marker clears only once relay and document agree", stored.preferencesNeedSync)
+        assertEquals("tok-1", stored.registeredToken)
+    }
+
+    @Test
+    fun aRefusedPreferenceChangeIsRolledBackAtTheRelayAndInStorage() = runBlocking {
+        val rig = rig()
+        val original = PushPreferences(replies = true, muteSubagents = true, previews = true, presenceSuppression = true)
+        rig.store.save("server", pairedPairing(original))
+        val relay = RefuseOnceRelay(rig.relay)
+        val registrar = PushDeviceRegistrar(store = rig.store, relay = relay, identity = identity())
+        val changed = original.copy(previews = false)
+
+        val outcome = registrar.updatePreferences("server", changed)
+
+        assertEquals(PushPreferencesOutcome.Failed, outcome)
+        assertEquals(
+            "the refusal is followed by a confirmation of the old values",
+            listOf(changed, original),
+            relay.registerPreferences,
+        )
+        val stored = rig.store.pairing("server")!!
+        assertEquals(original, stored.preferences)
+        assertFalse("a confirmed rollback leaves nothing pending", stored.preferencesNeedSync)
+        assertEquals(
+            "the device the relay still holds carries the old values again",
+            original,
+            rig.relay.devices.values.single().preferences,
+        )
+    }
+
+    @Test
+    fun anUnconfirmedRollbackLeavesTheJournalMarkerForTheNextRefresh() = runBlocking {
+        val rig = rig()
+        rig.store.save("server", pairedPairing())
+        rig.relay.registerAnswer = PushRelayCall.Refused(500)
+
+        val outcome = rig.registrar.updatePreferences("server", PushPreferences(replies = false))
+
+        assertEquals(PushPreferencesOutcome.Unconfirmed, outcome)
+        val pending = rig.store.pairing("server")!!
+        assertTrue("an unconfirmed write must stay marked for retry", pending.preferencesNeedSync)
+        assertEquals(
+            "the document keeps the old values rather than pretending the new ones held",
+            PushPreferences(),
+            pending.preferences,
+        )
+        assertEquals("tok-1", pending.registeredToken)
+        assertEquals("the stored journal still describes the pending confirmation", true, pending.preferencesNeedSync)
+
+        rig.relay.registerAnswer = PushRelayCall.Ok
+        rig.registrar.refresh("tok-2")
+
+        val confirmed = rig.store.pairing("server")!!
+        assertFalse("a successful re-registration confirms the stored values", confirmed.preferencesNeedSync)
+        assertEquals("tok-2", confirmed.registeredToken)
+    }
+
+    @Test
+    fun aPreferenceWriteWhosePairingChangedMidFlightDoesNotOverwriteTheNewInstall() = runBlocking {
+        val rig = rig()
+        rig.store.save("server", pairedPairing())
+        val slow = SlowRelay(rig.relay, blockedToken = "tok-1")
+        val registrar = PushDeviceRegistrar(store = rig.store, relay = slow, identity = identity())
+        var outcome: PushPreferencesOutcome? = null
+
+        val writing = launch(start = CoroutineStart.UNDISPATCHED) {
+            outcome = registrar.updatePreferences("server", PushPreferences(replies = false))
+        }
+        slow.awaitBlocked()
+        rig.store.remove("server")
+        slow.release()
+        writing.join()
+
+        assertEquals(PushPreferencesOutcome.PairingChanged, outcome)
+        assertNull("the removed pairing must not be written back", rig.store.pairing("server"))
+        assertTrue(
+            "the device the relay just accepted is retired with the removed pairing",
+            rig.relay.deletions.any { it.token == "tok-1" },
+        )
+    }
+
+    @Test
+    fun aPreferenceWriteWithoutAStoredTokenSendsNothing() = runBlocking {
+        val rig = rig()
+        rig.store.save("server", pairing())
+        assertTrue(
+            "a pairing without a registered token has no device the relay could address",
+            rig.relay.calls.isEmpty(),
+        )
+
+        val outcome = rig.registrar.updatePreferences("server", PushPreferences(replies = false))
+
+        assertEquals(PushPreferencesOutcome.PairingChanged, outcome)
+        assertTrue(rig.relay.calls.isEmpty())
     }
 }

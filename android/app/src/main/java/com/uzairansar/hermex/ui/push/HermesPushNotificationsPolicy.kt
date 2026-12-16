@@ -2,9 +2,11 @@ package com.uzairansar.hermex.ui.push
 
 import com.uzairansar.hermex.push.PushDisableStep
 import com.uzairansar.hermex.push.PushHostStep
+import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingMachine
 import com.uzairansar.hermex.push.PushPairingStage
+import com.uzairansar.hermex.push.PushPreferences
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushRelayTestOutcome
 import com.uzairansar.hermex.push.PushRouteMissing
@@ -31,7 +33,43 @@ import java.net.URI
  */
 object HermesPushNotificationsPolicy {
     /** A tap the user can make in the section. */
-    enum class Action { TurnOn, ConfirmTurnOn, TurnOff, ConfirmTurnOff, SendTestNotification, TryAgain, Dismiss }
+    enum class Action {
+        TurnOn, ConfirmTurnOn, TurnOff, ConfirmTurnOff, SendTestNotification, TryAgain, Dismiss,
+        RetryPreferences,
+    }
+
+    /** The four device choices a paired server exposes (iOS `PushPreferences` key paths). */
+    enum class Preference { Replies, Subagents, Previews, PresenceSuppression }
+
+    /** One toggle row: the switch shows [checked], which is inverted where iOS inverts it. */
+    data class PreferenceToggle(
+        val preference: Preference,
+        val titleKey: String,
+        val checked: Boolean,
+    )
+
+    /**
+     * The paired row's preference surface (iOS `HermexPushSettingsPage.swift:83-100`): either
+     * the four switches with their caption, or — while the journal still owes the relay a
+     * confirmation — the "Not synced with the relay yet." line and "Try again." instead.
+     */
+    sealed interface Preferences {
+        data class Editable(
+            val toggles: List<PreferenceToggle>,
+            val footnoteKey: String,
+        ) : Preferences
+
+        data class PendingSync(val messageKey: String, val retry: Button) : Preferences
+    }
+
+    /** The red row a refused preference write shows (iOS `Couldn’t save preferences`). */
+    data class PreferencesFailure(val titleKey: String, val messageKey: String)
+
+    /** What a failed, unconfirmed or superseded preference write reports. */
+    val PREFERENCES_FAILURE = PreferencesFailure(
+        titleKey = PREFERENCES_FAILED_TITLE,
+        messageKey = PREFERENCES_FAILED_MESSAGE,
+    )
 
     /** What the host is believed to be able to do, before an enable run finds out for sure. */
     enum class HostStatus { Unchecked, Ready, PluginOff, PluginNotLoaded, RelayAddressMissing, Unreachable }
@@ -102,6 +140,12 @@ object HermesPushNotificationsPolicy {
         /** The last test's state, held by the controller, never by the pairing machine. */
         val testStatus: TestStatus? = null,
         val dialog: Dialog? = null,
+        /** The preference surface while paired (iOS `HermexPushSettingsPage` 92-95). */
+        val preferences: Preferences? = null,
+        /** "Saving…" while a preference write is in flight; held by the controller. */
+        val preferencesSaving: Boolean = false,
+        /** A refused preference write, held by the controller; null otherwise. */
+        val preferencesFailure: PreferencesFailure? = null,
     )
 
     /**
@@ -133,6 +177,12 @@ object HermesPushNotificationsPolicy {
         /** Settings' one-request test through the relay's own `/notify` route (iOS #874). */
         data object SendTestNotification : Effect
 
+        /**
+         * Re-send the stored preferences to confirm a journaled write (iOS "Try again." at
+         * `HermexPushSettingsPage.swift:87` → `updatePreferences(pairing.effectivePreferences)`).
+         */
+        data object RetryPreferences : Effect
+
         /** Re-enter the failed stage through [PushPairingMachine]. */
         data object Retry : Effect
 
@@ -157,6 +207,22 @@ object HermesPushNotificationsPolicy {
 
     /** The red row a refused test opens (iOS `Failure(title:)`). */
     private const val TEST_FAILED_TITLE = "Test notification failed"
+
+    /** The paired row's preference copy (iOS `HermexPushSettingsPage` 83-100). */
+    private const val PREFERENCES_PENDING = "Not synced with the relay yet."
+    private const val PREFERENCES_RETRY = "Try again."
+    private const val PREFERENCES_FOOTNOTE = "Previews include message text."
+    private const val PREFERENCES_FAILED_TITLE = "Couldn’t save preferences"
+    private const val PREFERENCES_FAILED_MESSAGE = "Try again."
+
+    /** "Saving…" while a preference write is in flight (iOS `HermexPushSettingsPage` 99-101). */
+    const val SAVING_KEY = "Saving…"
+
+    /** The four toggle titles, in iOS order, with the key paths they map to. */
+    private const val PREFERENCES_REPLIES = "Reply Notifications"
+    private const val PREFERENCES_SUBAGENTS = "Subagent Notifications"
+    private const val PREFERENCES_PREVIEWS = "Show Previews"
+    private const val PREFERENCES_PRESENCE = "Quiet the Open Chat"
 
     /** Enable steps, in the order the host needs them (iOS `HermexPushProvisioner.Step`). */
     private val ENABLE_STEPS = listOf(
@@ -291,6 +357,7 @@ object HermesPushNotificationsPolicy {
             } else {
                 null
             },
+            preferences = pairedPreferences(state.pairing),
         )
 
         is PushPairingState.Disabling -> Snapshot(
@@ -358,6 +425,15 @@ object HermesPushNotificationsPolicy {
                     Effect.None
                 }
 
+            // "Try again." exists only while the journal is pending on a paired server
+            // (iOS `HermexPushSettingsPage.swift:87`).
+            Action.RetryPreferences ->
+                if (state is PushPairingState.Paired && state.pairing.preferencesNeedSync) {
+                    Effect.RetryPreferences
+                } else {
+                    Effect.None
+                }
+
             Action.TryAgain -> when {
                 state !is PushPairingState.Failed -> Effect.None
                 isStillPaired(state) -> Effect.None
@@ -411,6 +487,57 @@ object HermesPushNotificationsPolicy {
             listOf(outcome.status),
         )
         else -> Copy("The relay couldn’t deliver (HTTP %lld).", listOf(outcome.status))
+    }
+
+    /**
+     * The paired row's preferences, exactly as iOS `HermexPushSettingsPage` draws them: with
+     * the journal pending it shows the line and "Try again." instead of the switches
+     * (`preferencesNeedSync == true`, lines 83-90); otherwise the four switches with the
+     * previews caption (lines 92-95).
+     */
+    fun pairedPreferences(pairing: PushPairing): Preferences =
+        if (pairing.preferencesNeedSync) {
+            Preferences.PendingSync(
+                messageKey = PREFERENCES_PENDING,
+                retry = Button(
+                    labelKey = PREFERENCES_RETRY,
+                    enabled = true,
+                    destructive = false,
+                    action = Action.RetryPreferences,
+                ),
+            )
+        } else {
+            Preferences.Editable(
+                toggles = preferenceToggles(pairing.preferences),
+                footnoteKey = PREFERENCES_FOOTNOTE,
+            )
+        }
+
+    /**
+     * The four switches in iOS order. `Subagent Notifications` is inverted: it shows the
+     * opposite of `muteSubagents`, because turning the switch on means subagents notify
+     * (iOS `preferenceToggle(..., keyPath: \.muteSubagents, inverted: true)`).
+     */
+    fun preferenceToggles(preferences: PushPreferences): List<PreferenceToggle> = listOf(
+        PreferenceToggle(Preference.Replies, PREFERENCES_REPLIES, preferences.replies),
+        PreferenceToggle(Preference.Subagents, PREFERENCES_SUBAGENTS, !preferences.muteSubagents),
+        PreferenceToggle(Preference.Previews, PREFERENCES_PREVIEWS, preferences.previews),
+        PreferenceToggle(Preference.PresenceSuppression, PREFERENCES_PRESENCE, preferences.presenceSuppression),
+    )
+
+    /**
+     * One switch moved: the value written back to the preference, inverting the subagent
+     * switch the same way the row draws it (iOS `preferences[keyPath:] = value != inverted`).
+     */
+    fun applyPreference(
+        preferences: PushPreferences,
+        preference: Preference,
+        checked: Boolean,
+    ): PushPreferences = when (preference) {
+        Preference.Replies -> preferences.copy(replies = checked)
+        Preference.Subagents -> preferences.copy(muteSubagents = !checked)
+        Preference.Previews -> preferences.copy(previews = checked)
+        Preference.PresenceSuppression -> preferences.copy(presenceSuppression = checked)
     }
 
     /**

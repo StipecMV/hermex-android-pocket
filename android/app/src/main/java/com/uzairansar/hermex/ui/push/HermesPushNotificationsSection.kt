@@ -7,23 +7,30 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preference
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preferences
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Snapshot
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.StepState
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.TestStatus
@@ -42,6 +49,7 @@ fun HermesPushNotificationsSection(
     snapshot: Snapshot,
     onAction: (Action) -> Unit,
     onDismissDialog: () -> Unit,
+    onPreferenceChanged: (Preference, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -76,6 +84,59 @@ fun HermesPushNotificationsSection(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        }
+        when (val preferences = snapshot.preferences) {
+            is Preferences.Editable -> {
+                preferences.toggles.forEach { toggle ->
+                    PreferenceToggleRow(
+                        titleKey = toggle.titleKey,
+                        checked = toggle.checked,
+                        enabled = !snapshot.preferencesSaving,
+                        onCheckedChange = { checked -> onPreferenceChanged(toggle.preference, checked) },
+                    )
+                }
+                Text(
+                    text = localizedString(preferences.footnoteKey),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            is Preferences.PendingSync -> {
+                Text(
+                    text = localizedString(preferences.messageKey),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                HermexPillButton(
+                    label = localizedString(preferences.retry.labelKey),
+                    onClick = { onAction(preferences.retry.action) },
+                    enabled = preferences.retry.enabled && !snapshot.preferencesSaving,
+                    filled = false,
+                    modifier = Modifier.padding(top = 2.dp),
+                    outlinedContentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            null -> Unit
+        }
+        if (snapshot.preferencesSaving) {
+            Text(
+                text = localizedString(HermesPushNotificationsPolicy.SAVING_KEY),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        snapshot.preferencesFailure?.let { failure ->
+            Text(
+                text = localizedString(failure.titleKey),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                text = localizedString(failure.messageKey),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
         Text(
             text = resolve(snapshot.detail),
@@ -193,6 +254,52 @@ fun HermesPushNotificationsSection(
                 },
             )
         }
+    }
+}
+
+/**
+ * One device-preference switch (iOS `preferenceToggle`): the row toggles and the switch
+ * mirrors it; disabled while a write is in flight so a second tap cannot race the first.
+ */
+@Composable
+private fun PreferenceToggleRow(
+    titleKey: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = localizedString(titleKey),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF34C759),
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
     }
 }
 
