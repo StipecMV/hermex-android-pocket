@@ -152,6 +152,11 @@ fun SettingsRoute(
     onOpenMoveToHermes: (String) -> Unit = {},
     /** Opens the Screen for one Profile (#157), as iOS's Plugins page manages hermex-screen. */
     onOpenScreen: (String) -> Unit = {},
+    /** Opens the dashboard-only Settings pages (#374/#375), 1:1 with iOS `SettingsServerPage`. */
+    onOpenApiKeys: () -> Unit = {},
+    onOpenPlugins: () -> Unit = {},
+    onOpenConnectedApps: () -> Unit = {},
+    onOpenServeEveryProfile: () -> Unit = {},
     /**
      * Hands back every Bot Screen hold on the active server when its switch is turned off
      * (#376), as iOS `BotScreenToggleSection` does (`SettingsServerPage.swift:473-476`).
@@ -311,6 +316,7 @@ fun SettingsRoute(
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshNotificationPermission()
                 refreshAppIcon()
+                viewModel.refreshProfileServing()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -778,6 +784,38 @@ fun SettingsRoute(
                                 onClick = { showProviders = true },
                                 enabled = !state.isLoadingServerSettings,
                             )
+                            if (activeAccount?.kind == ServerKind.Dashboard) {
+                                // The active Hermes server's API keys, plugins and connected apps
+                                // (#1318/#1582/#1629), then a Webapp's unserved Profiles (#1611),
+                                // as iOS `SettingsServerPage.hermesSections` orders them.
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    label = localizedString("API Keys"),
+                                    value = "",
+                                    onClick = onOpenApiKeys,
+                                )
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    label = localizedString("Plugins"),
+                                    value = "",
+                                    onClick = onOpenPlugins,
+                                )
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    label = localizedString("Connected Apps"),
+                                    value = "",
+                                    onClick = onOpenConnectedApps,
+                                )
+                                state.profileServing?.let { serving ->
+                                    if (serving.reason != null) {
+                                        SettingsDivider()
+                                        ProfileServingRow(
+                                            serving = serving,
+                                            onOpen = onOpenServeEveryProfile,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1740,6 +1778,61 @@ private fun StatusText(text: String, isError: Boolean) {
         text = localizedString(text),
         color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
         style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/**
+ * iOS `ProfileServingSection` (#1611, `ProfileServingSection.swift:7-48`): what a Webapp says
+ * about the Profiles it serves, why in plain words, and the way to serve every Profile. The
+ * Settings page shows it only when the host reported a reason, as iOS does.
+ */
+@Composable
+private fun ProfileServingRow(
+    serving: com.uzairansar.hermex.data.settings.HermesProfileServing,
+    onOpen: () -> Unit,
+) {
+    var hostReasonExpanded by rememberSaveable { mutableStateOf(false) }
+    val reason = serving.reason ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            localizedString("Profiles served: 1 of %lld", serving.profileCount),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+        Text(
+            reason.summary?.let { summary ->
+                localizedString(summary.key, *summary.args.toTypedArray())
+            } ?: localizedString("The host serves only one Profile right now."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Text(
+            localizedString("What the host says"),
+            modifier = Modifier.clickable { hostReasonExpanded = !hostReasonExpanded }.padding(vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (hostReasonExpanded) {
+            Text(
+                reason.hostText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+    }
+    Text(
+        localizedString("This Webapp opens chats only on the Profile it serves. Tap to serve every Profile."),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary,
+        modifier = Modifier.padding(horizontal = 8.dp),
     )
 }
 

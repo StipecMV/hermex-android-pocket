@@ -64,7 +64,15 @@ import com.uzairansar.hermex.ui.panels.PanelsRoute
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.screen.ScreenRoute
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
+import com.uzairansar.hermex.data.settings.APIKeysModel
+import com.uzairansar.hermex.data.settings.ConnectedAppsModel
+import com.uzairansar.hermex.data.settings.PluginsModel
+import com.uzairansar.hermex.data.settings.ServeEveryProfileModel
+import com.uzairansar.hermex.ui.settings.APIKeysRoute
+import com.uzairansar.hermex.ui.settings.ConnectedAppsRoute
 import com.uzairansar.hermex.ui.settings.DiagnosticsRoute
+import com.uzairansar.hermex.ui.settings.PluginsRoute
+import com.uzairansar.hermex.ui.settings.ServeEveryProfileRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
 import com.uzairansar.hermex.widget.BotWidgetDestination
@@ -668,6 +676,12 @@ fun HermexApp(
                         onOpenScreen = { profile ->
                             navController.navigateSingleTop("screen/${Uri.encode(profile)}")
                         },
+                        onOpenApiKeys = { navController.navigateSingleTop("settings/api-keys") },
+                        onOpenPlugins = { navController.navigateSingleTop("settings/plugins") },
+                        onOpenConnectedApps = { navController.navigateSingleTop("settings/connected-apps") },
+                        onOpenServeEveryProfile = {
+                            navController.navigateSingleTop("settings/serve-every-profile")
+                        },
                         onBotScreenDisabled = { serverKey ->
                             container.handBackScreens(serverKey)
                         },
@@ -684,6 +698,76 @@ fun HermexApp(
                         store = container.diagnosticsStore,
                         onBack = { navController.popBackStack() },
                     )
+                }
+                composable(route = "settings/api-keys") {
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    if (server != null) {
+                        val model = remember(server.toString()) {
+                            APIKeysModel(container.environmentClient(server))
+                        }
+                        APIKeysRoute(model = model, onBack = { navController.popBackStack() })
+                    } else {
+                        LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate("settings") }
+                    }
+                }
+                composable(route = "settings/plugins") {
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    val servers by container.authRepository.servers.collectAsStateWithLifecycle()
+                    val hostVersion = servers.servers
+                        .firstOrNull { it.id == servers.activeServerId }
+                        ?.serverVersion
+                    if (server != null) {
+                        val model = remember(server.toString(), hostVersion) {
+                            PluginsModel(container.pluginsClient(server, hostVersion))
+                        }
+                        PluginsRoute(
+                            model = model,
+                            onBack = { navController.popBackStack() },
+                            onOpenScreen = { profile ->
+                                navController.navigateSingleTop("screen/${Uri.encode(profile)}")
+                            },
+                            onOpenNotifications = {
+                                navController.navigate(settingsRoute(openNotifications = true)) {
+                                    launchSingleTop = true
+                                    popUpTo("settings")
+                                }
+                            },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate("settings") }
+                    }
+                }
+                composable(route = "settings/connected-apps") {
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    if (server != null) {
+                        val model = remember(server.toString()) {
+                            ConnectedAppsModel(container.connectedAppsClient(server))
+                        }
+                        ConnectedAppsRoute(model = model, onBack = { navController.popBackStack() })
+                    } else {
+                        LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate("settings") }
+                    }
+                }
+                composable(route = "settings/serve-every-profile") {
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    if (server != null) {
+                        val model = remember(server.toString()) {
+                            ServeEveryProfileModel(container.gatewayMigrationClient(server))
+                        }
+                        ServeEveryProfileRoute(
+                            model = model,
+                            onBack = { navController.popBackStack() },
+                            onAskAgent = { prompt ->
+                                val saved = container.sharedDraftStore.savePendingDraft(prompt, emptyList())
+                                if (saved) {
+                                    navController.navigateSingleTop(ShortcutDestination.shareRoute())
+                                }
+                                saved
+                            },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate("settings") }
+                    }
                 }
                 composable(
                     route = "move/{source}",

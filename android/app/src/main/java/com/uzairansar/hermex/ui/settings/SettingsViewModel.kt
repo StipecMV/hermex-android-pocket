@@ -39,6 +39,7 @@ import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.PanelsRepository
+import com.uzairansar.hermex.data.settings.HermesProfileServing
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.data.secure.ServerRegistrySnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,6 +116,12 @@ data class SettingsUiState(
     val isCreatingProfile: Boolean = false,
     val profileCreateError: String? = null,
     val serverSettings: SettingsResponse? = null,
+    /**
+     * What the signed-in `/api/status` says about the Profiles a gateway serves (#375, iOS
+     * `SettingsServerPage.profileServing`): only set when the host reports a reason, so a dashboard
+     * that serves every Profile itself shows no section.
+     */
+    val profileServing: HermesProfileServing? = null,
     val serverUpdateState: WebUiUpdateState? = null,
     val isCheckingForUpdates: Boolean = false,
     val forcedUpdateCheckOutcome: ForcedUpdateCheckOutcome? = null,
@@ -353,6 +360,7 @@ class SettingsViewModel(
             }
         }
         loadServerSettings()
+        refreshProfileServing()
     }
 
     private val activeServerId: String?
@@ -527,6 +535,20 @@ class SettingsViewModel(
                     ).firstOrNull(),
                 )
             }
+        }
+    }
+
+    /**
+     * Reads the signed-in `/api/status` for the Profiles-serving section (#375), as iOS
+     * `SettingsServerPage` does in its own task after the connection loads. A host that serves
+     * every Profile, or doesn't say, clears the section.
+     */
+    fun refreshProfileServing() {
+        val repository = panelsRepository ?: return
+        viewModelScope.launch {
+            val status = runSuspendCatching { repository.signedInStatus() }.getOrNull()
+            val serving = status?.let { HermesProfileServing(it) }?.takeIf { it.reason != null }
+            _state.update { it.copy(profileServing = serving) }
         }
     }
 

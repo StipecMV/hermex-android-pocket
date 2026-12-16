@@ -55,4 +55,7 @@ class PanelsRepository(private val client: HermesApiClient) {
     ): ProfileCreateResponse = client.createProfile(name, cloneConfig, defaultModel, modelProvider, baseUrl, apiKey)
     suspend fun deleteProfile(name: String): ProfileDeleteResponse = client.deleteProfile(name)
     suspend fun reasoning(model: String? = null, provider: String? = null): ReasoningResponse = client.reasoning(model, provider)
+
+    /** The signed-in `/api/status` body, for the Profiles-serving read (#375, iOS `HermesProfileServing`). */
+    suspend fun signedInStatus(): kotlinx.serialization.json.JsonObject? = client.signedInStatus()
 }

@@ -102,6 +102,18 @@ object HermesMethod {
      */
     const val PluginsManage = "plugins.manage"
 
+    /**
+     * Connected Apps (iOS `HermesCall.connectedApps*`, `HermesCall.swift:63-85`, names at
+     * `:524-530`): the `connectors.*` RPCs for one Profile's own Nous account. A host without
+     * them answers -32601; 4031 and 4032 are the screen's dead ends.
+     */
+    const val ConnectorsCatalog = "connectors.catalog"
+    const val ConnectorsList = "connectors.list"
+    const val ConnectorsConnect = "connectors.connect"
+    const val ConnectorsOperationWake = "connectors.operation.wake"
+    const val ConnectorsAccounts = "connectors.accounts"
+    const val ConnectorsAccountsRemove = "connectors.accounts.remove"
+
     const val ModelOptions = "model.options"
     const val ConfigSet = "config.set"
     const val CommandsCatalog = "commands.catalog"
