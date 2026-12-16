@@ -2092,3 +2092,25 @@ tail loaded only on demand and client-bounded, late list reply rejected, lifecyc
 during confirmation, duplicate interrupt tap, not_found keeps the inactive message, ownership rejection asks for a
 reconnect, unsupported method degrades. Full suite 2484 / 0 failures; lint + androidTest compile + parity/parity_test/
 catalog/literals/UI copy/keys green.
+
+### F8: dashboard-only Settings pages — API Keys, Plugins, Connected Apps, Profile serving (issues #374, #375)
+
+iOS `SettingsServerPage.swift:142-223,455-478` opens four dashboard-only pages (v2.2.0): **API Keys**
+(`APIKeysView.swift:5-138` — the keys one Profile's `.env` sets, grouped by category, each opening to replace or remove,
+plus **+** to add one); **Plugins** (`PluginsView.swift:7-324` — a Profile's plugins with search and filters, a row
+switch applying at once unless Hermex or sign-in relies on it, **+** install after a review, user installs removable,
+the two Hermex-managed plugins open their own page); **Connected Apps** (`ConnectedAppsView.swift:8-341` — the apps a
+Profile's Nous account can connect, connected first then by category, sign-in through Nous Portal in a browser, each
+connected app opening to its accounts with Disconnect); and **Serve Every Profile**
+(`ServeEveryProfileView.swift:176-328`, #1611 — the guided fix for a Webapp serving one Profile: preflight, remove
+the duplicate bot credential for the Profile that should not keep it, start the migration after one confirmation,
+wait for the restarted gateway, check the Profile's chats open). The port adds `APIKeysRoute.kt`, `PluginsRoute.kt`,
+`ConnectedAppsRoute.kt`, `ServeEveryProfileRoute.kt` + `ServeEveryProfileModel.kt`, the shared `SettingsHostUi.kt`
+(`SettingText` key/raw/joined resolution) and `SettingsJson.kt`, the `HermesMethod` connector calls
+(`connectors.catalog`, `connectors.list`, `connectors.connect`, `connectors.operation.wake`, `connectors.accounts`,
+`connectors.accounts.remove`), and wires the pages from a Hermes server's Settings page through
+`SettingsRoute`/`SettingsViewModel`/`HermexApp`/`HermexApplication`. Both issues are closed by this slice: #374 =
+API Keys + Plugins, #375 = Connected Apps + Profile serving.
+
+**Test.** `SettingsControllersTest` (11) + `SettingsModelsTest` (15). Full suite 2510 / 0 failures; lint +
+androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
