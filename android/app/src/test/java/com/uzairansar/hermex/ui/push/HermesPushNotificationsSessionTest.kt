@@ -14,11 +14,14 @@ import com.uzairansar.hermex.push.PushPairingStage
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.PushPairingRead
+import com.uzairansar.hermex.push.PushPreferences
 import com.uzairansar.hermex.push.PushRelayCall
 import com.uzairansar.hermex.push.PushRelayEnvironment
 import com.uzairansar.hermex.push.PushRouteMissing
 import com.uzairansar.hermex.push.RecordingPushHost
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preference
+import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Preferences
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -421,5 +424,82 @@ class HermesPushNotificationsSessionTest {
             "the \"can’t receive push\" copy is gone",
             snapshot.detail.key.contains("can’t receive push notifications"),
         )
+    }
+
+    // --- #381: preference surface and the write path with the sync journal -----------------
+
+    @Test
+    fun aPreferenceToggleWritesTheStoredPairingAndUpdatesTheSwitches() = runTest {
+        val rig = Rig()
+        rig.store.save(serverKey, pairedPairing)
+        val subject = controller(rig.session(), scope = this)
+
+        subject.onPreferenceChanged(Preference.Previews, false)
+        advanceUntilIdle()
+
+        val stored = rig.store.pairing(serverKey)!!
+        assertEquals(PushPreferences(previews = false), stored.preferences)
+        assertFalse("a confirmed write leaves no journal marker", stored.preferencesNeedSync)
+        assertEquals(
+            "the relay received the same choices through the registration route",
+            PushPreferences(previews = false),
+            rig.relay.devices.values.single().preferences,
+        )
+        val editable = subject.snapshot.value.preferences as Preferences.Editable
+        assertEquals(
+            false,
+            editable.toggles.single { it.preference == Preference.Previews }.checked,
+        )
+        assertNull(subject.snapshot.value.preferencesFailure)
+    }
+
+    @Test
+    fun aRefusedPreferenceWriteShowsTheRedRowAndTryAgainConfirmsTheJournal() = runTest {
+        val rig = Rig()
+        rig.store.save(serverKey, pairedPairing)
+        rig.relay.registerAnswer = PushRelayCall.Refused(503)
+        val subject = controller(rig.session(), scope = this)
+
+        subject.onPreferenceChanged(Preference.Replies, false)
+        advanceUntilIdle()
+
+        assertEquals(
+            HermesPushNotificationsPolicy.PREFERENCES_FAILURE,
+            subject.snapshot.value.preferencesFailure,
+        )
+        assertTrue(
+            "both attempts were refused, so the journal stays pending",
+            rig.store.pairing(serverKey)!!.preferencesNeedSync,
+        )
+        assertTrue(subject.snapshot.value.preferences is Preferences.PendingSync)
+
+        rig.relay.registerAnswer = PushRelayCall.Ok
+        subject.onAction(Action.RetryPreferences)
+        advanceUntilIdle()
+
+        assertNull(subject.snapshot.value.preferencesFailure)
+        assertFalse(rig.store.pairing(serverKey)!!.preferencesNeedSync)
+        assertTrue(subject.snapshot.value.preferences is Preferences.Editable)
+    }
+
+    @Test
+    fun resumingWithAJournaledPairingConfirmsItAndAClearJournalSendsNothing() = runTest {
+        val rig = Rig()
+        rig.store.save(serverKey, pairedPairing.copy(preferencesNeedSync = true))
+        val subject = controller(rig.session(), scope = this)
+
+        subject.onResume()
+        advanceUntilIdle()
+
+        assertEquals("the stored values are sent to confirm the journal", 1, rig.relay.registrations.size)
+        assertFalse(rig.store.pairing(serverKey)!!.preferencesNeedSync)
+        assertFalse(
+            "the confirmed journal leaves the switches usable",
+            subject.snapshot.value.preferences is Preferences.PendingSync,
+        )
+
+        subject.onResume()
+        advanceUntilIdle()
+        assertEquals("a clear journal costs no relay call", 1, rig.relay.registrations.size)
     }
 }

@@ -2,6 +2,8 @@ package com.uzairansar.hermex.ui.push
 
 import com.uzairansar.hermex.push.PushPairingEvent
 import com.uzairansar.hermex.push.PushPairingState
+import com.uzairansar.hermex.push.PushPreferences
+import com.uzairansar.hermex.push.PushPreferencesOutcome
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Dialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,9 @@ class HermesPushNotificationsController(
 ) {
     private var hostStatus = HermesPushNotificationsPolicy.HostStatus.Unchecked
     private var testStatus: HermesPushNotificationsPolicy.TestStatus? = null
+    /** True while one preference write is in flight; a second toggle is dropped, not queued. */
+    private var preferencesSaving = false
+    private var preferencesFailure: HermesPushNotificationsPolicy.PreferencesFailure? = null
     private val _dialog = MutableStateFlow<Dialog?>(null)
     private val _snapshot = MutableStateFlow(
         HermesPushNotificationsPolicy.snapshot(session.state.value, settings()),
@@ -43,6 +48,47 @@ class HermesPushNotificationsController(
      * changes, so this holder owns no coroutine that would outlive the screen.
      */
     fun refresh() = publish()
+
+    /**
+     * The screen appeared or the app came back to the foreground (iOS
+     * `HermexPushProvisioner.reload()`): a pairing whose journal still owes the relay a
+     * preference confirmation retries it with the stored values. A clear journal sends
+     * nothing, so a resume costs no relay call.
+     */
+    fun onResume() {
+        // iOS `reload()` starts from idle: a previous refusal is no longer on screen.
+        if (preferencesSaving) return
+        preferencesFailure = null
+        refresh()
+        val paired = session.state.value as? PushPairingState.Paired ?: return
+        if (!paired.pairing.preferencesNeedSync) return
+        preferencesSaving = true
+        publish()
+        scope.launch {
+            val outcome = session.syncPendingPreferences()
+            preferencesSaving = false
+            if (outcome != null && outcome != PushPreferencesOutcome.Saved) {
+                preferencesFailure = HermesPushNotificationsPolicy.PREFERENCES_FAILURE
+            }
+            publish()
+        }
+    }
+
+    /**
+     * One switch moved (iOS `preferenceToggle`'s binding): the whole preference set is sent,
+     * with the subagent switch inverted back to `muteSubagents`. Dropped while a write is in
+     * flight or when the server is not paired.
+     */
+    fun onPreferenceChanged(preference: HermesPushNotificationsPolicy.Preference, checked: Boolean) {
+        if (preferencesSaving) return
+        val paired = session.state.value as? PushPairingState.Paired ?: return
+        val updated = HermesPushNotificationsPolicy.applyPreference(
+            paired.pairing.preferences,
+            preference,
+            checked,
+        )
+        savePreferences(updated)
+    }
 
     /** Feeds the OS permission answer back into the run that asked for it. */
     fun onPermissionResult(granted: Boolean) {
@@ -80,6 +126,13 @@ class HermesPushNotificationsController(
             // Settings' test (iOS `sendTestNotification`): one request, no retry, and the
             // pairing machine never moves — the outcome is this screen's own status.
             HermesPushNotificationsPolicy.Effect.SendTestNotification -> sendTestNotification()
+
+            // "Try again." on a journaled pairing (iOS `HermexPushSettingsPage.swift:87`):
+            // re-sends the stored preferences to confirm them at the relay.
+            HermesPushNotificationsPolicy.Effect.RetryPreferences -> {
+                val paired = session.state.value as? PushPairingState.Paired
+                if (paired != null) savePreferences(paired.pairing.preferences)
+            }
 
             // A retry resumes the machine at the step that failed, so the work has to run
             // again: a failed enable reads the host first, a failed teardown redoes the plugin
@@ -120,6 +173,27 @@ class HermesPushNotificationsController(
         }
     }
 
+    /**
+     * Runs one preference write on the screen's scope (iOS
+     * `HermexPushProvisioner.updatePreferences`): the toggle is dropped while a write is
+     * already in flight, and a refusal leaves the red row while the session's journal
+     * decides whether a retry is offered.
+     */
+    private fun savePreferences(preferences: PushPreferences) {
+        if (preferencesSaving) return
+        preferencesSaving = true
+        preferencesFailure = null
+        publish()
+        scope.launch {
+            val outcome = session.updatePreferences(preferences)
+            preferencesSaving = false
+            if (outcome != PushPreferencesOutcome.Saved) {
+                preferencesFailure = HermesPushNotificationsPolicy.PREFERENCES_FAILURE
+            }
+            publish()
+        }
+    }
+
     private fun run(kind: HermesPushRun) {
         // Enable needs a device token; a teardown only needs the token the document holds,
         // so it is not blocked by a build that cannot mint one.
@@ -141,9 +215,16 @@ class HermesPushNotificationsController(
     }
 
     private fun publish() {
+        val state = session.state.value
+        if (state !is PushPairingState.Paired) preferencesFailure = null
         _snapshot.value = HermesPushNotificationsPolicy
-            .snapshot(session.state.value, settings())
-            .copy(dialog = _dialog.value, testStatus = testStatus)
+            .snapshot(state, settings())
+            .copy(
+                dialog = _dialog.value,
+                testStatus = testStatus,
+                preferencesSaving = preferencesSaving,
+                preferencesFailure = preferencesFailure,
+            )
     }
 
     private fun settings() = HermesPushNotificationsPolicy.Settings(

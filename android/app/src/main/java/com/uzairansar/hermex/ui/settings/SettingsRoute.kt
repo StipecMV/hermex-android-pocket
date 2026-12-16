@@ -291,7 +291,9 @@ fun SettingsRoute(
             viewModel.refreshResponseCompletionNotificationPermission(
                 canPostNotifications = canPostAndroidNotifications(context),
             )
-            pushController.refresh()
+            // The screen appearing or returning to the foreground is also when a journaled
+            // preference write is retried (iOS `HermexPushProvisioner.reload()`).
+            pushController.onResume()
         }
 
         fun refreshAppIcon() {
@@ -790,6 +792,9 @@ fun SettingsRoute(
                             snapshot = pushSnapshot,
                             onAction = { action -> pushController.onAction(action) },
                             onDismissDialog = { pushController.dismissDialog() },
+                            onPreferenceChanged = { preference, checked ->
+                                pushController.onPreferenceChanged(preference, checked)
+                            },
                         )
                     }
                 }

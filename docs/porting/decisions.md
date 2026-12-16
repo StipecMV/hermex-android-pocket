@@ -2030,3 +2030,26 @@ does on iOS.
 **Test.** `HermesBtwPanelPolicyTest` (9), `HermesBtwPanelTest` (1): panel transitions, early completion, close/late
 answer, collapsed bar, full-screen toggle, prompt.btw send shape. Full suite 2448 / 0 failures; lint + androidTest
 compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: push preference surface with a write journal (issue #381)
+
+iOS `HermexPushSettingsPage.swift:92-95` + `PushRegistrar.swift:263-309` (v2.2.0): the push settings surface exposes
+Reply Notifications, Subagent Notifications (stored inverted as `muteSubagents`), Show Previews (with the "Previews
+include message text." note) and Quiet the Open Chat (`presenceSuppression`, on by default, enforced by the app). A
+change goes through a journal: the previous preferences plus a `preferencesNeedSync` marker are written before the
+relay is asked, the new preferences are registered through the existing registration route, the marker clears only
+once relay and stored pairing agree, a failed write rolls back by re-registering the original preferences (Unconfirmed
+when that rollback cannot be confirmed), and a pending marker is retried on the next launch refresh/resume. Android
+stored `PushPreferences` (with `presenceSuppression`, #378) but had no settings surface and no journal on writes. The
+port adds `push/PushPreferencesJournal.kt` (pending/accepted/restored/confirmed pure model),
+`PushDeviceRegistrar.updatePreferences` with that transaction (registered prefs shape from iOS `DeviceRegistration`),
+the paired surface plus PendingSync ("Not synced with the relay yet." + Try again → retry) and failure rows in
+`HermesPushNotificationsSection`/`Policy`/`Controller`/`PairingSession`, and switches `SettingsRoute` to
+`controller.onResume()` (clears a prior failure like iOS `reload()`); `saveAfterAccepting` clears a pending marker on a
+launch refresh/register. Deltas are in `android-notes.md` row 51 (registrar takes the server key and reads the stored
+pairing; marker is a boolean `preferences_need_sync` in the pairing document; no activity registrar to refresh).
+
+**Test.** 11 new tests: `PushDeviceRegistrarTest` (+5 journal/write-path), `HermesPushNotificationsPolicyTest` (+3
+surface), `HermesPushNotificationsSessionTest` (+3 controller/session end-to-end incl. refusal + Try again and resume
+retry). Full suite 2471 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
+green.
