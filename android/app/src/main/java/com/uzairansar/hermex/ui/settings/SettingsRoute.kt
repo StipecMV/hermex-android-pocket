@@ -2615,7 +2615,7 @@ private fun AddServerDialog(
             text = {
                 Text(
                     localizedString(
-                        "Its sign-in, cached chats and drafts are removed from this iPhone. Conversations on the host stay.",
+                        "Its sign-in, cached chats and drafts are removed from this device. Conversations on the host stay.",
                     ),
                 )
             },

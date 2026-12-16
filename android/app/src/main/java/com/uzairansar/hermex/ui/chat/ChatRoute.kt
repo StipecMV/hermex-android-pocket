@@ -1963,7 +1963,7 @@ fun ChatRoute(
                 "Hermex can alert you when a reply finishes or fails while the app is in the background. You can change this in Settings → Notifications.",
             )
             NotificationOffer.Offer.Push -> localizedString(
-                "Push notifications reach this iPhone even when Hermex is closed. Setup can change your Hermes host, so it runs step by step in Settings.",
+                "Push notifications reach this device even when Hermex is closed. Setup can change your Hermes host, so it runs step by step in Settings.",
             )
         }
         val offerConfirmLabel = when (offer) {

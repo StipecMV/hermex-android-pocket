@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"서버가 요구하는 형식 그대로 모델 ID를 입력하세요."</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"완료"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"작업 트리가 깨끗합니다."</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@이(가) 응답하지 않았습니다. 이 기기가 이 네트워크에서 접근할 수 있는지 확인하거나 터널 주소를 사용하세요."</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"%1$@이(가) 이 기기에서 제거되어 남은 채팅을 복사할 수 없어요. 완료해도 %2$@에 완료된 부분은 그대로 유지돼요."</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"사용 중인 버전과 기능에 대한 주간 요약이 개발자에게 전송됩니다. 메시지 내용, 서버 주소, 파일 이름은 절대 포함되지 않습니다. 이 기기와 모든 서버에 적용되는 하나의 설정입니다."</string>
+    <string name="l10n_c939650539935f55" formatted="false">"제거하면 이 기기에서 %@에만 있는 채팅을 열 수 없어요. 채팅은 서버에 남아 있어요."</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"제거하면 이 기기에서 해당 채팅을 열 수 없어요. 채팅은 서버에 남아 있어요."</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"Android 설정에서 Hermex 알림을 허용한 뒤 다시 켜세요."</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"Android 설정에서 허용한 뒤 다시 시도하세요."</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android 및 단축어"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android가 이 안전하지 않은 HTTP 연결을 차단했습니다. HTTPS, 로컬 네트워크 주소 또는 Tailscale 이름이나 IP를 사용하세요."</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"이 보고서는 Android가 전달합니다. Hermex는 최대 10개를 14일 동안 이 기기에만 보관합니다."</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android가 알림 토큰을 제공하지 않았습니다. 이 기기의 인터넷 연결을 확인한 뒤 다시 시도하세요."</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"Android 알림이 허용되었어요."</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"Android 알림이 비활성화되었어요."</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"Android 권한이 요청되지 않았어요."</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"Android 버전"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"이 Hermes 호스트의 다른 항목이 계속 알림을 받으므로 플러그인과 릴레이는 그대로 유지됩니다. 이 기기에 이 서버용으로 저장된 키만 삭제됩니다."</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"이 기기의 모든 서버에 적용됩니다."</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"대신 이 호스트에 연결하면 이 기기에서 이 연결의 초안, 캐시된 채팅, 알림 페어링이 지워집니다."</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"iPhone 또는 iPad에서 Hermes 에이전트를 제어하세요."</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"알림 릴레이에 연결할 수 없습니다. 이 기기의 인터넷 연결을 확인한 뒤 다시 시도하세요."</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"이 기기에 로그인 정보를 저장할 수 없습니다."</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"%@을(를) 찾을 수 없습니다. 주소를 확인하세요. Tailscale 또는 VPN 이름이라면 이 기기가 연결되어 있는지 확인하세요."</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"릴레이에 연결할 수 없습니다. 이 기기의 인터넷 연결을 확인한 뒤 다시 시도하세요."</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"예시 보고서입니다. 사용 보고서를 허용하기 전에는 아무것도 기록되지 않습니다. '이 기기', '서버', '보고서'에는 실제 값이 표시되며, 주간 집계는 샘플입니다."</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"이 기기와 선택한 서버에 적용됩니다. ‘열려 있는 채팅 조용히 하기’는 화면에 있는 채팅의 배너를 숨깁니다. 승인, 질문, 오류는 제외됩니다. 미리보기에는 메시지 내용이 포함되며 기기의 알림 설정도 계속 적용됩니다."</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"Google Play에서 Tailscale 받기"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google이 테스트 알림을 거부했습니다. 이 서버의 알림을 껐다가 다시 켜세요."</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex가 이 기기에 파일을 저장할 수 없습니다."</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"Hermex가 이 Hermes 호스트를 푸시용으로 설정하고 이 기기를 해당 릴레이와 페어링합니다. 호스트가 모든 알림 텍스트를 암호화하므로 릴레이는 암호문만 보게 됩니다."</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"Google Play에서 Tailscale이나 NetBird 같은 네트워크 앱을 설치하세요."</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"로그인 정보, 캐시된 채팅, 임시 저장본이 이 기기에서 제거돼요. 호스트의 대화는 그대로 남아요."</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"이 기기에 저장된 메시지"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"아직 보고서가 없습니다. 충돌 및 멈춤 보고서를 언제 전달할지는 Android가 결정하므로 최근 문제가 아직 여기에 표시되지 않을 수 있습니다."</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"Android 설정에서 Hermex 알림이 꺼져 있습니다."</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"Hermex 알림이 꺼져 있어 이 서버의 알림을 이 기기에 표시할 수 없습니다."</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"이 기기 · 모든 서버"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"‘기기에서만’은 오디오를 이 기기에 유지합니다."</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"Google Play의 Tailscale 페이지를 열어요."</string>
+    <string name="l10n_86da655d32883615" formatted="false">"이 기기 페어링"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"환경설정이 확인되지 않았습니다. 이 기기를 릴레이와 동기화하려면 다시 시도하세요."</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"푸시 알림은 Hermex가 닫혀 있어도 이 기기에 도착합니다. 설정 과정에서 Hermes 호스트가 변경될 수 있으므로 설정에서 단계별로 진행합니다."</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"이 서버의 릴레이를 통한 푸시가 이 기기에 도착했습니다."</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"기기를 서버와 같은 사설 네트워크(예: Tailscale, NetBird)에 연결하세요. 에이전트가 다음 화면에서 사용할 정확한 URL로 응답해요."</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"Hermex 평가하기, Google Play 열기"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"페어링된 모든 기기에 전송되며, 호스트는 테스트하지 않습니다."</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"릴레이에서 이 기기 제거"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"이 기기에서 이 서버를 제거합니다."</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"‘문제 신고’는 앱, Android 및 서버 버전이 입력된 상태로 GitHub를 엽니다."</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"저장된 로그인 정보, 이 연결의 초안, 알림 키가 삭제됩니다. 이 기기는 이 호스트의 알림을 더 이상 받지 않습니다. Bots와 그 작업은 호스트에 남습니다."</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"릴레이를 통해 이 Hermes 호스트와 페어링된 모든 기기에 테스트를 한 번 보냅니다. 릴레이, Google, 이 기기를 확인하며, 호스트와 릴레이 간 연결은 확인하지 않습니다."</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"보냈습니다. Google이 테스트를 수락했습니다. 몇 초 안에 도착할 것입니다."</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"로그아웃하고 이 기기에서 이 서버를 제거합니다."</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"일부 채팅이 %@에만 있을 수 있어요. 이번 이동에서 집계하지 못했어요. 제거하면 이 기기에서 해당 채팅을 열 수 없어요. 채팅은 서버에 남아 있어요."</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"%1$@이(가) 이 기기에서 제거되어 이동이 중지되었어요. 복사된 채팅은 %2$@에 남아요. %3$@은(는) 이전처럼 작동하며 다시 이동할 수 있어요."</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"새 플러그인이 설치되었지만 Hermes는 시작할 때만 플러그인을 불러옵니다. 호스트에서 `hermes dashboard`를 재시작한 뒤 다시 확인하세요. Hermex는 이 기기에서 재시작할 수 없습니다."</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"이 서버에 로그인하는 방식이 바뀝니다. 호스트에서 해결할 때까지 이 기기가 접근하지 못할 수 있습니다."</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"이 기기"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"이 기기에 이동을 저장할 수 없었어요."</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"이 기기에 이동 진행 상황을 저장할 수 없어 더 이상 보내지 않았어요."</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"이 기기가 오프라인 상태입니다."</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"이 기기가 릴레이에서 제거되고, Hermes 호스트의 플러그인이 비활성화되며, 이 기기에 저장된 키가 삭제됩니다."</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"이 서버의 비밀번호 로그인입니다. Hermex가 이를 사용해 로그인하므로, 끄면 호스트에서 해결할 때까지 이 기기가 접근하지 못할 수 있습니다."</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"이 로그인은 Mac의 브라우저로 돌아가므로 기기에서 완료할 수 없습니다."</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"Hermes 호스트가 GitHub에서 hermex-push를 다시 내려받고 게이트웨이를 재시작하며, 실행 중인 작업이 중단됩니다. 이 기기는 페어링된 상태로 유지됩니다. 완료하려면 호스트에서 Hermes를 직접 재시작해야 할 수 있습니다."</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@이(가) 이 기기에서 제거되어 남은 채팅을 복사할 수 없어요."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld개의 보관된 세션"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld개의 보관된 세션"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"에이전트가 반환한 HTTPS Tailscale Serve URL을 정확히 입력하세요. 예: `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"필터"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"마무리 중"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 응답 완료"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex? ???? ?? ???? ? ? ????. ????? ? ??? ??? ??, ??? ?? ? ??? ?? ??? ?????."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git 버튼, 커밋 컨트롤, 채팅의 파일 변경 요약을 숨겨요."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"호환되지 않는 Kanban 응답"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"더 이상 구성되어 있지 않아 채팅을 이동할 수 없어요."</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"키: %@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"런처 바로 가기"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"원격 이미지 불러오기"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"아래로 이동"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"위로 이동"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"?? ??? ???"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"응답"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"복원"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"런처 바로 가기에서 새 채팅과 같은 Hermex 작업을 실행하세요. 홈 화면에서 Hermex 아이콘을 길게 누르면 표시됩니다."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"메모리 저장 중..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?? ???? ???? ???"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"자체 호스팅"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"서버 URL, 사용자 지정 헤더 및 쿠키는 Android 암호화 저장소에 저장됩니다."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"세션 작업"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"이 기능을 사용하려면 Android 설정에서 화면 잠금을 설정하세요."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"공유"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"응답 발췌 표시"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"%1$lld / %2$lld개 모델 표시."</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"전송 기록을 신뢰할 수 없어 이 기록으로는 더 이상 보내지 않아요. %@에 아직 무엇이 없는지 확인하려면 다시 스캔하세요."</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"이 기기는 지금 이동 진행 상황을 읽을 수 없습니다. 저장 공간이 처음 잠금 해제되기 전에 발생할 수 있습니다. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"지금은 이 기기에서 이동 진행 상황을 읽을 수 없어요. 저장 공간이 처음 잠금 해제되기 전에는 이런 일이 생길 수 있어요. 읽을 수 있을 때까지 더 이상 보내지 않아요."</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"이 기기는 이 서버의 Hermes 호스트와 페어링되어 있습니다. 키는 이 서버 전용으로 이 기기에 안전하게 저장됩니다."</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"이 기기에 더 이상 화면 잠금이 없어 잠금이 꺼졌습니다. 화면 잠금을 설정한 뒤 설정에서 잠금을 다시 켜세요."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"이 서버가 제거되었어요"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"제목, 고정, 폴더가 webui 서버에서 Hermes 호스트로 이동해요. 아무것도 삭제되지 않아요."</string>
     <string name="l10n_696dd6311952a353" formatted="false">"활성 서버 설정을 새로 고쳐 보세요."</string>

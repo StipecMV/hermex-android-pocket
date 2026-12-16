@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"הקלד מזהה מודל בדיוק כפי שהשרת מצפה לו."</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"סיום"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"עץ העבודה נקי."</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@ לא ענה. ודא שהמכשיר הזה יכול להגיע אליו ברשת הזו, או השתמש בכתובת המנהרה שלך."</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"‏%1$@ הוסר מהמכשיר הזה, ולכן לא ניתן להעתיק את הצ׳אטים שנותרו בו. סיום שומר את מה שכבר הושלם ב‑%2$@."</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"סיכום שבועי של הגרסאות והתכונות שבהן נעשה שימוש נשלח למפתח. אף פעם לא טקסט של הודעות, כתובות שרתים או שמות קבצים. הגדרה אחת למכשיר הזה ולכל השרתים."</string>
+    <string name="l10n_c939650539935f55" formatted="false">"אחרי ההסרה, המכשיר הזה לא יוכל לפתוח צ׳אטים שנמצאים רק ב‑%@; הם נשארים בשרת."</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"אחרי ההסרה, המכשיר הזה לא יוכל לפתוח אותם; הם נשארים בשרת."</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"יש לאפשר התראות עבור Hermex בהגדרות Android, ואז להפעיל זאת שוב."</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"אפשר אותן בהגדרות Android ונסה שוב."</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android וקיצורי דרך"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android חסם את חיבור ה‑HTTP הלא מאובטח הזה. השתמש ב‑HTTPS, בכתובת ברשת המקומית, או בשם או IP של Tailscale."</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"Android מוסר את הדוחות האלה. Hermex שומר עד 10 דוחות למשך 14 יום, במכשיר הזה בלבד."</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android לא סיפקה אסימון התראות. יש לבדוק את חיבור האינטרנט של המכשיר הזה ולנסות שוב."</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"התראות Android מותרות."</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"התראות Android מושבתות."</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"הרשאת Android לא התבקשה."</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"גרסת Android"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"‏רשומה אחרת עבור מארח Hermes זה עדיין מקבלת את ההתראות שלו, ולכן התוסף והממסר נשארים כפי שהם. רק המפתחות השמורים במכשיר הזה עבור שרת זה יימחקו."</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"חל במכשיר זה על כל השרתים."</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"התחברות למארח הזה במקום תמחק במכשיר הזה את הטיוטות, הצ׳אטים השמורים במטמון ואת צימוד ההתראות של החיבור הזה."</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"שלוט בסוכן Hermes שלך מה-iPhone או מה-iPad."</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"לא ניתן היה להגיע לממסר ההתראות. יש לבדוק את חיבור האינטרנט של המכשיר הזה ולנסות שוב."</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"לא ניתן לשמור את פרטי הכניסה במכשיר הזה."</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"לא ניתן למצוא את %@. בדוק את הכתובת. עבור שם של Tailscale או VPN, ודא שהמכשיר הזה מחובר אליו."</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"לא ניתן היה להגיע לממסר. יש לבדוק את חיבור האינטרנט של המכשיר הזה ולנסות שוב."</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"דוח לדוגמה. שום דבר לא נרשם עד שמאשרים דוחות שימוש. \"המכשיר הזה\", \"שרתים\" ו\"דוח\" מציגים ערכים אמיתיים; הספירות השבועיות הן דוגמאות."</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"עבור המכשיר הזה והשרת שנבחר. „השתקת הצ׳אט הפתוח” מסתירה באנרים של הצ׳אט שעל המסך, מלבד אישורים, שאלות ושגיאות. התצוגות המקדימות כוללות את תוכן ההודעה; הגדרות ההתראות של המכשיר עדיין חלות."</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"הורד את Tailscale מ-Google Play"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google דחתה את התראת הבדיקה. יש לכבות ולהפעיל מחדש את ההתראות עבור שרת זה."</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex לא הצליח לשמור את הקבצים במכשיר הזה."</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"‏Hermex מגדיר את מארח Hermes הזה ל‑Push ומתאים את המכשיר הזה לממסר שלו. המארח שלך מצפין את הטקסט של כל התראה: הממסר רואה טקסט מוצפן בלבד."</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"התקן את האפליקציה של הרשת שלך, כמו Tailscale או NetBird, מה-Google Play."</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"פרטי ההתחברות, הצ׳אטים השמורים במטמון והטיוטות שלו יוסרו מהמכשיר הזה. השיחות במארח יישארו."</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"הודעות שנשמרו במכשיר הזה"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"אין עדיין דוחות. Android מחליט מתי למסור דוחות קריסה ותקיעה, ולכן ייתכן שבעיה אחרונה עוד לא מופיעה כאן."</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"ההתראות של Hermex כבויות בהגדרות Android."</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"ההתראות של Hermex כבויות, ולכן ההתראות של השרת הזה לא יכולות להופיע במכשיר הזה."</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"במכשיר זה · כל השרתים"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"״במכשיר בלבד״ משאיר את השמע במכשיר זה."</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"פותח את עמוד Tailscale ב-Google Play."</string>
+    <string name="l10n_86da655d32883615" formatted="false">"התאמת המכשיר הזה"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"ההעדפות לא אושרו. יש לנסות שוב כדי לסנכרן המכשיר הזה עם שרת הממסר."</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"‏התראות Push מגיעות למכשיר הזה גם כש‑Hermex סגור. ההגדרה עשויה לשנות את מארח Hermes שלך, ולכן היא מתבצעת שלב אחר שלב בהגדרות."</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"התראת Push דרך הממסר של השרת הזה הגיעה למכשיר הזה."</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"חבר את המכשיר לאותה רשת פרטית שבה נמצא השרת שלך, כמו Tailscale או NetBird. הסוכן שלך ישיב עם כתובת ה-URL המדויקת לשימוש במסך הבא."</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"דירוג Hermex, פתיחה ב-Google Play"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"מגיע לכל מכשיר מוצמד; לא בודק את המארח שלך."</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"הסרת המכשיר הזה מהממסר"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"מסיר את השרת הזה מ-המכשיר הזה."</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"„דיווח על בעיה” פותח את GitHub עם גרסאות היישום, Android והשרת כבר ממולאות."</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"פרטי הכניסה השמורים, הטיוטות של חיבור זה ומפתחות ההתראות שלו יימחקו. המכשיר הזה יפסיק לקבל התראות מהמארח הזה. ה‑Bots והעבודה שלהם נשארים במארח."</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"שולח בדיקה אחת דרך הממסר לכל מכשיר שמותאם למארח Hermes הזה. הבדיקה כוללת את הממסר, את Google ואת המכשיר הזה, אבל לא את החיבור של המארח שלך לממסר."</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"נשלח. Google קיבלה את הבדיקה; היא אמורה להגיע בתוך כמה שניות."</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"מתנתק ומסיר את השרת הזה מ-המכשיר הזה."</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"ייתכן שחלק מהצ׳אטים קיימים רק ב‑%@. ההעברה הזו לא הצליחה לספור אותם. אחרי ההסרה, המכשיר הזה לא יוכל לפתוח אותם; הם נשארים בשרת."</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"ההעברה נעצרה כש‑%1$@ הוסר מהמכשיר הזה. צ׳אטים שהיא העתיקה נשארים ב‑%2$@. %3$@ פועל כמו קודם ואפשר להעביר אותו שוב."</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"התוסף החדש הותקן, אבל Hermes טוען תוספים רק כשהוא מופעל. יש להפעיל מחדש את `hermes dashboard` במארח ואז לבדוק שוב. ‏Hermex לא יכול להפעיל אותו מחדש מהמכשיר הזה."</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"הפעולה משנה את אופן ההתחברות לשרת הזה. המכשיר הזה עלול להינעל מחוץ לשרת עד שהבעיה תתוקן במארח."</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"המכשיר הזה"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"המכשיר הזה לא הצליח לשמור את ההעברה."</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"המכשיר הזה לא הצליח לשמור את התקדמות ההעברה, ולכן לא נשלח דבר נוסף."</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"המכשיר הזה לא מחובר לאינטרנט."</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"‏המכשיר הזה יוסר מהממסר, התוסף יושבת במארח Hermes שלך, והמפתחות השמורים במכשיר הזה יימחקו."</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"זו ההתחברות בסיסמה לשרת הזה. Hermex מתחבר באמצעותה, ולכן כיבוי שלה עלול לנעול את המכשיר הזה מחוץ לשרת עד שהבעיה תתוקן במארח."</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"ההתחברות הזו חוזרת לדפדפן ב־Mac, ולכן אי אפשר להשלים אותה ב־מכשיר."</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"מארח Hermes יוריד שוב את hermex-push מ‑GitHub ויפעיל מחדש את השער שלו, מה שיקטע עבודה שרצה שם. המכשיר הזה נשאר מותאם. כדי לסיים, כנראה יהיה צורך להפעיל מחדש את Hermes במארח באופן ידני."</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ הוסר מהמכשיר הזה, ולכן לא ניתן להעתיק את הצ׳אטים שנותרו בו."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld הפעלה בארכיון"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld הפעלות בארכיון"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"הזן את כתובת ה-URL המדויקת של HTTPS Tailscale Serve שהסוכן שלך החזיר, לדוגמה `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"מסננים"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"סיום"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"תגובת Hermes הושלמה"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ????? ????? ?? ????? ?????? ????????. ?????? ???? ??????? ????? ??????, ????? Cookie ?????? ??????? ??????? ?????."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"מסתיר את כפתור Git, פקדי הביצוע וסיכום שינויי הקבצים בצ׳אט."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"תגובת Kanban לא תואמת"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"אי אפשר להעביר את הצ׳אטים שלו כי הוא כבר לא מוגדר."</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"מפתח: %@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"קיצורי דרך של המפעיל"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"טען תמונה מרוחקת"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"הזז למטה"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"הזז למעלה"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ?????? ????????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"תשובה"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"שחזור"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"הפעל פעולות של Hermex כמו צ׳אט חדש מקיצורי הדרך של המפעיל. לחיצה ארוכה על סמל Hermex במסך הבית מציגה אותם."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"שומר זיכרון..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?????? ??????? ???? ?????"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"באירוח עצמי"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"כתובות URL של שרתים, כותרות מותאמות אישית וקובצי Cookie נשמרים באחסון המוצפן של Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"פעולות הפעלה"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"יש להגדיר נעילת מסך בהגדרות Android כדי להשתמש בזה."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"שתף"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"הצג קטעי תשובה"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"מציג %1$lld מתוך %2$lld מודלים."</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"אי אפשר לסמוך על הרישום של מה שנשלח, ולכן לא יישלח ממנו דבר נוסף. סרוק שוב כדי לראות מה עדיין חסר ב־%@."</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"המכשיר הזה לא יכול לקרוא את התקדמות ההעברה כרגע, וזה יכול לקרות לפני שהאחסון שלו נפתח לראשונה. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"המכשיר הזה לא יכול לקרוא כרגע את התקדמות ההעברה, מה שעלול לקרות לפני שהאחסון שלו נפתח בפעם הראשונה. לא יישלח דבר נוסף עד שניתן יהיה לקרוא אותה."</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"המכשיר הזה מותאם למארח Hermes של שרת זה. המפתחות שלו נשמרים באופן מאובטח במכשיר הזה עבור שרת זה בלבד."</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"למכשיר הזה כבר אין נעילת מסך, ולכן הנעילה כבויה. יש להגדיר נעילת מסך ואז להפעיל שוב את הנעילה בהגדרות."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"השרת הזה הוסר"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"כותרות, הצמדות ותיקיות עוברות משרת webui למארח Hermes. שום דבר לא נמחק."</string>
     <string name="l10n_696dd6311952a353" formatted="false">"נסה לרענן את הגדרות השרת הפעיל."</string>

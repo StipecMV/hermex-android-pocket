@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"Digita un ID modello esattamente come lo richiede il server."</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"Fine"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"L’albero di lavoro è pulito."</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@ non ha risposto. Verifica che questo dispositivo possa raggiungerlo su questa rete, oppure usa l’indirizzo del tuo tunnel."</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"%1$@ è stato rimosso da questo dispositivo, quindi le sue chat rimanenti non possono essere copiate. Termina mantiene ciò che è fatto in %2$@."</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"Un riepilogo settimanale delle versioni e delle funzioni che usi viene inviato allo sviluppatore. Mai il testo dei messaggi, gli indirizzi dei server o i nomi dei file. Un’unica impostazione per questo dispositivo e tutti i server."</string>
+    <string name="l10n_c939650539935f55" formatted="false">"Dopo la rimozione, questo dispositivo non potrà aprire le chat che sono solo su %@; restano sul server."</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"Dopo la rimozione, questo dispositivo non potrà aprirle; restano sul server."</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"Consenti le notifiche di Hermex nelle Impostazioni di Android, poi riattiva questa opzione."</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"Consentile nelle Impostazioni di Android, poi riprova."</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android e Comandi rapidi"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android ha bloccato questa connessione HTTP non sicura. Usa HTTPS, un indirizzo di rete locale oppure un nome o un IP Tailscale."</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"Android consegna questi report. Hermex ne conserva fino a 10 per 14 giorni, solo su questo dispositivo."</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android non ha fornito alcun token per le notifiche. Controlla la connessione a internet di questo dispositivo e riprova."</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"Notifiche Android consentite."</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"Notifiche Android disabilitate."</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"Permesso Android non richiesto."</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"Versione Android"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"Un’altra voce per questo host Hermes riceve ancora le sue notifiche, quindi il plugin e il relay restano come sono. Vengono eliminate solo le chiavi salvate su questo dispositivo per questo server."</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"Vale su questo dispositivo per tutti i server."</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"Connettendoti invece a questo host, su questo dispositivo verranno cancellati le bozze, le chat in cache e l’abbinamento delle notifiche di questa connessione."</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"Controlla il tuo agente Hermes da iPhone o iPad."</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"Impossibile raggiungere il relay delle notifiche. Controlla la connessione a internet di questo dispositivo e riprova."</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"Impossibile salvare i dati di accesso su questo dispositivo."</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"Impossibile trovare %@. Controlla l’indirizzo. Per un nome Tailscale o VPN, assicurati che questo dispositivo sia connesso."</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"Impossibile raggiungere il relay. Controlla la connessione a internet di questo dispositivo e riprova."</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"Report di esempio. Non viene registrato nulla finché non consenti i report di utilizzo. «Questo dispositivo», «Server» e «Report» mostrano valori reali; i conteggi settimanali sono esempi."</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"Per questo dispositivo e il server selezionato. «Silenzia la chat aperta» nasconde i banner della chat sullo schermo, tranne approvazioni, domande ed errori. Le anteprime includono il testo dei messaggi; le impostazioni delle notifiche del dispositivo restano valide."</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"Ottieni Tailscale sull'Google Play"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google ha rifiutato la notifica di prova. Disattiva e riattiva le notifiche per questo server."</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex non è riuscito a salvare i file su questo dispositivo."</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"Hermex configura questo host Hermes per il push e associa questo dispositivo al suo relay. Il tuo host cifra il testo di ogni notifica: il relay vede solo testo cifrato."</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"Installa l’app della tua rete, come Tailscale o NetBird, da Google Play."</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"Il suo accesso, le chat in cache e le bozze vengono rimossi da questo dispositivo. Le conversazioni sull’host restano."</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"Messaggi salvati su questo dispositivo"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"Ancora nessun report. Android decide quando consegnare i report di arresti anomali e blocchi, quindi un problema recente potrebbe non comparire ancora qui."</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"Le notifiche di Hermex sono disattivate nelle Impostazioni di Android."</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"Le notifiche di Hermex sono disattivate, quindi quelle di questo server non possono comparire su questo dispositivo."</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"Su questo dispositivo · Tutti i server"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"«Solo sul dispositivo» mantiene l’audio su questo dispositivo."</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"Apre la pagina Tailscale in Google Play."</string>
+    <string name="l10n_86da655d32883615" formatted="false">"Associa questo dispositivo"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"Le preferenze non sono confermate. Riprova per sincronizzare questo dispositivo con il relay."</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"Le notifiche push arrivano su questo dispositivo anche quando Hermex è chiuso. La configurazione può modificare il tuo host Hermes, quindi avviene passo per passo in Impostazioni."</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"Il push tramite il relay di questo server ha raggiunto questo dispositivo."</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"Collega il tuo dispositivo alla stessa rete privata del server, come Tailscale o NetBird. Il tuo agente risponderà con l’URL esatto da usare nella schermata successiva."</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"Valuta Hermex, apre Google Play"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"Raggiunge ogni dispositivo abbinato; non verifica il tuo host."</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"Rimuovi questo dispositivo dal relay"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"Rimuove questo server da questo dispositivo."</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"«Segnala un problema» apre GitHub con le versioni dell’app, di Android e del server già compilate."</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"I dati di accesso salvati, le bozze di questa connessione e le sue chiavi di notifica verranno eliminati. Questo dispositivo smetterà di ricevere le notifiche di questo host. I Bot e il loro lavoro restano sull’host."</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"Invia una prova tramite il relay a ogni dispositivo associato a questo host Hermes. Verifica il relay, Google e questo dispositivo, non la connessione del tuo host al relay."</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"Inviata. Google ha accettato la prova; dovrebbe arrivare tra pochi secondi."</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"Esce e rimuove questo server da questo dispositivo."</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"Alcune chat potrebbero esistere solo su %@. Questo trasferimento non ha potuto contarle. Dopo la rimozione, questo dispositivo non potrà aprirle; restano sul server."</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"Il trasferimento si è interrotto quando %1$@ è stato rimosso da questo dispositivo. Le chat copiate restano in %2$@. %3$@ funziona come prima e può essere trasferito di nuovo."</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"Il nuovo plugin è installato, ma Hermes carica i plugin solo all’avvio. Riavvia `hermes dashboard` sul tuo host, poi verifica di nuovo. Hermex non può riavviarlo da questo dispositivo."</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"Questo cambia il modo in cui si accede a questo server. Può lasciare questo dispositivo senza accesso finché non lo sistemi sull’host."</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"Questo dispositivo"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"Questo dispositivo non è riuscito a salvare il trasferimento."</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"Questo dispositivo non è riuscito a salvare l’avanzamento del trasferimento, quindi non è stato inviato nient’altro."</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"Questo dispositivo è offline."</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"Questo dispositivo viene rimosso dal relay, il plugin viene disattivato sul tuo host Hermes e le chiavi salvate su questo dispositivo vengono eliminate."</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"Questo è l’accesso con password per questo server. Hermex lo usa per accedere, quindi disattivarlo può lasciare questo dispositivo senza accesso finché non lo sistemi sull’host."</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"Questo accesso ritorna a un browser sul Mac, quindi non può completarsi sul dispositivo."</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"Il tuo host Hermes scarica di nuovo hermex-push da GitHub e ne riavvia il gateway, interrompendo il lavoro in corso. Questo dispositivo resta associato. Per completare, probabilmente dovrai riavviare tu stesso Hermes sull’host."</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ è stato rimosso da questo dispositivo, quindi le sue chat rimanenti non possono essere copiate."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld sessione archiviata"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld sessioni archiviate"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"Inserisci l’URL HTTPS Tailscale Serve esatta restituita dal tuo agente, ad esempio `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtri"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Completamento"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Risposta di Hermes completata"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex non ha potuto aprire i dati crittografati dell?account. Il ripristino rimuover? da questo dispositivo i server salvati, i cookie di accesso e le intestazioni personalizzate."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Nasconde il pulsante Git, i controlli di commit e il riepilogo delle modifiche ai file nella chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Risposta Kanban incompatibile"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Le sue chat non possono essere spostate perché non è più configurato."</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"Chiave: %@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"Scorciatoie del launcher"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Carica immagine remota"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"Sposta giù"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"Sposta su"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Reimposta dati sicuri"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Risposta"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Ripristina"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"Esegui azioni di Hermex come Nuova chat dalle scorciatoie del launcher. Tieni premuta l’icona di Hermex nella schermata principale per vederle."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Salvataggio memoria..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"L'archiviazione sicura richiede il ripristino"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"Self-hosted"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"URL dei server, intestazioni personalizzate e cookie sono archiviati nella memoria crittografata di Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Azioni della sessione"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"Imposta un blocco schermo nelle Impostazioni di Android per usare questa opzione."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Condividi"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Mostra estratti della risposta"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Mostrati %1$lld di %2$lld modelli."</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"Il registro di ciò che è stato inviato non è affidabile, quindi non verrà inviato nient’altro in base a esso. Esegui di nuovo la scansione per vedere cosa manca ancora a %@."</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"Questo dispositivo non riesce a leggere ora l'avanzamento dello spostamento, cosa che può succedere prima che la sua memoria venga sbloccata per la prima volta. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Questo dispositivo non può leggere ora l’avanzamento del trasferimento, cosa che può succedere prima del primo sblocco della sua memoria. Non viene inviato nient’altro finché non è leggibile."</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"Questo dispositivo è associato all’host Hermes di questo server. Le sue chiavi sono archiviate in modo sicuro su questo dispositivo solo per questo server."</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"Questo dispositivo non ha più un blocco schermo, quindi il blocco è disattivato. Imposta un blocco schermo, poi riattiva il blocco nelle Impostazioni."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Questo server è stato rimosso"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"Titoli, preferiti e cartelle passano dal server webui all’host Hermes. Nulla viene eliminato."</string>
     <string name="l10n_696dd6311952a353" formatted="false">"Prova ad aggiornare le impostazioni del server attivo."</string>

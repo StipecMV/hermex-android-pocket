@@ -143,7 +143,7 @@ fun DiagnosticsRoute(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                localizedString("No reports yet. iOS decides when to deliver crash and hang reports, so a recent problem may not show here yet."),
+                                localizedString("No reports yet. Android decides when to deliver crash and hang reports, so a recent problem may not show here yet."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary,
                             )
@@ -191,7 +191,7 @@ fun DiagnosticsRoute(
                     }
                     item {
                         Text(
-                            localizedString("iOS delivers these reports. Hermex keeps up to 10 for 14 days, on this device only."),
+                            localizedString("Android delivers these reports. Hermex keeps up to 10 for 14 days, on this device only."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.padding(horizontal = 8.dp),

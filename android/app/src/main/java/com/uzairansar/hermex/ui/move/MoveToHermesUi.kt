@@ -340,7 +340,7 @@ object MoveToHermesPresentation {
         if (pause == MovePause.SaveFailed) {
             rows += MoveStepRow(
                 MoveStepState.Failed,
-                MoveCopy.plain("This iPhone couldn’t save the move’s progress, so nothing more was sent."),
+                MoveCopy.plain("This device couldn’t save the move’s progress, so nothing more was sent."),
             )
         }
         if (snapshot != null) {
@@ -376,7 +376,7 @@ object MoveToHermesPresentation {
     fun couldNotStartReason(failure: MoveStartFailure, source: String): MoveCopy = when (failure) {
         MoveStartFailure.ALREADY_STARTED ->
             MoveCopy.format("A move from %@ is already in progress. Resume or finish it first.", source)
-        MoveStartFailure.JOURNAL -> MoveCopy.plain("This iPhone couldn’t save the move.")
+        MoveStartFailure.JOURNAL -> MoveCopy.plain("This device couldn’t save the move.")
     }
 
     /** Finish-early A2's confirmation, with the counts as they stand (iOS `finishMessage`). */

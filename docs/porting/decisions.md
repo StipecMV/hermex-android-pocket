@@ -2275,3 +2275,23 @@ out of scope and were noted for a follow-up.
 
 **Test.** `LocalizedStringExpressionSitesTest` (1 new; verified failing on a reverted file). Full suite 2615 / 0
 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: Android wording pass for iOS/iPhone copy (issue #438)
+
+Before the 2.2.0 release every user-visible string that named Apple platforms was re-worded for Android: 66 keys
+mentioning iOS/iPhone/Siri plus two Apple-mention push keys. `ci/generate_android_localization_catalog.py` gained an
+opt-in `platform_aliases` `replaceByLocale` pass (unknown-locale validation); `ci/android_localization_aliases.json`
+holds 59 Android platform aliases (iPhone→device, iOS→Android, Apple→Google, App Store→Google Play per locale);
+`ci/android_supplemental_localizations.json` gained 6 hand-written 18-locale keys ("Launcher shortcuts", the App Intents
+rewording, screen lock ×2, secure-storage pairing, "Google Play"); the catalog and 18 `res/values*/localization_catalog.xml`
+were regenerated; 12 main Kotlin call sites moved to the Android keys (`HermesPlugin`, `UsageReports`, `PushRelayClient`,
+`ChatRoute`, `MoveToHermesUi`, `OnboardingRoute`, `HermesPushNotificationsPolicy`/`Section`, `DiagnosticsRoute`,
+`SettingsRoute`, `UsageReportsRoute`), `MoveToHermesStateTest` updated, new `AndroidWordingPassTest`. Decision: the 72
+iOS source keys stay in the catalog as lookup mapping only (5 pre-existing platform_alias sources, 2 plural-substitution
+keys unused on Android, 1 superseded, 64 superseded by the new Android keys) — they are no longer rendered by any
+main-source literal. Alpha-quality note: the 18-locale wording was derived by per-locale grammar rules from the iOS
+translations (validated zero Apple tokens), not a native review.
+
+**Test.** `AndroidWordingPassTest` (3 new), `ComposeLocalizedStringCatalogTest` (4), `MoveToHermesStateTest` (26),
+plus push/usage/diagnostics suites; `ci/preflight.py` 9/9. Full suite 2618 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.

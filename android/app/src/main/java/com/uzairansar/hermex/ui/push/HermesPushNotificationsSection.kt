@@ -189,7 +189,7 @@ fun HermesPushNotificationsSection(
                 outlinedContentColor = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = localizedString("Reaches every paired iPhone; doesn’t test your host."),
+                text = localizedString("Reaches every paired device; doesn’t test your host."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )
