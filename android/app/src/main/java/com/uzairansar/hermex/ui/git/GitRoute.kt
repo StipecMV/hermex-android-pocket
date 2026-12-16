@@ -484,11 +484,11 @@ private fun DiffSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HermexPillButton(
-                localizedString(if (collapsed) "Expand file changes" else "Collapse file changes"),
+                if (collapsed) localizedString("Expand file changes") else localizedString("Collapse file changes"),
                 onToggleCollapsed,
             )
             HermexPillButton(
-                localizedString(if (viewed) "Mark as not viewed" else "Mark as viewed"),
+                if (viewed) localizedString("Mark as not viewed") else localizedString("Mark as viewed"),
                 onToggleViewed,
                 filled = viewed,
             )
@@ -695,12 +695,12 @@ private fun GitFileRow(
             }
         }
         HermexIconButton(
-            label = localizedString(if (collapsed) "Expand file changes" else "Collapse file changes"),
+            label = if (collapsed) localizedString("Expand file changes") else localizedString("Collapse file changes"),
             symbol = if (collapsed) ">" else "v",
             onClick = onToggleCollapsed,
         )
         HermexIconButton(
-            label = localizedString(if (viewed) "Mark as not viewed" else "Mark as viewed"),
+            label = if (viewed) localizedString("Mark as not viewed") else localizedString("Mark as viewed"),
             symbol = if (viewed) "\u2713" else "\u25CB",
             onClick = onToggleViewed,
             filled = viewed,

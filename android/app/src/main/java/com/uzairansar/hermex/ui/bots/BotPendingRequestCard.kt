@@ -346,13 +346,11 @@ private fun BotCredentialBody(
             singleLine = true,
             placeholder = {
                 Text(
-                    localizedString(
-                        if (credential.kind == BotCredentialRequest.Kind.Sudo) {
-                            "Administrator password"
-                        } else {
-                            "Secret value"
-                        },
-                    ),
+                    if (credential.kind == BotCredentialRequest.Kind.Sudo) {
+                        localizedString("Administrator password")
+                    } else {
+                        localizedString("Secret value")
+                    },
                 )
             },
             visualTransformation = PasswordVisualTransformation(),

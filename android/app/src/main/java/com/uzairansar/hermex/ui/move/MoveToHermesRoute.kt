@@ -189,8 +189,7 @@ fun MoveToHermesRoute(
                 }
                 MoveFooterText(
                     localizedString(
-                        "You can close this or quit the app. The move resumes where it stopped. " +
-                            "Any change it can’t confirm is listed for you to check, not applied again.",
+                        "You can close this or quit the app. The move resumes where it stopped. Any change it can’t confirm is listed for you to check, not applied again.",
                     ),
                 )
                 HermexPillButton(
@@ -461,8 +460,7 @@ private fun PausedContent(
             tint = MaterialTheme.colorScheme.primary,
             title = localizedString("Can’t read this move right now"),
             message = localizedString(
-                "This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. " +
-                    "Nothing more is sent until it can be read.",
+                "This device can’t read the move’s progress right now, which can happen before its storage is unlocked for the first time. Nothing more is sent until it can be read.",
             ),
             actions = {
                 HermexPillButton(
@@ -478,8 +476,7 @@ private fun PausedContent(
             tint = orange(),
             title = localizedString("This move’s progress was lost"),
             message = localizedString(
-                "The record of what was sent can’t be trusted, so nothing more will be sent from it. " +
-                    "Scan again to see what %@ still lacks.",
+                "The record of what was sent can’t be trusted, so nothing more will be sent from it. Scan again to see what %@ still lacks.",
                 destinationName,
             ),
             actions = {

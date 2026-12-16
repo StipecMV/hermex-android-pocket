@@ -96,7 +96,7 @@ internal fun UsageReportsAboutRow(
     onClick: () -> Unit,
 ) {
     val consent = usageReports?.consent?.collectAsStateWithLifecycle()?.value
-    val value = localizedString(if (consent?.acceptedVersion != null) "On" else "Off")
+    val value = if (consent?.acceptedVersion != null) localizedString("On") else localizedString("Off")
     SettingsActionRow(
         label = localizedString("Usage Reports"),
         value = value,
@@ -269,7 +269,7 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
         UsageValueRow(localizedString("Week"), report.week)
         UsageValueRow(
             localizedString("Channel"),
-            localizedString(if (report.channel == UsageReport.Channel.Testflight) "TestFlight" else "App Store"),
+            if (report.channel == UsageReport.Channel.Testflight) "TestFlight" else "App Store",
         )
         UsageValueRow(localizedString("App version"), report.appVersion)
         UsageValueRow(localizedString("iOS version"), report.osVersion)
@@ -291,7 +291,7 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
         UsageValueRow("webui", report.servers.webui.toString())
         report.servers.versions.forEach { server ->
             UsageValueRow(
-                localizedString(if (server.kind == ServerKind.Dashboard) "Hermes version" else "webui version"),
+                if (server.kind == ServerKind.Dashboard) localizedString("Hermes version") else localizedString("webui version"),
                 server.version,
             )
         }
@@ -302,7 +302,7 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
         UsageValueRow(localizedString("Completed responses"), report.completedResponses.toString())
         UsageValueRow(
             localizedString("First report of the month"),
-            localizedString(if (report.firstReportOfMonth) "Yes" else "No"),
+            if (report.firstReportOfMonth) localizedString("Yes") else localizedString("No"),
         )
     }
 
@@ -322,11 +322,11 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
     UsageSection(title = localizedString("Settings")) {
         UsageValueRow(
             localizedString("Push notifications"),
-            localizedString(if (report.settings.pushEnabled) "On" else "Off"),
+            if (report.settings.pushEnabled) localizedString("On") else localizedString("Off"),
         )
         UsageValueRow(
             localizedString("App lock"),
-            localizedString(if (report.settings.appLock) "On" else "Off"),
+            if (report.settings.appLock) localizedString("On") else localizedString("Off"),
         )
     }
 

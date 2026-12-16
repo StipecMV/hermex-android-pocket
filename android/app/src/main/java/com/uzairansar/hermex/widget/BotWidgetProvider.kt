@@ -144,8 +144,8 @@ class BotWidgetProvider : AppWidgetProvider() {
 
         private fun title(context: Context, slot: BotWidgetSlot, single: Boolean): String = when (slot) {
             is BotWidgetSlot.Bot -> slot.title
-            BotWidgetSlot.Unavailable -> context.localizedString(if (single) "Bot unavailable" else "Unavailable")
-            BotWidgetSlot.Empty -> context.localizedString(if (single) "Choose a bot" else "Add a bot")
+            BotWidgetSlot.Unavailable -> if (single) context.localizedString("Bot unavailable") else context.localizedString("Unavailable")
+            BotWidgetSlot.Empty -> if (single) context.localizedString("Choose a bot") else context.localizedString("Add a bot")
         }
 
         private fun subtitle(context: Context, slot: BotWidgetSlot): String? = when (slot) {

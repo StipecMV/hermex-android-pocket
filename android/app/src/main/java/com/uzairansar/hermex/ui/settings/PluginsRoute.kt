@@ -247,21 +247,22 @@ fun PluginsRoute(
             onDismissRequest = { model.cancelPendingToggle() },
             title = {
                 Text(
-                    localizedString(
-                        if (pending.turningOn) "Turn on %@?" else "Turn off %@?",
-                        pending.plugin.name,
-                    ),
+                    if (pending.turningOn) {
+                        localizedString("Turn on %@?", pending.plugin.name)
+                    } else {
+                        localizedString("Turn off %@?", pending.plugin.name)
+                    },
                 )
             },
             text = { Text(pending.warning.resolved()) },
             confirmButton = {
                 TextButton(onClick = { scope.launch { model.confirmPendingToggle() } }) {
-                    Text(localizedString(if (pending.turningOn) "Turn On" else "Turn Off"))
+                    Text(if (pending.turningOn) localizedString("Turn On") else localizedString("Turn Off"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { model.cancelPendingToggle() }) {
-                    Text(localizedString(if (pending.turningOn) "Keep Off" else "Keep On"))
+                    Text(if (pending.turningOn) localizedString("Keep Off") else localizedString("Keep On"))
                 }
             },
         )
@@ -884,7 +885,7 @@ private fun PluginInstallDialog(
     AlertDialog(
         onDismissRequest = { if (!isInstalling) onDismiss() },
         title = {
-            Text(localizedString(if (entry == null) "Install Plugin" else "Review Install"))
+            Text(if (entry == null) localizedString("Install Plugin") else localizedString("Review Install"))
         },
         text = {
             Column(
@@ -1387,7 +1388,7 @@ private fun PluginSecretField(
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                localizedString(if (isSet) "Set" else "Not set"),
+                if (isSet) localizedString("Set") else localizedString("Not set"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.secondary,
             )
@@ -1402,7 +1403,7 @@ private fun PluginSecretField(
             onValueChange = { value = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text(localizedString(if (isSet) "Replace the key" else "Paste the key")) },
+            placeholder = { Text(if (isSet) localizedString("Replace the key") else localizedString("Paste the key")) },
             visualTransformation = PasswordVisualTransformation(),
             enabled = !isSaving,
         )
@@ -1531,7 +1532,7 @@ private fun PluginUpdateReviewDialog(
         },
         dismissButton = {
             TextButton(onClick = { model.dismissUpdateReview() }) {
-                Text(localizedString(if (acceptTitle == null) "Close" else "Cancel"))
+                Text(if (acceptTitle == null) localizedString("Close") else localizedString("Cancel"))
             }
         },
     )

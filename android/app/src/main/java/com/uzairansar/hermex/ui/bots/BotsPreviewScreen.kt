@@ -955,11 +955,11 @@ private fun BotRoomOrganizeMenu(
 ) {
     DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
         DropdownMenuItem(
-            text = { Text(localizedString(if (pinned) "Unpin" else "Pin")) },
+            text = { Text(if (pinned) localizedString("Unpin") else localizedString("Pin")) },
             onClick = onPinToggle,
         )
         DropdownMenuItem(
-            text = { Text(localizedString(if (hidden) "Unhide" else "Hide")) },
+            text = { Text(if (hidden) localizedString("Unhide") else localizedString("Hide")) },
             onClick = onHideToggle,
         )
     }
@@ -1365,7 +1365,7 @@ private fun BotRowSwipeContainer(
                         )
                     }
                     BotSwipeAction(
-                        label = localizedString(if (bot.hidden) "Unhide" else "Hide"),
+                        label = if (bot.hidden) localizedString("Unhide") else localizedString("Hide"),
                         color = Color(0xFF8E8E93),
                         testTag = "bot_swipe_hide_${bot.id}",
                         onClick = {

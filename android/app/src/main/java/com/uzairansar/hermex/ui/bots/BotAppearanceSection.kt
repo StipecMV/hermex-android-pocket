@@ -107,7 +107,7 @@ internal fun BotAppearanceSection(
         // iOS `photoMenu` on the hero avatar: choose a photo, and remove it while one is set.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HermexPillButton(
-                label = localizedString(if (photoBitmap != null) "Change Photo" else "Choose Photo"),
+                label = if (photoBitmap != null) localizedString("Change Photo") else localizedString("Choose Photo"),
                 onClick = onChoosePhoto,
                 enabled = enabled,
                 modifier = Modifier.testTag("bot_appearance_choose_photo"),

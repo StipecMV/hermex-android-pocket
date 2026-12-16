@@ -1073,7 +1073,7 @@ private fun SupportDetailsDialog(
                     isCopied = true
                 },
             ) {
-                Text(localizedString(if (isCopied) "Copied" else "Copy"))
+                Text(if (isCopied) localizedString("Copied") else localizedString("Copy"))
             }
         },
         dismissButton = {
@@ -2499,7 +2499,7 @@ private fun HeaderEditorDialog(
                     maxLines = 8,
                     label = { Text(localizedString("Name: Value")) },
                     supportingText = {
-                        Text(localizedString(error ?: "One header per line. Origin, Referer, Host, and Content-Length are blocked."))
+                        Text(error?.let { localizedString(it) } ?: "One header per line. Origin, Referer, Host, and Content-Length are blocked.")
                     },
                     isError = error != null,
                     visualTransformation = if (showsHeaders) VisualTransformation.None else PasswordVisualTransformation(),
