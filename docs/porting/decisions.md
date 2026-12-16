@@ -2242,3 +2242,20 @@ normal back navigation.
 **Test.** `ReviewCommentSelectionTest` (9), `SharedDraftPolicyTest` (10), `SourceFileModelTest` (7),
 `ReviewProgressStoreTest` (12). Full suite 2604 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green.
+
+### F8: chat display preferences — thinking/tools three-state, fold finished turns, completion position (issue #371)
+
+iOS `SettingsAppPages.swift:71-105` (v2.2.0) exposes three chat display preferences: "Thinking & Tools" becomes a
+three-state picker (Hidden / Collapsed / Expanded, `chatTranscript.thinkingAndToolCards`, default Collapsed, one-time
+migration from the legacy boolean keys); "Fold Finished Turns" (`chatTranscript.foldsSettledTurns`, default on) turns
+the settled-turn folding from #340 on or off; "Completion Position" (`sessionChat.completionPosition`, Latest /
+Beginning) scrolls once per successful run to the completed reply's top when set to Beginning and the reader stayed
+passive. The port adds `data/preferences/ChatTranscriptDisplayPreferences.kt` (keys, three-state model, legacy
+migration), `ui/chat/ChatCompletionScrollPolicy.kt` (pure policy), extends `ComposerPreferences.kt` and
+`LocalSettingsRepository.kt`, adds the Settings rows in `SettingsRoute.kt`/`SettingsViewModel.kt`, wires `ChatRoute.kt`
+(fold off skips `TranscriptTurnFolding`; completion scroll policy applied) and `HermexApplication.kt` (one-time
+migration on launch), and updates `HermexUiFlowTest`.
+
+**Test.** `ChatDisplaySettingsTest`, `ChatCompletionScrollPolicyTest`, `ComposerPreferencesTest`,
+`TranscriptTurnFoldingTest` (33 tests targeted). Full suite 2614 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.

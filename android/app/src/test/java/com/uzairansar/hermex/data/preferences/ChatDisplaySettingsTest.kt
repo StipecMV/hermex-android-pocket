@@ -1,6 +1,8 @@
 package com.uzairansar.hermex.data.preferences
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -60,5 +62,55 @@ class ChatDisplaySettingsTest {
         assertTrue(mainPage.showInsights)
         assertTrue(mainPage.showActiveProfile)
         assertTrue(mainPage.showProjects)
+    }
+
+    @Test
+    fun thinkingAndToolCardsHasThreeStatesLikeIos() {
+        assertEquals(ThinkingAndToolCards.Collapsed, ThinkingAndToolCards.fromStorageValue(null))
+        assertEquals(ThinkingAndToolCards.Hidden, ThinkingAndToolCards.fromStorageValue("hidden"))
+        assertEquals(ThinkingAndToolCards.Collapsed, ThinkingAndToolCards.fromStorageValue("collapsed"))
+        assertEquals(ThinkingAndToolCards.Expanded, ThinkingAndToolCards.fromStorageValue("expanded"))
+        assertEquals(ThinkingAndToolCards.Collapsed, ThinkingAndToolCards.fromStorageValue("future"))
+        assertEquals("Hidden", ThinkingAndToolCards.Hidden.title)
+        assertEquals("Collapsed", ThinkingAndToolCards.Collapsed.title)
+        assertEquals("Expanded", ThinkingAndToolCards.Expanded.title)
+
+        assertFalse(ThinkingAndToolCards.Hidden.showsCards)
+        assertTrue(ThinkingAndToolCards.Collapsed.showsCards)
+        assertTrue(ThinkingAndToolCards.Expanded.showsCards)
+        assertFalse(ThinkingAndToolCards.Collapsed.startsExpanded)
+        assertTrue(ThinkingAndToolCards.Expanded.startsExpanded)
+
+        val chat = ChatDisplaySettings()
+        assertEquals(ThinkingAndToolCards.Collapsed, chat.thinkingAndToolCards)
+        assertTrue(chat.showThinkingAndToolCards)
+        assertFalse(chat.thinkingCardsStartExpanded)
+        assertFalse(chat.toolCardsStartExpanded)
+        assertTrue(chat.foldsSettledTurns)
+    }
+
+    @Test
+    fun legacyThinkingAndToolTogglesMigrateIntoThePicker() {
+        assertEquals(
+            ThinkingAndToolCards.Hidden,
+            migrateThinkingAndToolCards(null, legacyShowsCards = false, legacyThinkingExpanded = null, legacyToolsExpanded = null).mode,
+        )
+        assertEquals(
+            ThinkingAndToolCards.Expanded,
+            migrateThinkingAndToolCards(null, legacyShowsCards = true, legacyThinkingExpanded = false, legacyToolsExpanded = true).mode,
+        )
+        assertEquals(
+            ThinkingAndToolCards.Collapsed,
+            migrateThinkingAndToolCards(null, legacyShowsCards = true, legacyThinkingExpanded = false, legacyToolsExpanded = false).mode,
+        )
+
+        val absent = migrateThinkingAndToolCards(null, null, null, null)
+        assertNull(absent.mode)
+        assertFalse(absent.clearsLegacyKeys)
+
+        // A present new key wins and the legacy toggles are still cleared.
+        val alreadyPicked = migrateThinkingAndToolCards("expanded", legacyShowsCards = false, null, null)
+        assertNull(alreadyPicked.mode)
+        assertTrue(alreadyPicked.clearsLegacyKeys)
     }
 }

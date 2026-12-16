@@ -29,6 +29,7 @@ import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
 import com.uzairansar.hermex.data.preferences.AppThemeMode
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
+import com.uzairansar.hermex.data.preferences.CompletionPosition
 import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
@@ -36,6 +37,7 @@ import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionIdentitySettings
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
+import com.uzairansar.hermex.data.preferences.ThinkingAndToolCards
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.PanelsRepository
@@ -722,28 +724,16 @@ class SettingsViewModel(
         }
     }
 
-    fun setShowThinkingAndToolCards(enabled: Boolean) {
-        viewModelScope.launch {
-            runSuspendCatching { localSettingsRepository.setShowThinkingAndToolCards(enabled) }
-                .onSuccess { _state.update { it.copy(notice = "Chat display updated.", error = null) } }
-                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update chat display.") } }
-        }
+    fun setThinkingAndToolCards(mode: ThinkingAndToolCards) = updateChatDisplay {
+        localSettingsRepository.setThinkingAndToolCards(mode)
     }
 
-    fun setThinkingCardsStartExpanded(enabled: Boolean) {
-        viewModelScope.launch {
-            runSuspendCatching { localSettingsRepository.setThinkingCardsStartExpanded(enabled) }
-                .onSuccess { _state.update { it.copy(notice = "Chat display updated.", error = null) } }
-                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update chat display.") } }
-        }
+    fun setFoldsSettledTurns(enabled: Boolean) = updateChatDisplay {
+        localSettingsRepository.setFoldsSettledTurns(enabled)
     }
 
-    fun setToolCardsStartExpanded(enabled: Boolean) {
-        viewModelScope.launch {
-            runSuspendCatching { localSettingsRepository.setToolCardsStartExpanded(enabled) }
-                .onSuccess { _state.update { it.copy(notice = "Chat display updated.", error = null) } }
-                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update chat display.") } }
-        }
+    fun setCompletionPosition(position: CompletionPosition) = updateChatDisplay {
+        localSettingsRepository.setCompletionPosition(position)
     }
 
     fun setHidesAttachmentPaths(enabled: Boolean) {
