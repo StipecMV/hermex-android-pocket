@@ -542,6 +542,7 @@ fun HermexApp(
                             sessionId = requireNotNull(entry.arguments?.getString("sessionId")),
                             viewModelKey = "workspace:$activeServerKey:${entry.arguments?.getString("sessionId")}",
                             repository = container.workspaceRepository(server),
+                            localSettingsRepository = container.localSettingsRepository,
                             onBack = { navController.popBackStack() },
                         )
                     }
