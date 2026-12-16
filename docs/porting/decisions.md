@@ -2114,3 +2114,17 @@ API Keys + Plugins, #375 = Connected Apps + Profile serving.
 
 **Test.** `SettingsControllersTest` (11) + `SettingsModelsTest` (15). Full suite 2510 / 0 failures; lint +
 androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: settled-turn folding (issue #340)
+
+iOS `ChatTranscriptView.swift:852-900` with `TranscriptTurnFolds.derive` (v2.2.0) folds a finished turn's thinking,
+tool calls and interim replies behind a single row that shows the turn's duration; tapping the row expands it again.
+The derivation classifies the messages of a turn, the activity anchors that fold, how grouped tool runs count, and
+decodes the duration. The port adds `ui/chat/TranscriptTurnFolding.kt` (pure classifier, `transcriptMessages` builder,
+duration decoding, `derive`; 15 tests in `TranscriptTurnFoldingTest`), the fold row and expand/collapse state in
+`ChatRoute`, turn-outcome tracking in `ChatViewModel`, and the `Dto.kt` fields the derivation reads. Deltas are in
+`android-notes.md` row 55 (no `ClarifyResult.foldedQuestionLines` / separate reasoning-group model — anchors come from
+inline reasoning/tool calls plus `completedToolCallGroups`; content-based steer detection).
+
+**Test.** `TranscriptTurnFoldingTest` (15). Full suite 2525 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.

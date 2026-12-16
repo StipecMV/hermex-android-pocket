@@ -137,6 +137,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1168,19 +1169,100 @@ fun ChatRoute(
             } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome && !showsDelegatedWork) {
                 ChatTranscriptEmptyState()
             } else {
+                val transcriptTurnFolds = remember(
+                    state.messages,
+                    state.messagesOffset,
+                    state.completedToolCallGroups,
+                    state.isStreaming,
+                    state.latestRunOutcome,
+                    chatDisplaySettings.showThinkingAndToolCards,
+                ) {
+                    val offset = state.messagesOffset
+                    val showCards = chatDisplaySettings.showThinkingAndToolCards
+                    val activityAnchorIDs = if (!showCards) {
+                        emptySet()
+                    } else {
+                        buildSet {
+                            state.completedToolCallGroups.forEach { group ->
+                                state.messages.getOrNull(group.afterMessageIndex)?.let { message ->
+                                    add(TranscriptTurnClassifier.anchorID(message, group.afterMessageIndex, offset))
+                                }
+                            }
+                            state.messages.forEachIndexed { index, message ->
+                                if (
+                                    message.role == "assistant" &&
+                                    (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
+                                        message.toolCalls?.isNotEmpty() == true)
+                                ) {
+                                    add(TranscriptTurnClassifier.anchorID(message, index, offset))
+                                }
+                            }
+                        }
+                    }
+                    val streamingAnchorID = if (state.isStreaming) {
+                        state.messages.indexOfLast { it.id == "streaming" }.takeIf { it >= 0 }?.let { index ->
+                            TranscriptTurnClassifier.anchorID(state.messages[index], index, offset)
+                        }
+                    } else {
+                        null
+                    }
+                    val transcriptRows = transcriptMessages(
+                        messages = state.messages,
+                        messageOffset = offset,
+                        preservingEmptyAssistantID = streamingAnchorID,
+                        renderedActivityAnchorIDs = activityAnchorIDs,
+                    )
+                    TranscriptTurnFolds.derive(
+                        transcriptMessages = transcriptRows,
+                        messages = state.messages,
+                        messageOffset = offset,
+                        activityAnchorIDs = activityAnchorIDs,
+                        rendersBubble = { message ->
+                            message.displayText.trim().isNotEmpty() ||
+                                (message.role == "user" && message.attachments?.isNotEmpty() == true)
+                        },
+                        isStreamActive = state.isStreaming,
+                        streamingAssistantMessageID = streamingAnchorID,
+                        latestRunOutcome = state.latestRunOutcome,
+                    )
+                }
                 val renderedMessages = remember(
                     state.messages,
+                    state.messagesOffset,
                     state.completedToolCallGroups,
                     state.compressionReferenceCard,
                     chatDisplaySettings.showThinkingAndToolCards,
+                    transcriptTurnFolds,
+                    state.expandedTurnKeys,
                 ) {
+                    val offset = state.messagesOffset
+                    val showCards = chatDisplaySettings.showThinkingAndToolCards
                     state.messages.mapIndexedNotNull { index, message ->
-                        val hasCompletedToolGroup = chatDisplaySettings.showThinkingAndToolCards &&
+                        val renderID = "transcript:${offset + index}"
+                        val foldState = transcriptTurnFolds.rowState(renderID, state.expandedTurnKeys)
+                        val showsActivity = foldState?.hidesActivity != true
+                        val showsBubble = foldState?.hidesBubble != true
+                        val hasCompletedToolGroup = showCards && showsActivity &&
                             state.completedToolCallGroups.any { it.afterMessageIndex == index }
                         val hasCompressionReference = state.compressionReferenceCard?.afterMessageIndex == index
-                        val shouldRender = message.shouldRenderTranscriptItem(chatDisplaySettings.showThinkingAndToolCards) ||
-                            hasCompletedToolGroup ||
-                            hasCompressionReference
+                        val rendersBubble = showsBubble && (
+                            message.displayText.trim().isNotEmpty() ||
+                                message.attachments?.isNotEmpty() == true
+                            )
+                        val rendersInlineActivity = showCards && showsActivity &&
+                            (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
+                                message.toolCalls?.isNotEmpty() == true)
+                        val shouldRender = if (message.role == "assistant") {
+                            foldState?.fold != null ||
+                                rendersBubble ||
+                                rendersInlineActivity ||
+                                hasCompletedToolGroup ||
+                                hasCompressionReference
+                        } else {
+                            (message.shouldRenderTranscriptItem(showCards) && showsBubble) ||
+                                hasCompletedToolGroup ||
+                                hasCompressionReference
+                        }
                         if (shouldRender) IndexedValue(index, message) else null
                     }
                 }
@@ -1242,6 +1324,13 @@ fun ChatRoute(
                         val index = item.index
                         val message = item.value
                         val visibleText = message.visibleDisplayText(chatDisplaySettings.hidesAttachmentPaths)
+                        val foldState = transcriptTurnFolds.rowState(
+                            renderID = "transcript:${state.messagesOffset + index}",
+                            expandedTurnKeys = state.expandedTurnKeys,
+                        )
+                        val showsActivity = foldState?.hidesActivity != true
+                        val showsBubble = foldState?.hidesBubble != true
+                        val enabledCards = chatDisplaySettings.showThinkingAndToolCards && showsActivity
                         val completedToolGroups = state.completedToolCallGroups.filter { it.afterMessageIndex == index }
                         val actionContext = MessageActionContextResolver.contextFor(
                             message = message,
@@ -1249,7 +1338,14 @@ fun ChatRoute(
                             messagesOffset = state.messagesOffset,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (chatDisplaySettings.showThinkingAndToolCards) {
+                            foldState?.fold?.let { fold ->
+                                TranscriptTurnFoldRowView(
+                                    fold = fold,
+                                    isExpanded = foldState.isExpanded,
+                                    onToggle = { viewModel.toggleTurnFold(fold.turnKey) },
+                                )
+                            }
+                            if (enabledCards) {
                                 completedToolGroups.forEach { group ->
                                     CompletedToolActivityCard(
                                         group = group,
@@ -1257,11 +1353,11 @@ fun ChatRoute(
                                     )
                                 }
                             }
-                            if (message.shouldRenderTranscriptItem(chatDisplaySettings.showThinkingAndToolCards)) {
+                            if (showsBubble && message.shouldRenderTranscriptItem(enabledCards)) {
                                 MessageRow(
                                     message = message,
                                     isStreamingMessage = state.isStreaming && message.id == "streaming",
-                                    showThinkingAndToolCards = chatDisplaySettings.showThinkingAndToolCards,
+                                    showThinkingAndToolCards = enabledCards,
                                     thinkingCardsStartExpanded = chatDisplaySettings.thinkingCardsStartExpanded,
                                     toolCardsStartExpanded = chatDisplaySettings.toolCardsStartExpanded,
                                     hidesAttachmentPaths = chatDisplaySettings.hidesAttachmentPaths,
@@ -6319,6 +6415,59 @@ private fun AssistantTypingIndicator() {
                 }
                 .clip(CircleShape)
                 .background(dotColor),
+        )
+    }
+}
+
+@Composable
+private fun TranscriptTurnFoldRowView(
+    fold: TranscriptTurnFold,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val title = fold.label.elapsed?.let { elapsed ->
+        localizedString(fold.label.titleKey, elapsed)
+    } ?: localizedString(fold.label.titleKey)
+    val stateText = if (isExpanded) localizedString("Expanded") else localizedString("Collapsed")
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("turn_fold_row"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 8.dp)
+                .semantics {
+                    contentDescription = title
+                    stateDescription = stateText
+                },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (isExpanded) "\u2303" else "\u2304",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         )
     }
 }
