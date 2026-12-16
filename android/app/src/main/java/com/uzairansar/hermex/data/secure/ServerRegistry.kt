@@ -51,7 +51,7 @@ data class ServerRegistrySnapshot(
 )
 
 class ServerRegistry(
-    private val secretStore: SecretStore,
+    val secretStore: SecretStore,
 ) {
     private val loadResult = load()
     val loadFailure: Throwable? = loadResult.exceptionOrNull()

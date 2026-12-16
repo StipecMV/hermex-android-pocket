@@ -120,6 +120,7 @@ import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
+import com.uzairansar.hermex.ui.bots.BotConnectionRoute
 import com.uzairansar.hermex.ui.bots.BotModeGate
 import com.uzairansar.hermex.ui.bots.BotModelCatalog
 import com.uzairansar.hermex.ui.bots.BotModelEditor
@@ -292,6 +293,7 @@ fun SessionListRoute(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
     var showsBots by rememberSaveable { mutableStateOf(false) }
+    var showingBotConnection by rememberSaveable { mutableStateOf(false) }
     // The bot whose persona the sheet edits, resolved to the roster row's identity at tap time
     // (iOS `BotProfileEditSelection` keeps the same pair: which bot, on which connection).
     var editingBotSeed by remember { mutableStateOf<BotProfileSeed?>(null) }
@@ -456,7 +458,7 @@ fun SessionListRoute(
     LaunchedEffect(state.botModeEnabled) {
         if (!state.botModeEnabled) showsBots = false
     }
-    BackHandler(enabled = BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
+    BackHandler(enabled = BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots) && !showingBotConnection) {
         showsBots = false
     }
 
@@ -557,7 +559,19 @@ fun SessionListRoute(
             val source = avatarSource ?: return@LaunchedEffect
             avatarStore.refresh(loggedIn.server.toString(), roster, source)
         }
-        BotsPreviewScreen(
+        if (showingBotConnection) {
+            BotConnectionRoute(
+                server = loggedIn.server,
+                authRepository = container.authRepository,
+                isServerSignIn = loggedIn.account.kind == com.uzairansar.hermex.core.model.ServerKind.Dashboard,
+                onDone = { showingBotConnection = false },
+                onSaved = {
+                    // The saved sign-in makes the next roster read connect at once (iOS `inbox.signInSaved()`).
+                    viewModel.refreshBotChats()
+                    viewModel.refreshProfiles()
+                },
+            )
+        } else BotsPreviewScreen(
             bots = roster,
             avatars = rosterAvatars,
             isLoading = state.isLoadingProfiles,
@@ -620,6 +634,7 @@ fun SessionListRoute(
             },
             onDuplicateConfirm = { prefill, title -> confirmBotDuplicate(prefill, title) },
             isDuplicating = isDuplicating,
+            onOpenConnection = { showingBotConnection = true },
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(

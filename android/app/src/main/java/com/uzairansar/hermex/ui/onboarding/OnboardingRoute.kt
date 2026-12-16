@@ -244,6 +244,7 @@ private fun OnboardingRouteContent(
                         onCustomHeadersChange = viewModel::updateCustomHeadersText,
                         onSignInMethodChange = viewModel::updateSignInMethod,
                         onReplaceWebuiServer = { viewModel.connectReplacingWebuiServer(browserPresenter) },
+                        onUseSavedSignIn = viewModel::useSavedSignIn,
                     )
                 }
             }
@@ -809,6 +810,7 @@ private fun OnboardingConnectPage(
     onCustomHeadersChange: (String) -> Unit,
     onSignInMethodChange: (SignInMethod) -> Unit,
     onReplaceWebuiServer: () -> Unit,
+    onUseSavedSignIn: (com.uzairansar.hermex.data.connection.SavedHermesSignIn) -> Unit,
 ) {
     var isShowingAdvanced by rememberSaveable { mutableStateOf(false) }
     var showsCustomHeaders by remember { mutableStateOf(false) }
@@ -867,6 +869,37 @@ private fun OnboardingConnectPage(
                 )
             }
             if (state.showsUsername) {
+                if (state.reusedSignIn != null) {
+                    Text(
+                        localizedStringFormat(
+                            "Filled in from %@’s Hermes connection.",
+                            state.reusedSignIn.serverName,
+                        ),
+                        color = Color.White.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (state.savedSignIns.isNotEmpty()) {
+                    state.savedSignIns.forEach { saved ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !state.isBusy) { onUseSavedSignIn(saved) }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Text(
+                                localizedStringFormat("Use the sign-in saved on %@", saved.serverName),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                localizedString("Fills in the username, password and headers."),
+                                color = Color.White.copy(alpha = 0.55f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
                 OnboardingTextField(
                     label = localizedString("Username"),
                     icon = R.drawable.ic_hermex_user,

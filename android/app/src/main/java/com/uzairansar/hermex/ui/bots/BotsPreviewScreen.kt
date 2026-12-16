@@ -161,6 +161,8 @@ fun BotsPreviewScreen(
     onRoomCreated: (BotGroupRoom) -> Unit = {},
     /** A create attempt's reconcile read: replaces the roster's rooms (iOS `inbox.reconcileRooms`). */
     onRoomsReconciled: (List<BotGroupRoom>) -> Unit = {},
+    /** Opens the "Connect to your dashboard" form (iOS `BotsInboxView`'s setup sheet, #486). */
+    onOpenConnection: () -> Unit = {},
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -214,6 +216,13 @@ fun BotsPreviewScreen(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                )
+                HermexIconButton(
+                    label = localizedString("Bot connection"),
+                    symbol = "⚙",
+                    onClick = onOpenConnection,
+                    modifier = Modifier.testTag("bots_connection"),
+                    tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                 )
                 if (bots.isNotEmpty()) {
                     Text(
