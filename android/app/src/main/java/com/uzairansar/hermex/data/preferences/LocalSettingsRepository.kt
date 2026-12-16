@@ -39,9 +39,10 @@ enum class DictationProviderPreference(val storageValue: String, val settingsDes
 }
 
 data class ChatDisplaySettings(
-    val showThinkingAndToolCards: Boolean = true,
-    val thinkingCardsStartExpanded: Boolean = false,
-    val toolCardsStartExpanded: Boolean = false,
+    /** iOS `ThinkingAndToolCards` (#1254): Hidden / Collapsed / Expanded, stored under the iOS key. */
+    val thinkingAndToolCards: ThinkingAndToolCards = ThinkingAndToolCards.Collapsed,
+    /** iOS `foldsSettledTurnsKey`: settled turns collapse behind one row; on by default. */
+    val foldsSettledTurns: Boolean = true,
     val hidesAttachmentPaths: Boolean = true,
     val showsAssistantTurnTimestamps: Boolean = false,
     val rtlChatLayoutEnabled: Boolean = defaultRtlChatLayoutEnabled(),
@@ -53,7 +54,19 @@ data class ChatDisplaySettings(
     val showsChatGitControls: Boolean = true,
     /** iOS `chat.explainApprovalsInPlainWords`: off until the user opts in. */
     val explainsApprovals: Boolean = false,
-)
+) {
+    /** Whether a chat shows thinking and tool cards at all (iOS `thinkingAndToolCards.showsCards`). */
+    val showThinkingAndToolCards: Boolean
+        get() = thinkingAndToolCards.showsCards
+
+    /** Whether a thinking card starts expanded (iOS `thinkingAndToolCards.startsExpanded`). */
+    val thinkingCardsStartExpanded: Boolean
+        get() = thinkingAndToolCards.startsExpanded
+
+    /** Whether a tool group starts expanded (iOS `thinkingAndToolCards.startsExpanded`). */
+    val toolCardsStartExpanded: Boolean
+        get() = thinkingAndToolCards.startsExpanded
+}
 
 data class SessionRowDisplaySettings(
     val showMessageCount: Boolean = true,
@@ -105,6 +118,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         ComposerPreferences(
             dismissKeyboardAfterSend = preferences[DISMISS_KEYBOARD_AFTER_SEND] ?: false,
             returnSends = preferences[RETURN_SENDS] ?: false,
+            completionPosition = CompletionPosition.fromStorageValue(preferences[COMPLETION_POSITION]),
         )
     }
 
@@ -136,10 +150,16 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
     }
 
     val chatDisplaySettings: Flow<ChatDisplaySettings> = dataStore.data.map { preferences ->
+        val thinkingMigration = migrateThinkingAndToolCards(
+            storedValue = preferences[THINKING_AND_TOOL_CARDS],
+            legacyShowsCards = preferences[LEGACY_SHOW_THINKING_AND_TOOL_CARDS],
+            legacyThinkingExpanded = preferences[LEGACY_THINKING_CARDS_START_EXPANDED],
+            legacyToolsExpanded = preferences[LEGACY_TOOL_CARDS_START_EXPANDED],
+        )
         ChatDisplaySettings(
-            showThinkingAndToolCards = preferences[SHOW_THINKING_AND_TOOL_CARDS] ?: true,
-            thinkingCardsStartExpanded = preferences[THINKING_CARDS_START_EXPANDED] ?: false,
-            toolCardsStartExpanded = preferences[TOOL_CARDS_START_EXPANDED] ?: false,
+            thinkingAndToolCards = thinkingMigration.mode
+                ?: ThinkingAndToolCards.fromStorageValue(preferences[THINKING_AND_TOOL_CARDS]),
+            foldsSettledTurns = preferences[FOLDS_SETTLED_TURNS] ?: true,
             hidesAttachmentPaths = preferences[HIDES_ATTACHMENT_PATHS] ?: true,
             showsAssistantTurnTimestamps = preferences[SHOWS_ASSISTANT_TURN_TIMESTAMPS] ?: false,
             rtlChatLayoutEnabled = preferences[RTL_CHAT_LAYOUT_ENABLED] ?: defaultRtlChatLayoutEnabled(),
@@ -298,6 +318,12 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
 
     suspend fun setReturnSends(enabled: Boolean) = setBoolean(RETURN_SENDS, enabled)
 
+    suspend fun setCompletionPosition(position: CompletionPosition) {
+        dataStore.edit { preferences ->
+            preferences[COMPLETION_POSITION] = position.storageValue
+        }
+    }
+
     fun showClaudeCodeSessions(serverId: String): Flow<Boolean> =
         dataStore.data.map { preferences ->
             preferences[showClaudeCodeSessionsKey(serverId)] ?: true
@@ -312,21 +338,37 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         }
     }
 
-    suspend fun setShowThinkingAndToolCards(enabled: Boolean) {
+    suspend fun setThinkingAndToolCards(mode: ThinkingAndToolCards) {
         dataStore.edit { preferences ->
-            preferences[SHOW_THINKING_AND_TOOL_CARDS] = enabled
+            preferences[THINKING_AND_TOOL_CARDS] = mode.storageValue
         }
     }
 
-    suspend fun setThinkingCardsStartExpanded(enabled: Boolean) {
+    suspend fun setFoldsSettledTurns(enabled: Boolean) {
         dataStore.edit { preferences ->
-            preferences[THINKING_CARDS_START_EXPANDED] = enabled
+            preferences[FOLDS_SETTLED_TURNS] = enabled
         }
     }
 
-    suspend fun setToolCardsStartExpanded(enabled: Boolean) {
+    /**
+     * Runs the one-time Thinking & Tools migration (`ChatTranscriptDisplaySettings
+     * .migrateThinkingAndToolCards`, called at launch): carries the legacy three toggles
+     * into the new picker key and removes them. A no-op once no legacy keys exist.
+     */
+    suspend fun migrateLegacyThinkingAndToolCards() {
         dataStore.edit { preferences ->
-            preferences[TOOL_CARDS_START_EXPANDED] = enabled
+            val migration = migrateThinkingAndToolCards(
+                storedValue = preferences[THINKING_AND_TOOL_CARDS],
+                legacyShowsCards = preferences[LEGACY_SHOW_THINKING_AND_TOOL_CARDS],
+                legacyThinkingExpanded = preferences[LEGACY_THINKING_CARDS_START_EXPANDED],
+                legacyToolsExpanded = preferences[LEGACY_TOOL_CARDS_START_EXPANDED],
+            )
+            migration.mode?.let { preferences[THINKING_AND_TOOL_CARDS] = it.storageValue }
+            if (migration.clearsLegacyKeys) {
+                preferences.remove(LEGACY_SHOW_THINKING_AND_TOOL_CARDS)
+                preferences.remove(LEGACY_THINKING_CARDS_START_EXPANDED)
+                preferences.remove(LEGACY_TOOL_CARDS_START_EXPANDED)
+            }
         }
     }
 
@@ -597,9 +639,14 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         val SESSION_IDENTITY_DISPLAY_NAME = stringPreferencesKey("sessionIdentity.displayName")
         val SESSION_IDENTITY_INITIALS = stringPreferencesKey("sessionIdentity.initials")
         val HEADER_LOGO_COLOR_HEX = stringPreferencesKey("appearance.headerLogoColorHex")
-        val SHOW_THINKING_AND_TOOL_CARDS = booleanPreferencesKey("chatTranscript.showsThinkingAndToolCards")
-        val THINKING_CARDS_START_EXPANDED = booleanPreferencesKey("chatTranscript.thinkingCardsStartExpanded")
-        val TOOL_CARDS_START_EXPANDED = booleanPreferencesKey("chatTranscript.toolCardsStartExpanded")
+        // iOS `ChatTranscriptDisplaySettings` keys (#1254 / SettingsAppPages.swift:72-74).
+        val THINKING_AND_TOOL_CARDS = stringPreferencesKey("chatTranscript.thinkingAndToolCards")
+        val FOLDS_SETTLED_TURNS = booleanPreferencesKey("chatTranscript.foldsSettledTurns")
+        val COMPLETION_POSITION = stringPreferencesKey("sessionChat.completionPosition")
+        // Legacy Thinking & Tools toggles the picker replaced; read only by migration.
+        val LEGACY_SHOW_THINKING_AND_TOOL_CARDS = booleanPreferencesKey("chatTranscript.showsThinkingAndToolCards")
+        val LEGACY_THINKING_CARDS_START_EXPANDED = booleanPreferencesKey("chatTranscript.thinkingCardsStartExpanded")
+        val LEGACY_TOOL_CARDS_START_EXPANDED = booleanPreferencesKey("chatTranscript.toolCardsStartExpanded")
         val HIDES_ATTACHMENT_PATHS = booleanPreferencesKey("chatTranscript.hidesAttachmentPaths")
         val SHOWS_ASSISTANT_TURN_TIMESTAMPS = booleanPreferencesKey("chatTranscript.showsAssistantTurnTimestamps")
         val RTL_CHAT_LAYOUT_ENABLED = booleanPreferencesKey("chatTranscript.rtlChatLayoutEnabled")

@@ -102,6 +102,7 @@ class HermexApplication : Application() {
         AppVisibilityTracker.register(this) { container.onAppBecameActive() }
         installDiagnosticsLog()
         reportPushToken()
+        pushScope.launch { container.localSettingsRepository.migrateLegacyThinkingAndToolCards() }
     }
 
     /**

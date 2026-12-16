@@ -46,6 +46,7 @@ import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
+import com.uzairansar.hermex.data.preferences.ThinkingAndToolCards
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.secure.SecretStore
@@ -1415,9 +1416,7 @@ class HermexUiFlowTest {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val container = AppContainer(application)
         runBlocking {
-            container.localSettingsRepository.setShowThinkingAndToolCards(true)
-            container.localSettingsRepository.setThinkingCardsStartExpanded(true)
-            container.localSettingsRepository.setToolCardsStartExpanded(true)
+            container.localSettingsRepository.setThinkingAndToolCards(ThinkingAndToolCards.Expanded)
             container.localSettingsRepository.setHidesAttachmentPaths(false)
             container.localSettingsRepository.setShowsAssistantTurnTimestamps(true)
             container.localSettingsRepository.setWrapsCodeBlockLines(false)
@@ -1493,9 +1492,7 @@ class HermexUiFlowTest {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val container = AppContainer(application)
         runBlocking {
-            container.localSettingsRepository.setShowThinkingAndToolCards(false)
-            container.localSettingsRepository.setThinkingCardsStartExpanded(true)
-            container.localSettingsRepository.setToolCardsStartExpanded(true)
+            container.localSettingsRepository.setThinkingAndToolCards(ThinkingAndToolCards.Hidden)
         }
 
         composeRule.setContent {
@@ -2237,9 +2234,7 @@ class HermexUiFlowTest {
         runBlocking {
             authRepository.configure(mockServer.url("/").toString(), "")
             container.localSettingsRepository.setStreamingSendBehavior(StreamingSendBehavior.Steer)
-            container.localSettingsRepository.setShowThinkingAndToolCards(true)
-            container.localSettingsRepository.setThinkingCardsStartExpanded(false)
-            container.localSettingsRepository.setToolCardsStartExpanded(false)
+            container.localSettingsRepository.setThinkingAndToolCards(ThinkingAndToolCards.Collapsed)
             container.localSettingsRepository.setShowsAssistantTurnTimestamps(false)
             container.localSettingsRepository.setHidesAttachmentPaths(true)
             container.localSettingsRepository.setRtlChatLayoutEnabled(false)
@@ -2332,9 +2327,9 @@ class HermexUiFlowTest {
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasSemanticsText("CHAT"))
         composeRule.onNodeWithText("CHAT").assertIsDisplayed()
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
-        composeRule.onNodeWithText("Thinking and Tool Cards").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Expand Thinking by Default").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Expand Tools by Default").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Thinking & Tools").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Fold Finished Turns").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Position after response completes").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Streamed Text Animation").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Message Timestamps").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Response Speed").performScrollTo().assertIsDisplayed()

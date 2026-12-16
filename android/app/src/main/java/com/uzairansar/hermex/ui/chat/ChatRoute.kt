@@ -191,6 +191,7 @@ import com.uzairansar.hermex.core.model.UploadResponse
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.core.model.shouldRenderTranscriptItem
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
+import com.uzairansar.hermex.data.preferences.CompletionPosition
 import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
@@ -800,6 +801,21 @@ fun ChatRoute(
     var followsTranscriptBottom by remember(sessionId) { mutableStateOf(true) }
     var transcriptScrollCooldownActive by remember(sessionId) { mutableStateOf(false) }
     var isReadingOlderTranscript by remember(sessionId) { mutableStateOf(false) }
+    // One-shot completion scroll (`ChatCompletionScrollPolicy`, iOS `ChatScrollPolicy.swift:371`):
+    // per run, the reader taking ownership blocks a jump to the completed response's beginning.
+    val completionScrollPolicy = remember(sessionId) { ChatCompletionScrollPolicy() }
+    var completionRunId by remember(sessionId) { mutableStateOf<String?>(null) }
+    var completionRunCounter by remember(sessionId) { mutableIntStateOf(0) }
+    var wasStreamingForCompletion by remember(sessionId) { mutableStateOf(false) }
+    LaunchedEffect(state.isStreaming, sessionId) {
+        if (state.isStreaming && !wasStreamingForCompletion) {
+            completionRunCounter += 1
+            val runId = state.activeStreamId ?: "run-$completionRunCounter"
+            completionRunId = runId
+            completionScrollPolicy.begin(runId, isFollowing = followsTranscriptBottom)
+        }
+        wasStreamingForCompletion = state.isStreaming
+    }
     // iOS `da70c38d` (#1514/#415): a rewrap — rotation, a narrower window, a text-size change —
     // moves every row under the reader. Compose keeps the first visible row's pixel offset; this
     // puts back the same share of the row under the reading line, as iOS does.
@@ -869,6 +885,7 @@ fun ChatRoute(
     LaunchedEffect(isTranscriptDragged) {
         if (isTranscriptDragged) {
             transcriptScrollCooldownActive = true
+            completionScrollPolicy.readerDidInteract()
         } else {
             delay(TRANSCRIPT_USER_SCROLL_COOLDOWN_MILLIS)
             transcriptScrollCooldownActive = false
@@ -926,7 +943,15 @@ fun ChatRoute(
         composerHeightPx,
         statusStackHeightPx,
         transcriptScrollCooldownActive,
+        composerPreferences.completionPosition,
     ) {
+        // iOS `SessionChatPreferences.CompletionPosition.beginning`: a completed response's
+        // own scroll effect takes the viewport to its start instead of the bottom.
+        val pinsCompletionBeginning = !state.isStreaming &&
+            state.error == null &&
+            state.responseCompletionTrigger > 0 &&
+            composerPreferences.completionPosition == CompletionPosition.Beginning
+        if (pinsCompletionBeginning) return@LaunchedEffect
         if (!shouldAutoScrollTranscript(
                 followsBottom = followsTranscriptBottom,
                 isScrollInProgress = transcriptListState.isScrollInProgress,
@@ -1223,55 +1248,61 @@ fun ChatRoute(
                     state.isStreaming,
                     state.latestRunOutcome,
                     chatDisplaySettings.showThinkingAndToolCards,
+                    chatDisplaySettings.foldsSettledTurns,
                 ) {
-                    val offset = state.messagesOffset
-                    val showCards = chatDisplaySettings.showThinkingAndToolCards
-                    val activityAnchorIDs = if (!showCards) {
-                        emptySet()
+                    if (!chatDisplaySettings.foldsSettledTurns) {
+                        // iOS `foldsSettledTurns ? TranscriptTurnFolds.derive(...) : .none`.
+                        TranscriptTurnFolds.none
                     } else {
-                        buildSet {
-                            state.completedToolCallGroups.forEach { group ->
-                                state.messages.getOrNull(group.afterMessageIndex)?.let { message ->
-                                    add(TranscriptTurnClassifier.anchorID(message, group.afterMessageIndex, offset))
+                        val offset = state.messagesOffset
+                        val showCards = chatDisplaySettings.showThinkingAndToolCards
+                        val activityAnchorIDs = if (!showCards) {
+                            emptySet()
+                        } else {
+                            buildSet {
+                                state.completedToolCallGroups.forEach { group ->
+                                    state.messages.getOrNull(group.afterMessageIndex)?.let { message ->
+                                        add(TranscriptTurnClassifier.anchorID(message, group.afterMessageIndex, offset))
+                                    }
                                 }
-                            }
-                            state.messages.forEachIndexed { index, message ->
-                                if (
-                                    message.role == "assistant" &&
-                                    (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
-                                        message.toolCalls?.isNotEmpty() == true)
-                                ) {
-                                    add(TranscriptTurnClassifier.anchorID(message, index, offset))
+                                state.messages.forEachIndexed { index, message ->
+                                    if (
+                                        message.role == "assistant" &&
+                                        (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
+                                            message.toolCalls?.isNotEmpty() == true)
+                                    ) {
+                                        add(TranscriptTurnClassifier.anchorID(message, index, offset))
+                                    }
                                 }
                             }
                         }
-                    }
-                    val streamingAnchorID = if (state.isStreaming) {
-                        state.messages.indexOfLast { it.id == "streaming" }.takeIf { it >= 0 }?.let { index ->
-                            TranscriptTurnClassifier.anchorID(state.messages[index], index, offset)
+                        val streamingAnchorID = if (state.isStreaming) {
+                            state.messages.indexOfLast { it.id == "streaming" }.takeIf { it >= 0 }?.let { index ->
+                                TranscriptTurnClassifier.anchorID(state.messages[index], index, offset)
+                            }
+                        } else {
+                            null
                         }
-                    } else {
-                        null
+                        val transcriptRows = transcriptMessages(
+                            messages = state.messages,
+                            messageOffset = offset,
+                            preservingEmptyAssistantID = streamingAnchorID,
+                            renderedActivityAnchorIDs = activityAnchorIDs,
+                        )
+                        TranscriptTurnFolds.derive(
+                            transcriptMessages = transcriptRows,
+                            messages = state.messages,
+                            messageOffset = offset,
+                            activityAnchorIDs = activityAnchorIDs,
+                            rendersBubble = { message ->
+                                message.displayText.trim().isNotEmpty() ||
+                                    (message.role == "user" && message.attachments?.isNotEmpty() == true)
+                            },
+                            isStreamActive = state.isStreaming,
+                            streamingAssistantMessageID = streamingAnchorID,
+                            latestRunOutcome = state.latestRunOutcome,
+                        )
                     }
-                    val transcriptRows = transcriptMessages(
-                        messages = state.messages,
-                        messageOffset = offset,
-                        preservingEmptyAssistantID = streamingAnchorID,
-                        renderedActivityAnchorIDs = activityAnchorIDs,
-                    )
-                    TranscriptTurnFolds.derive(
-                        transcriptMessages = transcriptRows,
-                        messages = state.messages,
-                        messageOffset = offset,
-                        activityAnchorIDs = activityAnchorIDs,
-                        rendersBubble = { message ->
-                            message.displayText.trim().isNotEmpty() ||
-                                (message.role == "user" && message.attachments?.isNotEmpty() == true)
-                        },
-                        isStreamActive = state.isStreaming,
-                        streamingAssistantMessageID = streamingAnchorID,
-                        latestRunOutcome = state.latestRunOutcome,
-                    )
                 }
                 val renderedMessages = remember(
                     state.messages,
@@ -1312,6 +1343,65 @@ fun ChatRoute(
                         }
                         if (shouldRender) IndexedValue(index, message) else null
                     }
+                }
+                val leadingTranscriptItemCount = (if (state.forkOrigin != null) 1 else 0) +
+                    (if (state.hasOlderMessages) 1 else 0) +
+                    (if (state.compressionReferenceCard != null && state.compressionReferenceCard?.afterMessageIndex == null) 1 else 0)
+                // iOS `ChatView.scrollToHydratedCompletionIfReady`: with "Show beginning of
+                // completed response", once a run completes the viewport moves to the final
+                // reply's top — unless the reader took ownership during the run.
+                LaunchedEffect(
+                    state.responseCompletionTrigger,
+                    state.isStreaming,
+                    state.error,
+                    renderedMessages,
+                    composerPreferences.completionPosition,
+                ) {
+                    if (state.responseCompletionTrigger <= 0 || state.isStreaming || state.error != null) {
+                        return@LaunchedEffect
+                    }
+                    if (composerPreferences.completionPosition != CompletionPosition.Beginning) {
+                        return@LaunchedEffect
+                    }
+                    val runId = completionRunId ?: return@LaunchedEffect
+                    val offset = state.messagesOffset
+                    val bubbleRows = transcriptMessages(
+                        messages = state.messages,
+                        messageOffset = offset,
+                        renderedActivityAnchorIDs = emptySet(),
+                    )
+                    val terminalReplyRenderIDs = TranscriptMessageMetaPolicy.terminalReplyRenderIDs(
+                        transcriptMessages = bubbleRows,
+                        messages = state.messages,
+                        messageOffset = offset,
+                        rendersBubble = { message ->
+                            message.displayText.trim().isNotEmpty() ||
+                                (message.role == "user" && message.attachments?.isNotEmpty() == true)
+                        },
+                        isStreamActive = state.isStreaming,
+                        streamingAssistantMessageID = null,
+                    )
+                    val finalRenderID = ChatCompletionScrollPolicy.finalResponseRenderID(
+                        transcriptMessages = bubbleRows,
+                        terminalReplyRenderIDs = terminalReplyRenderIDs,
+                    ) ?: return@LaunchedEffect
+                    val finalRow = bubbleRows.lastOrNull { it.renderID == finalRenderID }
+                        ?: return@LaunchedEffect
+                    val itemIndex = ChatCompletionScrollPolicy.transcriptItemIndex(
+                        renderedMessageIndices = renderedMessages.map { it.index },
+                        targetMessageIndex = finalRow.loadedIndex,
+                        leadingItemCount = leadingTranscriptItemCount,
+                    ) ?: return@LaunchedEffect
+                    val consumed = completionScrollPolicy.consumeCompletion(
+                        streamID = runId,
+                        enabled = true,
+                        sceneIsActive = true,
+                    )
+                    if (!consumed) return@LaunchedEffect
+                    withFrameNanos { }
+                    followsTranscriptBottom = false
+                    isReadingOlderTranscript = false
+                    transcriptListState.scrollToItem(itemIndex, 0)
                 }
                 val settledPlanAnchorIndex = remember(state.messages, state.settledPlan) {
                     val settled = state.settledPlan ?: return@remember -1

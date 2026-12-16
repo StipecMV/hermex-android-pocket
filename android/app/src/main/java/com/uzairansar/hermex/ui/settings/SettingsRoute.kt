@@ -105,9 +105,11 @@ import com.uzairansar.hermex.data.preferences.displayModelTitle
 import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
 import com.uzairansar.hermex.data.preferences.AppThemeMode
+import com.uzairansar.hermex.data.preferences.CompletionPosition
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
+import com.uzairansar.hermex.data.preferences.ThinkingAndToolCards
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
@@ -506,29 +508,37 @@ fun SettingsRoute(
                         ),
                     )
                     SettingsDivider()
-                    SettingsToggleRow(
-                        label = localizedString("Thinking and Tool Cards"),
+                    // iOS SettingsAppPages.swift:82-105: one three-state picker replaces the
+                    // old cards / expand-thinking / expand-tools toggles (#1254).
+                    SettingsPickerRow(
+                        label = localizedString("Thinking & Tools"),
+                        value = localizedString(state.chatDisplaySettings.thinkingAndToolCards.title),
                         iconRes = com.uzairansar.hermex.R.drawable.ic_lucide_brain,
-                        value = state.chatDisplaySettings.showThinkingAndToolCards,
-                        onValueChange = viewModel::setShowThinkingAndToolCards,
+                        onClick = {
+                            val entries = ThinkingAndToolCards.entries
+                            val nextIndex = (entries.indexOf(state.chatDisplaySettings.thinkingAndToolCards) + 1) % entries.size
+                            viewModel.setThinkingAndToolCards(entries[nextIndex])
+                        },
                     )
                     SettingsDivider()
                     SettingsToggleRow(
-                        label = localizedString("Expand Thinking by Default"),
+                        label = localizedString("Fold Finished Turns"),
                         iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_expand_vertical,
-                        value = state.chatDisplaySettings.thinkingCardsStartExpanded,
-                        enabled = state.chatDisplaySettings.showThinkingAndToolCards,
-                        onValueChange = viewModel::setThinkingCardsStartExpanded,
+                        value = state.chatDisplaySettings.foldsSettledTurns,
+                        onValueChange = viewModel::setFoldsSettledTurns,
                     )
+                    SettingsFootnote(localizedString("Collapses a finished turn behind one row."))
                     SettingsDivider()
-                    SettingsToggleRow(
-                        label = localizedString("Expand Tools by Default"),
-                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_tools_wrench,
-                        value = state.chatDisplaySettings.toolCardsStartExpanded,
-                        enabled = state.chatDisplaySettings.showThinkingAndToolCards,
-                        onValueChange = viewModel::setToolCardsStartExpanded,
+                    SettingsPickerRow(
+                        label = localizedString("Position after response completes"),
+                        value = localizedString(state.composerPreferences.completionPosition.title),
+                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_align_right,
+                        onClick = {
+                            val entries = CompletionPosition.entries
+                            val nextIndex = (entries.indexOf(state.composerPreferences.completionPosition) + 1) % entries.size
+                            viewModel.setCompletionPosition(entries[nextIndex])
+                        },
                     )
-                    SettingsFootnote("Thinking and Tool cards start expanded instead of collapsed. Tapping a card still toggles it.")
                     SettingsDivider()
                     SettingsToggleRow(
                         label = localizedString("Streamed Text Animation"),
