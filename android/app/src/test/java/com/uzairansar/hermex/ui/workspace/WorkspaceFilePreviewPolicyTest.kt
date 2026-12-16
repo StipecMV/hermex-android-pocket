@@ -24,17 +24,65 @@ class WorkspaceFilePreviewPolicyTest {
 
     @Test
     fun classifiesKnownUnsupportedBinariesLikeIosPreview() {
-        assertTrue(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("/repo/report.pdf"))
         assertTrue(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("archive.zip"))
-        assertTrue(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("diagram.svg"))
+        assertTrue(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("/repo/data.sqlite"))
+        assertFalse(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("/repo/report.pdf"))
+        assertFalse(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("diagram.svg"))
         assertFalse(WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary("README.md"))
+    }
+
+    @Test
+    fun resolvesPreviewKindsLikeIosBinaryFilePreview() {
+        // iOS BinaryFilePreview.quickLookExtensions, split into the kinds Android can draw natively.
+        assertEquals(WorkspacePreviewKind.Pdf, WorkspaceFilePreviewPolicy.previewKind("/repo/report.PDF"))
+        listOf("voice.mp3", "voice.m4a", "track.flac", "clip.wav", "clip.aiff").forEach {
+            assertEquals(it, WorkspacePreviewKind.Audio, WorkspaceFilePreviewPolicy.previewKind(it))
+        }
+        listOf("clip.mp4", "clip.mov", "clip.avi").forEach {
+            assertEquals(it, WorkspacePreviewKind.Video, WorkspaceFilePreviewPolicy.previewKind(it))
+        }
+        // Quick Look-only documents: downloaded for export, shown as No Preview on Android.
+        listOf(
+            "notes.docx", "notes.docx", "deck.key", "sheet.numbers", "doc.pages",
+            "deck.ppt", "deck.pptx", "memo.rtf", "diagram.svg", "model.usdz",
+            "sheet.xls", "sheet.xlsx",
+        ).forEach {
+            assertEquals(it, WorkspacePreviewKind.DownloadOnly, WorkspaceFilePreviewPolicy.previewKind(it))
+        }
+        // iOS BinaryFilePreview.unavailableExtensions: never downloaded.
+        listOf("archive.zip", "archive.tar.gz", "app.exe", "lib.so.a", "data.sqlite", "pkg.dmg").forEach {
+            assertEquals(it, WorkspacePreviewKind.Unavailable, WorkspaceFilePreviewPolicy.previewKind(it))
+        }
+        assertEquals(WorkspacePreviewKind.Image, WorkspaceFilePreviewPolicy.previewKind("photo.png"))
+        assertEquals(WorkspacePreviewKind.Text, WorkspaceFilePreviewPolicy.previewKind("README.md"))
+        assertEquals(WorkspacePreviewKind.Text, WorkspaceFilePreviewPolicy.previewKind("notes.txt"))
+    }
+
+    @Test
+    fun officeDocumentsAreDownloadedForExportLikeIosQuickLookFallback() {
+        assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("report.pdf"))
+        assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("notes.docx"))
+        assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("voice.mp3"))
+        assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("clip.mp4"))
+        assertFalse(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("archive.zip"))
+        assertFalse(WorkspaceFilePreviewPolicy.loadsTextPreview("report.pdf"))
+        assertFalse(WorkspaceFilePreviewPolicy.loadsTextPreview("notes.docx"))
+        assertTrue(WorkspaceFilePreviewPolicy.loadsTextPreview("README.md"))
+    }
+
+    @Test
+    fun quickLookDownloadCapMatchesTheIos25MegabyteLimit() {
+        assertEquals(25L * 1024L * 1024L, WorkspaceFilePreviewPolicy.QUICK_LOOK_MAX_BYTES)
+        assertFalse(WorkspaceFilePreviewPolicy.exceedsPreviewLimit(null))
+        assertFalse(WorkspaceFilePreviewPolicy.exceedsPreviewLimit(WorkspaceFilePreviewPolicy.QUICK_LOOK_MAX_BYTES))
+        assertTrue(WorkspaceFilePreviewPolicy.exceedsPreviewLimit(WorkspaceFilePreviewPolicy.QUICK_LOOK_MAX_BYTES + 1))
     }
 
     @Test
     fun onlyLoadsRawBytesForRenderableBinaryPreviews() {
         assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("image.png"))
         assertFalse(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("archive.zip"))
-        assertFalse(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("report.pdf"))
+        assertTrue(WorkspaceFilePreviewPolicy.shouldLoadRawPreview("report.pdf"))
     }
 
     @Test
@@ -42,6 +90,12 @@ class WorkspaceFilePreviewPolicyTest {
         assertEquals("text/plain", WorkspaceFilePreviewPolicy.mimeType("README.md", isText = true))
         assertEquals("image/png", WorkspaceFilePreviewPolicy.mimeType("image.png"))
         assertEquals("application/pdf", WorkspaceFilePreviewPolicy.mimeType("report.pdf"))
+        assertEquals("audio/mpeg", WorkspaceFilePreviewPolicy.mimeType("voice.mp3"))
+        assertEquals("video/mp4", WorkspaceFilePreviewPolicy.mimeType("clip.mp4"))
+        assertEquals(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            WorkspaceFilePreviewPolicy.mimeType("notes.docx"),
+        )
         assertEquals("application/octet-stream", WorkspaceFilePreviewPolicy.mimeType("unknown.custom"))
     }
 

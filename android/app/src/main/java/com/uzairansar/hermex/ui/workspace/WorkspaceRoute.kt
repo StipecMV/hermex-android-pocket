@@ -649,10 +649,60 @@ private fun FilePreview(
                     metadata = metadata,
                 )
             }
+        } else if (binaryPreview?.kind == WorkspacePreviewKind.Pdf && binaryPreview.bytes != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermexGlass(shape = HermexCardShape, castsShadow = false)
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                WorkspacePdfPreview(
+                    bytes = binaryPreview.bytes,
+                    path = binaryPreview.path,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else if (binaryPreview?.kind == WorkspacePreviewKind.Audio && binaryPreview.bytes != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermexGlass(shape = HermexCardShape, castsShadow = false)
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                WorkspaceAudioPreview(
+                    bytes = binaryPreview.bytes,
+                    path = binaryPreview.path,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else if (binaryPreview?.kind == WorkspacePreviewKind.Video && binaryPreview.bytes != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                WorkspaceVideoPreview(
+                    bytes = binaryPreview.bytes,
+                    path = binaryPreview.path,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
         } else if (binaryPreview != null) {
             FileUnavailablePreview(
                 title = "No Preview",
-                message = "Preview is not available for this file type.",
+                message = if (binaryPreview.tooLarge) {
+                    "This file is too large to preview on this device (25 MB maximum)."
+                } else {
+                    "Preview is not available for this file type."
+                },
                 path = displayPath,
                 metadata = metadata,
             )

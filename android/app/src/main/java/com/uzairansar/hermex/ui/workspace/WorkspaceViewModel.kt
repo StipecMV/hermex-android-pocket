@@ -36,6 +36,9 @@ data class BinaryPreview(
     val bytes: ByteArray?,
     val isImage: Boolean,
     val mimeType: String,
+    val kind: WorkspacePreviewKind = WorkspacePreviewKind.Unavailable,
+    /** iOS `loadQuickLook` too-large state: known size over the 25 MiB cap, not downloaded. */
+    val tooLarge: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -43,6 +46,8 @@ data class BinaryPreview(
         return path == other.path &&
             isImage == other.isImage &&
             mimeType == other.mimeType &&
+            kind == other.kind &&
+            tooLarge == other.tooLarge &&
             when {
                 bytes == null -> other.bytes == null
                 other.bytes == null -> false
@@ -55,6 +60,8 @@ data class BinaryPreview(
         result = 31 * result + (bytes?.contentHashCode() ?: 0)
         result = 31 * result + isImage.hashCode()
         result = 31 * result + mimeType.hashCode()
+        result = 31 * result + kind.hashCode()
+        result = 31 * result + tooLarge.hashCode()
         return result
     }
 }
@@ -131,7 +138,7 @@ class WorkspaceViewModel(
         if (isDirectory) {
             loadPath(path)
         } else {
-            preview(path)
+            preview(path, entry.size)
         }
     }
 
@@ -176,12 +183,14 @@ class WorkspaceViewModel(
         _state.update { it.copy(preview = null, binaryPreview = null, isPreviewLoading = false) }
     }
 
-    private fun preview(path: String) {
+    private fun preview(path: String, knownSizeBytes: Long? = null) {
         previewJob?.cancel()
         val generation = ++previewGeneration
         previewJob = viewModelScope.launch {
             _state.update { it.copy(isPreviewLoading = true, error = null, preview = null, binaryPreview = null) }
-            if (WorkspaceFilePreviewPolicy.isKnownUnsupportedBinary(path)) {
+            val kind = WorkspaceFilePreviewPolicy.previewKind(path)
+            if (kind == WorkspacePreviewKind.Unavailable) {
+                // iOS BinaryFilePreview.unavailable: never downloaded to preview.
                 if (generation != previewGeneration) return@launch
                 _state.update {
                     it.copy(
@@ -190,14 +199,33 @@ class WorkspaceViewModel(
                             bytes = null,
                             isImage = false,
                             mimeType = WorkspaceFilePreviewPolicy.mimeType(path),
+                            kind = kind,
                         ),
                         isPreviewLoading = false,
                     )
                 }
                 return@launch
             }
-            if (WorkspaceFilePreviewPolicy.shouldLoadRawPreview(path)) {
-                loadBinaryPreview(path)
+            if (kind != WorkspacePreviewKind.Text) {
+                if (WorkspaceFilePreviewPolicy.exceedsPreviewLimit(knownSizeBytes)) {
+                    // iOS loadQuickLook: a knownSize over the 25 MB cap skips the download.
+                    if (generation != previewGeneration) return@launch
+                    _state.update {
+                        it.copy(
+                            binaryPreview = BinaryPreview(
+                                path = path,
+                                bytes = null,
+                                isImage = false,
+                                mimeType = WorkspaceFilePreviewPolicy.mimeType(path),
+                                kind = kind,
+                                tooLarge = true,
+                            ),
+                            isPreviewLoading = false,
+                        )
+                    }
+                    return@launch
+                }
+                loadBinaryPreview(path, kind, generation)
                 return@launch
             }
             runSuspendCatching { repository.file(sessionId, path) }
@@ -213,6 +241,7 @@ class WorkspaceViewModel(
                                     bytes = null,
                                     isImage = false,
                                     mimeType = WorkspaceFilePreviewPolicy.mimeType(path),
+                                    kind = WorkspacePreviewKind.Unavailable,
                                 ),
                                 isPreviewLoading = false,
                             )
@@ -222,16 +251,16 @@ class WorkspaceViewModel(
                 .onFailure { error ->
                     if (error is CancellationException) return@onFailure
                     if (generation != previewGeneration) return@onFailure
-                    if (WorkspaceFilePreviewPolicy.isRasterImage(path)) {
-                        loadBinaryPreview(path, generation)
-                    } else {
-                        _state.update { it.copy(isPreviewLoading = false, error = error.message ?: "Could not open file.") }
-                    }
+                    _state.update { it.copy(isPreviewLoading = false, error = error.message ?: "Could not open file.") }
                 }
         }
     }
 
-    private suspend fun loadBinaryPreview(path: String, generation: Long = previewGeneration) {
+    private suspend fun loadBinaryPreview(
+        path: String,
+        kind: WorkspacePreviewKind = WorkspaceFilePreviewPolicy.previewKind(path),
+        generation: Long = previewGeneration,
+    ) {
         runSuspendCatching { repository.rawFile(sessionId, path) }
             .onSuccess { bytes ->
                 if (generation != previewGeneration) return@onSuccess
@@ -240,8 +269,9 @@ class WorkspaceViewModel(
                         binaryPreview = BinaryPreview(
                             path = path,
                             bytes = bytes,
-                            isImage = WorkspaceFilePreviewPolicy.isRasterImage(path),
+                            isImage = kind == WorkspacePreviewKind.Image,
                             mimeType = WorkspaceFilePreviewPolicy.mimeType(path),
+                            kind = kind,
                         ),
                         isPreviewLoading = false,
                     )
