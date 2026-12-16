@@ -75,6 +75,9 @@ data class GitUiState(
     val pullRequest: GitPullRequest? = null,
     /** The branch [pullRequest] was read on; a switch drops the link at once (iOS parity). */
     val pullRequestBranch: String? = null,
+    /** Per-file folds and viewed marks for the open review (iOS `ReviewDiffProgress`). */
+    val collapsedFileIds: Set<String> = emptySet(),
+    val viewedFileIds: Set<String> = emptySet(),
 ) {
     /** The current branch's pull request; nil when read on another branch (iOS `pullRequest`). */
     val visiblePullRequest: GitPullRequest?
@@ -86,7 +89,15 @@ class GitViewModel(
     private val repository: GitRepository,
     private val savedStateHandle: SavedStateHandle? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val reviewProgressStore: ReviewProgressStore = ReviewProgressStore(),
 ) : ViewModel() {
+    private val reviewScope: String =
+        progressScope(gitReviewScope(sessionId), GitReviewScope.Uncommitted)
+    private var review: ReviewDiffProgress? = null
+    /** The latest loaded diff per file; cleared by a refresh, as iOS reloads every diff then. */
+    private val loadedDiffs = mutableMapOf<String, GitDiffResponse>()
+    private val failedDiffs = mutableMapOf<String, String>()
+    private val loadedPatches = mutableMapOf<String, Int>()
     private val _state = MutableStateFlow(
         GitUiState(
             newBranchName = savedStateHandle?.get<String>(SAVED_NEW_BRANCH_NAME)
@@ -155,9 +166,25 @@ class GitViewModel(
                         )
                     }
                     if (status.error == null) {
+                        // A complete status read forgets the files it no longer lists (iOS
+                        // `GitWorkspaceViewModel.loadStatus` -> `ReviewProgressStore.prune`).
+                        reviewProgressStore.prune(status, reviewScope)
+                    }
+                    loadedDiffs.clear()
+                    failedDiffs.clear()
+                    loadedPatches.clear()
+                    val review = ReviewDiffProgress(
+                        files = files,
+                        initialFileId = null,
+                        store = reviewProgressStore,
+                        scope = reviewScope,
+                    )
+                    this@GitViewModel.review = review
+                    publishReview()
+                    if (status.error == null) {
                         previousSelection.first
                             ?.let { path -> files.firstOrNull { it.serverPath() == path } }
-                            ?.let(::selectFile)
+                            ?.let { file -> loadDiff(file, file.defaultDiffKind(), reveal = false) }
                     }
                     // A branch switch can change the PR; the first load reads it (iOS force after switch).
                     val branchChanged = _state.value.pullRequestBranch != null && _state.value.pullRequestBranch != current
@@ -232,16 +259,69 @@ class GitViewModel(
         _state.update { it.copy(newBranchName = boundedValue, error = null) }
     }
 
-    fun selectFile(file: GitFileChange, kind: String = if (file.staged == true) "staged" else "unstaged") {
-        val path = file.serverPath() ?: return
+    fun selectFile(file: GitFileChange, kind: String = file.defaultDiffKind()) {
+        loadDiff(file, kind, reveal = true)
+    }
+
+    /** Folds or unfolds one file as the user's own choice (iOS `ReviewDiffProgress.toggleFile`). */
+    fun toggleFileCollapsed(fileId: String) {
+        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        val review = review ?: return
+        review.toggleFile(fileId)
+        publishReview()
+    }
+
+    /**
+     * Marks one file viewed or clears the mark (iOS `ReviewDiffProgress.toggleViewed`): marking a
+     * file viewed also folds it; un-viewing leaves it folded.
+     */
+    fun toggleFileViewed(fileId: String) {
+        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        val review = review ?: return
+        review.toggleViewed(fileId)
+        publishReview()
+    }
+
+    /** Opens a file the user chose, settling its fold so no default refolds it. */
+    fun revealFile(fileId: String) {
+        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        val review = review ?: return
+        review.reveal(fileId)
+        publishReview()
+    }
+
+    private fun loadDiff(file: GitFileChange, kind: String, reveal: Boolean) {
+        val path = file.reviewFileId() ?: return
+        if (reveal) {
+            review?.reveal(path)
+            publishReview()
+        }
         diffJob?.cancel()
         diffJob = viewModelScope.launch {
             _state.update { it.copy(selectedPath = path, selectedKind = kind, diff = null, error = null) }
             runSuspendCatching { repository.diff(sessionId, path, kind) }
                 .onSuccess { diff ->
+                    if (_state.value.selectedPath != path || _state.value.selectedKind != kind) return@onSuccess
+                    val diffError = diff.error
+                    if (diffError == null) {
+                        loadedDiffs[path] = diff
+                        failedDiffs.remove(path)
+                    } else {
+                        failedDiffs[path] = diffError
+                        loadedDiffs.remove(path)
+                    }
+                    val patch = ReviewDiffProgress.patchFor(file, reviewFileState(path))
+                    if (patch != null) loadedPatches[path] = patch else loadedPatches.remove(path)
+                    review?.apply(reviewStates(), loadedPatches)
+                    val currentReview = review
                     _state.update {
                         if (it.selectedPath == path && it.selectedKind == kind) {
-                            it.copy(diff = diff, error = diff.error)
+                            it.copy(
+                                diff = diff,
+                                error = diffError,
+                                collapsedFileIds = currentReview?.collapsedFileIDs ?: it.collapsedFileIds,
+                                viewedFileIds = currentReview?.viewedFileIDs ?: it.viewedFileIds,
+                            )
                         } else {
                             it
                         }
@@ -249,6 +329,12 @@ class GitViewModel(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) return@onFailure
+                    if (_state.value.selectedPath != path || _state.value.selectedKind != kind) return@onFailure
+                    failedDiffs[path] = error.friendlyGitMessage("Could not load diff.")
+                    loadedDiffs.remove(path)
+                    loadedPatches.remove(path)
+                    review?.apply(reviewStates(), loadedPatches)
+                    publishReview()
                     _state.update {
                         if (it.selectedPath == path && it.selectedKind == kind) {
                             it.copy(error = error.friendlyGitMessage("Could not load diff."))
@@ -259,6 +345,26 @@ class GitViewModel(
                 }
         }
     }
+
+    private fun publishReview() {
+        val review = review ?: return
+        _state.update {
+            it.copy(
+                collapsedFileIds = review.collapsedFileIDs,
+                viewedFileIds = review.viewedFileIDs,
+            )
+        }
+    }
+
+    private fun reviewFileState(fileId: String): ReviewDiffFileState =
+        loadedDiffs[fileId]?.let { ReviewDiffFileState.Loaded(it) }
+            ?: failedDiffs[fileId]?.let { ReviewDiffFileState.Failed(it) }
+            ?: ReviewDiffFileState.Loading
+
+    private fun reviewStates(): Map<String, ReviewDiffFileState> =
+        _state.value.files.mapNotNull { file ->
+            file.reviewFileId()?.let { id -> id to reviewFileState(id) }
+        }.toMap()
 
     fun togglePathSelection(file: GitFileChange) {
         val path = file.serverPath() ?: return
@@ -701,10 +807,9 @@ private fun Throwable.friendlyGitMessage(fallback: String): String {
     return message ?: fallback
 }
 
-private fun GitFileChange.serverPath(): String? =
-    (path ?: workspacePath)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
+private fun GitFileChange.serverPath(): String? = reviewFileId()
+
+private fun GitFileChange.defaultDiffKind(): String = reviewDiffKind()
 
 private fun GitFileChange.discardMayDeleteFile(): Boolean {
     val statusText = status.orEmpty()

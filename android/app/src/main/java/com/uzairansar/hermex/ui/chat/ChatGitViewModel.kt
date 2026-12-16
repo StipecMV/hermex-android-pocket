@@ -8,7 +8,11 @@ import com.uzairansar.hermex.core.model.GitFileChange
 import com.uzairansar.hermex.core.model.GitMutationResponse
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.data.repository.GitRepository
+import com.uzairansar.hermex.ui.git.GitReviewScope
+import com.uzairansar.hermex.ui.git.ReviewProgressStore
 import com.uzairansar.hermex.ui.git.failureMessage
+import com.uzairansar.hermex.ui.git.gitReviewScope
+import com.uzairansar.hermex.ui.git.progressScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -52,7 +56,10 @@ data class ChatGitUiState(
 class ChatGitViewModel(
     private val sessionId: String,
     private val repository: GitRepository,
+    private val reviewProgressStore: ReviewProgressStore? = null,
 ) : ViewModel() {
+    private val reviewScope: String =
+        progressScope(gitReviewScope(sessionId), GitReviewScope.Uncommitted)
     private val _state = MutableStateFlow(ChatGitUiState(isLoading = true))
     val state: StateFlow<ChatGitUiState> = _state
     private var refreshJob: Job? = null
@@ -78,6 +85,11 @@ class ChatGitViewModel(
                     if (generation != refreshGeneration) return@onSuccess
                     val files = status.files.orEmpty()
                     val hasRepository = status.isGit != false && (status.isGit == true || status.error == null)
+                    if (status.error == null) {
+                        // A complete status read forgets files no longer listed (iOS
+                        // `GitWorkspaceViewModel.loadStatus` -> `ReviewProgressStore.prune`).
+                        reviewProgressStore?.prune(status, reviewScope)
+                    }
                     _state.update {
                         it.copy(
                             hasRepository = hasRepository,

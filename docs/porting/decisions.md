@@ -1941,3 +1941,22 @@ Deltas are in `android-notes.md` row 45.
 **Test.** `NotificationOfferTest` (8), `AndroidNotificationPermissionPolicyTest` (4), `SettingsAddServerRouteTest` (3):
 15/15. Full suite 2409 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
 green.
+
+### F8: per-file viewed marks and collapse persistence for git review (issue #355)
+
+iOS `ReviewProgressStore.swift` keeps a review's progress as scope → file → `FileProgress(isCollapsed, viewedPatch)`:
+a collapsed file stays collapsed across reopening, "Mark as viewed" records the patch fingerprint of the loaded
+diff and shows again only while that patch is unchanged (a mismatch clears the mark and opens the file), diff files
+default folded for lockfiles, generated files and files over 400 lines, and pruning happens on complete status
+reads; the scope key is `webui|sessionId`, `branch` or `since` depending on the git scope. Android's review had
+neither viewed marks nor persisted folds. The port adds `ui/git/ReviewProgressStore.kt` (scope/file/progress model,
+`ReviewDiffProgress` toggle/reveal/toggleViewed/apply, prune rules) with `ReviewProgressStoreTest` (12) and
+`GitViewModelReviewProgressTest` (3), wires collapse and Mark as viewed into `GitViewModel`/`GitRoute` through the
+app-container instance in `HermexApplication`, threads the store through `HermexApp`, and has
+`ChatGitViewModel`/`ChatRoute` prune the shared store on a complete status read. Deltas are in `android-notes.md`
+row 46 (production scope `webui|sessionId` until #357 wires `branch`/`since`; the store is app-container scoped —
+process lifetime, keyed by session scope — rather than strictly per ChatView).
+
+**Test.** New: `ReviewProgressStoreTest` (12), `GitViewModelReviewProgressTest` (3); existing `GitViewModelPullRequestTest`
+(7) and `ReviewWordDiffTest` (7) still green. Full suite 2424 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.
