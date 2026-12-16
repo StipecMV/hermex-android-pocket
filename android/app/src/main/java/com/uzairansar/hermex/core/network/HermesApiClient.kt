@@ -805,6 +805,105 @@ class HermesApiClient(
         return runCatching { json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
     }
 
+    /**
+     * `GET /api/env?profile=` (iOS `HermesREST.environment`): one Profile's `.env` variables as the
+     * host lists them, set or not. A key's value is never returned, only the host's mask.
+     */
+    suspend fun hermesEnvironment(profile: String): JsonObject =
+        hermesSettingsObject(ENVIRONMENT_PATH, "GET", query = listOf("profile" to profile))
+
+    /** `PUT /api/env` `{key, value, profile}` (iOS `HermesREST.setEnvironment`). */
+    suspend fun setHermesEnvironment(key: String, value: String, profile: String) {
+        val body = buildJsonObject {
+            put("key", key)
+            put("value", value)
+            if (profile.isNotEmpty()) put("profile", profile)
+        }
+        hermesSettingsData(ENVIRONMENT_PATH, "PUT", body = body)
+    }
+
+    /** `DELETE /api/env` `{key, profile}` (iOS `HermesREST.removeEnvironment`). */
+    suspend fun removeHermesEnvironment(key: String, profile: String) {
+        val body = buildJsonObject {
+            put("key", key)
+            put("profile", profile)
+        }
+        hermesSettingsData(ENVIRONMENT_PATH, "DELETE", body = body)
+    }
+
+    /** `GET /api/dashboard/plugins/catalog` (iOS `HermesREST.pluginCatalog`): the host's catalog. */
+    suspend fun pluginCatalog(): JsonObject = hermesSettingsObject(PLUGIN_CATALOG_PATH, "GET")
+
+    /** `GET /api/messaging/platforms?profile=` (iOS `HermesREST.messagingPlatforms`). */
+    suspend fun messagingPlatforms(profile: String): JsonObject =
+        hermesSettingsObject(MESSAGING_PLATFORMS_PATH, "GET", query = listOf("profile" to profile))
+
+    /** `GET /api/memory?profile=` (iOS `HermesREST.memoryStatus`): its `active` names the provider. */
+    suspend fun memoryStatus(profile: String): JsonObject =
+        hermesSettingsObject(MEMORY_STATUS_PATH, "GET", query = listOf("profile" to profile))
+
+    /** `POST /api/gateway/restart?profile=` `{}` (iOS `HermesREST.restartGateway`). */
+    suspend fun restartGateway(profile: String? = null) {
+        hermesSettingsData(
+            GATEWAY_RESTART_PATH,
+            "POST",
+            query = listOf("profile" to profile),
+            body = JsonObject(emptyMap()),
+        )
+    }
+
+    /** `GET /api/gateway/migrate/plan` (iOS `HermesREST.migrationPlan`). */
+    suspend fun gatewayMigrationPlan(): JsonObject = hermesSettingsObject(GATEWAY_MIGRATE_PLAN_PATH, "GET")
+
+    /** `POST /api/gateway/migrate` with no body (iOS `HermesREST.migrateGateway`). */
+    suspend fun migrateGateway() {
+        hermesSettingsData(GATEWAY_MIGRATE_PATH, "POST")
+    }
+
+    /**
+     * The signed-in `GET /api/status` body as JSON (iOS `HermesProfileServing.read(on:)`), null when
+     * the host refused it. A Webapp's status names `multiplex_standalone_reason`; a dashboard's
+     * omits it and serves every Profile itself.
+     */
+    suspend fun signedInStatus(): JsonObject? {
+        val reply = hostStatus()
+        if (reply.statusCode !in 200..299) return null
+        return runCatching { json.parseToJsonElement(reply.body) as? JsonObject }.getOrNull()
+    }
+
+    /** One settings-page REST call whose body is JSON; a body-less POST or DELETE sends no body. */
+    private suspend fun hermesSettingsData(
+        path: String,
+        method: String,
+        query: List<Pair<String, String?>> = emptyList(),
+        body: JsonObject? = null,
+    ): ByteArray {
+        val requestBody = when {
+            body != null -> json.encodeToString(JsonObject.serializer(), body).toRequestBody(jsonMediaType)
+            method == "POST" || method == "DELETE" -> ByteArray(0).toRequestBody(null)
+            else -> null
+        }
+        val request = Request.Builder()
+            .url(pathUrl(path, query))
+            .method(method, requestBody)
+            .header("Accept", "application/json")
+            .build()
+        return executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+    }
+
+    private suspend fun hermesSettingsObject(
+        path: String,
+        method: String,
+        query: List<Pair<String, String?>> = emptyList(),
+        body: JsonObject? = null,
+    ): JsonObject {
+        val text = hermesSettingsData(path, method, query, body).decodeToString()
+        if (text.isEmpty()) return JsonObject(emptyMap())
+        val parsed = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected a JSON object from $path."))
+        return parsed
+    }
+
     private suspend inline fun <reified Response : Any> get(endpoint: Endpoint): Response =
         request<Response>(endpoint, "GET", encodedBody = null)
 
@@ -1055,6 +1154,19 @@ class HermesApiClient(
 
         /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
         private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
+
+        /**
+         * The settings pages' REST routes (#374/#375), built in iOS `HermesREST.swift` rather than
+         * `Endpoints.swift`. They stay constants so `ci/endpoint_parity.py`'s path-set equality
+         * holds: an [Endpoint] entry for any of them fails the gate.
+         */
+        private const val ENVIRONMENT_PATH = "/api/env"
+        private const val PLUGIN_CATALOG_PATH = "/api/dashboard/plugins/catalog"
+        private const val MESSAGING_PLATFORMS_PATH = "/api/messaging/platforms"
+        private const val MEMORY_STATUS_PATH = "/api/memory"
+        private const val GATEWAY_RESTART_PATH = "/api/gateway/restart"
+        private const val GATEWAY_MIGRATE_PLAN_PATH = "/api/gateway/migrate/plan"
+        private const val GATEWAY_MIGRATE_PATH = "/api/gateway/migrate"
 
         /** `HermesREST.sessionSearchLimit`: the page size iOS searches every Profile at. */
         private const val HERMES_SESSION_SEARCH_LIMIT = 50

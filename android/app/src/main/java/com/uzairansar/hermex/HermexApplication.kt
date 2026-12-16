@@ -34,6 +34,8 @@ import com.uzairansar.hermex.data.screen.ScreenHoldStore
 import com.uzairansar.hermex.data.screen.ScreenHostCalls
 import com.uzairansar.hermex.data.screen.ScreenHostClient
 import com.uzairansar.hermex.data.screen.ScreenHolds
+import com.uzairansar.hermex.data.settings.HermesHostRpc
+import com.uzairansar.hermex.data.settings.HermesSocketHostRpc
 import com.uzairansar.hermex.data.secure.AndroidSecretStore
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
@@ -362,6 +364,28 @@ class AppContainer(private val application: Application) {
     }
 
     fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
+
+    /**
+     * The dashboard-only Settings pages' clients (#374/#375), on the active server's own sign-in
+     * and host socket. Each opens its own socket per call, as iOS `BotClient` does.
+     */
+    private fun settingsRpc(baseUrl: HttpUrl): HermesHostRpc =
+        HermesSocketHostRpc({ hostSocketTransport(apiClient(baseUrl), baseUrl) })
+
+    fun environmentClient(baseUrl: HttpUrl): com.uzairansar.hermex.data.settings.HermesEnvironmentClient =
+        com.uzairansar.hermex.data.settings.HermesEnvironmentClient(apiClient(baseUrl))
+
+    fun pluginsClient(
+        baseUrl: HttpUrl,
+        hostVersion: String?,
+    ): com.uzairansar.hermex.data.settings.HermesPluginsClient =
+        com.uzairansar.hermex.data.settings.HermesPluginsClient(apiClient(baseUrl), settingsRpc(baseUrl), hostVersion)
+
+    fun connectedAppsClient(baseUrl: HttpUrl): com.uzairansar.hermex.data.settings.HermesConnectedAppsClient =
+        com.uzairansar.hermex.data.settings.HermesConnectedAppsClient(apiClient(baseUrl), settingsRpc(baseUrl))
+
+    fun gatewayMigrationClient(baseUrl: HttpUrl): com.uzairansar.hermex.data.settings.HermesGatewayMigrationClient =
+        com.uzairansar.hermex.data.settings.HermesGatewayMigrationClient(apiClient(baseUrl), settingsRpc(baseUrl))
 
     /**
      * Whether the Add Server probe classified this address as a Hermes dashboard (iOS
