@@ -181,6 +181,81 @@ class ApprovalScopeTest {
         assertEquals("/Users/dev/project", approval?.workingDirectory)
     }
 
+    /** The chat's webui approval card says "this session"/"on this server", not this chat. */
+    @Test
+    fun aWebuiShellKeyNamesThisSessionAndTheServer() {
+        val scope = ApprovalScope.line(
+            keys = listOf("rm -rf build"),
+            description = "rm -rf build",
+            command = "rm -rf build",
+            toolName = null,
+            host = ApprovalScope.Host.Webui,
+        )
+        assertEquals(
+            "Allow session covers every “%@” in this session; Always allow covers it on this server from now on.",
+            scope?.template,
+        )
+        assertEquals(listOf("rm -rf build"), scope?.arguments)
+    }
+
+    @Test
+    fun aWebuiSecurityFindingHasItsOwnServerSentence() {
+        assertEquals(
+            "Allow session covers this security finding in this session; Always allow covers it on this server from now on.",
+            ApprovalScope.line(
+                keys = listOf("tirith:curly_quotes"),
+                description = null,
+                command = null,
+                toolName = null,
+                host = ApprovalScope.Host.Webui,
+            )?.template,
+        )
+        val both = ApprovalScope.line(
+            keys = listOf("tirith:curly_quotes", "rm -rf build"),
+            description = "rm -rf build",
+            command = null,
+            toolName = null,
+            host = ApprovalScope.Host.Webui,
+        )
+        assertEquals(
+            "Allow session covers “%@” and this security finding in this session; Always allow covers both on this server from now on.",
+            both?.template,
+        )
+        assertEquals(listOf("rm -rf build"), both?.arguments)
+    }
+
+    @Test
+    fun webuiDescribesEachShapeWithTheServerNouns() {
+        fun webui(keys: List<String>, description: String? = null, command: String? = null, toolName: String? = null) =
+            ApprovalScope.line(keys, description, command, toolName, ApprovalScope.Host.Webui)
+
+        assertEquals(
+            "Allow session covers every %@ call for this reason in this session; Always allow covers it on this server from now on.",
+            webui(listOf("plugin_rule:mcp__files__write:0123456789ab"))?.template,
+        )
+        assertEquals(listOf("mcp__files__write"), webui(listOf("plugin_rule:mcp__files__write:0123456789ab"))?.arguments)
+        assertEquals(
+            "Allow session covers every Python script in this session; Always allow covers every Python script on this server from now on.",
+            webui(listOf("execute_code"))?.template,
+        )
+        assertEquals(
+            "Allow session covers writes to SSH config in this session; Always allow covers them on this server from now on.",
+            webui(listOf("ssh_config_write"))?.template,
+        )
+        val computer = webui(listOf("cua:click:guarded"))
+        assertEquals(
+            "Allow session covers computer use: %@ (%@) in this session; Always allow covers it on this server from now on.",
+            computer?.template,
+        )
+        assertEquals(listOf("click", "guarded"), computer?.arguments)
+        assertEquals(
+            "Allow session covers every action like this one in this session; Always allow covers it on this server from now on.",
+            webui(listOf("something-else"))?.template,
+        )
+        assertNull(webui(emptyList()))
+        assertNull(webui(listOf("mcp_elicitation")))
+    }
+
     /** A smart-denied prompt offers once and deny: nothing to describe. */
     @Test
     fun aSmartDeniedApprovalHasNoScopeLine() {

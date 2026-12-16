@@ -11,11 +11,20 @@ package com.uzairansar.hermex.ui.bots
  * text is interpolated.
  *
  * The bot chat is iOS's `.hermes` host: Session means this chat, Always writes the
- * Profile's `command_allowlist` and downgrades Tirith findings to the session. The `.webui`
- * sentences have no caller in the port — Android's sessions approval card draws no scope line
- * (iOS #160's remaining chat-surface gap) — so they are not modelled here.
+ * Profile's `command_allowlist` and downgrades Tirith findings to the session. The chat
+ * approval card's webui prompt is iOS's `.webui` host: both choices are always offered and
+ * Always persists every key on the server.
  */
 object ApprovalScope {
+    /** Whose allowlist the choices write, which fixes the nouns and whether Always keeps a
+     *  security finding session-only (iOS `ApprovalScope.Host`, `Models/Approval.swift:171-181`). */
+    sealed interface Host {
+        /** Bot Chat on Hermes. Only the choices the host offered are described. */
+        data class Hermes(val offersSession: Boolean, val offersAlways: Boolean) : Host
+
+        /** The chat's webui prompt, which always offers both choices. */
+        data object Webui : Host
+    }
     /**
      * One catalogue sentence and the host text it interpolates, in the order the catalogue
      * placeholders read them. The card localizes it at render time (`localizedStringFormat`),
@@ -56,14 +65,34 @@ object ApprovalScope {
         description: String?,
         command: String?,
         toolName: String?,
-        offersSession: Boolean,
-        offersAlways: Boolean,
+        host: Host,
     ): Line? {
         if (keys.isEmpty() || keys.any(ONE_TIME_KEYS::contains)) return null
-        if (!offersSession) return null
         val subject = subject(keys, description, command, toolName)
-        return if (offersAlways) profileSentence(subject) else chatSentence(subject)
+        return when (host) {
+            Host.Webui -> serverSentence(subject)
+            is Host.Hermes -> {
+                if (!host.offersSession) return null
+                if (host.offersAlways) profileSentence(subject) else chatSentence(subject)
+            }
+        }
     }
+
+    /** Hermes with the offered choices, kept for the bot chat's call sites. */
+    fun line(
+        keys: List<String>,
+        description: String?,
+        command: String?,
+        toolName: String?,
+        offersSession: Boolean,
+        offersAlways: Boolean,
+    ): Line? = line(
+        keys = keys,
+        description = description,
+        command = command,
+        toolName = toolName,
+        host = Host.Hermes(offersSession = offersSession, offersAlways = offersAlways),
+    )
 
     /**
      * A command prompt carries at most one Tirith finding and one shell key
@@ -169,5 +198,44 @@ object ApprovalScope {
         Line("Allow session covers this security finding in this chat.")
     } else {
         Line("Allow session covers every action like this one in this chat.")
+    }
+
+    /** webui, where both choices are always offered and Always persists every key. */
+    private fun serverSentence(subject: Subject): Line = when (subject) {
+        is Subject.Shell -> Line(
+            "Allow session covers every “%@” in this session; Always allow covers it on this server from now on.",
+            listOf(subject.label),
+        )
+
+        is Subject.PluginTool -> Line(
+            "Allow session covers every %@ call for this reason in this session; Always allow covers it on this server from now on.",
+            listOf(subject.tool),
+        )
+
+        Subject.PythonScript -> Line(
+            "Allow session covers every Python script in this session; Always allow covers every Python script on this server from now on.",
+        )
+
+        Subject.SshConfig -> Line(
+            "Allow session covers writes to SSH config in this session; Always allow covers them on this server from now on.",
+        )
+
+        is Subject.ComputerUse -> Line(
+            "Allow session covers computer use: %@ (%@) in this session; Always allow covers it on this server from now on.",
+            listOf(subject.action, subject.mode),
+        )
+
+        Subject.SecurityFinding -> Line(
+            "Allow session covers this security finding in this session; Always allow covers it on this server from now on.",
+        )
+
+        is Subject.ShellAndSecurityFinding -> Line(
+            "Allow session covers “%@” and this security finding in this session; Always allow covers both on this server from now on.",
+            listOf(subject.label),
+        )
+
+        Subject.Other -> Line(
+            "Allow session covers every action like this one in this session; Always allow covers it on this server from now on.",
+        )
     }
 }

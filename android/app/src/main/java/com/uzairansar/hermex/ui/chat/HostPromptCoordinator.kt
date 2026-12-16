@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.model.ApprovalChoice
 import com.uzairansar.hermex.core.model.PendingApproval
 import com.uzairansar.hermex.core.model.PendingClarification
 import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.ui.bots.ApprovalScope
 import com.uzairansar.hermex.transport.HermesEvent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,6 +38,11 @@ data class HostPrompt(
     val command: String?,
     val choices: List<String>,
     val pendingCount: Int,
+    /** What Allow session and Always allow cover, as the host sent them. */
+    val patternKeys: List<String> = emptyList(),
+    val toolName: String? = null,
+    /** The tool's own folder, which takes precedence over the session's. */
+    val workingDirectory: String? = null,
 ) {
     /** The approval card's model, so the one Compose card renders host and webui prompts alike. */
     val pendingApproval: PendingApproval
@@ -44,6 +50,24 @@ data class HostPrompt(
             approvalId = promptId,
             command = command ?: body,
             description = body ?: title,
+            patternKeys = patternKeys,
+        )
+
+    /**
+     * What Allow session and Always allow cover on this Hermes chat (iOS
+     * `BotApprovalRequest.scopeLine`, `BotPendingRequest.swift:104-112`): only the choices the
+     * host offered are described.
+     */
+    val scopeLine: ApprovalScope.Line?
+        get() = ApprovalScope.line(
+            keys = patternKeys,
+            description = body ?: title,
+            command = command,
+            toolName = toolName,
+            host = ApprovalScope.Host.Hermes(
+                offersSession = choices.contains("session"),
+                offersAlways = choices.contains("always"),
+            ),
         )
 
     val pendingClarification: PendingClarification
@@ -92,6 +116,9 @@ object HostPrompts {
             command = payload.text("command"),
             choices = payload.list("choices"),
             pendingCount = (payload["pending_count"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
+            patternKeys = payload.list("pattern_keys").ifEmpty { listOfNotNull(payload.text("pattern_key")) },
+            toolName = payload.text("tool_name"),
+            workingDirectory = payload.text("cwd"),
         )
     }
 

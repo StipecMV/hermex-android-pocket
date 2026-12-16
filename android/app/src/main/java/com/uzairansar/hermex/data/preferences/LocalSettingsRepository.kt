@@ -51,6 +51,8 @@ data class ChatDisplaySettings(
     val showsResponseSpeed: Boolean = false,
     val showsChatFilesButton: Boolean = true,
     val showsChatGitControls: Boolean = true,
+    /** iOS `chat.explainApprovalsInPlainWords`: off until the user opts in. */
+    val explainsApprovals: Boolean = false,
 )
 
 data class SessionRowDisplaySettings(
@@ -147,6 +149,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
             showsResponseSpeed = preferences[SHOWS_RESPONSE_SPEED] ?: false,
             showsChatFilesButton = preferences[SHOWS_CHAT_FILES_BUTTON] ?: true,
             showsChatGitControls = preferences[SHOWS_CHAT_GIT_CONTROLS] ?: true,
+            explainsApprovals = preferences[EXPLAINS_APPROVALS] ?: false,
         )
     }
 
@@ -381,6 +384,12 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         }
     }
 
+    suspend fun setExplainsApprovals(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[EXPLAINS_APPROVALS] = enabled
+        }
+    }
+
     suspend fun setSessionRowShowMessageCount(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[SESSION_ROW_SHOW_MESSAGE_COUNT] = enabled
@@ -600,6 +609,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         val SHOWS_RESPONSE_SPEED = booleanPreferencesKey("chatTranscript.showsResponseSpeed")
         val SHOWS_CHAT_FILES_BUTTON = booleanPreferencesKey("chatToolbar.showsFilesButton")
         val SHOWS_CHAT_GIT_CONTROLS = booleanPreferencesKey("chatToolbar.showsGitControls")
+        val EXPLAINS_APPROVALS = booleanPreferencesKey("chat.explainApprovalsInPlainWords")
         val SESSION_ROW_SHOW_MESSAGE_COUNT = booleanPreferencesKey("sessionRow.showMessageCount")
         val SESSION_ROW_SHOW_WORKSPACE = booleanPreferencesKey("sessionRow.showWorkspace")
         val SESSION_ROW_SHOW_CRON_SESSIONS = booleanPreferencesKey("sessionRow.showCronSessions")

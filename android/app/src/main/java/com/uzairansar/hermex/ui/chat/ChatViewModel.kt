@@ -78,6 +78,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -88,6 +90,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -396,6 +399,10 @@ data class ChatUiState(
     val pendingAttachments: List<UploadResponse> = emptyList(),
     val pendingApproval: PendingApproval? = null,
     val pendingApprovalCount: Int = 0,
+    /** The optional plain-language explanation for [approvalSummaryApprovalId]'s approval (iOS
+     *  `ApprovalSummaryLine`). Null while off, unavailable, or no host approval is on screen. */
+    val approvalSummary: ApprovalSummaryState? = null,
+    val approvalSummaryApprovalId: String? = null,
     /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
     val hostPrompt: HostPrompt? = null,
     /**
@@ -710,6 +717,8 @@ class ChatViewModel internal constructor(
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()
     private val hostPrompts = HostPromptSlot()
+    /** The Settings opt-in for approval summaries (iOS `ApprovalSummaries.enabledKey`). */
+    private val explainApprovals = MutableStateFlow(false)
 
     /** The collector of the host socket's events; null while the chat is on the SSE path. */
     private var hostEventsJob: Job? = null
@@ -874,6 +883,91 @@ class ChatViewModel internal constructor(
                 }
             }
         }
+        // One summary request per host approval lifetime, only while the Settings switch is on
+        // (iOS `ApprovalSummaries.show` / `ApprovalSummaryLine`). A changed approval, an
+        // answer, a withdrawal, leaving, or turning the switch off cancels the last one.
+        viewModelScope.launch {
+            combine(
+                explainApprovals,
+                _state.map { it.approvalSummaryTarget() }.distinctUntilChanged(),
+            ) { enabled, target -> enabled to target }
+                .collectLatest { (enabled, target) ->
+                    val input = if (enabled && target.attached && target.approvalId != null &&
+                        !target.profile.isNullOrBlank()
+                    ) {
+                        ApprovalSummaryPolicy.input(target.description, target.command, target.cwd)
+                    } else {
+                        null
+                    }
+                    if (input == null) {
+                        clearApprovalSummary()
+                        return@collectLatest
+                    }
+                    val approvalId = target.approvalId ?: return@collectLatest
+                    val profile = target.profile ?: return@collectLatest
+                    val runtimeSessionId = _state.value.hostSessionId ?: sessionId
+                    _state.update {
+                        it.copy(approvalSummary = ApprovalSummaryState.Loading, approvalSummaryApprovalId = approvalId)
+                    }
+                    val reply = withTimeoutOrNull(20_000) {
+                        runSuspendCatching {
+                            repository.callHostSocket(
+                                HermesMethod.LlmOneshot,
+                                HermesCalls.approvalSummary(
+                                    input = input,
+                                    language = ApprovalSummaryPolicy.language(),
+                                    sessionId = runtimeSessionId,
+                                    profile = profile,
+                                ),
+                            )
+                        }.getOrNull()
+                    }
+                    val summary = ApprovalSummaryPolicy.stateForReply((reply as? HostCallReply.Replied)?.result)
+                    if (_state.value.approvalSummaryApprovalId == approvalId) {
+                        _state.update { it.copy(approvalSummary = summary) }
+                    }
+                }
+        }
+    }
+
+    /**
+     * Turns the approval plain-language summary on or off (iOS `ApprovalSummaries.enabledKey`).
+     * Off cancels unfinished work and hides the line; never touches the approval controls.
+     */
+    fun setExplainApprovals(enabled: Boolean) {
+        if (explainApprovals.value == enabled) return
+        explainApprovals.value = enabled
+        if (!enabled) clearApprovalSummary()
+    }
+
+    private fun clearApprovalSummary() {
+        _state.update {
+            if (it.approvalSummary == null && it.approvalSummaryApprovalId == null) it
+            else it.copy(approvalSummary = null, approvalSummaryApprovalId = null)
+        }
+    }
+
+    private data class ApprovalSummaryTarget(
+        val approvalId: String?,
+        val description: String?,
+        val command: String?,
+        val cwd: String?,
+        val attached: Boolean,
+        val profile: String?,
+    )
+
+    private fun ChatUiState.approvalSummaryTarget(): ApprovalSummaryTarget {
+        val prompt = hostPrompt?.takeIf { it.kind == HostPromptKind.Approval }
+        val approval = pendingApproval?.takeIf { prompt != null }
+        return ApprovalSummaryTarget(
+            approvalId = approval?.stableId ?: prompt?.promptId,
+            description = prompt?.body ?: prompt?.title,
+            command = prompt?.command,
+            cwd = prompt?.workingDirectory ?: sessionWorkspacePath ?: sessionCwd,
+            attached = hostAttached,
+            profile = hostSessionProfile ?: sessionProfile
+                ?: selectedProfile?.name ?: selectedProfile?.displayName ?: activeProfileName,
+        )
     }
 
     /**

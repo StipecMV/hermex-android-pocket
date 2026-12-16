@@ -103,6 +103,13 @@ object HermesMethod {
     const val InsightsGet = "insights.get"
 
     /**
+     * One stateless model call outside the conversation (iOS `HermesCall.approvalSummary` /
+     * `commitMessage`, `HermesCall.swift:279,583`): free `instructions`/`input`, or a
+     * `template` with `variables`.
+     */
+    const val LlmOneshot = "llm.oneshot"
+
+    /**
      * Group rooms (iOS `HermesCall.groups*`, `HermesCall.swift:298-317`, names at `:587-598`).
      * Carried by [HermesRoomCalls]; `groups.capabilities` answers the gate every read runs behind.
      */

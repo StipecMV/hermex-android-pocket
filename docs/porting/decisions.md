@@ -1996,3 +1996,21 @@ Markdown Preview/Source toggle, approximate Highlightr palettes).
 **Test.** `SourceFileModelTest` (7): rows, language resolution, run splitting, JSON highlighting and long-line
 blanking, unsupported language, light/dark colours. Full suite 2431 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: approval AI summary, scope line and command block (issue #339)
+
+iOS `ApprovalSummary` and `ApprovalRequestInset.swift:210-231` (v2.2.0) render an approval ask as: what the host
+flagged (description), the raised monospace selectable command block, a scope line naming where the pending ask comes
+from, and — behind the opt-in `chat.explainApprovalsInPlainWords` setting — a short plain-words summary fetched with
+`llm.oneshot` while the approval is pending, cleared on answer, withdrawal or the toggle going off; the actions read
+Allow session / Always allow. Android showed the raw payload without a summary, scope line or command block. The port
+adds `ui/chat/ApprovalSummaryPolicy.kt` (llm.oneshot input formatting, English language name, reply-to-state policy,
+visibility policy), extends `ui/bots/ApprovalScope.kt` (webui server-sentence host, PendingApproval/HostPrompt scope
+derivation), adds `HermesMethod`/`HermesCalls` for `llm.oneshot`, the opt-in Settings toggle persisted under the iOS
+key, and wires `ChatViewModel` to load one summary per host approval (20 s timeout, cancelled and cleared on
+answer/withdraw/off; the request names the runtime session id) while `ChatRoute` renders the description, raised
+command block, AI summary, scope line and the iOS action labels.
+
+**Test.** New `ApprovalSummaryPolicyTest` (7) and `ApprovalSummaryFlowTest` (2); extended `ApprovalScopeTest` (13),
+`HostPromptCoordinatorTest` (14), `ChatDisplaySettingsTest` (6), transport `HermesCallsTest` (11). Full suite 2443 /
+0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

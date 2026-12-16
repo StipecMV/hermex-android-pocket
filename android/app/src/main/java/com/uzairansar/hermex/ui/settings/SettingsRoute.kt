@@ -481,6 +481,18 @@ fun SettingsRoute(
             item {
                 SettingsSection(title = "Chat") {
                     SettingsToggleRow(
+                        label = localizedString("Explain approvals in plain words"),
+                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_chat_bubbles,
+                        value = state.chatDisplaySettings.explainsApprovals,
+                        onValueChange = viewModel::setExplainsApprovals,
+                    )
+                    SettingsFootnote(
+                        localizedString(
+                            "Asks the Hermes server’s model for a short summary of each approval. Chats on a webui server don’t show one.",
+                        ),
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
                         label = localizedString("Thinking and Tool Cards"),
                         iconRes = com.uzairansar.hermex.R.drawable.ic_lucide_brain,
                         value = state.chatDisplaySettings.showThinkingAndToolCards,

@@ -247,6 +247,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import com.uzairansar.hermex.ui.bots.ApprovalScope
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
@@ -390,6 +391,9 @@ fun ChatRoute(
     val chatDisplaySettings by remember(localSettingsRepository) {
         localSettingsRepository?.chatDisplaySettings ?: flowOf(ChatDisplaySettings())
     }.collectAsStateWithLifecycle(initialValue = ChatDisplaySettings())
+    LaunchedEffect(chatDisplaySettings.explainsApprovals) {
+        viewModel.setExplainApprovals(chatDisplaySettings.explainsApprovals)
+    }
     // Every transcript git surface follows one visibility rule: the Settings toggle plus the
     // workspace and turn conditions. See ChatGitControlsVisibilityPolicy.
     val showsTurnChangesRecap = ChatGitControlsVisibilityPolicy.showsTurnChangesRecap(
@@ -1412,6 +1416,7 @@ fun ChatRoute(
                 CompositionLocalProvider(LocalLayoutDirection provides chatLayoutDirection) {
                     ChatStatusStack(
                         state = state,
+                        explainsApprovals = chatDisplaySettings.explainsApprovals,
                         onApprovalChoice = viewModel::respondApproval,
                         onSkipApprovals = viewModel::skipApprovalsForCurrentSession,
                         onClarificationDraftChange = viewModel::updateClarificationDraft,
@@ -2252,6 +2257,7 @@ private fun ChatTopBar(
 @Composable
 private fun ChatStatusStack(
     state: ChatUiState,
+    explainsApprovals: Boolean,
     onApprovalChoice: (ApprovalChoice) -> Unit,
     onSkipApprovals: () -> Unit,
     onClarificationDraftChange: (String) -> Unit,
@@ -2295,10 +2301,15 @@ private fun ChatStatusStack(
             ApprovalBypassStatusPill()
         }
         state.pendingApproval?.let { approval ->
+            val hostApproval = state.hostPrompt?.takeIf { it.kind == HostPromptKind.Approval }
             ApprovalCard(
                 approval = approval,
                 count = state.pendingApprovalCount,
                 isResponding = state.isRespondingToPendingPrompt,
+                scopeLine = hostApproval?.scopeLine ?: approval.webuiScopeLine,
+                summary = state.approvalSummary
+                    ?.takeIf { state.approvalSummaryApprovalId == approval.stableId },
+                explainsApprovals = explainsApprovals,
                 onChoice = onApprovalChoice,
                 onSkipAll = onSkipApprovals,
             )
@@ -4265,9 +4276,14 @@ private fun ApprovalCard(
     approval: PendingApproval,
     count: Int,
     isResponding: Boolean,
+    scopeLine: ApprovalScope.Line?,
+    summary: ApprovalSummaryState?,
+    explainsApprovals: Boolean,
     onChoice: (ApprovalChoice) -> Unit,
     onSkipAll: () -> Unit,
 ) {
+    val description = approval.description?.trim()?.takeIf { it.isNotEmpty() }
+    val command = approval.command?.trim()?.takeIf { it.isNotEmpty() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -4277,11 +4293,74 @@ private fun ApprovalCard(
     ) {
         Text(localizedString("Approval required"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         if (count > 1) Text(localizedStringFormat("Pending approvals: %lld", count), style = MaterialTheme.typography.bodySmall)
-        Text(
-            approval.command ?: approval.description ?: "The agent wants to run an action.",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        // iOS `ApprovalRequestInset.swift:203-208`: the flagged reason on its own, then the
+        // command as a raised monospace block (210-220), then the optional plain-language
+        // summary (222-224) and the scope line (226-231).
+        description?.let { text ->
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        command?.let { text ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (description == null) 6.dp else 10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(10.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text,
+                            modifier = Modifier.testTag("approval_command"),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+        if (ApprovalSummaryPolicy.showsLine(explainsApprovals, summary)) {
+            Column(
+                modifier = Modifier.padding(top = 10.dp).testTag("approval_summary"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    localizedString("In plain words (AI summary)"),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                when (summary) {
+                    is ApprovalSummaryState.Ready -> Text(
+                        summary.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    ApprovalSummaryState.Loading -> Text(
+                        localizedString("Summarizing…"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    else -> Unit
+                }
+            }
+        }
+        scopeLine?.let { scope ->
+            Text(
+                localizedStringFormat(scope.template, *scope.arguments.toTypedArray()),
+                modifier = Modifier.padding(top = 8.dp).testTag("approval_scope"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4290,8 +4369,8 @@ private fun ApprovalCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HermexPillButton(localizedString("Allow once"), { onChoice(ApprovalChoice.Once) }, enabled = !isResponding, filled = true)
-            HermexPillButton(localizedString("Session"), { onChoice(ApprovalChoice.Session) }, enabled = !isResponding)
-            HermexPillButton(localizedString("Always"), { onChoice(ApprovalChoice.Always) }, enabled = !isResponding)
+            HermexPillButton(localizedString("Allow session"), { onChoice(ApprovalChoice.Session) }, enabled = !isResponding)
+            HermexPillButton(localizedString("Always allow"), { onChoice(ApprovalChoice.Always) }, enabled = !isResponding)
             HermexPillButton(localizedString("Deny"), { onChoice(ApprovalChoice.Deny) }, enabled = !isResponding)
         }
         HermexPillButton(
