@@ -41,6 +41,7 @@ import com.uzairansar.hermex.core.model.isConfirmedClarification
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.core.model.isConfirmedPersonalityMutation
 import com.uzairansar.hermex.core.model.isConfirmedYoloMutation
+import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.ChatSessionSnapshot
@@ -3307,6 +3308,24 @@ class ChatViewModel internal constructor(
 
     suspend fun transcriptMediaThumbnailData(reference: TranscriptMediaReference): ByteArray? =
         resultOrNullPreservingCancellation { repository.transcriptMediaData(sessionId, reference) }
+
+    /** A Hermes host publishes the inline HTML report loader; a webui keeps its file card. */
+    val canLoadHTMLReports: Boolean
+        get() = repository.canOpenHostSession
+
+    /**
+     * A Hermes reply's HTML report for its inline render (#1623, iOS
+     * `ChatViewModel.transcriptHTMLReportData`), at most [HTMLReport.inlineByteLimit]: a larger
+     * file throws [HTMLReportLoadFailure.TooLarge] and stays a card.
+     */
+    suspend fun transcriptHTMLReportData(reference: TranscriptMediaReference): ByteArray {
+        if (!repository.canOpenHostSession) throw HTMLReportLoadFailure.Stale
+        return try {
+            repository.transcriptHTMLReportData(sessionId, reference, HTMLReport.inlineByteLimit.toLong())
+        } catch (_: ApiError.ResponseTooLarge) {
+            throw HTMLReportLoadFailure.TooLarge
+        }
+    }
 
     suspend fun attachmentImageData(path: String): ByteArray? =
         transcriptMediaThumbnailData(TranscriptMediaReference(path))

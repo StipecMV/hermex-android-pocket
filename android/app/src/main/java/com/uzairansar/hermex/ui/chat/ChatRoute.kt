@@ -336,6 +336,19 @@ fun ChatRoute(
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Only a Hermes chat publishes an HTML report loader (iOS `transcriptHTMLReports`); a webui
+    // reply keeps its file card. The loader's key changes when the host attaches so a report
+    // that waited for the attach loads again.
+    val htmlReportLoadKey = if (state.hostAttached) state.hostSessionGeneration else null
+    val htmlReportLoader = remember(viewModel, htmlReportLoadKey) {
+        if (viewModel.canLoadHTMLReports) {
+            TranscriptHTMLReportLoader(loadKey = htmlReportLoadKey) { reference ->
+                viewModel.transcriptHTMLReportData(reference)
+            }
+        } else {
+            null
+        }
+    }
     // The conversation on screen, so a relay push about it draws no banner while it is the one
     // being read (iOS `pushPresence(_:)` modifier and `ChatViewModel.pushPresence`, #378):
     // the session pushes report under — a Hermes host session's stored key, or the route's own
@@ -1377,6 +1390,8 @@ fun ChatRoute(
                                     streamedTextAnimationEnabled = chatDisplaySettings.streamedTextAnimationEnabled,
                                     loadTranscriptMediaImage = viewModel::transcriptMediaThumbnailData,
                                     loadAttachmentFile = viewModel::attachmentTextFile,
+                                    htmlReportLoader = htmlReportLoader,
+                                    transcriptCacheNamespace = "$serverId|$sessionId",
                                     actionContext = actionContext,
                                     isListening = listenPlaybackState.activeMessageId == actionContext?.messageId,
                                     messageActionEnabled = !state.isViewingCachedData && !state.isStreaming && !state.isRunningSessionAction,
@@ -4791,6 +4806,8 @@ private fun MessageRow(
     streamedTextAnimationEnabled: Boolean,
     loadTranscriptMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
     loadAttachmentFile: suspend (String) -> FileResponse?,
+    htmlReportLoader: TranscriptHTMLReportLoader?,
+    transcriptCacheNamespace: String,
     actionContext: MessageActionContext?,
     isListening: Boolean,
     messageActionEnabled: Boolean,
@@ -4812,6 +4829,7 @@ private fun MessageRow(
     }
     var previewAttachment by remember { mutableStateOf<MessageAttachment?>(null) }
     var previewTranscriptMedia by remember { mutableStateOf<TranscriptMediaReference?>(null) }
+    var previewHTMLReport by remember { mutableStateOf<TranscriptMediaReference?>(null) }
     var transcriptImageGallery by remember { mutableStateOf<ImageLightboxGallery?>(null) }
     var showsMessageActions by remember { mutableStateOf(false) }
     message.markerKind?.let { markerKind ->
@@ -4879,9 +4897,13 @@ private fun MessageRow(
             linkPreviewUrl = linkPreviewUrl,
             loadTranscriptMediaImage = loadTranscriptMediaImage,
             onAskHermex = onAskHermex,
+            htmlReportLoader = htmlReportLoader,
+            transcriptCacheNamespace = transcriptCacheNamespace,
             onPreviewAttachment = { previewAttachment = it },
             onPreviewTranscriptMedia = { reference, replyMedia ->
-                if (reference.opensInImageLightbox) {
+                if (reference.isHTMLReportCandidate && htmlReportLoader != null) {
+                    previewHTMLReport = reference
+                } else if (reference.opensInImageLightbox) {
                     transcriptImageGallery = ImageLightboxGallery.of(reference, replyMedia)
                 } else {
                     previewTranscriptMedia = reference
@@ -4904,6 +4926,15 @@ private fun MessageRow(
             loadMediaImage = loadTranscriptMediaImage,
             onDismiss = { previewTranscriptMedia = null },
         )
+    }
+    previewHTMLReport?.let { reference ->
+        htmlReportLoader?.let { loader ->
+            TranscriptHTMLReportSheet(
+                reference = reference,
+                loader = loader,
+                onDismiss = { previewHTMLReport = null },
+            )
+        }
     }
     transcriptImageGallery?.let { gallery ->
         TranscriptImageLightboxPager(
@@ -5162,6 +5193,8 @@ private fun AssistantMessageRow(
     linkPreviewUrl: HttpUrl?,
     loadTranscriptMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
     onAskHermex: (String) -> Unit,
+    htmlReportLoader: TranscriptHTMLReportLoader?,
+    transcriptCacheNamespace: String,
     onPreviewAttachment: (MessageAttachment) -> Unit,
     onPreviewTranscriptMedia: (TranscriptMediaReference, List<TranscriptMediaReference>) -> Unit,
     onShowActions: () -> Unit,
@@ -5210,6 +5243,8 @@ private fun AssistantMessageRow(
                 TranscriptMediaContentView(
                     segments = transcriptMediaSegments,
                     loadMediaImage = loadTranscriptMediaImage,
+                    htmlReportLoader = htmlReportLoader,
+                    transcriptCacheNamespace = transcriptCacheNamespace,
                     onPreviewMedia = { reference -> onPreviewTranscriptMedia(reference, replyMedia) },
                     wrapsCodeBlockLines = wrapsCodeBlockLines,
                     isStreaming = isStreamingMessage,
@@ -5246,6 +5281,8 @@ private fun AssistantMessageRow(
 private fun TranscriptMediaContentView(
     segments: List<TranscriptMediaSegment>,
     loadMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
+    htmlReportLoader: TranscriptHTMLReportLoader?,
+    transcriptCacheNamespace: String,
     onPreviewMedia: (TranscriptMediaReference) -> Unit,
     wrapsCodeBlockLines: Boolean,
     isStreaming: Boolean,
@@ -5267,12 +5304,28 @@ private fun TranscriptMediaContentView(
                     }
                 }
                 is TranscriptMediaSegment.Media -> {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    // A Hermes document or HTML report follows the chat direction (#259); the
+                    // other media keeps its leading-edge anchor inside an RTL message.
+                    if (segment.reference.isHTMLReportCandidate && htmlReportLoader != null) {
                         TranscriptMediaThumbnailView(
                             reference = segment.reference,
                             loadMediaImage = loadMediaImage,
+                            htmlReportLoader = htmlReportLoader,
+                            transcriptCacheNamespace = transcriptCacheNamespace,
+                            isStreaming = isStreaming,
                             onPreviewMedia = onPreviewMedia,
                         )
+                    } else {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            TranscriptMediaThumbnailView(
+                                reference = segment.reference,
+                                loadMediaImage = loadMediaImage,
+                                htmlReportLoader = htmlReportLoader,
+                                transcriptCacheNamespace = transcriptCacheNamespace,
+                                isStreaming = isStreaming,
+                                onPreviewMedia = onPreviewMedia,
+                            )
+                        }
                     }
                 }
             }
@@ -5284,8 +5337,29 @@ private fun TranscriptMediaContentView(
 private fun TranscriptMediaThumbnailView(
     reference: TranscriptMediaReference,
     loadMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
+    htmlReportLoader: TranscriptHTMLReportLoader?,
+    transcriptCacheNamespace: String,
+    isStreaming: Boolean,
     onPreviewMedia: (TranscriptMediaReference) -> Unit,
 ) {
+    if (reference.isHTMLReportCandidate && HTMLReport.rendersInline(reference, htmlReportLoader, isStreaming)) {
+        val loader = htmlReportLoader ?: return
+        TranscriptHTMLReportView(
+            reference = reference,
+            cacheNamespace = transcriptCacheNamespace,
+            loader = loader,
+            isStreaming = isStreaming,
+            loadMediaData = loadMediaImage,
+            onExpand = { onPreviewMedia(reference) },
+            fileCard = {
+                TranscriptMediaFileDownloadView(
+                    reference = reference,
+                    loadMediaData = loadMediaImage,
+                )
+            },
+        )
+        return
+    }
     when (reference.mediaKind) {
         TranscriptMediaKind.Audio -> {
             TranscriptMediaAudioView(
@@ -5524,6 +5598,8 @@ internal fun TranscriptMediaDownloadButton(
     loadMediaData: suspend (TranscriptMediaReference) -> ByteArray?,
     initialData: ByteArray? = null,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -5559,11 +5635,11 @@ internal fun TranscriptMediaDownloadButton(
             }
         }
     }
-    val downloadLabel = localizedString("Download")
+    val downloadLabel = label ?: localizedString("Download")
     HermexIconButton(
         label = downloadLabel,
         symbol = if (isLoading) "…" else "↓",
-        enabled = !isLoading,
+        enabled = enabled && !isLoading,
         onClick = {
             scope.launch {
                 isLoading = true
