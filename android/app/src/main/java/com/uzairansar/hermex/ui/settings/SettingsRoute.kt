@@ -177,6 +177,12 @@ fun SettingsRoute(
     diagnosticsStore: DiagnosticsStore? = null,
     onOpenDiagnostics: () -> Unit = {},
     /**
+     * The device-wide usage reports store ("Usage Reports" in About, #373); null in tests
+     * renders the row as Off without reading prefs.
+     */
+    usageReports: com.uzairansar.hermex.data.usage.UsageReports? = null,
+    onOpenUsageReports: () -> Unit = {},
+    /**
      * Queues the triage prompt as a new chat draft on the active Hermes server (#1476).
      * Returns false when the text could not be saved, so About can show the failure alert.
      */
@@ -949,6 +955,11 @@ fun SettingsRoute(
                         label = localizedString("Privacy Policy"),
                         value = "Open in browser",
                         onClick = { openExternalUrl(context, HermexAppLinks.PRIVACY_POLICY_URL) },
+                    )
+                    SettingsDivider()
+                    UsageReportsAboutRow(
+                        usageReports = usageReports,
+                        onClick = onOpenUsageReports,
                     )
                     SettingsDivider()
                     SettingsActionRow(
@@ -1734,7 +1745,7 @@ private fun SettingsInfoRow(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsActionRow(
+internal fun SettingsActionRow(
     label: String,
     value: String,
     onClick: () -> Unit,

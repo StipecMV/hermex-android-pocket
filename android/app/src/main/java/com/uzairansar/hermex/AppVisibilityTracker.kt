@@ -7,15 +7,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 object AppVisibilityTracker : Application.ActivityLifecycleCallbacks {
     private val resumedActivities = AtomicInteger(0)
+    private var onForeground: (() -> Unit)? = null
 
-    fun register(application: Application) {
+    fun register(application: Application, onForeground: () -> Unit = {}) {
+        this.onForeground = onForeground
         application.registerActivityLifecycleCallbacks(this)
     }
 
     fun isActive(): Boolean = resumedActivities.get() > 0
 
     override fun onActivityResumed(activity: Activity) {
-        resumedActivities.incrementAndGet()
+        if (resumedActivities.incrementAndGet() == 1) onForeground?.invoke()
     }
 
     override fun onActivityPaused(activity: Activity) {

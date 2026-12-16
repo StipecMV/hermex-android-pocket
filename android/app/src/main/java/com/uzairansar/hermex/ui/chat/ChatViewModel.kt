@@ -52,6 +52,7 @@ import com.uzairansar.hermex.data.repository.withLatestAssistantResponseSpeed
 import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.data.usage.UsageReports
 import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
@@ -711,6 +712,8 @@ class ChatViewModel internal constructor(
      * #1727). Null keeps the host's theme requests answered without a local change.
      */
     private val appearanceStore: AppAppearanceStore? = null,
+    /** Counts each completed turn for the weekly usage report (#373, iOS `RatingPromptState`). */
+    private val usageReports: UsageReports? = null,
 ) : ViewModel() {
 
     /**
@@ -1620,6 +1623,7 @@ class ChatViewModel internal constructor(
         val failure = if (failed) HermesTurnOutcome.failure(change.payload) else null
         val notice = HermesTurnOutcome.completion(change.payload)
         recordRunOutcome(if (failed) TranscriptTurnRunOutcome.Ending.Failed else TranscriptTurnRunOutcome.Ending.Completed)
+        if (!failed) usageReports?.recordCompletedResponse()
         _state.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
@@ -6669,6 +6673,7 @@ class ChatViewModel internal constructor(
 
     private fun completeCurrentResponse(streamId: String, needsTranscriptRefresh: Boolean) {
         if (!ChatStreamOwnershipPolicy.stillOwnsStream(streamId, _state.value.activeStreamId)) return
+        usageReports?.recordCompletedResponse()
         // The response settled: recovery work started for this run is now stale
         // (iOS `completeCurrentResponse` invalidating `reconnectTask`).
         recoveryCoordinator.newGeneration()
