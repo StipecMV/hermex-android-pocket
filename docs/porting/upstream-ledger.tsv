@@ -119,7 +119,7 @@ e94ac128	2026-11-01	docs	agents	todo	docs(agents): write down the performance in
 e9eeb971	2026-11-01	feat	chat	port-topic	"feat(chat): fold a scheduled task's host prompt into a ""Scheduled task"" card (#1519)"
 df6bca1f	2026-11-01	feat	chat	port-topic	feat(chat): swipe between a message's images in the lightbox (#1518)
 6f78f869	2026-11-01	refactor	ui	todo	refactor(ui): one toast with tone, busy-to-result updates, and swipe to dismiss (#1517)
-5b2255e6	2026-11-01	feat	widgets	port-topic	feat(widgets): show provider limits on the Home Screen and Lock Screen (#1515)
+5b2255e6	2026-11-01	feat	widgets	done	feat(widgets): show provider limits on the Home Screen and Lock Screen (#1515)
 f2fbc6dc	2026-11-01	feat	chat	port-topic	feat(chat): send a message typed offline once the chat reconnects (#1513)
 f8fa5988	2026-10-31	feat	settings	port-topic	feat(settings): troubleshoot a problem with your Hermes agent from About (#1508)
 f35a52cb	2026-10-31	feat	settings	port-topic	feat(settings): show the bundled open-source notices under About (#1490)

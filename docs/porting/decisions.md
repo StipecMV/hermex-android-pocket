@@ -2312,3 +2312,26 @@ The endpoint-parity baseline entries for the pruned `review/list` and `review/di
 
 **Test.** `GitBranchReviewPolicyTest` (3), `GitViewModelBranchScopeTest` (5). Full suite 2626 / 0 failures; lint +
 androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: Provider limits home-screen widget (issue #433, ledger 5b2255e6)
+
+iOS `ProviderLimitsWidget` (`ProviderLimitsCard.swift` + `InsightsModels.swift` provider-limit helpers + snapshot/publisher,
+v2.2.0) draws provider usage limits (quota windows left, reset countdown, updated footer) on the Home Screen and Lock
+Screen from a snapshot the app publishes after `GET /api/provider/quota?provider=&refresh=1`; a tap opens usage.
+Android had no provider limits at all. The port adds the vertical slice: `core/model/ProviderQuota.kt` (tolerant DTOs)
++ `providerlimits/ProviderLimitsClient.kt` (`GET /api/provider/quota?provider=&refresh=1`, baseline debt removed),
+pure `providerlimits/ProviderLimits.kt` (card/row/tint models, tint tiers, percent/amount-left and reset formatters,
+ISO-8601 parsing, provider selection, probe classification, USD cost formatting), `widget/ProviderLimitsSnapshot.kt`
+(version 1, epoch-second timestamps, 64 KiB / 6 providers / 4 windows caps, expiry/deadline helpers,
+`hermes-agent://usage` destination), `widget/ProviderLimitsPublisher.kt` (ticket generation, deduplicated writes,
+server/profile invalidation, sign-out/forget hooks in `AuthRepository`), `widget/ProviderLimitsWidgetProvider.kt`
+(RemoteViews small/medium layouts, widget info XML, manifest receiver, usage deep link), and the producer
+`ui/panels/ProviderLimitsLoader.kt` called from `PanelsViewModel`/`PanelsRoute` on Insights load; `HermexApp` routes
+widget taps to `panels?section=insights`. Deltas are in `android-notes.md` row 66 (no iOS connectionID/usage connection
+query; profile from `/api/profiles.active`; no accessory-rectangular Lock Screen drawing; Bot-widget size mapping; no
+in-screen provider-limits card UI; usage deep link activates the matching server like the Bot widget; existing catalog
+keys only).
+
+**Test.** `ProviderLimitsTest` (16), `ProviderLimitsWidgetTest` (13), `ProviderLimitsLoaderTest` (6),
+`ProviderQuotaClientTest` (2). Full suite 2663 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green. Ledger `5b2255e6` → done.
