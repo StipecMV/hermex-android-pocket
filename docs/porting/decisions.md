@@ -1613,8 +1613,9 @@ state.
 
 ### ADR: androidx.browser (Custom Tabs) for browser sign-in (issue #395, part of #152)
 
-**Status.** Proposed — the recommendation below needs the maintainer's approval before #152 takes the dependency
-(AGENTS.android.md: no new third-party dependency without approval).
+**Status.** Accepted — approved by Miroslav 2026-12-16 ("152 áno"). Implemented in #152 with
+`androidx.browser:browser` 1.10.0: Custom Tabs presenter + a `127.0.0.1` loopback listener + PKCE S256
+(the decision below is kept as written; the shipped flow follows it).
 
 **Context.** iOS `HermesBrowserSignIn.swift` signs in to a host that only offers browser sign-in
 (`BotProtocol.swift:515-525`, `.browserSignIn`: "This Hermes host only offers sign-in with a browser"): it opens
@@ -2335,3 +2336,27 @@ keys only).
 **Test.** `ProviderLimitsTest` (16), `ProviderLimitsWidgetTest` (13), `ProviderLimitsLoaderTest` (6),
 `ProviderQuotaClientTest` (2). Full suite 2663 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green. Ledger `5b2255e6` → done.
+
+### F8: browser sign-in (PKCE + loopback) and open-dashboard token sign-in (issue #152)
+
+iOS #708 + #1314 (v2.2.0): `HermesBrowserSignIn` signs in to a host that offers browser sign-in —
+`ASWebAuthenticationSession` against the dashboard's `native_pkce` flow, loopback callback, the PKCE exchange done
+by the app, bearer/session stored and refreshed, submit title "Sign In with Browser" — and a dashboard with
+`auth_required:false` offers `.open`: the server is added without credentials and its page token is used for `/api/*`.
+`BotProtocol.swift:515-525` (`offered(by:)`) drives method offer and `AddServerView.swift:186-221` the submit gate;
+the Password|Browser picker (#1539) appears when both are offered. The port adds `androidx.browser:browser` 1.10.0
+(ADR #395 accepted 2026-12-16), `core/auth/Pkce.kt` (S256 verifier/challenge + authorize URL),
+`core/auth/LoopbackListener.kt` (127.0.0.1 redirect listener), `core/auth/HermesBrowserSignIn.kt`,
+`ui/BrowserSignInPresenter.kt` (Custom Tabs + lifecycle resume), `/auth/native/token` exchange with bearer storage,
+refresh/rotation and identity check in `AuthRepository`, `core/model/HostSignIn.kt` + `SignInMethodPicker.kt`,
+open-dashboard page-token read/verification (`DashboardPageToken`) with `X-Hermes-Session-Token` attachment for
+same-origin `/api/*` calls and the page-token gateway upgrade in `ServerCredential.kt`/`TicketMintingChatHostTransport.kt`,
+and onboarding + Settings add-server/replace wiring. Deltas (row 67): Custom Tabs + lifecycle resume instead of
+`ASWebAuthenticationSession`; a 401 refreshes/re-reads credentials for subsequent calls rather than transparently
+resending the failed request once. Live dashboard probe at `:9119`: `auth_required=true`, `auth_flows=[cookie,
+native_pkce]`, version 0.23.5.
+
+**Test.** `BrowserAndOpenDashboardSignInTest` (4), `ServerCredentialAttachmentTest` (4), `PkceTest` (3),
+`LoopbackListenerTest` (2), `DashboardPageTokenTest` (3), `TicketMintingChatHostTransportTest` (8),
+`AddServerProbeTest`, `OnboardingConnectPolicyTest`. Full suite 2683 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.
