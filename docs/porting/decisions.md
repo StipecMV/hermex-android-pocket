@@ -1960,3 +1960,21 @@ process lifetime, keyed by session scope — rather than strictly per ChatView).
 **Test.** New: `ReviewProgressStoreTest` (12), `GitViewModelReviewProgressTest` (3); existing `GitViewModelPullRequestTest`
 (7) and `ReviewWordDiffTest` (7) still green. Full suite 2424 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: OIDC / trusted-header / already-signed-in sign-in semantics (issue #363)
+
+iOS `AuthManager.swift:24-55,238-242` distinguishes the sign-in modes a host reports at `/api/status`:
+`oidc_enabled`, `trusted_auth_enabled`, and an already `logged_in` session. A trusted-header host that already has a
+session is treated as signed in — no password is posted — and a host with password auth off yields the specific iOS
+message for OIDC-only, trusted-header-without-session, or passkey-only sign-in rather than one generic refusal.
+Android read only `auth_required`/`auth_providers` and treated every password-off host as passkey-only, and its
+onboarding asked for a password even when the host said it was already signed in. The port extends
+`AuthStatusResponse` with `oidc_enabled`, `trusted_auth_enabled` and the derived `isAlreadySignedIn`, adds the shared
+`AuthRepository.unsupportedSignInMessage` with the three iOS messages, makes `configure` and `addServer` skip the
+login when the status reports `logged_in` and otherwise raise the matching message, and points onboarding's
+`reportWebui` at the same helper.
+
+**Test.** `AuthRepositoryTest` (+4: trusted-header already-signed-in `addServer`/`configure` with no login request;
+OIDC-only and trusted-header-without-session error copy; passkey-only and missing `password_auth_enabled` fallthrough)
+and new `OnboardingViewModelWebuiSignInTest` (3: status messages and when the password is required). Full suite 2431 /
+0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

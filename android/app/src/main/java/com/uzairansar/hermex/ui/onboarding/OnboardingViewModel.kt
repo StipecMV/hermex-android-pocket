@@ -277,20 +277,26 @@ class OnboardingViewModel(
     }
 
     private fun reportWebui(status: AuthStatusResponse, version: String?) {
-        val passkeyOnly = status.authEnabled == true && status.passwordAuthEnabled == false
+        // Same rule as `AuthRepository.configure`/`addServer` (iOS `AuthManager
+        // .unsupportedSignInMessage(for:)`, #3): auth on with password auth explicitly off is
+        // passkeys, single sign-on or a proxy that didn't authorize this request — never ask for a
+        // password, and say which one it is. A server that already signed this client in (trusted
+        // header proxy) has no password to demand either (iOS `passwordValidationMessage`).
+        val unsupported = AuthRepository.unsupportedSignInMessage(status)
+        val needsPassword = status.authEnabled != false &&
+            status.passwordAuthEnabled != false &&
+            !status.isAlreadySignedIn
         _state.update {
             it.copy(
                 isBusy = false,
                 reportedVersion = version,
-                message = if (passkeyOnly) {
-                    "This server signs in with passkeys, which Hermex doesn't support yet."
-                } else if (status.authEnabled == true) {
+                message = unsupported ?: if (needsPassword) {
                     "Connection ok. Password required."
                 } else {
                     "Connection ok. Password not required."
                 },
-                messageIsError = passkeyOnly,
-                isPasswordRequired = status.authEnabled != false && status.passwordAuthEnabled != false,
+                messageIsError = unsupported != null,
+                isPasswordRequired = needsPassword,
             )
         }
     }

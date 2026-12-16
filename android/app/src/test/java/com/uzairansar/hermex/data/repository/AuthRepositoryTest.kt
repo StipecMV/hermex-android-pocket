@@ -151,6 +151,137 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun addServerAcceptsATrustedHeaderServerThatAlreadySignedUsIn() = runBlocking {
+        // iOS `testAddServerAcceptsAServerThatAlreadySignedUsIn` (#3): trusted-header deployments
+        // authenticate at the proxy and answer `logged_in: true` with no password auth. Reading
+        // that as "passkeys" shut them out of a server they were already signed in to.
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(
+                json(
+                    """{"auth_enabled":true,"logged_in":true,"password_auth_enabled":false,""" +
+                        """"trusted_auth_enabled":true}""",
+                ),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val result = repository.addServer(server.url("/").toString(), password = "")
+
+            assertTrue("expected Added, got $result", result is AddServerResult.Added)
+            assertTrue(registry.snapshot.value.servers.isNotEmpty())
+            assertEquals(ServerKind.Webui, registry.activeServer()?.kind)
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf("/health", "/api/auth/status"), (1..2).map { server.takeRequest().url.encodedPath })
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun configureAcceptsATrustedHeaderServerThatAlreadySignedUsIn() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(
+                json(
+                    """{"auth_enabled":true,"logged_in":true,"password_auth_enabled":false,""" +
+                        """"trusted_auth_enabled":true}""",
+                ),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            repository.configure(server.url("/").toString(), password = "")
+
+            assertEquals(ServerKind.Webui, registry.activeServer()?.kind)
+            assertTrue(repository.state.value is AuthState.LoggedIn)
+            assertEquals(2, server.requestCount)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun oidcOrTrustedHeaderWithoutASessionExplainsItsModeInsteadOfPasskeys() = runBlocking {
+        val oidc = MockWebServer()
+        val trusted = MockWebServer()
+        try {
+            oidc.start()
+            oidc.enqueue(json("""{"status":"ok"}"""))
+            oidc.enqueue(
+                json("""{"auth_enabled":true,"logged_in":false,"password_auth_enabled":false,"oidc_enabled":true}"""),
+            )
+            trusted.start()
+            trusted.enqueue(json("""{"status":"ok"}"""))
+            trusted.enqueue(
+                json(
+                    """{"auth_enabled":true,"logged_in":false,"password_auth_enabled":false,""" +
+                        """"trusted_auth_enabled":true}""",
+                ),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val oidcError = runCatching {
+                repository.addServer(oidc.url("/").toString(), password = "")
+            }.exceptionOrNull()
+            assertEquals(AuthRepository.oidcOnlyMessage, oidcError?.message)
+            assertEquals(2, oidc.requestCount)
+
+            val trustedError = runCatching {
+                repository.configure(trusted.url("/").toString(), password = "")
+            }.exceptionOrNull()
+            assertEquals(AuthRepository.trustedAuthNotSignedInMessage, trustedError?.message)
+            assertEquals(2, trusted.requestCount)
+
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+        } finally {
+            oidc.close()
+            trusted.close()
+        }
+    }
+
+    @Test
+    fun passkeyOnlyServerStillSaysPasskeysAndMissingPasswordFlagStillLogsIn() = runBlocking {
+        val passkey = MockWebServer()
+        val older = MockWebServer()
+        try {
+            passkey.start()
+            passkey.enqueue(json("""{"status":"ok"}"""))
+            passkey.enqueue(json("""{"auth_enabled":true,"password_auth_enabled":false}"""))
+            older.start()
+            older.enqueue(json("""{"status":"ok"}"""))
+            older.enqueue(json("""{"auth_enabled":true,"logged_in":false}"""))
+            older.enqueue(json("""{"ok":true}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+
+            val passkeyError = runCatching {
+                repository.addServer(passkey.url("/").toString(), password = "")
+            }.exceptionOrNull()
+            assertEquals(AuthRepository.passkeyOnlyMessage, passkeyError?.message)
+
+            val added = repository.addServer(older.url("/").toString(), password = "secret")
+            assertTrue("expected Added, got $added", added is AddServerResult.Added)
+            assertEquals(
+                listOf("/health", "/api/auth/status", "/api/auth/login"),
+                (1..3).map { older.takeRequest().url.encodedPath },
+            )
+        } finally {
+            passkey.close()
+            older.close()
+        }
+    }
+
+    @Test
     fun updateServerIdentityPersistsAndRefreshesLoggedInAccount() = runBlocking {
         val server = MockWebServer()
         try {

@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.model.AuthStatusResponse
 import com.uzairansar.hermex.core.model.HermesCompatibility
 import com.uzairansar.hermex.core.model.HostStatusResponse
 import com.uzairansar.hermex.core.model.ServerKind
@@ -354,10 +355,11 @@ class AuthRepository(
             try {
                 val probe = testConnection(client)
                 val status = probe.status
-                if (status.authEnabled == true) {
-                    if (status.passwordAuthEnabled == false) {
-                        throw IllegalStateException("This server signs in with passkeys, which Hermex doesn't support yet.")
-                    }
+                AuthRepository.unsupportedSignInMessage(status)?.let { throw IllegalStateException(it) }
+                // `logged_in` means the server already authenticated this client — trusted-header
+                // mode does it at the proxy — so there is nothing to log in with and the server is
+                // saved as signed in (iOS AuthManager.configure, #3).
+                if (status.authEnabled == true && !status.isAlreadySignedIn) {
                     if (password.isBlank()) throw IllegalArgumentException("Enter the server password.")
                     val login = client.login(password)
                     if (login.ok != true) throw ApiError.Unauthorized
@@ -407,10 +409,11 @@ class AuthRepository(
             try {
                 val probe = testConnection(client)
                 val status = probe.status
-                if (status.authEnabled == true) {
-                    if (status.passwordAuthEnabled == false) {
-                        throw IllegalStateException("This server signs in with passkeys, which Hermex doesn't support yet.")
-                    }
+                AuthRepository.unsupportedSignInMessage(status)?.let { throw IllegalStateException(it) }
+                // `logged_in` means the server already authenticated this client — trusted-header
+                // mode does it at the proxy — so there is nothing to log in with and the server is
+                // saved as signed in (iOS AuthManager.addServer, #3).
+                if (status.authEnabled == true && !status.isAlreadySignedIn) {
                     if (password.isBlank()) return@withAuthMutation AddServerResult.NeedsPassword
                     val login = client.login(password)
                     if (login.ok != true) throw ApiError.Unauthorized
@@ -684,6 +687,48 @@ class AuthRepository(
     companion object {
         /** iOS `AuthManager.logoutTimeout` defaults to five seconds. */
         const val DEFAULT_LOGOUT_TIMEOUT_MILLIS = 5_000L
+
+        /**
+         * Shown when a server has auth on but explicitly reports password auth off, i.e. it signs
+         * in with passkeys (which we can't do yet). See issue #255.
+         */
+        const val passkeyOnlyMessage =
+            "This server signs in with passkeys, which Hermex doesn't support yet."
+
+        /**
+         * Single sign-on. Hermex cannot run the OIDC redirect flow yet, and an external browser's
+         * session is not shared with the app.
+         */
+        const val oidcOnlyMessage =
+            "This server signs in with single sign-on, which Hermex doesn't support yet."
+
+        /**
+         * Trusted-header mode where the proxy did *not* authenticate this request, so the server
+         * reports the mode but not a session.
+         */
+        const val trustedAuthNotSignedInMessage =
+            "This server signs in through an identity proxy, which didn't authorize this request. " +
+                "Open the server in a browser, or check the custom headers."
+
+        /**
+         * Why the app can't complete sign-in on its own, or null when it can — either there's no
+         * auth, the server already signed this client in, or a password login is available.
+         *
+         * Replaces the "auth on and password auth off ⇒ passkeys" inference that used to live here
+         * and in onboarding. `is_auth_enabled()` upstream (`api/auth.py:563`) also covers OIDC and
+         * trusted-header, so that inference locked out working deployments and told them the wrong
+         * reason (#3). iOS `AuthManager.unsupportedSignInMessage(for:)` (AuthManager.swift:46-55).
+         */
+        fun unsupportedSignInMessage(status: AuthStatusResponse): String? {
+            if (status.authEnabled != true || status.isAlreadySignedIn) return null
+            // A missing value means an older server that doesn't report it; fall through to the
+            // password path rather than block a working user.
+            if (status.passwordAuthEnabled != false) return null
+
+            if (status.oidcEnabled == true) return oidcOnlyMessage
+            if (status.trustedAuthEnabled == true) return trustedAuthNotSignedInMessage
+            return passkeyOnlyMessage
+        }
 
         fun normalizeServerUrl(input: String): okhttp3.HttpUrl {
             val trimmed = input.trim()
