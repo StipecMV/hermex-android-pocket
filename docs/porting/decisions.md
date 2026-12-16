@@ -2360,3 +2360,23 @@ native_pkce]`, version 0.23.5.
 `LoopbackListenerTest` (2), `DashboardPageTokenTest` (3), `TicketMintingChatHostTransportTest` (8),
 `AddServerProbeTest`, `OnboardingConnectPolicyTest`. Full suite 2683 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: saved sign-in reuse + per-server bot-connection store and Connect form (issues #364, #486)
+
+iOS `AuthManager.swift:425-444` (v2.2.0) with its prerequisite #486: a webui server keeps its Hermes sign-in per server
+(`BotConnectionStore` keychain; `BotConnection`/`BotConnectionSetup` models; `BotConnection.address(_:)` parsing); the
+Bots inbox has the "Connect to your dashboard" form (`BotConnectionView.swift`: address + sign-in, the stored password
+is kept so Connect alone retries, runs the sign-in once saved, saved state, errors); adding a server at an address with
+a saved sign-in offers it by server name — matched by parsed address equality, never by `install_id` — and picking it
+fills username, password and headers (`OnboardingViewModel.useSavedSignIn`). The port adds
+`data/connection/BotConnection.kt` (`BotConnection`, `HermesOAuth`, address parsing), `data/secure/BotConnectionStore.kt`
+(existing encrypted `SecretStore` keyed by parsed address), `SavedHermesSignIns` (webui servers only, address
+equality, Settings-style names), `BotConnectionSetup`, `ui/bots/BotConnectionRoute.kt` (Compose form wired into the
+Bots inbox as "Bot connection"), offers in Add Server and Onboarding flows + `SettingsViewModel.useAddServerSavedSignIn`,
+and `AuthRepository` changes (persist on add/replace, remove on forget, `savedHermesSignInsAt`, form sign-in
+verification without registering). Deltas (row 68): `HttpUrl` canonicalization drops a typed default port (e.g.
+`:443`); browser/open-dashboard sign-in covered by #152; iOS `BotConnectionView` live status/gateway rows not rendered.
+
+**Test.** `BotConnectionAddressTest`, `BotConnectionStoreTest`, `SavedHermesSignInsTest`, `BotConnectionSetupTest`,
+`OnboardingViewModelSavedSignInTest` (17 new). Full suite 2700 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.
