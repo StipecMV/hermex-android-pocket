@@ -295,7 +295,7 @@ private fun DiagnosticReportDetail(
                     isCopied = true
                 },
             ) {
-                Text(localizedString(if (isCopied) "Copied" else "Copy"))
+                Text(if (isCopied) localizedString("Copied") else localizedString("Copy"))
             }
         }
         Row(

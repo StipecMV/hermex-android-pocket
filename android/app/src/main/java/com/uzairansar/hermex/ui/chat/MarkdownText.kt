@@ -621,7 +621,7 @@ private fun ChatCodeBlock(
                         copied = true
                     },
                 ) {
-                    Text(localizedString(if (copied) "Copied" else "Copy"))
+                    Text(if (copied) localizedString("Copied") else localizedString("Copy"))
                 }
             }
             if (diff != null) {

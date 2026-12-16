@@ -182,7 +182,7 @@ internal fun WorkspaceAudioPreview(
     }
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HermexPillButton(
-            label = localizedString(if (isPlaying) "Pause" else "Resume"),
+            label = if (isPlaying) localizedString("Pause") else localizedString("Resume"),
             onClick = {
                 val current = player ?: return@HermexPillButton
                 if (!isReady) return@HermexPillButton

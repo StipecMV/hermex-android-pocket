@@ -2827,7 +2827,7 @@ private fun ChatTranscriptErrorState(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            localizedString(errorMessage.ifBlank { "Something went wrong." }),
+            if (errorMessage.isBlank()) "Something went wrong." else localizedString(errorMessage),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.secondary,
         )
@@ -5744,7 +5744,7 @@ internal fun TranscriptMediaDownloadButton(
                 }
                 Toast.makeText(
                     context,
-                    context.localizedString(if (saved) "Download complete" else "Download Failed"),
+                    if (saved) "Download complete" else context.localizedString("Download Failed"),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -6203,9 +6203,11 @@ private fun TranscriptLinkPreviewCard(
 private fun AssistantTurnHeader(timestamp: Double?, tokensPerSecond: Double?) {
     val speed = responseSpeedText(tokensPerSecond)
     val details = listOfNotNull(timestamp.shortTimeText(), speed)
-    val headerDescription = localizedString(
-        if (timestamp != null) "Response Timestamps" else "Response Speed",
-    )
+    val headerDescription = if (timestamp != null) {
+        "Response Timestamps"
+    } else {
+        localizedString("Response Speed")
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -6863,7 +6865,7 @@ private fun GitInlineCommitButton(
             )
         }
         Text(
-            localizedString(phase?.inlineTitle ?: "Commit & Push"),
+            phase?.inlineTitle?.let { localizedString(it) } ?: localizedString("Commit & Push"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary,
             maxLines = 1,

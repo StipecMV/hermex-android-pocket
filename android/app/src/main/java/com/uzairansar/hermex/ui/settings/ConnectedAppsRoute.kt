@@ -155,13 +155,11 @@ fun ConnectedAppsRoute(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    localizedString(
-                                        when {
-                                            account.isConnected -> "Connected"
-                                            account.isPending -> "Waiting for sign-in"
-                                            else -> "Needs reconnecting"
-                                        },
-                                    ),
+                                    when {
+                                        account.isConnected -> localizedString("Connected")
+                                        account.isPending -> localizedString("Waiting for sign-in")
+                                        else -> localizedString("Needs reconnecting")
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.secondary,
                                 )

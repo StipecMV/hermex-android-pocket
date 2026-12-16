@@ -422,13 +422,11 @@ internal fun HermesUpdateSection(
             },
             text = {
                 Text(
-                    localizedString(
-                        if (callout.movesBack) {
-                            "Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back."
-                        } else {
-                            "Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone."
-                        },
-                    ),
+                    if (callout.movesBack) {
+                        localizedString("Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back.")
+                    } else {
+                        localizedString("Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone.")
+                    },
                 )
             },
             // Like push's restart, the run outlives Settings once the host has been asked.
