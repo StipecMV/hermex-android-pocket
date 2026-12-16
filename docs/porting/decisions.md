@@ -2128,3 +2128,21 @@ inline reasoning/tool calls plus `completedToolCallGroups`; content-based steer 
 
 **Test.** `TranscriptTurnFoldingTest` (15). Full suite 2525 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: workspace-wide file search (issue #352)
+
+iOS `FileBrowserViewModel.swift:291-325` (v2.2.0) searches the whole workspace on a Hermes host: `complete.path` (with
+cwd + profile) returns path hits shown in a Workspace section above the open folder's list, each with its name and
+parent path; the search has searching / found / unavailable states (Try Again), hides hits already listed in the open
+folder, reuses the panel word, and is absent on a webui host. The port adds `HermesCalls.completeWorkspacePath(word,
+cwd, profile)` (`complete.path` `{word, cwd, profile}`, iOS `HermesCall.swift:269,805-806`), pure
+`ui/workspace/WorkspaceFileSearchPolicy.kt`, `data/transport/HostWorkspaceFileSearch.kt` +
+`AppContainer.workspaceFileSearch(baseUrl, sessionId)` (a fresh host socket; cwd/profile resolved via `/api/session`),
+`WorkspaceViewModel` search (250 ms debounce, generation cancellation, retry, scope-keyed settlement, opening a hit
+previews the file without listing folders), the `WorkspaceRoute` Workspace section (Searching…, unavailable + Try
+Again, hit rows, Open Folders header, clear search) and wiring from `HermexApp`/`HermexApplication`. Deltas are in
+`android-notes.md` row 56 (session-id-keyed scope; flat folder browser; no `local` backend gate; null on webui).
+
+**Test.** `WorkspaceFileSearchPolicyTest` (6), `WorkspaceViewModelSearchTest` (5), `HostWorkspaceFileSearchTest` (3),
+transport `HermesCallsTest` (12). Full suite 2524 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green.
