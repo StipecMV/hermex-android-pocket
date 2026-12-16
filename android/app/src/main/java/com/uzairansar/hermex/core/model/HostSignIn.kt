@@ -26,8 +26,8 @@ enum class ServerKind { Dashboard, Webui }
 
 /**
  * A way a phone signs in to a dashboard, as its `/api/status` offers them (iOS
- * `HermesSignInMethod`). [Open] is a dashboard with `auth_required: false` and [Browser] the
- * host's own PKCE page; both sign-ins are #152's, so today only [Password] can complete here.
+ * `HermesSignInMethod`): [Password] with `basic`, [Browser] with the host's PKCE flow
+ * (`native_pkce`, #708), or [Open] alone when `auth_required` is false (#1314).
  */
 enum class SignInMethod { Password, Browser, Open }
 
@@ -54,19 +54,92 @@ object SignInMethods {
 }
 
 /**
- * The catalog copy for a dashboard whose sign-in this build cannot complete. Both strings are
- * iOS's own (`HermesSignInMethod.openWarning` and `BotFailure.browserSignIn`), reused word for
- * word so a translator reads one text: the browser sign-in and the open dashboard's page token
- * are #152's, and until they land the app says so instead of offering a button that fails.
+ * The dashboard sign-in copy, reused word for word from iOS's `BotProtocol.swift` /
+ * `HermesSignInMethod.openWarning` (`HermesMobile` v2.2.0) so a translator reads one text.
  */
 object SignInCopy {
+    /** iOS `BotFailure.browserSignIn`: a password sign-in met a host that only offers a browser. */
     const val BrowserOnly =
         "This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. " +
             "To connect now, add a dashboard username and password on the host."
 
+    /** iOS `HermesSignInMethod.openWarning`: shown wherever an open dashboard is added or saved. */
     const val OpenDashboard =
         "This dashboard has no password. Anyone who can reach this address can use your agent. " +
             "To require one, set dashboard.public_url on the host and turn on its password."
+
+    /** iOS `BotFailure.browserSignInFailed`. */
+    const val BrowserSignInFailed = "The browser sign-in didn't finish. Try again."
+
+    /** iOS `BotFailure.signInExpired`. */
+    const val SignInExpired = "Your Hermes sign-in expired. Sign in again."
+
+    /** iOS `BotFailure.signInChanged`. */
+    const val SignInChanged = "This server’s sign-in changed. Sign in again to continue."
+
+    /** iOS `BotFailure.gatewayListener`: an open page withholds its token (`#1606`). */
+    const val GatewayListener =
+        "This Hermes Webapp has no sign-in, and Hermex connects only to one that has. " +
+            "Turn its sign-in on, or connect to hermes dashboard (port 9119 by default) instead."
+
+    /** iOS `BotConnectionView`'s line under the browser sign-in picker. */
+    const val BrowserHint = "This server signs in through your browser."
+}
+
+/**
+ * The browser sign-in account saved with a server (iOS `BotConnection.oauth`, #708): the host's
+ * provider and user id, and the refresh token it rotates on every `/auth/native/refresh`. The
+ * access token is held in memory only.
+ */
+@Serializable
+data class DashboardOAuth(
+    val provider: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("refresh_token") val refreshToken: String,
+)
+
+/** `POST /auth/native/token` / `/auth/native/refresh` reply (iOS `HermesREST.nativeToken/Refresh`). */
+@Serializable
+data class NativeTokenResponse(
+    @SerialName("access_token") val accessToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    @SerialName("token_type") val tokenType: String? = null,
+    val provider: String? = null,
+    @SerialName("user_id") val userId: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class NativeTokenRequest(
+    val code: String,
+    @SerialName("code_verifier") val codeVerifier: String,
+)
+
+@Serializable
+data class NativeRefreshRequest(
+    @SerialName("refresh_token") val refreshToken: String,
+    val provider: String,
+)
+
+/** The session token an open dashboard's page carries, read from its HTML (`HERMES_SESSION_TOKEN`). */
+object DashboardPageToken {
+    private val tokenPattern = Regex("__HERMES_SESSION_TOKEN__\\s*=\\s*\"([^\"\\\\]+)\"")
+    private val authNotRequiredPattern = Regex("__HERMES_AUTH_REQUIRED__\\s*=\\s*false")
+
+    /**
+     * The token in `page`'s body, as upstream writes
+     * `window.__HERMES_SESSION_TOKEN__="<token>";`, quoted by hand or by `json.dumps`. Null for
+     * a page without one, such as a dashboard behind its sign-in, which never injects it.
+     */
+    fun tokenIn(page: String): String? = tokenPattern.find(page)?.groupValues?.getOrNull(1)
+
+    /**
+     * Whether `page` is an open dashboard's page that withholds its session token, which only a
+     * gateway's own listener does (`withhold_session_token`, 0.22.1+). Its bootstrap still says
+     * `__HERMES_AUTH_REQUIRED__=false`; a page that isn't a dashboard's says nothing.
+     */
+    fun withholdsToken(page: String): Boolean =
+        tokenIn(page) == null && authNotRequiredPattern.containsMatchIn(page)
 }
 
 /**

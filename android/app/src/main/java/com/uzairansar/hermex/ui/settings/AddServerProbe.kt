@@ -30,15 +30,21 @@ data class AddServerDetection(
     /** The dashboard's password row, the same condition as the username's (iOS `showsPasswordField`). */
     val showsDashboardPassword: Boolean get() = showsUsername
 
-    /**
-     * True when the host has no sign-in at all (iOS `HermesSignInMethod.open`, #1314): anyone who
-     * reaches the address can use the agent, so iOS writes the warning in place of the release
-     * line (`AddServerView.statusLine`).
-     */
+    /** True when the host has no sign-in at all (iOS `HermesSignInMethod.open`, #1314). */
     val hasNoCredentials: Boolean get() = isDashboard && signInMethod == SignInMethod.Open
 
     /** iOS `HermesSignInMethod.openWarning`, the sentence that takes the status line for [hasNoCredentials]. */
     val openDashboardWarning: String? get() = if (hasNoCredentials) SignInCopy.OpenDashboard else null
+
+    /** The Password | Browser picker, for a detected dashboard that offers both (#1539). */
+    val offersSignInChoice: Boolean
+        get() = isDashboard && SignInMethod.Password in signInMethods && SignInMethod.Browser in signInMethods
+
+    /** True when Connect opens the host's browser sign-in page (iOS `signInMethod == .browser`). */
+    val isBrowserSignIn: Boolean get() = isDashboard && signInMethod == SignInMethod.Browser
+
+    /** iOS's "This server signs in through your browser." line, shown under the sign-in picker. */
+    val browserHint: String? get() = if (isBrowserSignIn) SignInCopy.BrowserHint else null
 
     /**
      * The status line under the address, "Hermes <version>", for a dashboard that can sign in
@@ -53,22 +59,12 @@ data class AddServerDetection(
         }
 
     /**
-     * Why this build cannot sign in to the host: its only sign-in is the browser's (iOS #708).
-     * That needs PKCE, a loopback listener and bearer storage Android does not have yet, so it
-     * is #152's and the sheet says so instead of offering a button that fails. Null whenever a
-     * password sign-in is on offer, and for the open dashboard, whose warning is
-     * [openDashboardWarning] (iOS `AddServerView.statusLine` shows the two differently).
+     * Both the browser (#708) and open (#1314) sign-ins are implemented on Android, so a
+     * dashboard offer is never refused here; kept for callers that still ask.
      */
-    val unsupportedCopy: String?
-        get() = when {
-            !isDashboard -> null
-            SignInMethod.Password in signInMethods -> null
-            SignInMethod.Browser in signInMethods -> SignInCopy.BrowserOnly
-            else -> null
-        }
+    val unsupportedCopy: String? get() = null
 
-    /** True when the sheet cannot connect to the host: no password sign-in, or no sign-in at all. */
-    val isUnsupported: Boolean get() = unsupportedCopy != null || hasNoCredentials
+    val isUnsupported: Boolean get() = false
 }
 
 /**
@@ -93,6 +89,23 @@ object AddServerProbe {
     fun webuiAnswered(address: String): AddServerDetection =
         AddServerDetection(addressedBy = addressKey(address))
 
+    /** The Password | Browser picker's choice, kept only while the host offers that method (#1539). */
+    fun selectSignInMethod(current: AddServerDetection, method: SignInMethod): AddServerDetection {
+        if (!current.isDashboard || method !in current.signInMethods) return current
+        return if (current.signInMethod == method) current else current.copy(signInMethod = method)
+    }
+
+    /**
+     * The submit title iOS uses (`AddServerView.submitTitle`): "Sign In with Browser" for the
+     * browser sign-in, "Continue" before the address was read (or a webui asked for its
+     * password), and "Connect" for every other tap.
+     */
+    fun submitTitle(detection: AddServerDetection, webuiNeedsPassword: Boolean = false): String = when {
+        detection.isBrowserSignIn -> "Sign In with Browser"
+        detection.kind == null && !webuiNeedsPassword -> "Continue"
+        else -> "Connect"
+    }
+
     /** Drops what the old address found once the text no longer names it (iOS `forgetProbe`). */
     fun afterEdit(current: AddServerDetection, address: String): AddServerDetection {
         val probed = current.addressedBy ?: return current
@@ -108,8 +121,9 @@ object AddServerProbe {
         if (current.addressedBy == null) current else AddServerDetection()
 
     /**
-     * Whether the Add row can run (iOS `canSubmit`): an address, a dashboard password sign-in
-     * with both credentials filled in, and never for a host whose only sign-in is #152's.
+     * Whether the Add row can run (iOS `canSubmit`): an address; for a dashboard password
+     * sign-in both credentials filled in; for the browser sign-in or an open dashboard, the
+     * address alone.
      */
     fun canSubmit(
         detection: AddServerDetection,
@@ -121,7 +135,7 @@ object AddServerProbe {
         if (!detection.isDashboard) return true
         return when (detection.signInMethod) {
             SignInMethod.Password -> username.isNotBlank() && password.isNotEmpty()
-            SignInMethod.Browser, SignInMethod.Open -> false
+            SignInMethod.Browser, SignInMethod.Open -> true
         }
     }
 }

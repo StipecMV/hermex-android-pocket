@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.secure
 
+import com.uzairansar.hermex.core.model.DashboardOAuth
 import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesJson
@@ -31,6 +32,14 @@ data class ServerAccount(
      * unchanged and only a known, different release raises the untested note.
      */
     val serverVersion: String? = null,
+    /**
+     * The browser sign-in account of a dashboard signed in through its PKCE page (iOS
+     * `BotConnection.oauth`, #708): provider, user id and the refresh token the host rotates.
+     * Its access token is held in memory only. Null for password and open dashboards.
+     */
+    val oauth: DashboardOAuth? = null,
+    /** True for a dashboard with no sign-in (`auth_required: false`, #1314) whose page token signs it in. */
+    val openDashboard: Boolean = false,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
     val updatedAtEpochMillis: Long = createdAtEpochMillis,
 )
@@ -66,6 +75,10 @@ class ServerRegistry(
         serverVersion: String? = null,
         /** What the probe found; a later activate without one keeps the first answer (#158). */
         kind: ServerKind? = null,
+        /** A browser sign-in's account (#708); keeps the stored one when nil. */
+        oauth: DashboardOAuth? = null,
+        /** An open dashboard (`auth_required: false`, #1314); never cleared by a later activate. */
+        openDashboard: Boolean = false,
     ): ServerAccount {
         ensureWritable()
         val id = normalizedId(url)
@@ -81,6 +94,8 @@ class ServerRegistry(
                     ?: existing.headerLogoColorHex,
                 serverVersion = reportedVersion ?: existing.serverVersion,
                 kind = kind ?: existing.kind,
+                oauth = oauth ?: existing.oauth,
+                openDashboard = openDashboard || existing.openDashboard,
                 updatedAtEpochMillis = System.currentTimeMillis(),
             )
             result = updated
@@ -97,6 +112,8 @@ class ServerRegistry(
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() } ?: "#FFD700",
                 serverVersion = reportedVersion,
                 kind = kind,
+                oauth = oauth,
+                openDashboard = openDashboard,
             )
             result = account
             current.copy(servers = current.servers + account, activeServerId = id)

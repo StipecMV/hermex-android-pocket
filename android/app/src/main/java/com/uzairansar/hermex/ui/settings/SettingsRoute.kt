@@ -99,6 +99,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.ServerKind
+import com.uzairansar.hermex.core.model.SignInMethod
+import com.uzairansar.hermex.ui.HermesSignInMethodPicker
+import com.uzairansar.hermex.ui.rememberBrowserSignInPresenter
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
 import com.uzairansar.hermex.data.preferences.displayModelTitle
@@ -1862,6 +1865,7 @@ private fun SettingsDialogs(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
 ) {
+    val browserPresenter = rememberBrowserSignInPresenter()
     if (state.showDefaultModelPicker) {
         DefaultModelPickerDialog(
             state = state,
@@ -1965,9 +1969,10 @@ private fun SettingsDialogs(
             onDisplayNameChange = viewModel::updateAddServerDisplayName,
             onInitialsChange = viewModel::updateAddServerInitials,
             onColorChange = viewModel::updateAddServerHeaderColor,
+            onSignInMethodChange = viewModel::updateAddServerSignInMethod,
             onDismiss = viewModel::dismissAddServer,
-            onSubmit = viewModel::submitAddServer,
-            onReplace = viewModel::confirmReplaceAddServer,
+            onSubmit = { viewModel.submitAddServer(browserPresenter) },
+            onReplace = { viewModel.confirmReplaceAddServer(browserPresenter) },
         )
     }
 
@@ -2526,6 +2531,7 @@ private fun AddServerDialog(
     onDisplayNameChange: (String) -> Unit,
     onInitialsChange: (String) -> Unit,
     onColorChange: (String) -> Unit,
+    onSignInMethodChange: (SignInMethod) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
     onReplace: () -> Unit,
@@ -2581,6 +2587,7 @@ private fun AddServerDialog(
                         onUrlChange = onUrlChange,
                         onUsernameChange = onUsernameChange,
                         onPasswordChange = onPasswordChange,
+                        onSignInMethodChange = onSignInMethodChange,
                         onOpenConnectionOptions = { showsConnectionOptions = true },
                         onReplaceClick = { isConfirmingReplace = true },
                     )
@@ -2597,7 +2604,14 @@ private fun AddServerDialog(
                     password = state.addServerPassword,
                 ),
             ) {
-                Text(localizedString("Add"))
+                Text(
+                    localizedString(
+                        AddServerProbe.submitTitle(
+                            detection = state.addServerDetection,
+                            webuiNeedsPassword = state.addServerNeedsPassword,
+                        ),
+                    ),
+                )
             }
         },
         dismissButton = {
@@ -2649,6 +2663,7 @@ private fun AddServerConnectionPage(
     onUrlChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onSignInMethodChange: (SignInMethod) -> Unit,
     onOpenConnectionOptions: () -> Unit,
     onReplaceClick: () -> Unit,
 ) {
@@ -2690,6 +2705,20 @@ private fun AddServerConnectionPage(
             modifier = Modifier.testTag("add_server_unsupported"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+    if (state.addServerDetection.offersSignInChoice) {
+        HermesSignInMethodPicker(
+            selection = state.addServerDetection.signInMethod,
+            onSelect = onSignInMethodChange,
+        )
+    }
+    state.addServerDetection.browserHint?.let { copy ->
+        Text(
+            localizedString(copy),
+            modifier = Modifier.testTag("add_server_browser_hint"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
         )
     }
     if (state.addServerDetection.showsUsername) {

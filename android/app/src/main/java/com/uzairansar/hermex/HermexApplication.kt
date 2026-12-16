@@ -280,6 +280,7 @@ class AppContainer(private val application: Application) {
                 val serverUrl = server.toString()
                 cacheOwnership.invalidateAndClear(serverUrl) { database.cacheDao().clearServer(serverUrl) }
             },
+            credentialProvider = { authRepository.credentialFor(baseUrl) },
         )
     }
 
@@ -322,12 +323,26 @@ class AppContainer(private val application: Application) {
      * The dashboard's host socket: a fresh ws-ticket per attempt, presented as the upgrade's
      * subprotocol (iOS `HermesConnection.gatewayUpgrade` → `HermesREST.gatewayUpgrade`).
      */
-    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl): ChatHostTransport =
-        TicketMintingChatHostTransport(
+    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl): ChatHostTransport {
+        val isOpenDashboard = registry.snapshot.value.servers
+            .firstOrNull { it.id == ServerRegistry.normalizedId(baseUrl) }
+            ?.openDashboard == true
+        return TicketMintingChatHostTransport(
             scope = applicationScope,
             mintTicket = { client.wsTicket().ticket?.takeIf { ticket -> ticket.isNotBlank() } },
             build = { ticket -> HermesSocketHostTransport.forTicket(baseUrl.toString(), okHttpClient, ticket) },
+            mintPageToken = if (isOpenDashboard) {
+                { authRepository.gatewayPageToken(baseUrl) }
+            } else {
+                null
+            },
+            buildPageToken = if (isOpenDashboard) {
+                { token -> HermesSocketHostTransport.forPageToken(baseUrl.toString(), okHttpClient, token) }
+            } else {
+                null
+            },
         )
+    }
 
     /**
      * Whether this host carries the `profiles.describe` / `profiles.configure` gateway calls the
