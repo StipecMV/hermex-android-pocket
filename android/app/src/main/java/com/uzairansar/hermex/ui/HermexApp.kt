@@ -78,6 +78,7 @@ import com.uzairansar.hermex.ui.settings.SettingsRoute
 import com.uzairansar.hermex.ui.settings.UsageReportsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
 import com.uzairansar.hermex.widget.BotWidgetDestination
+import com.uzairansar.hermex.widget.HermesUsageDestination
 import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
 import com.uzairansar.hermex.ui.workspace.WorkspaceRoute
 import kotlinx.coroutines.CancellationException
@@ -188,17 +189,22 @@ fun HermexApp(
                     regularWidthDestinationRoute(openedRoute, usesRegularWidthShell)
                 }
                 if (route != null) {
-                    // A Bot widget's tap names its server by URL digest (`BotWidgetDestination`);
-                    // the link carries no account id, so the registry resolves it here, and an
-                    // unknown server opens nothing (iOS `PendingLinks.open`).
+                    // A Bot or Limits widget's tap names its server by URL digest; the link carries
+                    // no account id, so the registry resolves it here, and an unknown server opens
+                    // nothing (iOS `PendingLinks.open`).
                     val botWidget = intent.botWidgetDestination()
-                    if (botWidget != null) container.usageReports.record(UsageFeature.HomeWidget)
+                    val usageDestination = intent.usageDestination()
+                    if (botWidget != null || usageDestination != null) container.usageReports.record(UsageFeature.HomeWidget)
                     val requestedServerId = intent.hermexServerId() ?: botWidget?.let { destination ->
                         container.authRepository.servers.value.servers
                             .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
                             ?.id
+                    } ?: usageDestination?.let { destination ->
+                        container.authRepository.servers.value.servers
+                            .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
+                            ?.id
                     }
-                    if (botWidget != null && requestedServerId == null) return@collect
+                    if ((botWidget != null || usageDestination != null) && requestedServerId == null) return@collect
                     val loggedIn = latestAuthState as? AuthState.LoggedIn
                     val isDebugFixture = BuildConfig.DEBUG && route.startsWith("kanban-lab?scenario=")
                     if (isDebugFixture) {
@@ -623,6 +629,7 @@ fun HermexApp(
                             panelsRepository = container.panelsRepository(server),
                             initialSection = entry.arguments?.getString("section"),
                             onBack = { navController.popBackStack() },
+                            serverUrl = server.toString(),
                         )
                     } else {
                         LaunchedEffect(Unit) {
@@ -1046,6 +1053,7 @@ internal fun Intent.hermexRoute(): String? {
             ?.let { destination ->
                 "sessions?botWidgetEntity=${Uri.encode(destination.entityId)}&botWidgetNonce=${System.currentTimeMillis()}"
             }
+        "usage" -> HermesUsageDestination.parse(uri.toString())?.let { "panels?section=insights" }
         "settings" -> "settings"
         "panels" -> uri.getQueryParameter("section")?.takeIf { it.isNotBlank() }?.let { "panels?section=${Uri.encode(it)}" } ?: "panels"
         "kanban-lab" -> if (BuildConfig.DEBUG) {
@@ -1081,6 +1089,14 @@ internal fun Intent.botWidgetDestination(): BotWidgetDestination? {
     if (!uri.scheme.equals("hermes-agent", ignoreCase = true)) return null
     if (!uri.host.equals(BotWidgetDestination.HOST, ignoreCase = true)) return null
     return BotWidgetDestination.parse(uri.toString())
+}
+
+/** The Usage screen a Limits widget's tap names, when this intent is one of its `usage` links. */
+internal fun Intent.usageDestination(): HermesUsageDestination? {
+    val uri = data ?: return null
+    if (!uri.scheme.equals("hermes-agent", ignoreCase = true)) return null
+    if (!uri.host.equals(HermesUsageDestination.HOST, ignoreCase = true)) return null
+    return HermesUsageDestination.parse(uri.toString())
 }
 
 private fun Uri.hermexSessionId(): String? =

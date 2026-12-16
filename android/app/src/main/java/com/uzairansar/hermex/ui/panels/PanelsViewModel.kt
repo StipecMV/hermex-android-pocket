@@ -19,6 +19,7 @@ import com.uzairansar.hermex.core.model.SkillSummary
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.providerlimits.ProviderLimitCard
 import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.setBoundedEncodedState
 import com.uzairansar.hermex.ui.setBoundedString
@@ -175,6 +176,11 @@ data class PanelsUiState(
     val insightSessions: List<SessionSummary> = emptyList(),
     val insightsDataSource: InsightsDataSource = InsightsDataSource.Local,
     val insightsFallbackReason: String? = null,
+    /** The provider limits cards (`GET /api/provider/quota`, #433); the widget snapshot carries them. */
+    val providerLimits: List<ProviderLimitCard> = emptyList(),
+    /** The ids of [providerLimits] the latest refresh failed to update (#1408). */
+    val providerLimitsStale: Set<String> = emptySet(),
+    val isLoadingProviderLimits: Boolean = false,
     val refreshErrors: Map<String, String> = emptyMap(),
     val notice: String? = null,
     val error: String? = null,
@@ -197,6 +203,7 @@ internal fun cronRunHistoryRemainingCount(total: Int?, loadedCount: Int): Int =
 class PanelsViewModel(
     private val repository: PanelsRepository,
     private val savedStateHandle: SavedStateHandle? = null,
+    private val providerLimitsLoader: ProviderLimitsLoader? = null,
 ) : ViewModel() {
     private val restoredTaskDraft = savedStateHandle?.get<String>(SAVED_TASK_DRAFT)
         ?.let {
@@ -227,12 +234,15 @@ class PanelsViewModel(
     private var cronRunOutputToken: Long = 0
     private var skillDetailJob: Job? = null
     private var skillFileJob: Job? = null
+    private var providerLimitsJob: Job? = null
+    private var providerLimitsGeneration: Long = 0
 
     init {
         refresh()
     }
 
     fun refresh(clearNotice: Boolean = true) {
+        refreshProviderLimits()
         refreshJob?.cancel()
         val generation = ++refreshGeneration
         refreshJob = viewModelScope.launch {
@@ -380,6 +390,40 @@ class PanelsViewModel(
             } finally {
                 if (refreshGeneration == generation) {
                     _state.update { it.copy(isLoading = false) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads the provider limits beside the rest of the panels (#433, iOS
+     * `InsightsViewModel.loadLimits`). Deliberately not part of `refresh`'s coroutineScope so a
+     * slow quota probe never holds the analytics load; the loader hands its cards to the Limits
+     * widget's snapshot publisher.
+     */
+    private fun refreshProviderLimits() {
+        val loader = providerLimitsLoader ?: return
+        providerLimitsJob?.cancel()
+        val generation = ++providerLimitsGeneration
+        providerLimitsJob = viewModelScope.launch {
+            _state.update { it.copy(isLoadingProviderLimits = true) }
+            try {
+                val result = loader.load(previousCards = _state.value.providerLimits)
+                if (providerLimitsGeneration != generation) return@launch
+                _state.update {
+                    it.copy(
+                        providerLimits = result.cards,
+                        providerLimitsStale = result.stale,
+                        refreshErrors = it.refreshErrors - "Limits",
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                // Quota is a bonus panel: a failure never puts an error over the analytics.
+            } finally {
+                if (providerLimitsGeneration == generation) {
+                    _state.update { it.copy(isLoadingProviderLimits = false) }
                 }
             }
         }

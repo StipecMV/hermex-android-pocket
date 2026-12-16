@@ -590,6 +590,10 @@ class HermesApiClient(
     suspend fun defaultModel(model: String, provider: String? = null): DefaultModelResponse =
         post(Endpoint.DefaultModel, DefaultModelRequest(model, provider))
     suspend fun insights(days: Int): InsightsResponse = get(Endpoint.Insights(days))
+
+    /** One provider's quota, iOS `APIClient.providerQuota` (#415/#433). */
+    suspend fun providerQuota(provider: String, refresh: Boolean = false): ProviderQuotaResponse =
+        get(Endpoint.ProviderQuota(provider, refresh))
     suspend fun crons(): CronsResponse = get(Endpoint.Crons)
     suspend fun createCron(request: CronCreateRequest): CronMutationResponse = post(Endpoint.CronCreate, request)
     suspend fun updateCron(request: CronUpdateRequest): CronMutationResponse =
