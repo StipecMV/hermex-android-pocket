@@ -74,6 +74,25 @@ class TicketMintingChatHostTransportTest {
     }
 
     @Test
+    fun anOpenDashboardMintsAPageTokenForItsSocket() {
+        val pageBuilt = mutableListOf<Pair<String, FakeChatHostTransport>>()
+        val transport = TicketMintingChatHostTransport(
+            scope = scope,
+            mintTicket = { error("a ticket must not be minted for an open dashboard") },
+            build = { error("the ticket transport must not be built") },
+            mintPageToken = { "page-token-1" },
+            buildPageToken = { token -> FakeChatHostTransport().also { pageBuilt += token to it } },
+        )
+
+        transport.open(listener)
+
+        assertEquals(1, transport.minted)
+        assertEquals(listOf("page-token-1"), pageBuilt.map { it.first })
+        assertEquals(1, pageBuilt.single().second.opened)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
     fun aHostWithoutTheRouteIsReportedAsNoTicket() {
         ticketAnswer = { null }
         val transport = transport()

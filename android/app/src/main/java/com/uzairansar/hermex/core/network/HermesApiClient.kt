@@ -49,6 +49,7 @@ class HermesApiClient(
     private val onUnauthorized: (HttpUrl) -> Unit = {},
     private val onProfileChanged: suspend (HttpUrl, String) -> Unit = { _, _ -> },
     private val publicMediaDns: Dns = PublicNetworkDns,
+    private val credentialProvider: () -> ServerCredential? = { null },
 ) {
     private val jsonMediaType = "application/json".toMediaType()
     @OptIn(ExperimentalSerializationApi::class)
@@ -58,9 +59,11 @@ class HermesApiClient(
         explicitNulls = true
         encodeDefaults = true
     }
+    private val rawClient: OkHttpClient = client
     private val client: OkHttpClient = client.newBuilder()
         .addNetworkInterceptor(ServerTransportPolicyInterceptor())
         .addNetworkInterceptor(SameOriginCustomHeaderInterceptor(baseUrl, customHeaders))
+        .addNetworkInterceptor(SameOriginCredentialInterceptor(baseUrl, credentialProvider))
         .build()
     private val publicMediaClient: OkHttpClient = this.client.newBuilder()
         .cookieJar(CookieJar.NO_COOKIES)
@@ -70,6 +73,18 @@ class HermesApiClient(
     init {
         requireAllowedServerTransport(baseUrl)
     }
+
+    /** A copy of this client that presents one fixed credential (browser sign-in / page-token verification). */
+    fun withCredential(credential: ServerCredential?): HermesApiClient = HermesApiClient(
+        baseUrl = baseUrl,
+        client = rawClient,
+        json = json,
+        customHeaders = customHeaders,
+        onUnauthorized = onUnauthorized,
+        onProfileChanged = onProfileChanged,
+        publicMediaDns = publicMediaDns,
+        credentialProvider = { credential },
+    )
 
     suspend fun health(): HealthResponse = get(Endpoint.Health)
     suspend fun authStatus(): AuthStatusResponse = get(Endpoint.AuthStatus)
@@ -140,6 +155,51 @@ class HermesApiClient(
 
     /** `GET /api/auth/me`: the account a dashboard session cookie belongs to. */
     suspend fun authIdentity(): AuthIdentityResponse = requestPath(AUTH_IDENTITY_PATH, "GET", null)
+
+    /**
+     * `GET /` (iOS `HermesREST.dashboardPage`, #1314): the dashboard's own page, whose script
+     * carries the session token an open dashboard checks on every `/api/` route
+     * (`DashboardPageToken.tokenIn`). Public, without the credential this client would attach.
+     */
+    suspend fun dashboardPage(): String {
+        val request = Request.Builder()
+            .url(pathUrl(""))
+            .get()
+            .header("Accept", "text/html")
+            .build()
+        return executePublicJson(client.newCall(request))
+    }
+
+    /**
+     * `POST /auth/native/token` (iOS `HermesREST.nativeToken`, #708): trades a browser sign-in's
+     * single-use loopback `code` and its PKCE `code_verifier` for tokens. A refused code is a 400.
+     */
+    suspend fun nativeToken(code: String, verifier: String): NativeTokenResponse =
+        requestPath(
+            NATIVE_TOKEN_PATH,
+            "POST",
+            json.encodeToString(NativeTokenRequest.serializer(), NativeTokenRequest(code, verifier))
+                .toRequestBody(jsonMediaType),
+        )
+
+    /**
+     * `POST /auth/native/refresh` (iOS `HermesREST.nativeRefresh`, #708): trades the rotated
+     * refresh token and its provider for a new access token (and usually a rotated refresh token).
+     * 401 means the host no longer accepts the refresh token.
+     */
+    suspend fun nativeRefresh(refreshToken: String, provider: String): NativeTokenResponse =
+        requestPath(
+            NATIVE_REFRESH_PATH,
+            "POST",
+            json.encodeToString(NativeRefreshRequest.serializer(), NativeRefreshRequest(refreshToken, provider))
+                .toRequestBody(jsonMediaType),
+        )
+
+    /**
+     * `GET /api/profiles/active` (iOS `HermesREST.profilesActive`): a gated read an open
+     * dashboard's page token is proven against before the server is saved (#1314).
+     */
+    suspend fun profilesActive(): String = requestPathText(PROFILES_ACTIVE_PATH, "GET", null)
 
     /**
      * `POST /api/auth/ws-ticket`: mints one single-use ticket for the `/api/ws` upgrade, the
@@ -1177,6 +1237,9 @@ class HermesApiClient(
         private const val HOST_STATUS_PATH = "/api/status"
         private const val DASHBOARD_LOGIN_PATH = "/auth/password-login"
         private const val AUTH_IDENTITY_PATH = "/api/auth/me"
+        private const val NATIVE_TOKEN_PATH = "/auth/native/token"
+        private const val NATIVE_REFRESH_PATH = "/auth/native/refresh"
+        private const val PROFILES_ACTIVE_PATH = "/api/profiles/active"
 
         /** The host update flow (#211): paths iOS builds in `HermesREST.swift`, not `Endpoints.swift`. */
         private const val HERMES_UPDATE_CHECK_PATH = "/api/hermes/update/check"

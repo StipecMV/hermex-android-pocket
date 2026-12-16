@@ -28,6 +28,9 @@ class TicketMintingChatHostTransport(
     private val scope: CoroutineScope,
     private val mintTicket: suspend () -> String?,
     private val build: (String) -> ChatHostTransport,
+    /** Open dashboard (#1314): mint its page token and build the `?token=` transport instead. */
+    private val mintPageToken: (suspend () -> String?)? = null,
+    private val buildPageToken: ((String) -> ChatHostTransport)? = null,
 ) : ChatHostTransport {
 
     private val lock = Any()
@@ -61,21 +64,21 @@ class TicketMintingChatHostTransport(
         previousDelegate?.close("replacing the socket")
 
         mintJob = scope.launch {
-            val ticket = try {
-                mintTicket()
+            val pass = try {
+                if (mintPageToken != null && buildPageToken != null) mintPageToken.invoke() else mintTicket()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
                 // A 404 from a webui-shaped host, a 401, a timeout: no socket on this address.
                 null
             }?.takeIf { it.isNotBlank() }
-            if (ticket == null) {
+            if (pass == null) {
                 synchronized(lock) { minting = false }
                 listener.onFailure(NO_TICKET_REASON)
                 listener.onState(HermesTransportState.Disconnected)
                 return@launch
             }
-            val transport = build(ticket)
+            val transport = if (mintPageToken != null && buildPageToken != null) buildPageToken.invoke(pass) else build(pass)
             synchronized(lock) {
                 minting = false
                 delegate = transport

@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.model.SignInMethod
 import com.uzairansar.hermex.data.repository.DetectedHost
 import com.uzairansar.hermex.ui.settings.AddServerProbe
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,26 +55,47 @@ class OnboardingConnectPolicyTest {
     }
 
     @Test
-    fun aBrowserOnlyDashboardCannotSubmitThisBuild() {
+    fun aBrowserOnlyDashboardCanSubmitWithItsBrowserSignIn() {
         val state = OnboardingUiState(
             serverUrl = url,
             username = "admin",
-            password = "pw",
+            password = "secret",
             detection = detectedWith(SignInMethod.Browser),
         )
 
         assertFalse("a browser-only host shows no username field", state.showsUsername)
-        assertFalse(OnboardingConnectPolicy.canSubmit(state))
+        assertFalse(state.showsPasswordField)
+        assertTrue(OnboardingConnectPolicy.canSubmit(state))
+        assertEquals("This server signs in through your browser.", state.browserHint)
+        assertEquals("Sign In with Browser", state.submitTitle)
     }
 
     @Test
-    fun anOpenDashboardCannotSubmit() {
+    fun anOpenDashboardCanSubmitWithoutCredentials() {
         val state = OnboardingUiState(
             serverUrl = url,
             detection = detectedWith(SignInMethod.Open),
         )
 
-        assertFalse(OnboardingConnectPolicy.canSubmit(state))
+        assertFalse(state.showsPasswordField)
+        assertTrue(OnboardingConnectPolicy.canSubmit(state))
+        assertTrue(state.openDashboardWarning != null)
+        assertEquals("Connect", state.submitTitle)
+    }
+
+    @Test
+    fun thePickerSelectsTheBrowserMethodWhenBothAreOffered() {
+        val detection = detectedWith(SignInMethod.Password, SignInMethod.Browser)
+        val state = OnboardingUiState(serverUrl = url, detection = detection)
+
+        assertTrue(state.offersSignInChoice)
+        assertEquals(SignInMethod.Password, state.signInMethod)
+        val browserState = state.copy(
+            detection = AddServerProbe.selectSignInMethod(detection, SignInMethod.Browser),
+        )
+        assertFalse(browserState.showsUsername)
+        assertTrue(OnboardingConnectPolicy.canSubmit(browserState))
+        assertEquals("Sign In with Browser", browserState.submitTitle)
     }
 
     @Test

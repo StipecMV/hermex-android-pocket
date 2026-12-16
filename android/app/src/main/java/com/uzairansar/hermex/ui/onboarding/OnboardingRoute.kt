@@ -89,6 +89,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
+import com.uzairansar.hermex.core.model.SignInMethod
+import com.uzairansar.hermex.ui.HermesSignInMethodPicker
+import com.uzairansar.hermex.ui.rememberBrowserSignInPresenter
 import com.uzairansar.hermex.ui.theme.HermexDarkContent
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.hermes.UntestedHermesVersionNote
@@ -136,6 +139,7 @@ private fun OnboardingRouteContent(
     }
     val viewModel: OnboardingViewModel = viewModel(factory = factory)
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val browserPresenter = rememberBrowserSignInPresenter()
     val latestOnConnected by rememberUpdatedState(onConnected)
     val initialPage = remember(authRepository, viewModel) {
         if (
@@ -238,7 +242,8 @@ private fun OnboardingRouteContent(
                         onUsernameChange = viewModel::updateUsername,
                         onPasswordChange = viewModel::updatePassword,
                         onCustomHeadersChange = viewModel::updateCustomHeadersText,
-                        onReplaceWebuiServer = viewModel::connectReplacingWebuiServer,
+                        onSignInMethodChange = viewModel::updateSignInMethod,
+                        onReplaceWebuiServer = { viewModel.connectReplacingWebuiServer(browserPresenter) },
                     )
                 }
             }
@@ -247,6 +252,7 @@ private fun OnboardingRouteContent(
                 currentPage = pagerState.settledPage,
                 isBusy = state.isBusy,
                 canSubmitConnection = OnboardingConnectPolicy.canSubmit(state),
+                connectTitle = state.submitTitle,
                 onPrimaryAction = {
                     val currentPage = pagerState.settledPage
                     if (
@@ -268,7 +274,7 @@ private fun OnboardingRouteContent(
                     }
                 },
                 onTestConnection = viewModel::testConnection,
-                onConnect = viewModel::connect,
+                onConnect = { viewModel.connect(browserPresenter) },
             )
         }
     }
@@ -801,6 +807,7 @@ private fun OnboardingConnectPage(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onCustomHeadersChange: (String) -> Unit,
+    onSignInMethodChange: (SignInMethod) -> Unit,
     onReplaceWebuiServer: () -> Unit,
 ) {
     var isShowingAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -846,6 +853,19 @@ private fun OnboardingConnectPage(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            if (state.offersSignInChoice) {
+                HermesSignInMethodPicker(
+                    selection = state.signInMethod,
+                    onSelect = onSignInMethodChange,
+                )
+            }
+            state.browserHint?.let { copy ->
+                Text(
+                    localizedString(copy),
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (state.showsUsername) {
                 OnboardingTextField(
                     label = localizedString("Username"),
@@ -859,7 +879,7 @@ private fun OnboardingConnectPage(
                     enabled = !state.isBusy,
                 )
             }
-            if (state.showsDashboardPassword || state.isPasswordRequired) {
+            if (state.showsPasswordField) {
                 OnboardingTextField(
                     label = localizedString("Password"),
                     icon = R.drawable.ic_hermex_lock,
@@ -1134,6 +1154,7 @@ private fun OnboardingBottomBar(
     currentPage: Int,
     isBusy: Boolean,
     canSubmitConnection: Boolean,
+    connectTitle: String,
     onPrimaryAction: () -> Unit,
     onJumpToConnect: () -> Unit,
     onTestConnection: () -> Unit,
@@ -1171,7 +1192,7 @@ private fun OnboardingBottomBar(
                     onClick = onTestConnection,
                 )
                 OnboardingActionButton(
-                    label = localizedString("Connect"),
+                    label = localizedString(connectTitle),
                     icon = R.drawable.ic_hermex_check_circle,
                     primary = true,
                     enabled = !isBusy && canSubmitConnection,

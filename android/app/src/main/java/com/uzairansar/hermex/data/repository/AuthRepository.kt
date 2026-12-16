@@ -1,6 +1,11 @@
 package com.uzairansar.hermex.data.repository
 
+import com.uzairansar.hermex.core.auth.BrowserSignInPresenter
+import com.uzairansar.hermex.core.auth.HermesBrowserSignIn
+import com.uzairansar.hermex.core.auth.UnavailableBrowserSignInPresenter
 import com.uzairansar.hermex.core.model.AuthStatusResponse
+import com.uzairansar.hermex.core.model.DashboardOAuth
+import com.uzairansar.hermex.core.model.DashboardPageToken
 import com.uzairansar.hermex.core.model.HermesCompatibility
 import com.uzairansar.hermex.core.model.HostStatusResponse
 import com.uzairansar.hermex.core.model.ServerKind
@@ -12,6 +17,7 @@ import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.PersistentCookieJar
+import com.uzairansar.hermex.core.network.ServerCredential
 import com.uzairansar.hermex.core.network.isPrivateNetworkHost
 import com.uzairansar.hermex.core.network.requireAllowedServerTransport
 import com.uzairansar.hermex.data.secure.ServerAccount
@@ -36,6 +42,9 @@ sealed interface AuthState {
     data class LoggedOut(val server: okhttp3.HttpUrl) : AuthState
     data class LoggedIn(val server: okhttp3.HttpUrl, val account: ServerAccount) : AuthState
 }
+
+/** `/auth/native/refresh` answered 401 (iOS `BotFailure.signInExpired`). */
+private class DashboardSignInExpiredException : Exception(SignInCopy.SignInExpired)
 
 /**
  * What one connection probe learned from the host: the sign-in status the screens act on and
@@ -87,6 +96,14 @@ class AuthRepository(
      */
     private val _sessionExpired = MutableStateFlow(false)
     val sessionExpired: StateFlow<Boolean> = _sessionExpired
+
+    /** Access tokens and open-dashboard page tokens for signed-in dashboards, memory only (iOS `credential`). */
+    private val dashboardCredentials = ConcurrentHashMap<String, ServerCredential>()
+    private val credentialLocks = ConcurrentHashMap<String, Mutex>()
+
+    /** The credential every `apiClient` for [serverUrl] attaches to same-origin requests. */
+    fun credentialFor(serverUrl: okhttp3.HttpUrl): ServerCredential? =
+        dashboardCredentials[ServerRegistry.normalizedId(serverUrl)]
 
     val servers = registry.snapshot
 
@@ -184,6 +201,8 @@ class AuthRepository(
         displayName: String? = null,
         initials: String? = null,
         headerLogoColorHex: String? = null,
+        signInMethod: SignInMethod = SignInMethod.Password,
+        browser: BrowserSignInPresenter? = null,
     ): AddServerResult {
         val url = normalizeServerUrl(serverUrlString)
         val generation = advanceAuthGeneration(url)
@@ -195,11 +214,19 @@ class AuthRepository(
             }
             val client = probeClientFactory(url, customHeaders)
             try {
-                val host = detectDashboardHost(client)
-                if (username.isBlank() || password.isBlank()) {
-                    return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
+                val host = detectDashboardHost(client, signInMethod)
+                var oauth: DashboardOAuth? = null
+                var openDashboard = false
+                when (signInMethod) {
+                    SignInMethod.Password -> {
+                        if (username.isBlank() || password.isBlank()) {
+                            return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
+                        }
+                        signInDashboard(client, url, generation, username, password)
+                    }
+                    SignInMethod.Browser -> oauth = signInBrowserDashboard(client, url, generation, browser)
+                    SignInMethod.Open -> openDashboard = signInOpenDashboard(client, url, generation)
                 }
-                signInDashboard(client, url, generation, username, password)
                 accountSelectionGeneration.incrementAndGet()
                 val account = withSecureStorage {
                     registry.activate(
@@ -212,14 +239,17 @@ class AuthRepository(
                         serverVersion = host.version,
                         // The probe said dashboard, so chat may open the `/api/ws` gateway (#158).
                         kind = ServerKind.Dashboard,
+                        oauth = oauth,
+                        openDashboard = openDashboard,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
                 _sessionExpired.value = false
                 AddServerResult.Added(account)
             } catch (error: Throwable) {
-                // The address never became a server, so no cookie may outlive this attempt.
+                // The address never became a server, so no cookie or credential may outlive this attempt.
                 cookieJar.clear(url)
+                clearCredential(url)
                 discardSupersededCookies(url, generation)
                 throw error
             }
@@ -241,6 +271,8 @@ class AuthRepository(
         username: String,
         password: String,
         customHeaders: List<CustomHeader> = emptyList(),
+        signInMethod: SignInMethod = SignInMethod.Password,
+        browser: BrowserSignInPresenter? = null,
     ): AddServerResult {
         val url = normalizeServerUrl(serverUrlString)
         val generation = advanceAuthGeneration(url)
@@ -255,15 +287,21 @@ class AuthRepository(
             var cookiesCleared = false
             val client = probeClientFactory(url, customHeaders)
             try {
-                val host = detectDashboardHost(client)
-                if (username.isBlank() || password.isBlank()) {
+                val host = detectDashboardHost(client, signInMethod)
+                var oauth: DashboardOAuth? = null
+                var openDashboard = false
+                if (signInMethod == SignInMethod.Password && (username.isBlank() || password.isBlank())) {
                     return@withAuthMutation AddServerResult.NeedsDashboardSignIn(host)
                 }
                 // The webui server's cookies go now, not after the add: the shared cookie jar
                 // would otherwise clear the fresh dashboard session along with them.
                 cookieJar.clear(url)
                 cookiesCleared = true
-                signInDashboard(client, url, generation, username, password)
+                when (signInMethod) {
+                    SignInMethod.Password -> signInDashboard(client, url, generation, username, password)
+                    SignInMethod.Browser -> oauth = signInBrowserDashboard(client, url, generation, browser)
+                    SignInMethod.Open -> openDashboard = signInOpenDashboard(client, url, generation)
+                }
                 ensureCurrentAuthGeneration(url, generation)
                 // As `forget` removes a server (iOS `removeServer`): its cached data, record,
                 // custom headers and bot hooks. Its cookies already went above.
@@ -281,6 +319,8 @@ class AuthRepository(
                         loggedOut = false,
                         serverVersion = host.version,
                         kind = ServerKind.Dashboard,
+                        oauth = oauth,
+                        openDashboard = openDashboard,
                     )
                 }
                 onServerForgotten(url.toString())
@@ -289,6 +329,7 @@ class AuthRepository(
                 AddServerResult.Added(account)
             } catch (error: Throwable) {
                 cookieJar.clear(url)
+                clearCredential(url)
                 if (cookiesCleared && currentAuthGeneration(url) == generation && webuiCookies.isNotEmpty()) {
                     cookieJar.saveFromResponse(url, webuiCookies)
                 }
@@ -300,11 +341,11 @@ class AuthRepository(
 
     /**
      * The credential-free checks before a dashboard sign-in: the address answers `/api/status`
-     * as a dashboard, its release is one Hermex supports, and it takes the password sign-in
-     * (iOS `beginSignIn`, HermesConnection.swift:257, #626). A release older than
-     * [HermesCompatibility.minimumVersion] is refused before any password goes out.
+     * as a dashboard, its release is one Hermex supports, and it takes the chosen sign-in
+     * (iOS `beginSignIn`, `HermesConnection.swift:257`, #626). A release older than
+     * [HermesCompatibility.minimumVersion] is refused before any credential goes out.
      */
-    private suspend fun detectDashboardHost(client: HermesApiClient): DetectedHost {
+    private suspend fun detectDashboardHost(client: HermesApiClient, signInMethod: SignInMethod): DetectedHost {
         val host = probeHost(client)
             ?: throw ApiError.InvalidResponse("This server is not a Hermes dashboard.")
         val reportedVersion = host.version
@@ -314,15 +355,84 @@ class AuthRepository(
                     "${HermesCompatibility.minimumVersion} or later. Update Hermes on the host, then try again.",
             )
         }
-        if (SignInMethod.Password !in host.signInMethods) {
-            val unsupported = if (SignInMethod.Browser in host.signInMethods) {
-                SignInCopy.BrowserOnly
-            } else {
-                SignInCopy.OpenDashboard
+        if (signInMethod !in host.signInMethods) {
+            val unsupported = when {
+                signInMethod == SignInMethod.Password && SignInMethod.Browser in host.signInMethods -> SignInCopy.BrowserOnly
+                signInMethod == SignInMethod.Password || SignInMethod.Open in host.signInMethods -> SignInCopy.OpenDashboard
+                else -> SignInCopy.BrowserSignInFailed
             }
             throw IllegalStateException(unsupported)
         }
         return host
+    }
+
+    /**
+     * Browser sign-in (#708): PKCE S256 + the loopback listener + Custom Tabs (`HermesBrowserSignIn`),
+     * then `/auth/native/token` and `/api/auth/me` with the bearer, exactly as iOS
+     * `HermesConnection.signIn(browserCode:verifier:)` does. Leaves the access token in the
+     * credential map for the connection's subsequent requests.
+     */
+    private suspend fun signInBrowserDashboard(
+        client: HermesApiClient,
+        url: okhttp3.HttpUrl,
+        generation: Long,
+        browser: BrowserSignInPresenter?,
+    ): DashboardOAuth {
+        val authorization = HermesBrowserSignIn.authorize(url, browser ?: UnavailableBrowserSignInPresenter)
+        ensureCurrentAuthGeneration(url, generation)
+        val tokens = try {
+            client.nativeToken(authorization.code, authorization.verifier)
+        } catch (error: ApiError.Http) {
+            if (error.statusCode == 400) throw IllegalStateException(SignInCopy.BrowserSignInFailed)
+            throw error
+        }
+        val access = tokens.accessToken?.takeIf { it.isNotEmpty() }
+        val refresh = tokens.refreshToken?.takeIf { it.isNotEmpty() }
+        val provider = tokens.provider?.takeIf { it.isNotEmpty() }
+        val userId = tokens.userId?.takeIf { it.isNotEmpty() }
+        if (access == null || refresh == null || provider == null || userId == null) {
+            throw ApiError.InvalidResponse("Hermes did not answer a complete browser sign-in.")
+        }
+        val oauth = DashboardOAuth(provider = provider, userId = userId, refreshToken = refresh)
+        setCredential(url, ServerCredential.Bearer(access))
+        try {
+            val identity = client.withCredential(ServerCredential.Bearer(access)).authIdentity()
+            ensureCurrentAuthGeneration(url, generation)
+            if (identity.provider != provider || identity.userId != userId) {
+                throw ApiError.InvalidResponse("Hermes signed in a different account than the one expected.")
+            }
+        } catch (error: Throwable) {
+            clearCredential(url)
+            throw error
+        }
+        return oauth
+    }
+
+    /**
+     * Open dashboard sign-in (#1314): reads the session token from the dashboard's own page
+     * (`GET /`), proves it with a gated `/api/profiles/active` read, and holds it in memory as a
+     * `X-Hermes-Session-Token` credential for every later `/api/` call. No credentials are saved.
+     */
+    private suspend fun signInOpenDashboard(
+        client: HermesApiClient,
+        url: okhttp3.HttpUrl,
+        generation: Long,
+    ): Boolean {
+        val page = client.dashboardPage()
+        ensureCurrentAuthGeneration(url, generation)
+        val token = DashboardPageToken.tokenIn(page)
+            ?: throw IllegalStateException(
+                if (DashboardPageToken.withholdsToken(page)) SignInCopy.GatewayListener else SignInCopy.BrowserSignInFailed,
+            )
+        setCredential(url, ServerCredential.PageToken(token))
+        try {
+            client.withCredential(ServerCredential.PageToken(token)).profilesActive()
+            ensureCurrentAuthGeneration(url, generation)
+        } catch (error: Throwable) {
+            clearCredential(url)
+            throw error
+        }
+        return true
     }
 
     /** `POST /auth/password-login` and the `GET /api/auth/me` check that it signed in `basic`. */
@@ -460,9 +570,42 @@ class AuthRepository(
         }
         if (accountSelectionGeneration.get() == selectionGeneration) {
             _state.value = restored
-            if (restored is AuthState.LoggedIn) _sessionExpired.value = false
+            if (restored is AuthState.LoggedIn) {
+                _sessionExpired.value = false
+                val account = registry.snapshot.value.servers.firstOrNull { it.id == restored.account.id } ?: restored.account
+                try {
+                    ensureDashboardCredential(account, restored.server)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: DashboardSignInExpiredException) {
+                    invalidateRestoredSession(restored.server, currentAuthGeneration(restored.server))
+                } catch (error: ApiError.Unauthorized) {
+                    invalidateRestoredSession(restored.server, currentAuthGeneration(restored.server))
+                } catch (_: Throwable) {
+                    // Offline: the next request's 401 path refreshes, and offline access stays.
+                }
+            }
         }
     }
+
+    /**
+     * Ensures the in-memory credential a browser or open dashboard needs is present, refreshing
+     * the rotated token or re-reading the page as iOS's `HermesConnection` does on sign-in.
+     * Null for a password dashboard or a server that holds no token sign-in.
+     */
+    suspend fun ensureDashboardCredential(account: ServerAccount, server: okhttp3.HttpUrl): ServerCredential? =
+        when {
+            account.kind != ServerKind.Dashboard -> null
+            account.oauth != null -> {
+                ensureBrowserCredential(account, server)
+                credentialFor(server)
+            }
+            account.openDashboard -> {
+                ensureOpenDashboardCredential(account, server)
+                credentialFor(server)
+            }
+            else -> credentialFor(server)
+        }
 
     fun customHeaders(serverId: String): List<CustomHeader> =
         registry.customHeaders(serverId)
@@ -577,6 +720,49 @@ class AuthRepository(
     suspend fun validateRestoredSession(): Boolean {
         val restored = _state.value as? AuthState.LoggedIn ?: return false
         val generation = currentAuthGeneration(restored.server)
+        if (registry.kindOf(restored.account.id) == ServerKind.Dashboard) {
+            val account = registry.snapshot.value.servers.firstOrNull { it.id == restored.account.id } ?: restored.account
+            if (account.oauth != null) {
+                return try {
+                    ensureBrowserCredential(account, restored.server)
+                    val identity = clientFactory(restored.server).authIdentity()
+                    if (identity.provider != account.oauth.provider || identity.userId != account.oauth.userId) {
+                        invalidateRestoredSession(restored.server, generation)
+                        false
+                    } else {
+                        true
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: DashboardSignInExpiredException) {
+                    invalidateRestoredSession(restored.server, generation)
+                    false
+                } catch (error: ApiError.Unauthorized) {
+                    invalidateRestoredSession(restored.server, generation)
+                    false
+                } catch (_: Throwable) {
+                    // Preserve offline access when the server cannot be reached.
+                    true
+                }
+            }
+            if (account.openDashboard) {
+                return try {
+                    ensureOpenDashboardCredential(account, restored.server)
+                    true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: ApiError.Unauthorized) {
+                    invalidateRestoredSession(restored.server, generation)
+                    false
+                } catch (error: DashboardSignInExpiredException) {
+                    invalidateRestoredSession(restored.server, generation)
+                    false
+                } catch (_: Throwable) {
+                    // Preserve offline access when the server cannot be reached.
+                    true
+                }
+            }
+        }
         val status = try {
             clientFactory(restored.server).authStatus()
         } catch (_: ApiError.Unauthorized) {
@@ -610,11 +796,147 @@ class AuthRepository(
         if (currentAuthGeneration(server) != requestGeneration) return
         val active = _state.value as? AuthState.LoggedIn ?: return
         if (ServerRegistry.normalizedId(active.server) != ServerRegistry.normalizedId(server)) return
-        // A 401 on a Hermes dashboard is never its own sign-in expiring: a late reply from a
-        // webui screen a switch left behind must not sign the Hermes server out (iOS #899).
-        if (registry.kindOf(active.account.id) == ServerKind.Dashboard) return
+        if (registry.kindOf(active.account.id) == ServerKind.Dashboard) {
+            // A password dashboard's 401 is not its sign-in expiring (iOS #899). A browser or open
+            // dashboard refreshes / re-reads its token so the next request succeeds; a refused
+            // refresh token signs the server out the way iOS's `.signInExpired` does.
+            val account = registry.snapshot.value.servers.firstOrNull { it.id == active.account.id } ?: active.account
+            if (account.oauth != null) {
+                try {
+                    ensureBrowserCredential(account, server, forceRefresh = true)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: DashboardSignInExpiredException) {
+                    invalidateRestoredSession(server, requestGeneration)
+                    _sessionExpired.value = true
+                } catch (error: ApiError.Unauthorized) {
+                    invalidateRestoredSession(server, requestGeneration)
+                    _sessionExpired.value = true
+                } catch (_: Throwable) {
+                    // A transport refusal or 5xx leaves the sign-in as it was (iOS).
+                }
+            } else if (account.openDashboard) {
+                clearCredential(server)
+                try {
+                    ensureOpenDashboardCredential(account, server)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: ApiError.Unauthorized) {
+                    invalidateRestoredSession(server, requestGeneration)
+                } catch (_: Throwable) {
+                    // A transport refusal or 5xx leaves the sign-in as it was (iOS).
+                }
+            }
+            return
+        }
         invalidateRestoredSession(active.server, requestGeneration)
         if (_state.value is AuthState.LoggedOut) _sessionExpired.value = true
+    }
+
+    private suspend fun ensureBrowserCredential(
+        account: ServerAccount,
+        server: okhttp3.HttpUrl,
+        forceRefresh: Boolean = false,
+    ): String = credentialLock(server).withLock {
+        val serverId = ServerRegistry.normalizedId(server)
+        val existing = dashboardCredentials[serverId]
+        if (!forceRefresh && existing is ServerCredential.Bearer) return@withLock existing.token
+        val latest = registry.snapshot.value.servers.firstOrNull { it.id == account.id } ?: account
+        val oauth = latest.oauth ?: throw DashboardSignInExpiredException()
+        val client = probeClientFactory(server, registry.customHeaders(latest.id))
+        val response = try {
+            client.nativeRefresh(oauth.refreshToken, oauth.provider)
+        } catch (error: ApiError.Unauthorized) {
+            clearCredential(server)
+            throw DashboardSignInExpiredException()
+        } catch (error: ApiError.Http) {
+            if (error.statusCode == 401) {
+                clearCredential(server)
+                throw DashboardSignInExpiredException()
+            }
+            throw error
+        }
+        val access = response.accessToken?.takeIf { it.isNotEmpty() }
+            ?: throw ApiError.InvalidResponse("Hermes did not answer a refreshed access token.")
+        val rotated = response.refreshToken?.takeIf { it.isNotEmpty() && it != oauth.refreshToken }
+        if (rotated != null) {
+            val updated = withSecureStorage {
+                val stored = registry.snapshot.value.servers.firstOrNull { it.id == latest.id } ?: latest
+                registry.update(stored.copy(oauth = stored.oauth?.copy(refreshToken = rotated)))
+            }
+            if (updated != null) {
+                val current = _state.value
+                if (current is AuthState.LoggedIn && current.account.id == updated.id) {
+                    _state.value = current.copy(account = updated)
+                }
+            }
+        }
+        setCredential(server, ServerCredential.Bearer(access))
+        access
+    }
+
+    private suspend fun ensureOpenDashboardCredential(
+        account: ServerAccount,
+        server: okhttp3.HttpUrl,
+    ): String = credentialLock(server).withLock {
+        val serverId = ServerRegistry.normalizedId(server)
+        val existing = dashboardCredentials[serverId]
+        if (existing is ServerCredential.PageToken) return@withLock existing.token
+        val latest = registry.snapshot.value.servers.firstOrNull { it.id == account.id } ?: account
+        val client = probeClientFactory(server, registry.customHeaders(latest.id))
+        val page = client.dashboardPage()
+        val token = DashboardPageToken.tokenIn(page)
+            ?: throw IllegalStateException(
+                if (DashboardPageToken.withholdsToken(page)) SignInCopy.GatewayListener else SignInCopy.BrowserSignInFailed,
+            )
+        setCredential(server, ServerCredential.PageToken(token))
+        try {
+            client.withCredential(ServerCredential.PageToken(token)).profilesActive()
+        } catch (error: Throwable) {
+            clearCredential(server)
+            throw error
+        }
+        token
+    }
+
+    /**
+     * An open dashboard's page token for its gateway socket upgrade (iOS
+     * `HermesConnection.upgrade`: `data(.profilesActive)` first, then `?token=`), re-read if a
+     * host restart replaced the one held. Null for any other server.
+     */
+    suspend fun gatewayPageToken(server: okhttp3.HttpUrl): String? {
+        val account = registry.snapshot.value.servers.firstOrNull { it.id == ServerRegistry.normalizedId(server) }
+            ?: return null
+        if (!account.openDashboard) return null
+        val held = credentialFor(server)
+        if (held !is ServerCredential.PageToken) {
+            ensureOpenDashboardCredential(account, server)
+            return (credentialFor(server) as? ServerCredential.PageToken)?.token
+        }
+        return try {
+            val client = probeClientFactory(server, registry.customHeaders(account.id))
+            client.withCredential(held).profilesActive()
+            held.token
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: ApiError.Unauthorized) {
+            clearCredential(server)
+            ensureOpenDashboardCredential(account, server)
+            (credentialFor(server) as? ServerCredential.PageToken)?.token
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun credentialLock(server: okhttp3.HttpUrl): Mutex =
+        credentialLocks.getOrPut(ServerRegistry.normalizedId(server)) { Mutex() }
+
+    private fun setCredential(server: okhttp3.HttpUrl, credential: ServerCredential) {
+        dashboardCredentials[ServerRegistry.normalizedId(server)] = credential
+    }
+
+    private fun clearCredential(server: okhttp3.HttpUrl) {
+        dashboardCredentials.remove(ServerRegistry.normalizedId(server))
     }
 
     private suspend fun invalidateRestoredSession(server: okhttp3.HttpUrl, expectedGeneration: Long) {
@@ -632,8 +954,15 @@ class AuthRepository(
             cookieJar.whileClearing(server) { cookieMutation ->
                 registry.setLoggedOut(serverId, true, cookieMutation)
             }
+            registry.snapshot.value.servers.firstOrNull { it.id == serverId }?.let { account ->
+                if (account.kind == ServerKind.Dashboard && (account.oauth != null || account.openDashboard)) {
+                    // A signed-out dashboard never keeps a browser refresh token or the open marker.
+                    registry.update(account.copy(oauth = null, openDashboard = false))
+                }
+            }
             registry.activeServer()
         }
+        clearCredential(server)
         runCatching { clearCachedServer(server.toString()) }
         if (active?.id == serverId) {
             _state.value = AuthState.LoggedOut(server)

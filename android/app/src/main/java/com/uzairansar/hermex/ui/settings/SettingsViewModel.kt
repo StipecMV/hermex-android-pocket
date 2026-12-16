@@ -21,6 +21,9 @@ import com.uzairansar.hermex.core.model.isConfirmedProfileSwitch
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.core.model.isConfirmedShowCliSessions
 import com.uzairansar.hermex.core.model.isConfirmedShowClaudeCodeSessions
+import com.uzairansar.hermex.core.auth.BrowserSignInCancelled
+import com.uzairansar.hermex.core.auth.BrowserSignInPresenter
+import com.uzairansar.hermex.core.model.SignInMethod
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
 import com.uzairansar.hermex.data.repository.AddServerResult
@@ -1240,6 +1243,22 @@ class SettingsViewModel(
         }
     }
 
+    /** The Password | Browser picker's choice (#1539); a changed method clears the last error. */
+    fun updateAddServerSignInMethod(method: SignInMethod) {
+        _state.update { current ->
+            val updated = AddServerProbe.selectSignInMethod(current.addServerDetection, method)
+            if (updated == current.addServerDetection) {
+                current
+            } else {
+                current.copy(
+                    addServerDetection = updated,
+                    addServerError = null,
+                    addServerOffersWebuiReplace = false,
+                )
+            }
+        }
+    }
+
     /**
      * The dialog's Add, in the two phases iOS's Connect has: the first tap on an address nothing
      * has answered for reads the public `/api/status` and, for a Hermes dashboard, stops with
@@ -1247,16 +1266,18 @@ class SettingsViewModel(
      * that is not a dashboard falls through to the webui path, which asks for its password once
      * (iOS `configureWebui`) and then adds the server as before.
      */
-    fun submitAddServer() = submitAddServer(replacingWebuiServer = false)
+    fun submitAddServer(browser: BrowserSignInPresenter? = null) =
+        submitAddServer(replacingWebuiServer = false, browser = browser)
 
     /**
      * The confirmed Replace a saved webui server at a dashboard's address offers
      * (`addServerOffersWebuiReplace`): signs in to the dashboard and swaps the saved webui
      * server for it (iOS `AddServerView.submit(replacingWebuiServer: true)`, #1027).
      */
-    fun confirmReplaceAddServer() = submitAddServer(replacingWebuiServer = true)
+    fun confirmReplaceAddServer(browser: BrowserSignInPresenter? = null) =
+        submitAddServer(replacingWebuiServer = true, browser = browser)
 
-    private fun submitAddServer(replacingWebuiServer: Boolean) {
+    private fun submitAddServer(replacingWebuiServer: Boolean, browser: BrowserSignInPresenter?) {
         val snapshot = _state.value
         if (snapshot.addServerUrl.isBlank()) {
             _state.update { it.copy(addServerError = "Server URL is required.") }
@@ -1303,7 +1324,7 @@ class SettingsViewModel(
                     error = null,
                 )
             }
-            runSuspendCatching { detectOrAddServer(snapshot, headers, replacingWebuiServer) }
+            runSuspendCatching { detectOrAddServer(snapshot, headers, replacingWebuiServer, browser) }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is AddServerOutcome.Detected -> {
@@ -1389,6 +1410,10 @@ class SettingsViewModel(
                     }
                 }
                 .onFailure { error ->
+                    if (error is BrowserSignInCancelled) {
+                        _state.update { it.copy(isAddingServer = false, addServerError = null) }
+                        return@onFailure
+                    }
                     _state.update {
                         it.copy(
                             isAddingServer = false,
@@ -1411,6 +1436,7 @@ class SettingsViewModel(
         snapshot: SettingsUiState,
         headers: List<CustomHeader>,
         replacingWebuiServer: Boolean,
+        browser: BrowserSignInPresenter?,
     ): AddServerOutcome {
         val detection = snapshot.addServerDetection
         if (!detection.isDashboard) {
@@ -1453,6 +1479,8 @@ class SettingsViewModel(
                 displayName = snapshot.addServerDisplayName,
                 initials = snapshot.addServerInitials,
                 headerLogoColorHex = normalizedHeaderColorHex(snapshot.addServerHeaderColorHex),
+                signInMethod = detection.signInMethod,
+                browser = browser,
             )
         } else {
             authRepository.replaceWebuiServer(
@@ -1460,6 +1488,8 @@ class SettingsViewModel(
                 username = snapshot.addServerUsername,
                 password = snapshot.addServerPassword,
                 customHeaders = headers,
+                signInMethod = detection.signInMethod,
+                browser = browser,
             )
         }
         return when (result) {

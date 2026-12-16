@@ -33,7 +33,9 @@ class AddServerProbeTest {
         assertEquals("Hermes 0.23.5", detection.versionLine)
         assertTrue(detection.showsUsername)
         assertTrue(detection.showsDashboardPassword)
+        assertTrue(detection.offersSignInChoice)
         assertNull(detection.unsupportedCopy)
+        assertFalse(detection.isUnsupported)
     }
 
     @Test
@@ -66,21 +68,63 @@ class AddServerProbeTest {
     }
 
     @Test
-    fun aBrowserOnlyHostSaysWhyItCannotBeUsed() {
+    fun aBrowserOnlyHostOffersAWORKINGBrowserSignIn() {
         val browserOnly = AddServerProbe.detected(
             dashboard.copy(signInMethods = listOf(SignInMethod.Browser)),
             "hermes.example.com",
         )
 
         assertEquals(SignInMethod.Browser, browserOnly.signInMethod)
-        assertEquals(SignInCopy.BrowserOnly, browserOnly.unsupportedCopy)
-        assertTrue(browserOnly.isUnsupported)
+        assertNull(browserOnly.unsupportedCopy)
+        assertFalse(browserOnly.isUnsupported)
+        assertFalse(browserOnly.offersSignInChoice)
+        assertTrue(browserOnly.isBrowserSignIn)
+        assertEquals("This server signs in through your browser.", browserOnly.browserHint)
+        assertEquals("Sign In with Browser", AddServerProbe.submitTitle(browserOnly))
         assertFalse(browserOnly.showsUsername)
-        assertFalse(AddServerProbe.canSubmit(browserOnly, "hermes.example.com", "u", "p"))
+        assertTrue(AddServerProbe.canSubmit(browserOnly, "hermes.example.com", "", ""))
     }
 
     @Test
-    fun anOpenDashboardSaysWhyItCannotBeUsed() {
+    fun aPickerOverPasswordAndBrowserKeepsOnlyAnOfferedMethod() {
+        val detected = AddServerProbe.detected(dashboard, "hermes.example.com")
+
+        val browser = AddServerProbe.selectSignInMethod(detected, SignInMethod.Browser)
+        assertEquals(SignInMethod.Browser, browser.signInMethod)
+        assertFalse(browser.showsUsername)
+        assertEquals("Sign In with Browser", AddServerProbe.submitTitle(browser))
+        assertTrue(AddServerProbe.canSubmit(browser, "hermes.example.com", "", ""))
+
+        val switchedBack = AddServerProbe.selectSignInMethod(browser, SignInMethod.Password)
+        assertEquals(SignInMethod.Password, switchedBack.signInMethod)
+        assertTrue(switchedBack.showsUsername)
+
+        assertEquals("an open method is not offered here", detected, AddServerProbe.selectSignInMethod(detected, SignInMethod.Open))
+        assertEquals(
+            "a host offering only the password cannot pick the browser",
+            browser.copy(signInMethods = listOf(SignInMethod.Browser)),
+            AddServerProbe.selectSignInMethod(browser.copy(signInMethods = listOf(SignInMethod.Browser)), SignInMethod.Password),
+        )
+    }
+
+    @Test
+    fun submitTitlesMatchIos() {
+        assertEquals("Continue", AddServerProbe.submitTitle(AddServerDetection()))
+        assertEquals("Connect", AddServerProbe.submitTitle(AddServerDetection(), webuiNeedsPassword = true))
+        assertEquals("Connect", AddServerProbe.submitTitle(AddServerProbe.detected(dashboard, "hermes.example.com")))
+        assertEquals(
+            "Sign In with Browser",
+            AddServerProbe.submitTitle(
+                AddServerProbe.detected(
+                    dashboard.copy(signInMethods = listOf(SignInMethod.Browser)),
+                    "hermes.example.com",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun anOpenDashboardSignsInWithoutCredentials() {
         val open = AddServerProbe.detected(
             dashboard.copy(signInMethods = listOf(SignInMethod.Open)),
             "hermes.example.com",
@@ -89,9 +133,11 @@ class AddServerProbeTest {
         assertTrue(open.hasNoCredentials)
         assertEquals(SignInCopy.OpenDashboard, open.openDashboardWarning)
         assertNull(open.unsupportedCopy)
-        assertTrue(open.isUnsupported)
+        assertFalse(open.isUnsupported)
         assertNull(open.versionLine)
-        assertFalse(AddServerProbe.canSubmit(open, "hermes.example.com", "", ""))
+        assertFalse(open.offersSignInChoice)
+        assertEquals("Connect", AddServerProbe.submitTitle(open))
+        assertTrue(AddServerProbe.canSubmit(open, "hermes.example.com", "", ""))
     }
 
     @Test

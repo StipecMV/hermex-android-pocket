@@ -3,7 +3,10 @@ package com.uzairansar.hermex.ui.onboarding
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uzairansar.hermex.core.auth.BrowserSignInCancelled
+import com.uzairansar.hermex.core.auth.BrowserSignInPresenter
 import com.uzairansar.hermex.core.model.AuthStatusResponse
+import com.uzairansar.hermex.core.model.SignInMethod
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
 import com.uzairansar.hermex.core.runSuspendCatching
@@ -47,8 +50,28 @@ data class OnboardingUiState(
 
     val showsDashboardPassword: Boolean get() = detection.showsDashboardPassword
 
+    /** The Password | Browser picker, for a detected dashboard offering both (#1539). */
+    val offersSignInChoice: Boolean get() = detection.offersSignInChoice
+
+    /** How Connect signs a detected dashboard in (Password, Browser or Open), or the default. */
+    val signInMethod: SignInMethod get() = detection.signInMethod
+
+    /** The password row: only a dashboard password sign-in, or a webui that asked for one. */
+    val showsPasswordField: Boolean
+        get() = if (detection.isDashboard) detection.signInMethod == SignInMethod.Password else isPasswordRequired
+
+    /** iOS's warning when the dashboard has no sign-in (`auth_required: false`, #1314). */
+    val openDashboardWarning: String? get() = detection.openDashboardWarning
+
+    /** iOS's "This server signs in through your browser." hint (#708). */
+    val browserHint: String? get() = detection.browserHint
+
     /** "Hermes <release>" under the address once a dashboard answered (iOS `statusLine`). */
     val versionLine: String? get() = detection.versionLine
+
+    /** iOS's submit title: "Sign In with Browser" for browser sign-in, otherwise Connect here. */
+    val submitTitle: String
+        get() = if (detection.isDashboard) AddServerProbe.submitTitle(detection) else "Connect"
 }
 
 /**
@@ -117,6 +140,16 @@ class OnboardingViewModel(
         it.copy(customHeadersText = value, message = null, messageIsError = false)
     }
 
+    /** The Password | Browser picker's choice (#1539); an error from the other method goes with the change. */
+    fun updateSignInMethod(method: SignInMethod) = _state.update { current ->
+        val updated = AddServerProbe.selectSignInMethod(current.detection, method)
+        if (updated == current.detection) {
+            current
+        } else {
+            current.copy(detection = updated, message = null, messageIsError = false)
+        }
+    }
+
     fun testConnection() {
         val snapshot = _state.value
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
@@ -152,16 +185,21 @@ class OnboardingViewModel(
         }
     }
 
-    fun connect() = connect(replacingWebuiServer = false)
+    fun connect() = connect(replacingWebuiServer = false, browser = null)
+
+    fun connect(browser: BrowserSignInPresenter?) = connect(replacingWebuiServer = false, browser = browser)
 
     /**
      * The confirmed Replace a saved webui server at a dashboard's address offers
      * (`offersWebuiReplace`): signs in to the dashboard and swaps the saved webui server for it
      * (iOS `connect(authManager:replacingWebuiServer:)`, #1027).
      */
-    fun connectReplacingWebuiServer() = connect(replacingWebuiServer = true)
+    fun connectReplacingWebuiServer() = connect(replacingWebuiServer = true, browser = null)
 
-    private fun connect(replacingWebuiServer: Boolean) {
+    fun connectReplacingWebuiServer(browser: BrowserSignInPresenter?) =
+        connect(replacingWebuiServer = true, browser = browser)
+
+    private fun connect(replacingWebuiServer: Boolean, browser: BrowserSignInPresenter?) {
         val snapshot = _state.value
         if (openSavedDashboard(snapshot.serverUrl)) return
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
@@ -174,7 +212,7 @@ class OnboardingViewModel(
                     offersWebuiReplace = false,
                 )
             }
-            runSuspendCatching { connectOrDetect(snapshot, headers, replacingWebuiServer) }
+            runSuspendCatching { connectOrDetect(snapshot, headers, replacingWebuiServer, browser) }
                 .onSuccess { outcome ->
                     when (outcome) {
                         is OnboardingConnectOutcome.Connected -> _state.update {
@@ -195,6 +233,10 @@ class OnboardingViewModel(
                     }
                 }
                 .onFailure { error ->
+                    if (error is BrowserSignInCancelled) {
+                        _state.update { it.copy(isBusy = false) }
+                        return@onFailure
+                    }
                     val message = error.message ?: "Sign in failed."
                     _state.update {
                         it.copy(
@@ -219,6 +261,7 @@ class OnboardingViewModel(
         snapshot: OnboardingUiState,
         headers: List<CustomHeader>,
         replacingWebuiServer: Boolean,
+        browser: BrowserSignInPresenter?,
     ): OnboardingConnectOutcome {
         if (!snapshot.detection.isDashboard) {
             val host = authRepository.probeServer(snapshot.serverUrl, headers)
@@ -244,6 +287,8 @@ class OnboardingViewModel(
                 username = snapshot.username,
                 password = snapshot.password,
                 customHeaders = headers,
+                signInMethod = snapshot.detection.signInMethod,
+                browser = browser,
             )
         } else {
             authRepository.replaceWebuiServer(
@@ -251,6 +296,8 @@ class OnboardingViewModel(
                 username = snapshot.username,
                 password = snapshot.password,
                 customHeaders = headers,
+                signInMethod = snapshot.detection.signInMethod,
+                browser = browser,
             )
         }
         return when (result) {
@@ -263,15 +310,15 @@ class OnboardingViewModel(
     /** A dashboard answered: its fields, release, and why this build may not sign in to it. */
     private fun reportDashboard(host: DetectedHost, address: String) {
         val detection = AddServerProbe.detected(host, address)
+        val openWarning = detection.openDashboardWarning
         _state.update {
             it.copy(
                 isBusy = false,
                 detection = detection,
                 reportedVersion = host.version,
-                message = detection.openDashboardWarning
-                    ?: detection.unsupportedCopy
-                    ?: "Connection ok. Password required.",
-                messageIsError = detection.isUnsupported,
+                message = openWarning ?: detection.unsupportedCopy
+                    ?: if (detection.signInMethod == SignInMethod.Password) "Connection ok. Password required." else null,
+                messageIsError = openWarning != null || detection.isUnsupported,
             )
         }
     }
