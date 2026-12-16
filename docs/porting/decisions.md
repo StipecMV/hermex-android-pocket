@@ -2072,3 +2072,23 @@ and the download-only fallback. Deltas are in `android-notes.md` row 52 (office/
 **Test.** `WorkspaceFilePreviewPolicyTest` (12): preview kinds for every extension table, unavailable binaries, the
 25 MiB cap, raw-byte load rules, mime types, display name/line count, empty text content, badges, readable sizes.
 Full suite 2474 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: delegated-work list, inline strip and toolbar button (issue #335)
+
+iOS `ChatView.swift:2264-2351` (v2.2.0) surfaces a reply's delegated subagent workers: a toolbar button opens the
+roster and an inline strip sits in the transcript while workers are active. The roster comes from `subagent.list`
+(the subagent calls carry the exact iOS params from `HermesCall.swift:295-297`), ordered as a hierarchy with bounded
+rows; one worker's output tail is fetched on demand with `subagent.tail` (client-bounded for unexpectedly large text);
+lifecycle events coalesce into a single list read; a late reply cannot populate a disconnected generation; and the
+destructive `subagent.interrupt` sits behind a confirmation — one call per tap, safe when a worker id is reused,
+`not_found` keeps the inactive message after refreshing the roster, an ownership rejection asks for a reconnect, and
+an unsupported method degrades without inventing workers. The strip hides while the chat shows cached data. The port
+adds `ui/chat/HermesDelegatedWorkUi.kt` (roster sheet, inline strip, toolbar button, interrupt confirmation),
+`HermesMethod.SubagentList`/`SubagentTail`/`SubagentInterrupt` + `HermesCalls`, `ChatViewModel` state and event
+handling, `ChatRoute` wiring and three icons.
+
+**Test.** `HermesDelegatedWorkTest` (10): exact iOS params, tolerant decoding with hierarchy ordering and row bounds,
+tail loaded only on demand and client-bounded, late list reply rejected, lifecycle coalescing, completion/id reuse
+during confirmation, duplicate interrupt tap, not_found keeps the inactive message, ownership rejection asks for a
+reconnect, unsupported method degrades. Full suite 2484 / 0 failures; lint + androidTest compile + parity/parity_test/
+catalog/literals/UI copy/keys green.

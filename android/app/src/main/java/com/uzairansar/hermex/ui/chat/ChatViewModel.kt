@@ -479,6 +479,11 @@ data class ChatUiState(
     val liveToolActivity: String? = null,
     /** The Hermes session's `/btw` side question (iOS `HermesChatSideTasks.btw`): a panel, not a row. */
     val btw: HermesBtw? = null,
+    /**
+     * The Hermes chat's live delegated workers (iOS `HermesChatActivity.delegatedWork`, #1140):
+     * the toolbar button, inline transcript strip and full list sheet read it. Never cached.
+     */
+    val delegatedWork: HermesDelegatedWorkState = HermesDelegatedWorkState(),
     /** The newest plan the host reported; drawn as a strip while pinned and a row once settled. */
     val plan: ChatPlan? = null,
     /** Prompts the user queued while a turn was running (iOS `queuedPrompts`). */
@@ -722,6 +727,15 @@ class ChatViewModel internal constructor(
     /** The Settings opt-in for approval summaries (iOS `ApprovalSummaries.enabledKey`). */
     private val explainApprovals = MutableStateFlow(false)
     private val btwPanel = HermesBtwPanel()
+    /**
+     * The chat's live delegated workers (iOS `HermesChatActivity.delegatedWork`): refreshed on
+     * attach, subagent lifecycle events and explicit user action, never cached.
+     */
+    private val delegatedWork = HermesDelegatedWork(
+        call = { method, params -> repository.callHostSocket(method, params) },
+        scope = viewModelScope,
+    )
+    private var delegatedWorkGeneration = 0
 
     /** The collector of the host socket's events; null while the chat is on the SSE path. */
     private var hostEventsJob: Job? = null
@@ -864,6 +878,13 @@ class ChatViewModel internal constructor(
         importedSharedDraftCreatedAtEpochMillis = persisted?.importedSharedDraftCreatedAtEpochMillis
         importedSharedDraftRemainder = persisted?.importedSharedDraftRemainder.orEmpty()
         currentBtwTask?.let { BtwTaskRegistry.save(registryKey, it) }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            delegatedWork.state.collect { next ->
+                _state.update { current ->
+                    if (current.delegatedWork == next) current else current.copy(delegatedWork = next)
+                }
+            }
+        }
         load()
         loadComposerConfig()
         refreshApprovalBypassState()
@@ -1008,7 +1029,15 @@ class ChatViewModel internal constructor(
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
-            is HermesEvent.Other -> if (event.type == "btw.complete") receiveBtwComplete(event.payload)
+            is HermesEvent.Other -> when (event.type) {
+                "btw.complete" -> receiveBtwComplete(event.payload)
+                // Roster changes, coalesced into one list; a child's reasoning and text never list
+                // (iOS `HermesChatTurnCoordinator.swift:1461-1463`).
+                "subagent.spawn_requested", "subagent.start", "subagent.progress",
+                "subagent.tool", "subagent.complete",
+                -> delegatedWork.noteSubagentEvent()
+                else -> Unit
+            }
             else -> Unit
         }
     }
@@ -1034,6 +1063,27 @@ class ChatViewModel internal constructor(
     fun closeBtw() {
         btwPanel.close()
         publishBtw()
+    }
+
+    /** Refreshes the delegated-worker roster (iOS `openDelegatedWork`'s `work.refresh()`). */
+    fun refreshDelegatedWork() {
+        viewModelScope.launch { delegatedWork.refresh() }
+    }
+
+    /** Loads one worker's opt-in output tail (iOS `loadTail(for:)`). */
+    fun loadDelegatedWorkerTail(worker: HermesDelegatedWorker) {
+        viewModelScope.launch { delegatedWork.loadTail(worker) }
+    }
+
+    /** Hides the loaded tail (iOS `hideTail()`). */
+    fun hideDelegatedWorkerTail() {
+        delegatedWork.hideTail()
+    }
+
+    /** Interrupts one live worker after re-listing the roster (iOS `prepareInterrupt` + `interrupt`). */
+    fun interruptDelegatedWorker(worker: HermesDelegatedWorker) {
+        val action = delegatedWork.prepareInterrupt(worker) ?: return
+        viewModelScope.launch { delegatedWork.interrupt(action) }
     }
 
     /**
@@ -1636,6 +1686,7 @@ class ChatViewModel internal constructor(
         hostEventsJob = null
         hostStateJobs.forEach { it.cancel() }
         hostStateJobs = emptyList()
+        delegatedWork.disconnect()
         runCatching { repository.closeHostSession() }
         streamJob?.cancel()
         streamPacingJob?.cancel()
@@ -1943,6 +1994,17 @@ class ChatViewModel internal constructor(
                             offersFilePathSearch = it.offersFilePathSearch ||
                                 (attached != null && attached.profile.isNotBlank()),
                         )
+                    }
+                    // iOS `conversationDidConnect` / `conversationWillDisconnect`: the roster is
+                    // listed on every attach and dropped when the attach ends.
+                    if (attached != null) {
+                        val next = HermesDelegatedWork.Context(
+                            runtime = attached.sessionId,
+                            generation = ++delegatedWorkGeneration,
+                        )
+                        viewModelScope.launch { delegatedWork.connect(next) }
+                    } else {
+                        delegatedWork.disconnect()
                     }
                 }
             },
@@ -4387,6 +4449,7 @@ class ChatViewModel internal constructor(
                     BtwTaskRegistry.clear(registryKey)
                     currentBtwTask = null
                     btwPanel.forgetChat()
+                    delegatedWork.disconnect()
                     queuedSlashMessages.clear()
                     persistQueuedDrafts()
                     draftAttachments.values.forEach { record -> draftAttachmentStore?.delete(record.fileName) }

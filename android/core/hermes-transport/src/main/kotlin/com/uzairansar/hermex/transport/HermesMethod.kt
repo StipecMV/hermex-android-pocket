@@ -60,6 +60,15 @@ object HermesMethod {
     const val SessionControl = "session.control"
     const val SessionControlRead = "session.control.read"
 
+    /**
+     * Delegated workers of one Hermes chat (iOS `HermesCall.subagentList` / `subagentTail` /
+     * `subagentInterrupt`, `HermesCall.swift:295-297`): the live roster, one worker's opt-in
+     * output tail, and the destructive stop of one worker.
+     */
+    const val SubagentList = "subagent.list"
+    const val SubagentTail = "subagent.tail"
+    const val SubagentInterrupt = "subagent.interrupt"
+
     const val PromptSubmit = "prompt.submit"
     const val PromptCancel = "prompt.cancel"
     const val PromptResolveUnknown = "prompt.resolve_unknown"

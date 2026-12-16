@@ -747,6 +747,12 @@ fun ChatRoute(
     LaunchedEffect(state.btw?.id) {
         if (state.btw == null) showsBtwFullScreen = false
     }
+    var showsDelegatedWorkSheet by rememberSaveable { mutableStateOf(false) }
+    val showsDelegatedWork = !state.isViewingCachedData && state.delegatedWork.activeCount > 0
+    val openDelegatedWork: () -> Unit = {
+        showsDelegatedWorkSheet = true
+        viewModel.refreshDelegatedWork()
+    }
     val requestStop: () -> Unit = {
         // iOS `ChatView.cancelStream` asks first only when the stop would discard a queued
         // prompt or deny an open request; any other Stop cancels at once.
@@ -889,6 +895,7 @@ fun ChatRoute(
         state.messages.lastOrNull()?.displayText?.length,
         state.liveReasoning,
         state.liveToolActivity,
+        state.delegatedWork.activeCount,
         state.responseCompletionTrigger,
         state.isLoading,
         composerHeightPx,
@@ -1158,7 +1165,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome && !showsDelegatedWork) {
                 ChatTranscriptEmptyState()
             } else {
                 val renderedMessages = remember(
@@ -1338,6 +1345,14 @@ fun ChatRoute(
                                 )
                             }
                         }
+                    if (showsDelegatedWork) {
+                        item("delegated-work") {
+                            HermesDelegatedWorkInline(
+                                work = state.delegatedWork,
+                                onOpen = openDelegatedWork,
+                            )
+                        }
+                    }
                     if (state.showsAssistantTypingIndicator(chatDisplaySettings.showThinkingAndToolCards)) {
                         item("assistant-typing-indicator") {
                             AssistantTypingIndicator()
@@ -1605,9 +1620,11 @@ fun ChatRoute(
             hasRepository = gitState.hasRepository,
             showsFilesButton = chatDisplaySettings.showsChatFilesButton,
             showsGitControls = chatDisplaySettings.showsChatGitControls,
+            delegatedWorkCount = if (showsDelegatedWork) state.delegatedWork.activeCount else 0,
             onBack = onBack,
             onOpenWorkspace = onOpenWorkspace,
             onOpenGit = onOpenGit,
+            onOpenDelegatedWork = openDelegatedWork,
             canClearConversation = state.messages.isNotEmpty() &&
                 !state.isStreaming &&
                 !state.isRunningSessionAction &&
@@ -1778,6 +1795,17 @@ fun ChatRoute(
                 },
             )
         }
+    }
+
+    if (showsDelegatedWorkSheet) {
+        HermesDelegatedWorkSheet(
+            work = state.delegatedWork,
+            onDismiss = { showsDelegatedWorkSheet = false },
+            onRefresh = viewModel::refreshDelegatedWork,
+            onShowTail = viewModel::loadDelegatedWorkerTail,
+            onHideTail = viewModel::hideDelegatedWorkerTail,
+            onInterrupt = viewModel::interruptDelegatedWorker,
+        )
     }
 
     if (showsModelPicker) {
@@ -2185,9 +2213,11 @@ private fun ChatTopBar(
     hasRepository: Boolean,
     showsFilesButton: Boolean,
     showsGitControls: Boolean,
+    delegatedWorkCount: Int,
     onBack: () -> Unit,
     onOpenWorkspace: () -> Unit,
     onOpenGit: () -> Unit,
+    onOpenDelegatedWork: () -> Unit,
     canClearConversation: Boolean,
     onClearConversation: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2225,7 +2255,7 @@ private fun ChatTopBar(
                         showsFilesButton && showsGitControls && hasRepository -> 152.dp
                         showsFilesButton || (showsGitControls && hasRepository) -> 108.dp
                         else -> 64.dp
-                    },
+                    } + if (delegatedWorkCount > 0) 52.dp else 0.dp,
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -2248,49 +2278,60 @@ private fun ChatTopBar(
             }
         }
         Row(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .hermexGlass(shape = CircleShape, castsShadow = false)
-                .padding(1.dp),
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (showsFilesButton) {
-                HermexIconButton(
-                    label = localizedString("Files"),
-                    symbol = "\u2302",
-                    onClick = onOpenWorkspace,
-                    tonalContainerColor = Color.Transparent,
-                    modifier = Modifier.size(44.dp),
+            if (delegatedWorkCount > 0) {
+                HermesDelegatedWorkButton(
+                    count = delegatedWorkCount,
+                    onClick = onOpenDelegatedWork,
                 )
             }
-            if (showsGitControls && hasRepository) {
-                HermexIconButton(
-                    label = localizedString("Git"),
-                    symbol = "Git",
-                    onClick = onOpenGit,
-                    tonalContainerColor = Color.Transparent,
-                    modifier = Modifier.size(44.dp),
-                )
-            }
-            Box {
-                HermexIconButton(
-                    label = localizedString("Session actions"),
-                    symbol = "\u22ef",
-                    onClick = { actionsExpanded = true },
-                    tonalContainerColor = Color.Transparent,
-                    modifier = Modifier.size(44.dp),
-                )
-                DropdownMenu(
-                    expanded = actionsExpanded,
-                    onDismissRequest = { actionsExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(localizedString("Clear conversation")) },
-                        enabled = canClearConversation,
-                        onClick = {
-                            actionsExpanded = false
-                            onClearConversation()
-                        },
+            Row(
+                modifier = Modifier
+                    .hermexGlass(shape = CircleShape, castsShadow = false)
+                    .padding(1.dp),
+            ) {
+                if (showsFilesButton) {
+                    HermexIconButton(
+                        label = localizedString("Files"),
+                        symbol = "\u2302",
+                        onClick = onOpenWorkspace,
+                        tonalContainerColor = Color.Transparent,
+                        modifier = Modifier.size(44.dp),
                     )
+                }
+                if (showsGitControls && hasRepository) {
+                    HermexIconButton(
+                        label = localizedString("Git"),
+                        symbol = "Git",
+                        onClick = onOpenGit,
+                        tonalContainerColor = Color.Transparent,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+                Box {
+                    HermexIconButton(
+                        label = localizedString("Session actions"),
+                        symbol = "\u22ef",
+                        onClick = { actionsExpanded = true },
+                        tonalContainerColor = Color.Transparent,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    DropdownMenu(
+                        expanded = actionsExpanded,
+                        onDismissRequest = { actionsExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(localizedString("Clear conversation")) },
+                            enabled = canClearConversation,
+                            onClick = {
+                                actionsExpanded = false
+                                onClearConversation()
+                            },
+                        )
+                    }
                 }
             }
         }

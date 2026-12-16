@@ -68,7 +68,12 @@ class ServerRequestFlowTest {
             harness.viewModel.applyHostServerRequest(approval(sessionId = "another-session"))
 
             assertNull(harness.viewModel.state.value.pendingServerRequest)
-            assertTrue("nothing was answered", harness.transport.sent.none { it.method != HermesMethod.SessionResume })
+            assertTrue(
+                "nothing was answered",
+                harness.transport.sent.none {
+                    it.method != HermesMethod.SessionResume && it.method != HermesMethod.SubagentList
+                },
+            )
         } finally {
             harness.close()
         }

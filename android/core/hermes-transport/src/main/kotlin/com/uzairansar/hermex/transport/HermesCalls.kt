@@ -419,6 +419,33 @@ object HermesCalls {
         fenceWith(buildJsonObject { put("session_id", sessionId) }, fence)
 
     /**
+     * `subagent.list` (iOS `HermesCall.subagentList`, `HermesCall.swift:295`, params at
+     * `:744-745`): `{session_id}`. The answer is `{subagents: [...]}` with each live worker
+     * (and possibly `delegations`, which this port does not read).
+     */
+    fun subagentList(sessionId: String): JsonObject =
+        buildJsonObject { put("session_id", sessionId) }
+
+    /**
+     * `subagent.tail` (iOS `HermesCall.subagentTail`, `HermesCall.swift:296`, params at
+     * `:833-834`): `{session_id, subagent_id}`. The answer is
+     * `{subagent_id, available, text, truncated}`.
+     */
+    fun subagentTail(sessionId: String, subagentId: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("subagent_id", subagentId)
+    }
+
+    /**
+     * `subagent.interrupt` (iOS `HermesCall.subagentInterrupt`, `HermesCall.swift:297`, params
+     * at `:833-834`): `{session_id, subagent_id}`. The answer is `{subagent_id, found}`.
+     */
+    fun subagentInterrupt(sessionId: String, subagentId: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("subagent_id", subagentId)
+    }
+
+    /**
      * `/rollback` in a Hermes chat (iOS `HermesCall.rollbackList`, `HermesCall.swift:176`, #1728):
      * the runtime's checkpoints, newest first, as `{enabled, checkpoints: [{hash, timestamp,
      * message}]}`. A host that takes none answers `enabled: false`.
