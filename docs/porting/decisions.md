@@ -2295,3 +2295,20 @@ translations (validated zero Apple tokens), not a native review.
 **Test.** `AndroidWordingPassTest` (3 new), `ComposeLocalizedStringCatalogTest` (4), `MoveToHermesStateTest` (26),
 plus push/usage/diagnostics suites; `ci/preflight.py` 9/9. Full suite 2618 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: This Branch diff scope in the Git workspace (issue #357)
+
+iOS `GitWorkspaceView.swift:89-91` with `GitWorkspaceViewModel.loadBranch` and the Hermes git client (`#1386`): the Git
+workspace has a scope picker — Uncommitted vs This Branch — and This Branch loads the branch review through the Hermes
+review endpoints (`GET /api/git/status?path=<root>`, `GET /api/git/review/list?path=<root>&scope=branch`,
+`GET /api/git/review/diff?path=<root>&file=<file>&scope=branch`), with branch rows showing path and counts only,
+base/no-base and clean-branch empty states, and binary/too-large diff mapping; scope exists only on Hermes repositories.
+The port adds `ui/git/GitBranchReviewPolicy.kt` (pure), the endpoints in `Dto.kt`/`Endpoint.kt`/`HermesApiClient.kt`/
+`GitRepository.kt`, `GitViewModel` branch scope support (load/cache/refresh, stale answers dropped on failure, reads
+cancelled on scope switch, branch progress pruned under its own `progressScope` key, branch diffs via the branch
+endpoint), `GitRoute` rendering (picker, summary additions/deletions, detached, base note, empty/failure/loading/
+non-repo states, branch file rows, read-only branch diff), and `HermexApp` `isHermes = container.isHermesHost(server)`.
+The endpoint-parity baseline entries for the pruned `review/list` and `review/diff` rows were removed.
+
+**Test.** `GitBranchReviewPolicyTest` (3), `GitViewModelBranchScopeTest` (5). Full suite 2626 / 0 failures; lint +
+androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

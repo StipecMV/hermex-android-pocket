@@ -579,6 +579,7 @@ fun HermexApp(
                             viewModelKey = "git:$activeServerKey:${entry.arguments?.getString("sessionId")}",
                             repository = container.gitRepository(server),
                             reviewProgressStore = container.reviewProgressStore,
+                            isHermes = container.isHermesHost(server),
                             onAddToPrompt = { markdown ->
                                 container.sharedDraftStore.appendReviewCommentDraft(markdown)
                             },

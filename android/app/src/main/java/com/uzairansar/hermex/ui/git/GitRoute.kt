@@ -49,6 +49,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uzairansar.hermex.core.model.GitBranchReview
 import com.uzairansar.hermex.core.model.GitDiffResponse
 import com.uzairansar.hermex.core.model.GitFileChange
 import com.uzairansar.hermex.core.model.GitPullRequest
@@ -60,6 +61,7 @@ import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
 import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHairline
+import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 
 @Composable
@@ -68,6 +70,8 @@ fun GitRoute(
     viewModelKey: String = "git:$sessionId",
     repository: GitRepository,
     reviewProgressStore: ReviewProgressStore,
+    /** Whether this repository is a Hermes host, which alone has the This Branch range (#1386). */
+    isHermes: Boolean = false,
     /** Appends a comment and its quoted lines to the chat draft. Nil hides Comment…. */
     onAddToPrompt: ((String) -> Unit)? = null,
     /** Closes the Git presentation back to the chat; shown once a comment was added. */
@@ -77,7 +81,12 @@ fun GitRoute(
     val viewModel: GitViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
-            return GitViewModel(sessionId, repository, reviewProgressStore = reviewProgressStore) as T
+            return GitViewModel(
+                sessionId,
+                repository,
+                reviewProgressStore = reviewProgressStore,
+                isHermes = isHermes,
+            ) as T
         }
 
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -87,6 +96,7 @@ fun GitRoute(
                 repository,
                 extras.createSavedStateHandle(),
                 reviewProgressStore = reviewProgressStore,
+                isHermes = isHermes,
             ) as T
         }
     })
@@ -114,10 +124,25 @@ fun GitRoute(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             GitHeader(
-                branch = state.branch,
+                branch = if (state.scope == GitReviewScope.Branch) state.branchReview?.branch ?: state.branch else state.branch,
                 onBack = onBack,
                 onRefresh = viewModel::refresh,
             )
+            if (state.showsScopePicker) {
+                GitScopePicker(scope = state.scope, onSelect = viewModel::selectScope)
+            }
+            if (state.scope == GitReviewScope.Branch) {
+                BranchScopeContent(
+                    state = state,
+                    onRetry = viewModel::retryBranch,
+                    onSelectFile = viewModel::selectFile,
+                    onToggleCollapsed = viewModel::toggleFileCollapsed,
+                    onToggleViewed = viewModel::toggleFileViewed,
+                    onAddToPrompt = onAddToPrompt,
+                    onReturnToChat = onReturnToChat,
+                )
+                return@Column
+            }
             StatusLines(notice = state.notice, error = state.error)
             state.visiblePullRequest?.let { pullRequest ->
                 PullRequestBar(
@@ -200,6 +225,7 @@ fun GitRoute(
                         collapsed = state.selectedPath != null && state.selectedPath in state.collapsedFileIds,
                         viewed = state.selectedPath != null && state.selectedPath in state.viewedFileIds,
                         canAct = !state.isMutating && state.selectedPath != null,
+                        showWriteActions = true,
                         onToggleCollapsed = { state.selectedPath?.let(viewModel::toggleFileCollapsed) },
                         onToggleViewed = { state.selectedPath?.let(viewModel::toggleFileViewed) },
                         onStage = viewModel::stageSelected,
@@ -227,6 +253,259 @@ fun GitRoute(
     }
 
     GitDialogs(state, viewModel)
+}
+
+@Composable
+private fun GitScopePicker(
+    scope: GitReviewScope,
+    onSelect: (GitReviewScope) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HermexPillButton(
+            label = localizedString("Uncommitted"),
+            onClick = { onSelect(GitReviewScope.Uncommitted) },
+            modifier = Modifier.weight(1f),
+            filled = scope == GitReviewScope.Uncommitted,
+        )
+        HermexPillButton(
+            label = localizedString("This Branch"),
+            onClick = { onSelect(GitReviewScope.Branch) },
+            modifier = Modifier.weight(1f),
+            filled = scope == GitReviewScope.Branch,
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.BranchScopeContent(
+    state: GitUiState,
+    onRetry: () -> Unit,
+    onSelectFile: (GitFileChange) -> Unit,
+    onToggleCollapsed: (String) -> Unit,
+    onToggleViewed: (String) -> Unit,
+    onAddToPrompt: ((String) -> Unit)?,
+    onReturnToChat: (() -> Unit)?,
+) {
+    val review = state.branchReview
+    when {
+        state.branchErrorMessage != null -> Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                localizedString("Could Not Load Changes"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                state.branchErrorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            HermexPillButton(localizedString("Try Again"), onRetry)
+        }
+        review != null -> Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+        ) {
+            BranchReviewSummaryCard(review)
+            if (review.files.isEmpty()) {
+                BranchEmptyState(review)
+            } else {
+                review.files.take(MAX_RENDERED_GIT_FILES).forEach { file ->
+                    val path = file.gitPath()
+                    BranchFileRow(
+                        file = file,
+                        selected = path == state.selectedPath,
+                        viewed = path != null && path in state.viewedFileIds,
+                        collapsed = path != null && path in state.collapsedFileIds,
+                        onClick = { onSelectFile(file) },
+                        onToggleCollapsed = { path?.let(onToggleCollapsed) },
+                        onToggleViewed = { path?.let(onToggleViewed) },
+                    )
+                }
+                if (review.files.size > MAX_RENDERED_GIT_FILES) {
+                    Text(
+                        localizedString("Showing the first 500 changed files."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+            state.diff?.let { diff ->
+                DiffSection(
+                    path = state.selectedPath,
+                    diff = diff,
+                    collapsed = state.selectedPath != null && state.selectedPath in state.collapsedFileIds,
+                    viewed = state.selectedPath != null && state.selectedPath in state.viewedFileIds,
+                    canAct = false,
+                    showWriteActions = false,
+                    onToggleCollapsed = { state.selectedPath?.let(onToggleCollapsed) },
+                    onToggleViewed = { state.selectedPath?.let(onToggleViewed) },
+                    onStage = {},
+                    onUnstage = {},
+                    onDiscard = {},
+                    onAddToPrompt = onAddToPrompt,
+                    onReturnToChat = onReturnToChat,
+                )
+            }
+        }
+        state.hasLoadedBranch && !state.isLoadingBranch -> Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                localizedString("Not a Git Repository"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                localizedString("Git actions are unavailable for this workspace."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        else -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(strokeWidth = 2.dp)
+                Text(localizedString("Loading…"), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BranchReviewSummaryCard(review: GitBranchReview) {
+    SectionSurface(localizedString("Changes")) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    localizedPluralString("%lld files changed", review.files.size),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = review.branch ?: "HEAD",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    if (review.detached) {
+                        SmallTag(localizedString("Detached"))
+                    }
+                }
+            }
+            Text("+${review.totalAdditions}", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(8.dp))
+            Text("-${review.totalDeletions}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+        }
+        if (review.base != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                localizedString("Compared with branch base"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BranchEmptyState(review: GitBranchReview) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when (GitBranchReviewPolicy.emptyState(review)) {
+            GitBranchReviewPolicy.BranchEmptyState.NoBaseBranch -> {
+                Text(
+                    localizedString("No base branch found"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            GitBranchReviewPolicy.BranchEmptyState.NoChanges -> {
+                Text(
+                    localizedString("No Changes"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    localizedString("No committed changes against the branch base."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BranchFileRow(
+    file: GitFileChange,
+    selected: Boolean,
+    viewed: Boolean,
+    collapsed: Boolean,
+    onClick: () -> Unit,
+    onToggleCollapsed: () -> Unit,
+    onToggleViewed: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hermexHairline(HermexCardShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onClick)
+                .padding(start = 8.dp),
+        ) {
+            Text(
+                text = file.gitPath() ?: "Unknown file",
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (file.additions != null || file.deletions != null) {
+                    SmallTag("+${file.additions ?: 0} -${file.deletions ?: 0}")
+                }
+                if (viewed) {
+                    SmallTag(localizedString("Viewed"))
+                }
+            }
+        }
+        HermexIconButton(
+            label = if (collapsed) localizedString("Expand file changes") else localizedString("Collapse file changes"),
+            symbol = if (collapsed) ">" else "v",
+            onClick = onToggleCollapsed,
+        )
+        HermexIconButton(
+            label = if (viewed) localizedString("Mark as not viewed") else localizedString("Mark as viewed"),
+            symbol = if (viewed) "\u2713" else "\u25CB",
+            onClick = onToggleViewed,
+            filled = viewed,
+        )
+    }
 }
 
 @Composable
@@ -469,6 +748,7 @@ private fun DiffSection(
     collapsed: Boolean,
     viewed: Boolean,
     canAct: Boolean,
+    showWriteActions: Boolean,
     onToggleCollapsed: () -> Unit,
     onToggleViewed: () -> Unit,
     onStage: () -> Unit,
@@ -494,13 +774,15 @@ private fun DiffSection(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HermexPillButton(localizedString("Stage"), onStage, enabled = canAct)
-            HermexPillButton(localizedString("Unstage"), onUnstage, enabled = canAct)
-            HermexPillButton(localizedString("Discard"), onDiscard, enabled = canAct)
+        if (showWriteActions) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HermexPillButton(localizedString("Stage"), onStage, enabled = canAct)
+                HermexPillButton(localizedString("Unstage"), onUnstage, enabled = canAct)
+                HermexPillButton(localizedString("Discard"), onDiscard, enabled = canAct)
+            }
         }
         if (collapsed) {
             Spacer(Modifier.height(8.dp))

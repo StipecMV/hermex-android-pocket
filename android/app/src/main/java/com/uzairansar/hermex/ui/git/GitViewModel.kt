@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.model.GitBranchRef
+import com.uzairansar.hermex.core.model.GitBranchReview
 import com.uzairansar.hermex.core.model.GitBranchesResponse
 import com.uzairansar.hermex.core.model.GitCommitResponse
 import com.uzairansar.hermex.core.model.GitDiffResponse
@@ -78,10 +79,29 @@ data class GitUiState(
     /** Per-file folds and viewed marks for the open review (iOS `ReviewDiffProgress`). */
     val collapsedFileIds: Set<String> = emptySet(),
     val viewedFileIds: Set<String> = emptySet(),
+    /** The selected diff scope: Uncommitted or This Branch, never a turn's range (#1386). */
+    val scope: GitReviewScope = GitReviewScope.Uncommitted,
+    /** Whether this repository is a Hermes host, whose review routes have a branch range. */
+    val isHermes: Boolean = false,
+    /** True once a real git status has loaded (`is_git == true`). */
+    val hasRepository: Boolean = false,
+    /** This Branch's last answer; nil until one lands, after a failed read, and outside a repo. */
+    val branchReview: GitBranchReview? = null,
+    val isLoadingBranch: Boolean = false,
+    val branchErrorMessage: String? = null,
+    val hasLoadedBranch: Boolean = false,
 ) {
     /** The current branch's pull request; nil when read on another branch (iOS `pullRequest`). */
     val visiblePullRequest: GitPullRequest?
         get() = if (pullRequestBranch != null && pullRequestBranch == branch) pullRequest else null
+
+    /** Whether the sheet offers This Branch: a Hermes repository, since webui has no branch range. */
+    val showsScopePicker: Boolean
+        get() = GitBranchReviewPolicy.showsScopePicker(isHermes, hasRepository)
+
+    /** The files of the selected scope: branch rows under This Branch, else uncommitted rows. */
+    val visibleFiles: List<GitFileChange>
+        get() = if (scope == GitReviewScope.Branch) branchReview?.files.orEmpty() else files
 }
 
 class GitViewModel(
@@ -90,10 +110,17 @@ class GitViewModel(
     private val savedStateHandle: SavedStateHandle? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val reviewProgressStore: ReviewProgressStore = ReviewProgressStore(),
+    private val isHermes: Boolean = false,
 ) : ViewModel() {
+    private val baseReviewScope: String = gitReviewScope(sessionId)
     private val reviewScope: String =
-        progressScope(gitReviewScope(sessionId), GitReviewScope.Uncommitted)
+        progressScope(baseReviewScope, GitReviewScope.Uncommitted)
     private var review: ReviewDiffProgress? = null
+    private var uncommittedReview: ReviewDiffProgress? = null
+    private var branchReviewProgress: ReviewDiffProgress? = null
+    private var branchRoot: String? = null
+    private var branchJob: Job? = null
+    private var branchGeneration = 0L
     /** The latest loaded diff per file; cleared by a refresh, as iOS reloads every diff then. */
     private val loadedDiffs = mutableMapOf<String, GitDiffResponse>()
     private val failedDiffs = mutableMapOf<String, String>()
@@ -107,6 +134,7 @@ class GitViewModel(
                 ?.let { SavedStatePolicy.boundedInput(it) }
                 .orEmpty(),
             pushAfterCommit = savedStateHandle?.get<Boolean>(SAVED_PUSH_AFTER_COMMIT) ?: false,
+            isHermes = isHermes,
         ),
     )
     val state: StateFlow<GitUiState> = _state
@@ -125,6 +153,11 @@ class GitViewModel(
     }
 
     fun refresh(clearNotice: Boolean = true, clearError: Boolean = true) {
+        if (_state.value.scope == GitReviewScope.Branch) {
+            loadBranch(clearNotice = clearNotice, clearError = clearError)
+            return
+        }
+        cancelBranchRead()
         refreshJob?.cancel()
         val generation = ++refreshGeneration
         refreshJob = viewModelScope.launch {
@@ -162,6 +195,7 @@ class GitViewModel(
                             selectedPath = selectedPath,
                             diff = null,
                             isLoading = false,
+                            hasRepository = status.isGit == true,
                             error = status.error ?: if (clearError) null else previous.error,
                         )
                     }
@@ -180,6 +214,7 @@ class GitViewModel(
                         scope = reviewScope,
                     )
                     this@GitViewModel.review = review
+                    uncommittedReview = review
                     publishReview()
                     if (status.error == null) {
                         previousSelection.first
@@ -195,6 +230,149 @@ class GitViewModel(
                     if (error is CancellationException || generation != refreshGeneration) return@onFailure
                     _state.update { it.copy(isLoading = false, error = error.friendlyGitMessage("Could not load git status.")) }
                 }
+        }
+    }
+
+    /**
+     * Switches the Changes sheet's scope, mirroring iOS `GitWorkspaceViewModel.scope` with its
+     * `.task(id:)` load (#1386). This Branch reads on first arrival and keeps its answer until
+     * refreshed; a read still out when leaving is cancelled and publishes nothing, so returning
+     * after a cancelled first read asks again.
+     */
+    fun selectScope(scope: GitReviewScope) {
+        if (scope != GitReviewScope.Uncommitted && scope != GitReviewScope.Branch) return
+        if (_state.value.scope == scope) return
+        if (scope != GitReviewScope.Branch) cancelBranchRead()
+        val progress = if (scope == GitReviewScope.Branch) branchReviewProgress else uncommittedReview
+        review = progress
+        _state.update { state ->
+            state.copy(
+                scope = scope,
+                selectedPath = null,
+                selectedKind = "unstaged",
+                selectedPaths = emptySet(),
+                diff = null,
+                error = null,
+                notice = null,
+                collapsedFileIds = progress?.collapsedFileIDs ?: emptySet(),
+                viewedFileIds = progress?.viewedFileIDs ?: emptySet(),
+            )
+        }
+        if (scope == GitReviewScope.Branch && !_state.value.hasLoadedBranch) {
+            loadBranch()
+        }
+    }
+
+    /** Retry for This Branch's "Try Again". */
+    fun retryBranch() {
+        if (_state.value.scope == GitReviewScope.Branch) loadBranch()
+    }
+
+    private fun cancelBranchRead() {
+        branchJob?.cancel()
+        branchJob = null
+        branchGeneration += 1
+        if (_state.value.isLoadingBranch) {
+            _state.update { it.copy(isLoadingBranch = false) }
+        }
+    }
+
+    /**
+     * Reads This Branch (#1386), mirroring iOS `GitWorkspaceViewModel.loadBranch`: the branch
+     * summary and `review/list?scope=branch`, keyed in [ReviewProgressStore] apart from the
+     * working tree. A failed read drops the last answer so the sheet shows a retryable failure,
+     * never a stale or empty range; a cancelled read publishes nothing.
+     */
+    private fun loadBranch(clearNotice: Boolean = true, clearError: Boolean = true) {
+        branchJob?.cancel()
+        val generation = ++branchGeneration
+        branchJob = viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isLoadingBranch = true,
+                    branchErrorMessage = null,
+                    error = if (clearError) null else it.error,
+                    notice = if (clearNotice) null else it.notice,
+                )
+            }
+            runSuspendCatching {
+                val root = repository.repositoryRoot(sessionId)
+                if (root == null) null else root to repository.branchReview(root)
+            }.onSuccess { loaded ->
+                if (generation != branchGeneration) return@onSuccess
+                val root = loaded?.first
+                val branchReview = loaded?.second
+                branchRoot = root
+                branchJob = null
+                if (branchReview == null) {
+                    branchReviewProgress = null
+                    if (_state.value.scope == GitReviewScope.Branch) review = null
+                    _state.update { state ->
+                        val branchState = state.copy(
+                            branchReview = null,
+                            hasLoadedBranch = true,
+                            isLoadingBranch = false,
+                            branchErrorMessage = null,
+                        )
+                        if (state.scope == GitReviewScope.Branch) {
+                            branchState.copy(
+                                selectedPath = null,
+                                diff = null,
+                                collapsedFileIds = emptySet(),
+                                viewedFileIds = emptySet(),
+                            )
+                        } else {
+                            branchState
+                        }
+                    }
+                    return@onSuccess
+                }
+                val branchScope = progressScope(baseReviewScope, GitReviewScope.Branch, branchReview.base)
+                reviewProgressStore.pruneListed(branchReview.files, branchScope)
+                val progress = ReviewDiffProgress(
+                    files = branchReview.files,
+                    initialFileId = null,
+                    store = reviewProgressStore,
+                    scope = branchScope,
+                )
+                branchReviewProgress = progress
+                if (_state.value.scope == GitReviewScope.Branch) review = progress
+                loadedDiffs.clear()
+                failedDiffs.clear()
+                loadedPatches.clear()
+                _state.update {
+                    it.copy(
+                        branchReview = branchReview,
+                        hasLoadedBranch = true,
+                        isLoadingBranch = false,
+                        branchErrorMessage = null,
+                        collapsedFileIds = if (it.scope == GitReviewScope.Branch) progress.collapsedFileIDs else it.collapsedFileIds,
+                        viewedFileIds = if (it.scope == GitReviewScope.Branch) progress.viewedFileIDs else it.viewedFileIds,
+                    )
+                }
+            }.onFailure { error ->
+                if (error is CancellationException || generation != branchGeneration) return@onFailure
+                branchJob = null
+                branchReviewProgress = null
+                if (_state.value.scope == GitReviewScope.Branch) review = null
+                _state.update { state ->
+                    val next = state.copy(
+                        branchReview = null,
+                        branchErrorMessage = error.friendlyGitMessage("Repository status unavailable"),
+                        isLoadingBranch = false,
+                    )
+                    if (state.scope == GitReviewScope.Branch) {
+                        next.copy(
+                            selectedPath = null,
+                            diff = null,
+                            collapsedFileIds = emptySet(),
+                            viewedFileIds = emptySet(),
+                        )
+                    } else {
+                        next
+                    }
+                }
+            }
         }
     }
 
@@ -265,7 +443,7 @@ class GitViewModel(
 
     /** Folds or unfolds one file as the user's own choice (iOS `ReviewDiffProgress.toggleFile`). */
     fun toggleFileCollapsed(fileId: String) {
-        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        if (currentReviewFiles().none { it.reviewFileId() == fileId }) return
         val review = review ?: return
         review.toggleFile(fileId)
         publishReview()
@@ -276,7 +454,7 @@ class GitViewModel(
      * file viewed also folds it; un-viewing leaves it folded.
      */
     fun toggleFileViewed(fileId: String) {
-        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        if (currentReviewFiles().none { it.reviewFileId() == fileId }) return
         val review = review ?: return
         review.toggleViewed(fileId)
         publishReview()
@@ -284,7 +462,7 @@ class GitViewModel(
 
     /** Opens a file the user chose, settling its fold so no default refolds it. */
     fun revealFile(fileId: String) {
-        if (_state.value.files.none { it.reviewFileId() == fileId }) return
+        if (currentReviewFiles().none { it.reviewFileId() == fileId }) return
         val review = review ?: return
         review.reveal(fileId)
         publishReview()
@@ -296,10 +474,18 @@ class GitViewModel(
             review?.reveal(path)
             publishReview()
         }
+        val scope = _state.value.scope
         diffJob?.cancel()
         diffJob = viewModelScope.launch {
             _state.update { it.copy(selectedPath = path, selectedKind = kind, diff = null, error = null) }
-            runSuspendCatching { repository.diff(sessionId, path, kind) }
+            runSuspendCatching {
+                if (scope == GitReviewScope.Branch) {
+                    val root = branchRoot ?: throw ApiError.InvalidResponse("Repository root is unavailable.")
+                    repository.branchDiff(root, path)
+                } else {
+                    repository.diff(sessionId, path, kind)
+                }
+            }
                 .onSuccess { diff ->
                     if (_state.value.selectedPath != path || _state.value.selectedKind != kind) return@onSuccess
                     val diffError = diff.error
@@ -362,9 +548,16 @@ class GitViewModel(
             ?: ReviewDiffFileState.Loading
 
     private fun reviewStates(): Map<String, ReviewDiffFileState> =
-        _state.value.files.mapNotNull { file ->
+        currentReviewFiles().mapNotNull { file ->
             file.reviewFileId()?.let { id -> id to reviewFileState(id) }
         }.toMap()
+
+    private fun currentReviewFiles(): List<GitFileChange> =
+        if (_state.value.scope == GitReviewScope.Branch) {
+            _state.value.branchReview?.files.orEmpty()
+        } else {
+            _state.value.files
+        }
 
     fun togglePathSelection(file: GitFileChange) {
         val path = file.serverPath() ?: return
