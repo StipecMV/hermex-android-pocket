@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -71,6 +72,7 @@ import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
+import com.uzairansar.hermex.ui.chat.ComposerFilePathMatch
 import com.uzairansar.hermex.ui.chat.MarkdownText
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.theme.HermexCardShape
@@ -92,17 +94,31 @@ fun WorkspaceRoute(
     viewModelKey: String = "workspace:$sessionId",
     repository: WorkspaceRepository,
     localSettingsRepository: LocalSettingsRepository? = null,
+    /** The host's workspace-wide search (#352); null on a host without one. */
+    fileSearch: WorkspaceFileSearch? = null,
     onBack: () -> Unit,
 ) {
+    val searchScope = fileSearch?.let { "workspace:$sessionId" }
     val viewModel: WorkspaceViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
-            return WorkspaceViewModel(sessionId, repository) as T
+            return WorkspaceViewModel(
+                sessionId,
+                repository,
+                fileSearch = fileSearch,
+                searchScope = searchScope,
+            ) as T
         }
 
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return WorkspaceViewModel(sessionId, repository, extras.createSavedStateHandle()) as T
+            return WorkspaceViewModel(
+                sessionId,
+                repository,
+                extras.createSavedStateHandle(),
+                fileSearch = fileSearch,
+                searchScope = searchScope,
+            ) as T
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -205,8 +221,10 @@ fun WorkspaceRoute(
             val visibleEntries = remember(state.entries, state.searchText) {
                 state.entries.filter { entry -> entry.matchesSearch(state.searchText) }
             }
+            val workspaceState = viewModel.workspaceSearchState()
+            val showsWorkspaceSection = WorkspaceFileSearchPolicy.showsSection(workspaceState)
             when {
-                state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                state.isLoading && !showsWorkspaceSection -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
                 state.preview != null || state.isPreviewLoading -> FilePreview(
@@ -259,11 +277,59 @@ fun WorkspaceRoute(
                         }
                     },
                 )
-                visibleEntries.isEmpty() -> EmptyWorkspace(query = state.searchText, currentPath = state.currentPath)
+                visibleEntries.isEmpty() && !showsWorkspaceSection -> EmptyWorkspace(query = state.searchText, currentPath = state.currentPath)
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (workspaceState != null && showsWorkspaceSection) {
+                        item { WorkspaceSectionHeader(title = localizedString("Workspace")) }
+                        when (workspaceState) {
+                            WorkspaceSearchState.Searching -> item {
+                                Text(
+                                    text = localizedString("Searching…"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                            WorkspaceSearchState.Unavailable -> item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = localizedString("Workspace search unavailable"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = localizedString("Try Again"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { viewModel.retryWorkspaceSearch() },
+                                    )
+                                }
+                            }
+                            is WorkspaceSearchState.Found -> {
+                                items(workspaceState.matches.size) { index ->
+                                    val match = workspaceState.matches[index]
+                                    WorkspaceSearchResultRow(
+                                        match = match,
+                                        onClick = { viewModel.openWorkspaceHit(match) },
+                                    )
+                                }
+                            }
+                        }
+                        if (visibleEntries.isNotEmpty()) {
+                            item { WorkspaceSectionHeader(title = localizedString("Open Folders")) }
+                        }
+                    }
                     items(visibleEntries.size) { index ->
                         val entry = visibleEntries[index]
                         WorkspaceEntryRow(entry = entry, onClick = { viewModel.open(entry) })
@@ -272,13 +338,6 @@ fun WorkspaceRoute(
             }
         }
     }
-}
-
-private fun WorkspaceEntry.matchesSearch(query: String): Boolean {
-    val trimmed = query.trim()
-    if (trimmed.isBlank()) return true
-    return listOfNotNull(name, path, type)
-        .any { it.contains(trimmed, ignoreCase = true) }
 }
 
 @Composable
@@ -408,6 +467,18 @@ private fun WorkspaceSearchBar(
         },
         label = { Text(localizedString("Search files")) },
         placeholder = { Text(localizedString("Search files")) },
+        trailingIcon = {
+            if (searchText.isNotEmpty()) {
+                IconButton(onClick = { onSearchTextChange("") }) {
+                    Image(
+                        painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_xmark),
+                        contentDescription = localizedString("Clear file search"),
+                        modifier = Modifier.size(20.dp),
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary),
+                    )
+                }
+            }
+        },
         singleLine = true,
         shape = HermexCardShape,
         colors = OutlinedTextFieldDefaults.colors(
@@ -418,6 +489,63 @@ private fun WorkspaceSearchBar(
         ),
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
     )
+}
+
+@Composable
+private fun WorkspaceSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.secondary,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+    )
+}
+
+/** One Workspace hit (#1389): the file's name over its folder (iOS `WorkspaceSearchRowView`). */
+@Composable
+private fun WorkspaceSearchResultRow(match: ComposerFilePathMatch, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .hermexHairline(HermexCardShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), HermexCardShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                WorkspaceFilePreviewPolicy.badgeLabel(match.path, isDirectory = false),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = match.name,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            if (match.parentPath.isNotEmpty()) {
+                Text(
+                    text = match.parentPath,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable

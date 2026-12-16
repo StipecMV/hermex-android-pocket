@@ -7,6 +7,20 @@ import org.junit.Test
 
 class HermesCallsTest {
     @Test
+    fun completeWorkspacePathAddressesTheFolderInsteadOfTheSession() {
+        val params = HermesCalls.completeWorkspacePath(
+            word = "@file:Chat Notes",
+            cwd = "/work/repo",
+            profile = "work",
+        ).toString()
+
+        assertTrue(params.contains("\"word\":\"@file:Chat Notes\""))
+        assertTrue(params.contains("\"cwd\":\"/work/repo\""))
+        assertTrue(params.contains("\"profile\":\"work\""))
+        assertFalse(params.contains("session_id"))
+    }
+
+    @Test
     fun aLegacyResumeClosesOnDisconnectAndACanonicalOneDoesNot() {
         val legacy = HermesCalls.sessionResume("work", "s-1").toString()
         val canonical = HermesCalls.sessionResume("work", "s-1", canonical = true).toString()

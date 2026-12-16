@@ -546,11 +546,16 @@ fun HermexApp(
                 ) { entry ->
                     val server = (authState as? AuthState.LoggedIn)?.server
                     if (server != null) {
+                        val sessionId = requireNotNull(entry.arguments?.getString("sessionId"))
+                        val fileSearch = remember(server, sessionId) {
+                            container.workspaceFileSearch(server, sessionId)
+                        }
                         WorkspaceRoute(
-                            sessionId = requireNotNull(entry.arguments?.getString("sessionId")),
-                            viewModelKey = "workspace:$activeServerKey:${entry.arguments?.getString("sessionId")}",
+                            sessionId = sessionId,
+                            viewModelKey = "workspace:$activeServerKey:$sessionId",
                             repository = container.workspaceRepository(server),
                             localSettingsRepository = container.localSettingsRepository,
+                            fileSearch = fileSearch,
                             onBack = { navController.popBackStack() },
                         )
                     }

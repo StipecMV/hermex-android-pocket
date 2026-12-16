@@ -52,6 +52,8 @@ import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
+import com.uzairansar.hermex.data.transport.HostWorkspaceFileSearch
+import com.uzairansar.hermex.data.transport.WorkspaceSearchContext
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
 import com.uzairansar.hermex.data.transport.HermesSocketRoomHost
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
@@ -63,6 +65,7 @@ import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.bots.BotAvatarStore
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
+import com.uzairansar.hermex.ui.workspace.WorkspaceFileSearch
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.git.ReviewProgressStore
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
@@ -417,6 +420,39 @@ class AppContainer(private val application: Application) {
     }
 
     fun workspaceRepository(baseUrl: HttpUrl): WorkspaceRepository = WorkspaceRepository(apiClient(baseUrl))
+
+    /**
+     * Files' workspace-wide search for [sessionId] (#352, iOS `ChatView.workspaceFileSearch` →
+     * `HermesChatTurnCoordinator.searchWorkspaceFiles`): a Hermes host's `complete.path` addressed
+     * by the chat's folder (`cwd` + `profile`), on a socket of its own so the screen never attaches
+     * the chat. Null on a webui, which has no `complete.path` and filters the loaded folder only.
+     */
+    fun workspaceFileSearch(baseUrl: HttpUrl, sessionId: String): WorkspaceFileSearch? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        val client = apiClient(baseUrl)
+        return HostWorkspaceFileSearch(
+            loadContext = { workspaceSearchContext(client, sessionId) },
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The folder and Profile `complete.path` searches for one session: the same
+     * `/api/session` read the chat itself loads its workspace and Profile from (iOS reads them
+     * from `session.info`).
+     */
+    private suspend fun workspaceSearchContext(
+        client: HermesApiClient,
+        sessionId: String,
+    ): WorkspaceSearchContext? {
+        val session = client.session(sessionId, includeMessages = false, limit = null).session
+        val cwd = session?.workspace?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session?.cwd?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val profile = session?.profile?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return WorkspaceSearchContext(cwd = cwd, profile = profile)
+    }
     fun kanbanRepository(baseUrl: HttpUrl): KanbanRepository {
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)
         return KanbanRepository(

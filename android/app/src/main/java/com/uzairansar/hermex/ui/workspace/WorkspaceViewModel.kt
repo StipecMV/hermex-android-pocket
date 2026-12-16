@@ -10,6 +10,7 @@ import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.WorkspaceEntry
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
+import com.uzairansar.hermex.ui.chat.ComposerFilePathMatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class WorkspaceUiState(
@@ -29,6 +31,8 @@ data class WorkspaceUiState(
     val isLoading: Boolean = true,
     val isPreviewLoading: Boolean = false,
     val error: String? = null,
+    /** The latest settled workspace-wide search, stamped with the workspace and query it answered. */
+    val workspaceSearch: WorkspaceSearchSettlement? = null,
 )
 
 data class BinaryPreview(
@@ -70,6 +74,12 @@ class WorkspaceViewModel(
     private val sessionId: String,
     private val repository: WorkspaceRepository,
     private val savedStateHandle: SavedStateHandle? = null,
+    /** The host's workspace-wide search; null on a host without one, which filters the folder only. */
+    private val fileSearch: WorkspaceFileSearch? = null,
+    /** The workspace the search answers for (iOS `files?.scope`); null leaves the search off. */
+    private val searchScope: String? = null,
+    /** Waits out typing before a search asks the host; tests pass one that returns at once. */
+    private val searchDebounce: suspend () -> Unit = { delay(WORKSPACE_SEARCH_DEBOUNCE_MILLIS) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(
         WorkspaceUiState(
@@ -85,9 +95,13 @@ class WorkspaceViewModel(
     private var refreshGeneration = 0L
     private var previewJob: Job? = null
     private var previewGeneration = 0L
+    private var workspaceSearchJob: Job? = null
+    /** Bumped per search so a reply that lands after a newer query never publishes. */
+    private var workspaceSearchGeneration = 0L
 
     init {
         refresh()
+        searchWorkspace(_state.value.searchText)
     }
 
     fun refresh() {
@@ -171,6 +185,73 @@ class WorkspaceViewModel(
         val boundedValue = SavedStatePolicy.boundedInput(value, SavedStatePolicy.MaximumSearchCharacters)
         savedStateHandle?.setBoundedString(SAVED_SEARCH_TEXT, boundedValue, SavedStatePolicy.MaximumSearchCharacters)
         _state.update { it.copy(searchText = boundedValue) }
+        searchWorkspace(boundedValue)
+    }
+
+    /**
+     * Asks the host for the files matching [query] across the workspace [searchScope] names, once
+     * the typing settles (iOS `FileBrowserViewModel.searchWorkspace(_:in:using:)`,
+     * `FileBrowserViewModel.swift:291-308`). Only the latest query ever publishes. A short or
+     * path-shaped query, or no search at all, clears the answer: the loaded folder alone filters
+     * it, as before.
+     */
+    fun searchWorkspace(query: String) {
+        val generation = ++workspaceSearchGeneration
+        workspaceSearchJob?.cancel()
+        _state.update { it.copy(workspaceSearch = null) }
+        val scope = searchScope
+        val search = fileSearch
+        val trimmed = query.trim()
+        if (scope == null || search == null || !WorkspaceFileSearchPolicy.searchesEveryFolder(trimmed)) return
+
+        workspaceSearchJob = viewModelScope.launch {
+            val state = try {
+                searchDebounce()
+                // Folders aren't shown: opening one would list every folder above it.
+                WorkspaceSearchState.Found(WorkspaceFileSearchPolicy.filesOnly(search.search(trimmed)))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                WorkspaceSearchState.Unavailable
+            }
+            if (generation != workspaceSearchGeneration) return@launch
+            _state.update { it.copy(workspaceSearch = WorkspaceSearchSettlement(scope, trimmed, state)) }
+        }
+    }
+
+    /** The Workspace section's Try Again: runs the same query again (iOS `searchAttempt`). */
+    fun retryWorkspaceSearch() {
+        searchWorkspace(_state.value.searchText)
+    }
+
+    /**
+     * The Workspace section for the current query in [searchScope] (iOS
+     * `workspaceSearchState(for:in:hiding:)`, `FileBrowserViewModel.swift:313-320`): null when it
+     * doesn't search, `Searching` until this query's own answer lands, then the host's files minus
+     * those the loaded folder already shows.
+     */
+    fun workspaceSearchState(): WorkspaceSearchState? {
+        val snapshot = _state.value
+        val shownPaths = snapshot.entries
+            .filter { it.matchesSearch(snapshot.searchText) }
+            .mapNotNull { it.path ?: it.name }
+            .toSet()
+        return WorkspaceFileSearchPolicy.stateFor(
+            query = snapshot.searchText,
+            scope = searchScope,
+            settled = snapshot.workspaceSearch,
+            shownPaths = shownPaths,
+        )
+    }
+
+    /**
+     * Opens a Workspace hit as a file without listing or expanding every folder above it (iOS
+     * `openWorkspaceHit(_:)`, `FileBrowserViewModel.swift:325-329`): the preview reads the path
+     * straight from the host.
+     */
+    fun openWorkspaceHit(match: ComposerFilePathMatch) {
+        if (match.isDirectory) return
+        preview(match.path)
     }
 
     fun reportError(message: String) {
@@ -288,6 +369,8 @@ class WorkspaceViewModel(
     private companion object {
         const val SAVED_CURRENT_PATH = "workspace_current_path"
         const val SAVED_SEARCH_TEXT = "workspace_search_text"
+        /** iOS `FileBrowserViewModel.init` default: 250 ms after the last keystroke. */
+        const val WORKSPACE_SEARCH_DEBOUNCE_MILLIS = 250L
     }
 
 }
