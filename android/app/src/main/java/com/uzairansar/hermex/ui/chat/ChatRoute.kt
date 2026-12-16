@@ -205,6 +205,7 @@ import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.GitRepository
 import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.SharedDraftStore
+import com.uzairansar.hermex.data.usage.UsageReports
 import com.uzairansar.hermex.push.AndroidBotTurnNotificationSink
 import com.uzairansar.hermex.push.BotTurnNotificationRelay
 import com.uzairansar.hermex.push.PushPairingState
@@ -288,6 +289,8 @@ fun ChatRoute(
     localSettingsRepository: LocalSettingsRepository? = null,
     activeHeaderColorHex: String? = null,
     sharedDraftStore: SharedDraftStore? = null,
+    /** Counts completed turns for the weekly usage report (#373); null in tests keeps it inert. */
+    usageReports: UsageReports? = null,
     /** The chat's review progress, pruned on each complete status read (iOS `ReviewProgressStore`). */
     reviewProgressStore: ReviewProgressStore? = null,
     consumeSharedDraft: Boolean = false,
@@ -326,6 +329,7 @@ fun ChatRoute(
                 },
                 startingFolder = startingFolder,
                 appearanceStore = localSettingsRepository,
+                usageReports = usageReports,
             ) as T
         }
     })

@@ -16,6 +16,7 @@ import com.uzairansar.hermex.data.share.SharedAttachmentSource
 import com.uzairansar.hermex.data.share.SharedDraftStore
 import com.uzairansar.hermex.data.share.SharedDraftPolicy
 import com.uzairansar.hermex.data.share.copyAcceptedSharedAttachment
+import com.uzairansar.hermex.data.usage.UsageFeature
 import com.uzairansar.hermex.ui.localization.localizedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -38,6 +39,7 @@ class ShareActivity : ComponentActivity() {
             val result = importViewModel.result.filterNotNull().first()
             if (!importViewModel.consumeResult()) return@launch
             if (result.saved) {
+                (application as? HermexApplication)?.container?.usageReports?.record(UsageFeature.ShareExtension)
                 if (result.rejectedAttachmentCount > 0) {
                     Toast.makeText(
                         this@ShareActivity,

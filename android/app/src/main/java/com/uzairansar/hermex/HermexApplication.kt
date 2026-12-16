@@ -1,6 +1,11 @@
 package com.uzairansar.hermex
 
 import android.app.Application
+import com.uzairansar.hermex.data.usage.AndroidUsageDevice
+import com.uzairansar.hermex.data.usage.AndroidUsageReportDefaults
+import com.uzairansar.hermex.data.usage.UsageReport
+import com.uzairansar.hermex.data.usage.UsageReportSender
+import com.uzairansar.hermex.data.usage.UsageReports
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
@@ -92,8 +97,9 @@ class HermexApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppVisibilityTracker.register(this)
         container = AppContainer(this)
+        container.usageReports.ensureInstallDate()
+        AppVisibilityTracker.register(this) { container.onAppBecameActive() }
         installDiagnosticsLog()
         reportPushToken()
     }
@@ -159,7 +165,33 @@ class AppContainer(private val application: Application) {
     val registry = ServerRegistry(secretStore)
     val secureStorageFailure: Throwable? = secretStoreResult.exceptionOrNull() ?: registry.loadFailure
     val localSettingsRepository = LocalSettingsRepository(application)
+    private val usageReportSender by lazy { UsageReportSender() }
+    /**
+     * Device-wide usage reports (#373, iOS `UsageReports.shared`): one consent, one week's
+     * tallies and the weekly send, posted to the collector only from release builds.
+     */
+    val usageReports: UsageReports by lazy {
+        UsageReports(
+            defaults = AndroidUsageReportDefaults.forContext(application),
+            servers = { registry.snapshot.value.servers },
+            readSettings = { servers ->
+                val paired = pushStore?.all()?.keys.orEmpty()
+                UsageReport.Settings(
+                    pushEnabled = servers.any { server -> server.id in paired || server.urlString in paired },
+                    appLock = false,
+                )
+            },
+            device = { AndroidUsageDevice.current(application) },
+            send = { body -> usageReportSender.send(body) },
+            buildSends = !BuildConfig.DEBUG,
+        )
+    }
     val sharedDraftStore = SharedDraftStore(application)
+
+    /** Each foreground counts today and sends the week that just ended, once (iOS `UsageReports.appBecameActive`). */
+    fun onAppBecameActive() {
+        applicationScope.launch { usageReports.appBecameActive() }
+    }
     /** Per-file folds and viewed marks for the open git review, in memory (iOS `ReviewProgressStore`). */
     val reviewProgressStore = ReviewProgressStore()
     val diagnosticsStore = DiagnosticsStore(java.io.File(application.filesDir, "diagnostics"))

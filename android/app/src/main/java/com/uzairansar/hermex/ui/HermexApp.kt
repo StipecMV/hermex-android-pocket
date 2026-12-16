@@ -45,6 +45,7 @@ import com.uzairansar.hermex.AppContainer
 import com.uzairansar.hermex.BuildConfig
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.secure.ServerRegistry
+import com.uzairansar.hermex.data.usage.UsageFeature
 import com.uzairansar.hermex.push.HostRelayPushSessionSource
 import com.uzairansar.hermex.push.RelayPushConversationResolver
 import com.uzairansar.hermex.push.RelayPushOpenTarget
@@ -74,6 +75,7 @@ import com.uzairansar.hermex.ui.settings.DiagnosticsRoute
 import com.uzairansar.hermex.ui.settings.PluginsRoute
 import com.uzairansar.hermex.ui.settings.ServeEveryProfileRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
+import com.uzairansar.hermex.ui.settings.UsageReportsRoute
 import com.uzairansar.hermex.ui.theme.HermexTheme
 import com.uzairansar.hermex.widget.BotWidgetDestination
 import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
@@ -190,6 +192,7 @@ fun HermexApp(
                     // the link carries no account id, so the registry resolves it here, and an
                     // unknown server opens nothing (iOS `PendingLinks.open`).
                     val botWidget = intent.botWidgetDestination()
+                    if (botWidget != null) container.usageReports.record(UsageFeature.HomeWidget)
                     val requestedServerId = intent.hermexServerId() ?: botWidget?.let { destination ->
                         container.authRepository.servers.value.servers
                             .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
@@ -459,6 +462,7 @@ fun HermexApp(
                                         localSettingsRepository = container.localSettingsRepository,
                                         activeHeaderColorHex = headerLogoColorHex,
                                         sharedDraftStore = container.sharedDraftStore,
+                                        usageReports = container.usageReports,
                                         reviewProgressStore = container.reviewProgressStore,
                                         consumeSharedDraft = selectedConsumesShare,
                                         autoStartVoice = selectedAutoStartsVoice,
@@ -519,6 +523,7 @@ fun HermexApp(
                             localSettingsRepository = container.localSettingsRepository,
                             activeHeaderColorHex = headerLogoColorHex,
                             sharedDraftStore = container.sharedDraftStore,
+                            usageReports = container.usageReports,
                             reviewProgressStore = container.reviewProgressStore,
                             consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
@@ -666,6 +671,8 @@ fun HermexApp(
                         openNotifications = entry.arguments?.getBoolean("openNotifications") == true,
                         diagnosticsStore = container.diagnosticsStore,
                         onOpenDiagnostics = { navController.navigateSingleTop("diagnostics") },
+                        usageReports = container.usageReports,
+                        onOpenUsageReports = { navController.navigateSingleTop("settings/usage-reports") },
                         onTroubleshootWithHermes = { prompt ->
                             val saved = container.sharedDraftStore.savePendingDraft(prompt, emptyList())
                             if (saved) {
@@ -701,6 +708,12 @@ fun HermexApp(
                 composable(route = "diagnostics") {
                     DiagnosticsRoute(
                         store = container.diagnosticsStore,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(route = "settings/usage-reports") {
+                    UsageReportsRoute(
+                        usageReports = container.usageReports,
                         onBack = { navController.popBackStack() },
                     )
                 }
