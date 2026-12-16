@@ -61,6 +61,14 @@ internal class FakeChatHostTransport(
                 },
             )
 
+            HermesMethod.SubagentList -> HermesServerFrame.Response(
+                id = id,
+                result = buildJsonObject {
+                    put("subagents", kotlinx.serialization.json.JsonArray(emptyList()))
+                    put("delegations", kotlinx.serialization.json.JsonArray(emptyList()))
+                },
+            )
+
             else -> null
         }
     }
