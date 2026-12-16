@@ -85,6 +85,7 @@ fun MarkdownText(
     wrapsCodeBlockLines: Boolean = true,
     isStreaming: Boolean = false,
     streamedTextAnimationEnabled: Boolean = false,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     var usesStreamingRenderer by remember { mutableStateOf(isStreaming) }
     LaunchedEffect(isStreaming) {
@@ -101,6 +102,7 @@ fun MarkdownText(
             modifier = modifier,
             wrapsCodeBlockLines = wrapsCodeBlockLines,
             streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+            onAskHermex = onAskHermex,
         )
         return
     }
@@ -110,6 +112,7 @@ fun MarkdownText(
         wrapsCodeBlockLines = wrapsCodeBlockLines,
         isStreaming = false,
         streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+        onAskHermex = onAskHermex,
     )
 }
 
@@ -120,18 +123,16 @@ private fun StructuredMarkdownText(
     wrapsCodeBlockLines: Boolean = true,
     isStreaming: Boolean,
     streamedTextAnimationEnabled: Boolean,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     val plainTextChunks = remember(markdown) { markdownPlainTextChunksForLargeContent(markdown) }
     if (plainTextChunks != null) {
-        SelectionContainer {
-            Column(modifier = modifier) {
-                plainTextChunks.forEach { chunk ->
-                    Text(
-                        text = chunk,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+        Column(modifier = modifier) {
+            plainTextChunks.forEach { chunk ->
+                QuotableText(
+                    text = chunk,
+                    onAskHermex = onAskHermex,
+                )
             }
         }
         return
@@ -153,6 +154,7 @@ private fun StructuredMarkdownText(
             modifier = modifier,
             isStreaming = isStreaming,
             streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+            onAskHermex = onAskHermex,
         )
         return
     }
@@ -168,6 +170,7 @@ private fun StructuredMarkdownText(
                             markdown = segment.text,
                             isStreaming = isStreaming,
                             streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+                            onAskHermex = onAskHermex,
                         )
                     }
                 }
@@ -188,6 +191,7 @@ private fun StreamingStructuredMarkdown(
     modifier: Modifier,
     wrapsCodeBlockLines: Boolean,
     streamedTextAnimationEnabled: Boolean,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     val latestMarkdown by rememberUpdatedState(markdown)
     var renderedMarkdown by remember { mutableStateOf(markdown) }
@@ -206,6 +210,7 @@ private fun StreamingStructuredMarkdown(
                     wrapsCodeBlockLines = wrapsCodeBlockLines,
                     isStreaming = false,
                     streamedTextAnimationEnabled = false,
+                    onAskHermex = onAskHermex,
                 )
             }
         }
@@ -215,6 +220,7 @@ private fun StreamingStructuredMarkdown(
                 wrapsCodeBlockLines = wrapsCodeBlockLines,
                 isStreaming = true,
                 streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+                onAskHermex = onAskHermex,
             )
         }
     }
@@ -256,14 +262,57 @@ internal fun markdownPlainTextChunks(markdown: String, maximumCharacters: Int): 
     }
 }
 
+/**
+ * Plain selectable text with the iOS Ask Hermex selection action attached. Used where the
+ * Markdown renderer is unavailable (pending/failed or very large replies) and by the
+ * Select Text sheet, so every selectable reply surface offers the same quote action.
+ */
+@Composable
+internal fun QuotableText(
+    text: String,
+    modifier: Modifier = Modifier,
+    textSizeSp: Float? = null,
+    textColor: Int? = null,
+    onAskHermex: ((String) -> Unit)? = null,
+) {
+    val resolvedColor = textColor ?: MaterialTheme.colorScheme.onSurface.toArgb()
+    val askTitle = localizedString("Ask Hermex")
+    val latestOnAskHermex by rememberUpdatedState(onAskHermex)
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            TextView(viewContext).apply {
+                if (textSizeSp != null) textSize = textSizeSp
+                setTextColor(resolvedColor)
+                setTextIsSelectable(true)
+                setCustomSelectionActionModeCallback(
+                    AskHermexSelectionActionModeCallback(this, askTitle) { passage ->
+                        latestOnAskHermex?.invoke(passage)
+                    },
+                )
+            }
+        },
+        update = { textView ->
+            if (textView.text?.toString() != text) textView.text = text
+            if (textSizeSp != null) textView.textSize = textSizeSp
+            textView.setTextColor(resolvedColor)
+            (textView.customSelectionActionModeCallback as? AskHermexSelectionActionModeCallback)
+                ?.onAskHermex = { passage -> latestOnAskHermex?.invoke(passage) }
+        },
+    )
+}
+
 @Composable
 private fun MarkdownAndroidView(
     markdown: String,
     modifier: Modifier = Modifier,
     isStreaming: Boolean = false,
     streamedTextAnimationEnabled: Boolean = false,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val askTitle = localizedString("Ask Hermex")
+    val latestOnAskHermex by rememberUpdatedState(onAskHermex)
     val colorScheme = MaterialTheme.colorScheme
     val textColor = colorScheme.onSurface.toArgb()
     val linkColor = colorScheme.primary.toArgb()
@@ -305,14 +354,11 @@ private fun MarkdownAndroidView(
     }
     val parsedMarkdown = (renderState as? MarkdownRenderState.Rendered)?.markdown
     if (parsedMarkdown == null) {
-        SelectionContainer {
-            Text(
-                text = markdown,
-                modifier = modifier,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        QuotableText(
+            text = markdown,
+            modifier = modifier,
+            onAskHermex = onAskHermex,
+        )
         return
     }
     val renderer = markwon ?: return
@@ -327,11 +373,18 @@ private fun MarkdownAndroidView(
                 setLinkTextColor(linkColor)
                 setTextIsSelectable(true)
                 movementMethod = LinkMovementMethod.getInstance()
+                setCustomSelectionActionModeCallback(
+                    AskHermexSelectionActionModeCallback(this, askTitle) { passage ->
+                        latestOnAskHermex?.invoke(passage)
+                    },
+                )
                 tag = StreamingMarkdownViewState()
             }
         },
         update = { textView ->
             textView.setTextColor(textColor)
+            (textView.customSelectionActionModeCallback as? AskHermexSelectionActionModeCallback)
+                ?.onAskHermex = { passage -> latestOnAskHermex?.invoke(passage) }
             textView.setLinkTextColor(linkColor)
             textView.setHorizontallyScrolling(false)
             textView.isHorizontalScrollBarEnabled = false

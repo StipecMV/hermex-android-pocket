@@ -95,6 +95,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -204,6 +205,8 @@ private object BtwTaskRegistry {
 @Serializable
 internal data class PersistedChatPendingState(
     val draft: String = "",
+    /** Explicitly quoted response passages, as `{id, text}` records (iOS `ChatDraft.quotes`). */
+    val quotes: List<JsonElement> = emptyList(),
     /**
      * A new session's working folder (#1683, iOS `ChatDraftKey.Context.hermesSession`'s `cwd`):
      * the pending state of a session the host has not named yet keys by the folder it starts
@@ -273,7 +276,34 @@ internal class ChatPendingStateStore(context: Context, key: String) : ChatPendin
 }
 
 internal fun draftAfterConsuming(current: String, consumed: String): String =
-    if (current == consumed || current.trim() == consumed.trim()) "" else current
+    if (draftWasConsumed(current, consumed)) "" else current
+
+internal fun draftWasConsumed(current: String, consumed: String): Boolean =
+    current == consumed || current.trim() == consumed.trim()
+
+/**
+ * The draft's quotes survive a consumed send only when the draft itself survived (the user typed
+ * or quoted something newer while the send was in flight), iOS `resolveConsumedInput`.
+ */
+internal fun quotesAfterConsuming(
+    currentDraft: String,
+    consumedDraft: String,
+    quotes: List<ComposerQuote>,
+): List<ComposerQuote> = if (draftWasConsumed(currentDraft, consumedDraft)) emptyList() else quotes
+
+/**
+ * A failed or cancelled send returns the submitted quotes ahead of anything quoted since
+ * (iOS `resolveSubmission` / `resolveConsumedInput` with `preserveRejectedSubmission`).
+ */
+internal fun quotesAfterReturnedSend(
+    currentDraft: String,
+    returnedQuotes: List<ComposerQuote>,
+    currentQuotes: List<ComposerQuote>,
+): List<ComposerQuote> = when {
+    returnedQuotes.isEmpty() -> currentQuotes
+    currentDraft.isBlank() -> returnedQuotes
+    else -> (returnedQuotes + currentQuotes).distinctBy { it.id }
+}
 
 /**
  * The SharedPreferences key a chat's pending composer state is stored under.
@@ -362,6 +392,8 @@ data class ChatUiState(
     /** How the latest run ended, keyed to the turn it answered (iOS `latestRunOutcome`). */
     val latestRunOutcome: TranscriptTurnRunOutcome? = null,
     val draft: String = "",
+    /** Passages quoted from replies, sent ahead of [draft] as Markdown blockquotes (#337). */
+    val quotes: List<ComposerQuote> = emptyList(),
     val modelOptions: List<ModelSummary> = emptyList(),
     val agentCommands: List<AgentCommand> = emptyList(),
     val profileOptions: List<ProfileSummary> = emptyList(),
@@ -870,6 +902,7 @@ class ChatViewModel internal constructor(
         val restorableCount = savedAttachments.count { it.fileName != null }
         _state.value = _state.value.copy(
             draft = persisted?.draft.orEmpty(),
+            quotes = ComposerQuotePersistence.decode(persisted?.quotes.orEmpty()),
             // The folder this fresh session's saved draft was keyed by (#1683), so the next
             // save stamps the same one even before a snapshot names a workspace.
             sessionCwd = persisted?.cwd,
@@ -1705,6 +1738,29 @@ class ChatViewModel internal constructor(
             persistPendingState()
             draftPersistenceJob = null
         }
+    }
+
+    /**
+     * Adds one explicitly selected reply passage to the composer as a quote chip (iOS
+     * `addSelectedPassageToDraft`, `ResponseSelectionInput.swift:264`). The passage stays
+     * separate from typed text until send, when [ComposerQuoteMessageFormatter] turns it into
+     * Markdown blockquotes.
+     */
+    fun addSelectedPassage(passage: String) {
+        if (passage.isEmpty()) return
+        _state.update { current ->
+            current.copy(quotes = current.quotes + ComposerQuote(text = passage), error = null, notice = null)
+        }
+        persistPendingState()
+    }
+
+    /** Removes one quote by its stable id (iOS `removeQuote`, the Quoted passage sheet). */
+    fun removeQuote(id: String) {
+        _state.update { current ->
+            if (current.quotes.none { it.id == id }) current
+            else current.copy(quotes = current.quotes.filterNot { it.id == id })
+        }
+        persistPendingState()
     }
 
     /**
@@ -3267,29 +3323,40 @@ class ChatViewModel internal constructor(
             _state.update { it.copy(error = "Wait for attachments to finish uploading.") }
             return
         }
-        val text = _state.value.draft.trim()
         val snapshot = _state.value
-        // An attachment without a caption is a valid turn (iOS 8f2044c4 / #407).
-        if (text.isEmpty() && snapshot.pendingAttachments.isEmpty()) return
-        if (handleSlashCommand(text, snapshot)) return
+        val draftText = snapshot.draft.trim()
+        val quotes = snapshot.quotes
+        // An attachment or a quoted passage without a caption is a valid turn (iOS 8f2044c4 / #407).
+        if (draftText.isEmpty() && snapshot.pendingAttachments.isEmpty() && quotes.isEmpty()) return
+        // A Hermes or built-in `/` command never runs with a quote staged (iOS
+        // `submittedContent.quotes.isEmpty` guard): the quote becomes Markdown instead.
+        if (quotes.isEmpty() && handleSlashCommand(draftText, snapshot)) return
         if (_state.value.isStreaming) return
+        val outboundMessage = ComposerQuoteMessageFormatter.message(draftText, quotes)
         // A plain-text Send while the chat shows its offline cache waits for the reconnect
-        // instead of being refused (iOS `offersWaitingSend`, #1407).
+        // instead of being refused (iOS `offersWaitingSend`, #1407); quotes, files and commands
+        // are not plain text.
         if (
             ChatWaitingSendPolicy.holdsForConnection(
                 isViewingCachedData = snapshot.isViewingCachedData,
                 isStreaming = snapshot.isStreaming,
                 hasAttachments = snapshot.pendingAttachments.isNotEmpty(),
                 hasWaitingSend = snapshot.waitingSend != null,
-                draft = text,
-                isSlashCommand = text.startsWith("/"),
+                draft = draftText,
+                isSlashCommand = draftText.startsWith("/"),
+                hasQuotes = quotes.isNotEmpty(),
             )
         ) {
-            holdWaitingSend(text)
+            holdWaitingSend(outboundMessage)
             return
         }
         viewModelScope.launch {
-            submitMessage(text, snapshot, requestNotificationOffer = true)
+            submitMessage(
+                text = outboundMessage,
+                snapshot = snapshot,
+                requestNotificationOffer = true,
+                restoredDraftText = draftText,
+            )
         }
     }
 
@@ -3415,7 +3482,8 @@ class ChatViewModel internal constructor(
 
     fun submitStreamingDraft(behavior: StreamingSendBehavior) {
         val snapshot = _state.value
-        val text = snapshot.draft.trim()
+        val draftText = snapshot.draft.trim()
+        val text = ComposerQuoteMessageFormatter.message(draftText, snapshot.quotes)
         when (
             StreamingSendRouter.route(
                 text = text,
@@ -3441,10 +3509,11 @@ class ChatViewModel internal constructor(
                     submitMessage(
                         text = text,
                         snapshot = snapshot.copy(
-                            draft = text,
+                            draft = draftText,
                             isStreaming = false,
                             activeStreamId = null,
                         ),
+                        restoredDraftText = draftText,
                     )
                 }
             }
@@ -4031,6 +4100,7 @@ class ChatViewModel internal constructor(
         snapshot: ChatUiState,
         appendOptimisticUser: Boolean = true,
         requestNotificationOffer: Boolean = false,
+        restoredDraftText: String = text,
     ): Boolean {
         // A canonical host takes a fresh Send itself, photos as the prompt's own attachments
         // (#1644/#404): the typed text goes alone and the host stores its own image notes, so
@@ -4040,7 +4110,12 @@ class ChatViewModel internal constructor(
             appendOptimisticUser && snapshot.isHostSessionCanonical && !snapshot.isStreaming &&
             !snapshot.isViewingCachedData && snapshot.waitingSend == null && snapshot.hostSessionId != null
         ) {
-            return submitCanonicalMessage(text, snapshot, requestNotificationOffer)
+            return submitCanonicalMessage(
+                text,
+                snapshot,
+                requestNotificationOffer,
+                restoredDraftText = restoredDraftText,
+            )
         }
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
@@ -4072,6 +4147,7 @@ class ChatViewModel internal constructor(
                 messages = optimisticMessages,
                 hasPersistedConversation = true,
                 draft = draftAfterConsuming(it.draft, snapshot.draft),
+                quotes = quotesAfterConsuming(it.draft, snapshot.draft, it.quotes),
                 pendingAttachments = it.pendingAttachments - snapshot.pendingAttachments.toSet(),
                 isStreaming = true,
                 error = null,
@@ -4105,10 +4181,11 @@ class ChatViewModel internal constructor(
                     } else {
                         restoreFailedSend(
                             optimisticMessageId,
-                            text,
+                            restoredDraftText,
                             snapshot.pendingAttachments,
                             snapshot.hasPersistedConversation,
                             "Send cancelled.",
+                            quotes = snapshot.quotes,
                         )
                     }
                     cancelledSendStartGeneration = null
@@ -4119,10 +4196,11 @@ class ChatViewModel internal constructor(
             if (streamId.isNullOrBlank()) {
                 restoreFailedSend(
                     optimisticMessageId,
-                    text,
+                    restoredDraftText,
                     snapshot.pendingAttachments,
                     snapshot.hasPersistedConversation,
                     "Server did not return a stream id.",
+                    quotes = snapshot.quotes,
                 )
                 drainQueuedSlashMessageIfIdle()
                 false
@@ -4158,10 +4236,11 @@ class ChatViewModel internal constructor(
                 } else {
                     restoreFailedSend(
                         optimisticMessageId,
-                        text,
+                        restoredDraftText,
                         snapshot.pendingAttachments,
                         snapshot.hasPersistedConversation,
                         "Send cancelled.",
+                        quotes = snapshot.quotes,
                     )
                 }
             }
@@ -4170,10 +4249,11 @@ class ChatViewModel internal constructor(
             if (generation == sendStartGeneration) {
                 restoreFailedSend(
                     optimisticMessageId,
-                    text,
+                    restoredDraftText,
                     snapshot.pendingAttachments,
                     snapshot.hasPersistedConversation,
                     error.message ?: "Send failed.",
+                    quotes = snapshot.quotes,
                 )
                 drainQueuedSlashMessageIfIdle()
             }
@@ -4197,6 +4277,7 @@ class ChatViewModel internal constructor(
         text: String,
         snapshot: ChatUiState,
         requestNotificationOffer: Boolean = false,
+        restoredDraftText: String = text,
     ): Boolean {
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
@@ -4224,6 +4305,7 @@ class ChatViewModel internal constructor(
                 ),
                 hasPersistedConversation = true,
                 draft = draftAfterConsuming(it.draft, snapshot.draft),
+                quotes = quotesAfterConsuming(it.draft, snapshot.draft, it.quotes),
                 pendingAttachments = it.pendingAttachments - snapshot.pendingAttachments.toSet(),
                 isStreaming = true,
                 error = null,
@@ -4344,10 +4426,11 @@ class ChatViewModel internal constructor(
             if (generation == sendStartGeneration || isClearing) {
                 restoreFailedSend(
                     optimisticMessageId,
-                    text,
+                    restoredDraftText,
                     snapshot.pendingAttachments,
                     snapshot.hasPersistedConversation,
                     "Send cancelled.",
+                    quotes = snapshot.quotes,
                 )
             }
             throw error
@@ -4361,10 +4444,11 @@ class ChatViewModel internal constructor(
         if (failure != null) {
             restoreFailedSend(
                 optimisticMessageId,
-                text,
+                restoredDraftText,
                 snapshot.pendingAttachments,
                 snapshot.hasPersistedConversation,
                 failure,
+                quotes = snapshot.quotes,
             )
             drainQueuedSlashMessageIfIdle()
             return false
@@ -5165,6 +5249,7 @@ class ChatViewModel internal constructor(
         _state.update {
             it.copy(
                 draft = "",
+                quotes = emptyList(),
                 pendingAttachments = emptyList(),
                 error = null,
                 notice = "Queued for next turn (#${queuedSlashMessages.size}).",
@@ -5629,6 +5714,7 @@ class ChatViewModel internal constructor(
         pendingStateStore?.save(
             PersistedChatPendingState(
                 draft = ChatDraftPersistencePolicy.persistedDraft(_state.value.draft),
+                quotes = ComposerQuotePersistence.encode(_state.value.quotes),
                 // The folder this fresh session started in (#1683): stamped verbatim, so an
                 // empty one still saves as the default folder's record.
                 cwd = _state.value.sessionCwd ?: startingFolder,
@@ -6528,6 +6614,7 @@ class ChatViewModel internal constructor(
         attachments: List<UploadResponse>,
         hadPersistedConversation: Boolean,
         message: String,
+        quotes: List<ComposerQuote> = emptyList(),
     ) {
         _state.update { current ->
             val restoredDraft = composerDraftAfterReturnedSend(current.draft, text)
@@ -6535,6 +6622,7 @@ class ChatViewModel internal constructor(
                 messages = optimisticMessageId?.let { id -> current.messages.filterNot { it.id == id } } ?: current.messages,
                 hasPersistedConversation = hadPersistedConversation,
                 draft = restoredDraft,
+                quotes = quotesAfterReturnedSend(current.draft, quotes, current.quotes),
                 pendingAttachments = (attachments + current.pendingAttachments).distinctBy { it.path ?: it.filename },
                 isStreaming = false,
                 activeStreamId = null,
