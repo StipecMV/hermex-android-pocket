@@ -2201,3 +2201,25 @@ and the Select Text sheet), the quote chip + detail sheet UI, `ComposerSendAvail
 
 **Test.** `ComposerQuoteTest` (9), `ComposerQuoteWiringTest` (2). Full suite 2585 / 0 failures; lint + androidTest
 compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: inline HTML reports (issue #341)
+
+iOS `HTMLReport.swift` + `TranscriptHTMLReportView.swift` (v2.2.0): an HTML file a reply refers to (`.html`/`.htm`;
+remote URLs classified by path, not query) renders inline in the transcript — 5 MiB inline limit, Hermes host loader
+only, settled replies only — with Waiting/Loading/Ready/Oversized/Failed phases (stale wait, Retry, renderFailed,
+SHA-256 content tag), a top-frame navigation policy (external links open, anchors scroll/expand, scripted/data/file
+navigation cancelled, subframes allowed), a `:where()` theme sheet, a measurement cache keyed by
+namespace/ref/width/font scale, a strip (filename, size, Download disabled until loaded, Expand), a capped height with a
+fade mask, an oversized file-card fallback, and a full-height sheet with Done. Android only showed the file card. The
+port adds `ui/chat/HTMLReport.kt` (pure detection, phases, navigation policy, content tag), `ui/chat/HTMLReportUi.kt`
+(WebView inline row, strip, measured/capped area, failure + Retry, sheet), a 5 MiB-bounded media loader in
+`HermesApiClient`/`ChatRepository` (host paths; cookie-less public client for remote URLs; `ResponseTooLarge` →
+oversized) wired in `ChatRoute` only when `canOpenHostSession`, the `TranscriptMedia` report model, and
+`ChatViewModel`/`ChatRoute` wiring. WebView sandbox: no file/content access, no cookies/dom storage/database, no JS
+bridge, no new windows/downloads/permissions/geolocation, mixed content blocked, opaque origin via
+`loadDataWithBaseURL(null)`, navigation policy enforced, renderer crash recreates the page once then fails. Deltas
+(row 60): system font stack (no app font picker), theme/head injected into the HTML (no WKUserScript), no off-screen
+bitmap snapshot cache, and a renderer crash recreates the WebView instead of reloading it.
+
+**Test.** `HTMLReportTest` (9), `TranscriptMediaParserTest` (13). Full suite 2594 / 0 failures; lint + androidTest
+compile + parity/parity_test/catalog/literals/UI copy/keys green.
