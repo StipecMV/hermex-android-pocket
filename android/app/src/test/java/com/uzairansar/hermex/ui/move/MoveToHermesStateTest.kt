@@ -334,7 +334,7 @@ class MoveToHermesStateTest {
             listOf(
                 MoveStepRow(
                     MoveStepState.Failed,
-                    plain("This iPhone couldn’t save the move’s progress, so nothing more was sent."),
+                    plain("This device couldn’t save the move’s progress, so nothing more was sent."),
                 ),
             ),
             rows,
@@ -415,7 +415,7 @@ class MoveToHermesStateTest {
             MoveToHermesPresentation.couldNotStartReason(MoveStartFailure.ALREADY_STARTED, "WebUI"),
         )
         assertEquals(
-            plain("This iPhone couldn’t save the move."),
+            plain("This device couldn’t save the move."),
             MoveToHermesPresentation.couldNotStartReason(MoveStartFailure.JOURNAL, "WebUI"),
         )
     }

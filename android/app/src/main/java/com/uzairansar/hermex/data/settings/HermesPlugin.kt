@@ -346,9 +346,9 @@ data class HermesPluginStakes(
         val plugin = forPlugin
         if (plugin.category == "dashboard_auth") {
             if (plugin.key == "dashboard_auth/basic" && !turningOn) {
-                return SettingText.key("This is the password sign-in for this server. Hermex signs in with it, so turning it off can lock this iPhone out until you fix it on the host.")
+                return SettingText.key("This is the password sign-in for this server. Hermex signs in with it, so turning it off can lock this device out until you fix it on the host.")
             }
-            return SettingText.key("This changes how people sign in to this server. It can lock this iPhone out until you fix it on the host.")
+            return SettingText.key("This changes how people sign in to this server. It can lock this device out until you fix it on the host.")
         }
         if (plugin.key == "hermex-screen") {
             return if (turningOn) {

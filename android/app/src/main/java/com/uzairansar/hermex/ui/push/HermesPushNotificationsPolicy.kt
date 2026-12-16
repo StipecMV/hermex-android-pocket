@@ -459,7 +459,7 @@ object HermesPushNotificationsPolicy {
         PushRelayTestOutcome.Delivered -> TestStatus.Delivered
         PushRelayTestOutcome.Unreachable -> TestStatus.Failed(
             titleKey = TEST_FAILED_TITLE,
-            message = Copy("Couldn’t reach the relay. Check this iPhone’s internet connection, then try again."),
+            message = Copy("Couldn’t reach the relay. Check this device’s internet connection, then try again."),
         )
         PushRelayTestOutcome.UnusablePairing -> TestStatus.Failed(
             titleKey = TEST_FAILED_TITLE,
@@ -476,7 +476,7 @@ object HermesPushNotificationsPolicy {
     /** The refusal sentence, keyed by the relay's own `result` word (iOS `testFailure`). */
     private fun rejectedCopy(outcome: PushRelayTestOutcome.Rejected): Copy = when (outcome.result) {
         "apns_rejected" -> Copy(
-            "Apple refused the test notification. Turn notifications off and on again for this server.",
+            "Google refused the test notification. Turn notifications off and on again for this server.",
         )
         "delivery_retry", "temporarily_unavailable", "event_limit" -> Copy(
             "The relay couldn’t deliver the test right now (HTTP %lld). Try again in a few minutes.",

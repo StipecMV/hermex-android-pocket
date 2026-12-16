@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"请完全按照服务器要求的格式输入模型 ID。"</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"完成"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"工作树是干净的。"</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@ 没有响应。请检查此设备能否在此网络中访问它，或改用你的隧道地址。"</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"%1$@ 已从此设备移除，因此无法拷贝其剩余聊天。结束后，%2$@ 中已完成的部分会保留。"</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"每周向开发者发送一份摘要，说明你使用了哪些版本和功能。绝不包含消息文本、服务器地址或文件名。此设置适用于这台设备和所有服务器。"</string>
+    <string name="l10n_c939650539935f55" formatted="false">"移除后，此设备将无法打开只存在于 %@ 上的聊天；这些聊天仍保留在服务器上。"</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"移除后，此设备将无法打开它们；它们仍保留在服务器上。"</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"请在 Android 设置中允许 Hermex 的通知，然后重新开启此功能。"</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"请在 Android 设置中允许，然后再试一次。"</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android 与快捷指令"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android 阻止了此不安全的 HTTP 连接。请使用 HTTPS、本地网络地址，或 Tailscale 名称或 IP。"</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"这些报告由 Android 送达。Hermex 最多保留 10 份，保存 14 天，仅存于此设备。"</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android 未提供通知令牌。请检查这台设备的互联网连接后重试。"</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"已允许 Android 通知。"</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"已禁用 Android 通知。"</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"尚未请求 Android 权限。"</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"Android 版本"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"此 Hermes 主机的另一个条目仍在接收其通知，因此插件和中继保持不变。只会删除此设备上为该服务器保存的密钥。"</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"适用于此设备上的所有服务器。"</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"改为连接到此主机会清除此设备上此连接的草稿、缓存的聊天和通知配对。"</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"在 iPhone 或 iPad 上控制你的 Hermes 智能体。"</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"无法连接通知中继。请检查这台设备的互联网连接后重试。"</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"无法在此设备上保存登录信息。"</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"找不到 %@。请检查地址。如果是 Tailscale 或 VPN 名称，请确认此设备已连接到它。"</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"无法连接中继。请检查这台设备的互联网连接后重试。"</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"示例报告。在你允许使用情况报告之前，不会记录任何内容。“此设备”“服务器”和“报告”显示真实值；每周计数为示例。"</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"适用于此设备和所选服务器。“静音打开的聊天”会隐藏屏幕上聊天的横幅，但批准、提问和错误除外。预览包含消息正文；设备的通知设置仍然适用。"</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"在 Google Play 获取 Tailscale"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google 拒绝了测试通知。请为此服务器关闭通知后再重新打开。"</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex 无法将文件存储到此设备。"</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"Hermex 会为此 Hermes 主机设置推送，并将此设备与其中继配对。你的主机会加密每条通知的文本：中继只能看到密文。"</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"从 Google Play 安装你的网络所用的 App，例如 Tailscale 或 NetBird。"</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"其登录信息、缓存的聊天和草稿将从此设备中移除。主机上的对话会保留。"</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"保存在此设备上的消息"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"暂无报告。崩溃和卡顿报告何时送达由 Android 决定，因此最近的问题可能尚未显示在这里。"</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"Hermex 的通知已在 Android 设置中关闭。"</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"Hermex 的通知已关闭，因此此服务器的通知无法显示在这台设备上。"</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"此设备· 所有服务器"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"“仅限设备”会将音频保留在此设备上。"</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"打开 Google Play 中的 Tailscale 页面。"</string>
+    <string name="l10n_86da655d32883615" formatted="false">"配对此设备"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"偏好设置尚未确认。请重试以将此设备与中继同步。"</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"即使 Hermex 已关闭，推送通知也能送达此设备。设置过程可能会更改你的 Hermes 主机，因此会在“设置”中逐步进行。"</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"通过此服务器中继的推送已送达这台设备。"</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"让你的 设备加入与服务器相同的私有网络，例如 Tailscale 或 NetBird。下一屏中，代理将回复要使用的确切 URL。"</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"评价 Hermex，打开 Google Play"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"会送达每部已配对的 设备；不会测试你的主机。"</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"从中继移除此设备"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"从此设备移除此服务器。"</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"“报告问题”会打开 GitHub，并预先填好 App、Android 和服务器的版本。"</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"已保存的登录信息、此连接的草稿及其通知密钥将被删除。此设备将不再接收该主机的通知。Bots 及其工作仍保留在主机上。"</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"通过中继向与此 Hermes 主机配对的每台 设备发送一条测试。它检查中继、Google 和这台设备，不检查你的主机到中继的连接。"</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"已发送。Google 已接受测试，几秒钟内应该就会送达。"</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"退出登录并从此设备移除此服务器。"</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"某些聊天可能只存在于 %@ 上。此次移动无法统计它们。移除后，此设备将无法打开它们；它们仍保留在服务器上。"</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"%1$@ 从此设备移除后，移动已停止。已拷贝的聊天保留在 %2$@ 中。%3$@ 照常工作，可以再次移动。"</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"新插件已安装，但 Hermes 只在启动时加载插件。请在主机上重启 `hermes dashboard`，然后再次检查。Hermex 无法从此设备重启它。"</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"这会更改登录此服务器的方式。在主机上修复前，此设备可能无法登录。"</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"此设备"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"此设备无法保存此次移动。"</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"此设备无法保存移动进度，因此未再发送任何内容。"</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"此设备处于离线状态。"</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"此设备会从中继移除，你的 Hermes 主机上的插件会被停用，此设备上保存的密钥会被删除。"</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"这是此服务器的密码登录方式。Hermex 使用它登录，因此关闭后，在主机上修复前此设备可能无法登录。"</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"此登录会返回 Mac 上的浏览器，因此无法在 设备上完成。"</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"你的 Hermes 主机会从 GitHub 重新下载 hermex-push 并重启网关，中断正在进行的工作。此设备保持配对。要完成更新，你可能需要自己在主机上重启 Hermes。"</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ 已从此设备移除，因此无法拷贝其剩余聊天。"</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld 个已归档会话"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld 个已归档会话"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"请输入你的代理返回的确切 HTTPS Tailscale Serve URL，例如 `https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"筛选条件"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"正在完成"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 响应已完成"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????? Cookie ???????"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"隐藏 Git 按钮、提交控件，以及聊天中的文件变更摘要。"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"不兼容的 Kanban 响应"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"由于它已不再配置，其聊天无法移动。"</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"密钥：%@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"启动器快捷方式"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"加载远程图片"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"下移"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"上移"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"??????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"回复"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"恢复"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"通过启动器快捷方式运行 Hermex 操作（如新建聊天）。在主屏幕上长按 Hermex 图标即可查看。"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"正在保存记忆..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"??????????"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"自托管"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"服务器 URL、自定义标头和 Cookie 会存储在 Android 加密存储空间中。"</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"会话操作"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"请在 Android 设置中设置屏幕锁以使用此功能。"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"分享"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"显示回复摘要"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"显示 %1$lld / %2$lld 个模型。"</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"已发送内容的记录不可信，因此不会再根据它发送任何内容。再次扫描即可查看 %@ 仍缺少什么。"</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"此设备目前无法读取移动进度，这在其存储首次解锁之前可能发生。 "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"此设备目前无法读取移动进度，这可能发生在存储空间首次解锁之前。在能够读取之前，不会再发送任何内容。"</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"此设备已与该服务器的 Hermes 主机配对。其密钥仅为该服务器安全存储在此设备上。"</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"此设备已不再设置屏幕锁，因此锁定已关闭。请设置屏幕锁，然后在设置中重新打开锁定。"</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"此服务器已移除"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"标题、置顶和文件夹会从 webui 服务器移动到 Hermes 主机。不会删除任何内容。"</string>
     <string name="l10n_696dd6311952a353" formatted="false">"请尝试刷新当前服务器设置。"</string>

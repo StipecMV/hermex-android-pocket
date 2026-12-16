@@ -260,6 +260,6 @@ class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering, PushAc
 
         /** The sealed preview's words (iOS `String(localized:)`, catalogued identically). */
         private const val TEST_TITLE = "Hermex test notification"
-        private const val TEST_BODY = "Push through this server’s relay reached this iPhone."
+        private const val TEST_BODY = "Push through this server’s relay reached this device."
     }
 }

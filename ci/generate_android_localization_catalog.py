@@ -134,6 +134,27 @@ def kotlin_string(value: str) -> str:
     )
 
 
+def platform_alias_value(
+    alias: dict[str, Any],
+    locale: str,
+    source_key: str,
+    source_entry: dict[str, Any],
+) -> str:
+    """One platform alias' value for ``locale``: the iOS source text, then replacements.
+
+    ``replace`` runs for every locale (brand swaps such as ``iOS`` → ``Android``);
+    ``replaceByLocale`` runs after it for wording that differs per language (an iPhone is a
+    "Smartphone" in German and a "スマホ" in Japanese), in the order the keys are written.
+    """
+    localization = source_entry.get("localizations", {}).get(locale)
+    value = localized_value(localization) or source_key
+    for old, new in alias.get("replace", {}).items():
+        value = value.replace(old, new)
+    for old, new in alias.get("replaceByLocale", {}).get(locale, {}).items():
+        value = value.replace(old, new)
+    return value
+
+
 def xml_content(
     locale: str,
     entries: dict[str, dict[str, Any]],
@@ -186,14 +207,7 @@ def xml_content(
         if key in entries or key in aliases:
             continue
         alias = platform_aliases[key]
-        source_key = alias["source"]
-        source_entry = entries[source_key]
-        if locale == "en":
-            value = localized_value(source_entry.get("localizations", {}).get("en")) or source_key
-        else:
-            value = localized_value(source_entry.get("localizations", {}).get(locale)) or source_key
-        for old, new in alias.get("replace", {}).items():
-            value = value.replace(old, new)
+        value = platform_alias_value(alias, locale, alias["source"], entries[alias["source"]])
         lines.append(
             f'    <string name="{resource_name(key)}" formatted="false">{android_xml_value(value)}</string>'
         )
@@ -298,6 +312,16 @@ def main() -> None:
     )
     if missing_sources:
         raise SystemExit(f"Localization aliases reference missing iOS keys: {missing_sources}")
+    unknown_locales = sorted(
+        {
+            locale
+            for alias in platform_aliases.values()
+            for locale in alias.get("replaceByLocale", {})
+        }
+        - set(LOCALE_DIRECTORIES)
+    )
+    if unknown_locales:
+        raise SystemExit(f"Platform alias replacements name unknown locales: {unknown_locales}")
     required_locales = set(LOCALE_DIRECTORIES)
     incomplete_supplemental = {
         key: sorted(required_locales - set(values))

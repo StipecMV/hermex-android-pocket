@@ -123,7 +123,7 @@ private fun UsageReportsSettingsContent(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 UsageSection(footer = localizedString(
-                    "A weekly summary of which versions and features you use goes to the developer. Never message text, server addresses or file names. One setting for this iPhone and every server.",
+                    "A weekly summary of which versions and features you use goes to the developer. Never message text, server addresses or file names. One setting for this device and every server.",
                 )) {
                     Row(
                         modifier = Modifier
@@ -232,7 +232,7 @@ private fun UsageReportPreviewContent(
                     ) {
                         Text(
                             localizedString(
-                                "Example report. Nothing is recorded until you allow usage reports. This iPhone, Servers and Report show real values; the weekly counts are samples.",
+                                "Example report. Nothing is recorded until you allow usage reports. This device, Servers and Report show real values; the weekly counts are samples.",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.Black,
@@ -269,14 +269,14 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
         UsageValueRow(localizedString("Week"), report.week)
         UsageValueRow(
             localizedString("Channel"),
-            if (report.channel == UsageReport.Channel.Testflight) "TestFlight" else "App Store",
+            if (report.channel == UsageReport.Channel.Testflight) "TestFlight" else "Google Play",
         )
         UsageValueRow(localizedString("App version"), report.appVersion)
-        UsageValueRow(localizedString("iOS version"), report.osVersion)
+        UsageValueRow(localizedString("Android version"), report.osVersion)
         UsageValueRow(localizedString("Format"), report.v.toString())
     }
 
-    UsageSection(title = localizedString("This iPhone")) {
+    UsageSection(title = localizedString("This device")) {
         UsageValueRow(localizedString("Device model"), report.deviceModel)
         UsageValueRow(localizedString("Language"), report.language)
         UsageValueRow(localizedString("Region"), report.region)

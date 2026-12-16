@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"Typ een model-ID precies zoals de server het verwacht."</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"Gereed"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"De werkboom is schoon."</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@ gaf geen antwoord. Controleer of dit apparaat het op dit netwerk kan bereiken, of gebruik je tunneladres."</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"%1$@ is van dit apparaat verwijderd, dus de resterende chats kunnen niet worden gekopieerd. Afronden bewaart wat klaar is in %2$@."</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"Een wekelijks overzicht van welke versies en functies je gebruikt gaat naar de ontwikkelaar. Nooit berichttekst, serveradressen of bestandsnamen. Eén instelling voor dit apparaat en alle servers."</string>
+    <string name="l10n_c939650539935f55" formatted="false">"Na het verwijderen kan dit apparaat chats die alleen op %@ staan niet openen; ze blijven op de server."</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"Na het verwijderen kan dit apparaat ze niet openen; ze blijven op de server."</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"Sta meldingen voor Hermex toe in de Android-instellingen en schakel dit daarna opnieuw in."</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"Sta ze toe in Android-instellingen en probeer het opnieuw."</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android en Opdrachten"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android heeft deze onbeveiligde HTTP-verbinding geblokkeerd. Gebruik HTTPS, een lokaal netwerkadres of een Tailscale-naam of -IP."</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"Android levert deze rapporten. Hermex bewaart er maximaal 10, 14 dagen lang, alleen op dit apparaat."</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android gaf geen meldingstoken. Controleer de internetverbinding van dit apparaat en probeer het opnieuw."</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"Android-meldingen toegestaan."</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"Android-meldingen uitgeschakeld."</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"Android-toestemming niet aangevraagd."</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"Android-versie"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"Een ander item voor deze Hermes-host krijgt nog steeds zijn meldingen, dus de plug-in en de relay blijven zoals ze zijn. Alleen de sleutels op dit apparaat voor deze server worden verwijderd."</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"Geldt op dit apparaat voor alle servers."</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"Als je in plaats daarvan met deze host verbindt, worden de concepten, gecachte chats en meldingskoppeling van deze verbinding op dit apparaat gewist."</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"Bedien uw Hermes-agent vanaf de iPhone of iPad."</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"De meldingsrelay was niet bereikbaar. Controleer de internetverbinding van dit apparaat en probeer het opnieuw."</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"Kan inloggegevens niet op dit apparaat bewaren."</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"Kan %@ niet vinden. Controleer het adres. Bij een Tailscale- of VPN-naam moet dit apparaat ermee verbonden zijn."</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"De relay was niet bereikbaar. Controleer de internetverbinding van dit apparaat en probeer het opnieuw."</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"Voorbeeldrapport. Er wordt niets vastgelegd totdat je gebruiksrapporten toestaat. ‘Dit apparaat’, ‘Servers’ en ‘Rapport’ tonen echte waarden; de wekelijkse aantallen zijn voorbeelden."</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"Voor dit apparaat en de geselecteerde server. ‘Open chat stil houden’ verbergt banners voor de chat op het scherm, behalve goedkeuringen, vragen en fouten. Voorvertoningen bevatten berichttekst; de meldingsinstellingen van je apparaat blijven gelden."</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"Download Tailscale in de Google Play"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google heeft de testmelding geweigerd. Schakel meldingen voor deze server uit en weer in."</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex kan de bestanden niet op dit apparaat bewaren."</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"Hermex stelt deze Hermes-host in voor push en koppelt dit apparaat aan de relay ervan. Je host versleutelt de tekst van elke melding: de relay ziet alleen cijfertekst."</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"Installeer de app van je netwerk, zoals Tailscale of NetBird, uit Google Play."</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"De aanmelding, gecachete chats en concepten worden van dit apparaat verwijderd. Gesprekken op de host blijven bewaard."</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"Berichten opgeslagen op dit apparaat"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"Nog geen rapporten. Android bepaalt wanneer crash- en vastloperrapporten worden geleverd, dus een recent probleem staat hier misschien nog niet."</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"Meldingen voor Hermex staan uit in Android-instellingen."</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"Meldingen voor Hermex staan uit, dus meldingen van deze server kunnen niet op dit apparaat verschijnen."</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"Op dit apparaat · Alle servers"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"‘Alleen op apparaat’ houdt audio op dit apparaat."</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"Opent de Tailscale-pagina in Google Play."</string>
+    <string name="l10n_86da655d32883615" formatted="false">"Dit apparaat koppelen"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"De voorkeuren zijn niet bevestigd. Probeer dit apparaat opnieuw met de relay te synchroniseren."</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"Pushmeldingen bereiken dit apparaat, ook als Hermex gesloten is. De configuratie kan je Hermes-host wijzigen, dus die verloopt stap voor stap in Instellingen."</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"Push via de relay van deze server heeft dit apparaat bereikt."</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"Zet je apparaat op hetzelfde privénetwerk als je server, zoals Tailscale of NetBird. Je agent antwoordt met de exacte URL die je op het volgende scherm gebruikt."</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"Beoordeel Hermex, opent Google Play"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"Bereikt elk gekoppeld apparaat; test je host niet."</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"Dit apparaat van de relay verwijderen"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"Verwijdert deze server van dit apparaat."</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"‘Een probleem melden’ opent GitHub met de versies van de app, Android en de server al ingevuld."</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"Bewaarde inloggegevens, de concepten van deze verbinding en de meldingssleutels worden verwijderd. Dit apparaat ontvangt geen meldingen meer van deze host. Bots en hun werk blijven op de host."</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"Stuurt één test via de relay naar elk apparaat die aan deze Hermes-host is gekoppeld. Dit controleert de relay, Google en dit apparaat, niet de verbinding van je host met de relay."</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"Verstuurd. Google heeft de test geaccepteerd; hij zou binnen enkele seconden moeten aankomen."</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"Meldt af en verwijdert deze server van dit apparaat."</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"Sommige chats staan mogelijk alleen op %@. Deze verplaatsing kon ze niet tellen. Na het verwijderen kan dit apparaat ze niet openen; ze blijven op de server."</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"De verplaatsing is gestopt toen %1$@ van dit apparaat werd verwijderd. Gekopieerde chats blijven in %2$@. %3$@ werkt zoals voorheen en kan opnieuw worden verplaatst."</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"De nieuwe plug-in is geïnstalleerd, maar Hermes laadt plug-ins alleen bij het starten. Start `hermes dashboard` op je host opnieuw en controleer het daarna opnieuw. Hermex kan het niet vanaf dit apparaat opnieuw starten."</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"Dit wijzigt hoe mensen inloggen op deze server. Dit apparaat kan hierdoor buitengesloten raken totdat je het op de host oplost."</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"Dit apparaat"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"Dit apparaat kon de verplaatsing niet bewaren."</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"Dit apparaat kon de voortgang van de verplaatsing niet bewaren, dus er is niets meer verzonden."</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"Dit apparaat is offline."</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"Dit apparaat wordt van de relay verwijderd, de plug-in wordt op je Hermes-host uitgeschakeld en de sleutels op dit apparaat worden verwijderd."</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"Dit is de wachtwoordaanmelding voor deze server. Hermex logt hiermee in, dus als je dit uitzet, kan dit apparaat buitengesloten raken totdat je het op de host oplost."</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"Deze aanmelding keert terug naar een browser op de Mac en kan dus niet op het apparaat worden voltooid."</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"Je Hermes-host downloadt hermex-push opnieuw van GitHub en start de gateway opnieuw, waarmee werk dat daar loopt wordt onderbroken. Dit apparaat blijft gekoppeld. Om af te ronden moet je Hermes op de host waarschijnlijk zelf opnieuw starten."</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ is van dit apparaat verwijderd, dus de resterende chats kunnen niet worden gekopieerd."</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld gearchiveerde sessie"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld gearchiveerde sessies"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"Voer de exacte HTTPS Tailscale Serve-URL in die je agent heeft teruggegeven, bijvoorbeeld `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Afronden"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes-antwoord voltooid"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex kon de versleutelde accountgegevens niet openen. Bij opnieuw instellen worden opgeslagen servers, aanmeldcookies en aangepaste headers van dit apparaat verwijderd."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Verbergt de Git-knop, de commitknoppen en het overzicht van bestandswijzigingen in de chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatibel Kanban-antwoord"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"De chats kunnen niet worden verplaatst omdat de server niet meer is ingesteld."</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"Sleutel: %@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"Launcher-snelkoppelingen"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"Externe afbeelding laden"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"Omlaag"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"Omhoog"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Beveiligde gegevens opnieuw instellen"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Antwoord"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Herstellen"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"Voer Hermex-acties zoals Nieuwe chat uit via launcher-snelkoppelingen. Houd het Hermex-pictogram op het startscherm ingedrukt om ze te zien."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Geheugen opslaan..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"Beveiligde opslag moet worden hersteld"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"Zelf-gehost"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Server-URL's, aangepaste headers en cookies worden opgeslagen in versleutelde Android-opslag."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Sessieacties"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"Stel een schermvergrendeling in via de Android-instellingen om dit te gebruiken."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Delen"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Antwoordfragmenten tonen"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Toont %1$lld van %2$lld modellen."</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"Het overzicht van wat er is verzonden is niet betrouwbaar, dus op basis daarvan wordt niets meer verzonden. Scan opnieuw om te zien wat %@ nog mist."</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"Dit apparaat kan de voortgang van de verhuizing nu niet lezen; dat kan gebeuren voordat de opslag voor het eerst wordt ontgrendeld. "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"Dit apparaat kan de voortgang van de verplaatsing nu niet lezen. Dat kan gebeuren voordat de opslag voor het eerst wordt ontgrendeld. Er wordt niets meer verzonden tot de voortgang leesbaar is."</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"Dit apparaat is gekoppeld aan de Hermes-host van deze server. De sleutels worden veilig op dit apparaat opgeslagen, alleen voor deze server."</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"Dit apparaat heeft geen schermvergrendeling meer, dus de vergrendeling staat uit. Stel een schermvergrendeling in en zet de vergrendeling daarna weer aan in Instellingen."</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"Deze server is verwijderd"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"Titels, pins en mappen gaan van de webui-server naar de Hermes-host. Er wordt niets verwijderd."</string>
     <string name="l10n_696dd6311952a353" formatted="false">"Probeer de instellingen van de actieve server te vernieuwen."</string>

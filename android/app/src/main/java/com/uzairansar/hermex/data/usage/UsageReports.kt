@@ -68,7 +68,7 @@ enum class UsageFeature(val wireValue: String, val titleKey: String) {
     VoiceInput("voice_input", "Voice input"),
 
     @SerialName("app_intents")
-    AppIntents("app_intents", "Shortcuts and Siri"),
+    AppIntents("app_intents", "Launcher shortcuts"),
 }
 
 /** One prompt card's week: on screen, closed with its X, its own button opened. */

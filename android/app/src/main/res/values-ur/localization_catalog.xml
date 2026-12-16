@@ -3759,11 +3759,70 @@
     <string name="l10n_7bab0e5ded8bc6f0" formatted="false">"ماڈل ID بالکل اسی طرح ٹائپ کریں جیسا سرور توقع کرتا ہے۔"</string>
     <string name="l10n_1d4d43cc6f3a833e" formatted="false">"ہو گیا"</string>
     <string name="l10n_9d051101e772ba11" formatted="false">"ورکنگ ٹری صاف ہے۔"</string>
+    <string name="l10n_d8a7d7f915c1f11a" formatted="false">"%@ نے جواب نہیں دیا۔ چیک کریں کہ یہ ڈیوائس اس نیٹ ورک پر اس تک پہنچ سکتا ہے، یا اپنی ٹنل کا پتہ استعمال کریں۔"</string>
+    <string name="l10n_73d7b951490a93f5" formatted="false">"‏%1$@ کو اس ڈیوائس سے ہٹا دیا گیا، اس لیے اس کی باقی چیٹس کاپی نہیں ہو سکتیں۔ ختم کرنے سے %2$@ میں جو ہو چکا وہ برقرار رہتا ہے۔"</string>
+    <string name="l10n_b47282d906c0a5ef" formatted="false">"آپ کون سے ورژنز اور فیچرز استعمال کرتے ہیں، اس کا ہفتہ وار خلاصہ ڈویلپر کو جاتا ہے۔ کبھی پیغام کا متن، سرور کے پتے یا فائلوں کے نام نہیں۔ اس ڈیوائس اور ہر سرور کے لیے ایک ہی ترتیب۔"</string>
+    <string name="l10n_c939650539935f55" formatted="false">"اسے ہٹانے کے بعد یہ ڈیوائس وہ چیٹس نہیں کھول سکتا جو صرف %@ پر ہیں؛ وہ سرور پر رہتی ہیں۔"</string>
+    <string name="l10n_7ce210d36b9527e2" formatted="false">"اسے ہٹانے کے بعد یہ ڈیوائس انہیں نہیں کھول سکتا؛ وہ سرور پر رہتی ہیں۔"</string>
+    <string name="l10n_f26a2e07f38b8069" formatted="false">"Android سیٹنگز میں Hermex کے لیے اطلاعات کی اجازت دیں، پھر اسے دوبارہ آن کریں۔"</string>
+    <string name="l10n_60750bed06acadf8" formatted="false">"انہیں Android سیٹنگز میں اجازت دیں، پھر دوبارہ کوشش کریں۔"</string>
     <string name="l10n_650c8b9689349c6f" formatted="false">"Android اور شارٹ کٹس"</string>
+    <string name="l10n_a14ed8045959a66d" formatted="false">"Android نے یہ غیر محفوظ HTTP کنکشن بلاک کر دیا۔ HTTPS، مقامی نیٹ ورک کا پتہ، یا Tailscale نام یا IP استعمال کریں۔"</string>
+    <string name="l10n_760c2ffbb90aba55" formatted="false">"یہ رپورٹس Android پہنچاتا ہے۔ Hermex زیادہ سے زیادہ 10 رپورٹس 14 دن تک صرف اسی ڈیوائس پر رکھتا ہے۔"</string>
+    <string name="l10n_8016ab4e2367b24f" formatted="false">"Android نے اطلاعات کا ٹوکن نہیں دیا۔ اس ڈیوائس کا انٹرنیٹ کنکشن جانچیں، پھر دوبارہ کوشش کریں۔"</string>
     <string name="l10n_4995a18a7feb07d3" formatted="false">"Android اطلاعات کی اجازت ہے۔"</string>
     <string name="l10n_6ffbb15ebde8242f" formatted="false">"Android اطلاعات غیر فعال ہیں۔"</string>
+    <string name="l10n_f82a813f252d6394" formatted="false">"Android اجازت کی درخواست نہیں کی گئی۔"</string>
+    <string name="l10n_3c8d7e5c7ad956fc" formatted="false">"Android ورژن"</string>
+    <string name="l10n_0845263a2212a14b" formatted="false">"اس Hermes ہوسٹ کی ایک اور اندراج اب بھی اس کی اطلاعات وصول کرتی ہے، اس لیے پلگ ان اور ریلے جیسے ہیں ویسے ہی رہتے ہیں۔ صرف اس ڈیوائس پر اس سرور کے لیے محفوظ کیز حذف ہوں گی۔"</string>
+    <string name="l10n_2e10287a49843d4b" formatted="false">"اس ڈیوائس پر تمام سرورز پر لاگو ہوتا ہے۔"</string>
+    <string name="l10n_d4343434376dc0ea" formatted="false">"اس کے بجائے اس ہوسٹ سے کنیکٹ کرنے سے اس ڈیوائس پر اس کنکشن کے ڈرافٹس، کیش شدہ چیٹس اور اطلاعاتی پیئرنگ صاف ہو جائیں گی۔"</string>
     <string name="l10n_9aae4001f785c3f9" formatted="false">"اپنے iPhone یا iPad سے اپنے Hermes ایجنٹ کو کنٹرول کریں۔"</string>
+    <string name="l10n_23f859db8cc17d1a" formatted="false">"اطلاعات کے ریلے تک رسائی نہیں ہو سکی۔ اس ڈیوائس کا انٹرنیٹ کنکشن جانچیں، پھر دوبارہ کوشش کریں۔"</string>
+    <string name="l10n_806b9040ed9b985f" formatted="false">"اس ڈیوائس پر سائن اِن معلومات محفوظ نہیں ہو سکیں۔"</string>
+    <string name="l10n_60d38adc220d930f" formatted="false">"%@ نہیں ملا۔ پتہ چیک کریں۔ Tailscale یا VPN نام کے لیے یقینی بنائیں کہ یہ ڈیوائس اس سے جڑا ہوا ہے۔"</string>
+    <string name="l10n_36d8a6bbae5b3041" formatted="false">"ریلے تک رسائی نہیں ہو سکی۔ اس ڈیوائس کا انٹرنیٹ کنکشن جانچیں، پھر دوبارہ کوشش کریں۔"</string>
+    <string name="l10n_cc7e95ee963e95ef" formatted="false">"مثالی رپورٹ۔ جب تک آپ استعمال کی رپورٹس کی اجازت نہ دیں، کچھ بھی ریکارڈ نہیں ہوتا۔ \"یہ ڈیوائس\"، \"سرورز\" اور \"رپورٹ\" اصل اقدار دکھاتے ہیں؛ ہفتہ وار گنتیاں نمونے ہیں۔"</string>
+    <string name="l10n_ac1cf99cb6ba87ac" formatted="false">"اس ڈیوائس اور منتخب سرور کے لیے۔ «کھلی چیٹ کو خاموش رکھیں» اسکرین پر موجود چیٹ کے بینر چھپاتا ہے، سوائے منظوریوں، سوالات اور غلطیوں کے۔ پیش منظر میں پیغام کا متن شامل ہوتا ہے؛ آپ کے ڈیوائس کی اطلاعات کی ترتیبات بھی لاگو رہتی ہیں۔"</string>
     <string name="l10n_988fc6350ab87756" formatted="false">"Google Play سے Tailscale حاصل کریں"</string>
+    <string name="l10n_3c10cc5ae840713a" formatted="false">"Google نے آزمائشی اطلاع مسترد کر دی۔ اس سرور کے لیے اطلاعات آف کر کے دوبارہ آن کریں۔"</string>
+    <string name="l10n_0c00a7b74fac1d93" formatted="false">"Hermex اس ڈیوائس پر فائلیں محفوظ نہیں کر سکا۔"</string>
+    <string name="l10n_8b38413210817f01" formatted="false">"Hermex اس Hermes ہوسٹ کو پش کے لیے سیٹ اپ کرتا ہے اور اس ڈیوائس کو اس کے ریلے سے پیئر کرتا ہے۔ آپ کا ہوسٹ ہر اطلاع کا متن خفیہ کرتا ہے: ریلے کو صرف خفیہ متن ملتا ہے۔"</string>
+    <string name="l10n_59cccf3b332950a3" formatted="false">"Google Play سے اپنے نیٹ ورک کی ایپ، جیسے Tailscale یا NetBird، انسٹال کریں۔"</string>
+    <string name="l10n_408a18ed9fe8401f" formatted="false">"اس کا سائن اِن، کیش شدہ چیٹس اور ڈرافٹس اس ڈیوائس سے ہٹا دیے جاتے ہیں۔ ہوسٹ پر گفتگو برقرار رہتی ہے۔"</string>
+    <string name="l10n_f3203decd0324d84" formatted="false">"اس ڈیوائس پر محفوظ پیغامات"</string>
+    <string name="l10n_b810f751962b373e" formatted="false">"ابھی کوئی رپورٹ نہیں۔ کریش اور ہینگ رپورٹس کب پہنچانی ہیں یہ Android طے کرتا ہے، اس لیے ہو سکتا ہے حالیہ مسئلہ ابھی یہاں نظر نہ آئے۔"</string>
+    <string name="l10n_bccf98a872e8db33" formatted="false">"Android سیٹنگز میں Hermex کی اطلاعات بند ہیں۔"</string>
+    <string name="l10n_ccc32579bca2389a" formatted="false">"Hermex کی اطلاعات بند ہیں، اس لیے اس سرور کی اطلاعات اس ڈیوائس پر نہیں دکھ سکتیں۔"</string>
+    <string name="l10n_3ea9606c9494b350" formatted="false">"اس ڈیوائس پر · تمام سرورز"</string>
+    <string name="l10n_f014ba280b8d7d20" formatted="false">"«صرف ڈیوائس پر» آڈیو کو اسی ڈیوائس پر رکھتا ہے۔"</string>
+    <string name="l10n_1e31fec4b2633f15" formatted="false">"Google Play میں Tailscale کا صفحہ کھولتا ہے۔"</string>
+    <string name="l10n_86da655d32883615" formatted="false">"اس ڈیوائس کو پیئر کریں"</string>
+    <string name="l10n_06062b9403f99324" formatted="false">"ترجیحات کی تصدیق نہیں ہوئی۔ اس ڈیوائس کو ریلے کے ساتھ ہم آہنگ کرنے کے لیے دوبارہ کوشش کریں۔"</string>
+    <string name="l10n_87566c9252f780ee" formatted="false">"پش اطلاعات Hermex بند ہونے پر بھی اس ڈیوائس تک پہنچتی ہیں۔ سیٹ اپ آپ کے Hermes ہوسٹ کو تبدیل کر سکتا ہے، اس لیے یہ ترتیبات میں مرحلہ وار ہوتا ہے۔"</string>
+    <string name="l10n_981d7402fc63a90c" formatted="false">"اس سرور کے ریلے کے ذریعے پش اس ڈیوائس تک پہنچ گیا۔"</string>
+    <string name="l10n_26076336c1528d08" formatted="false">"اپنے ڈیوائس کو اپنے سرور والے نجی نیٹ ورک پر لائیں، جیسے Tailscale یا NetBird۔ اگلی اسکرین پر آپ کا ایجنٹ استعمال کرنے کے لیے درست URL کے ساتھ جواب دے گا۔"</string>
+    <string name="l10n_eb3d77fb1d54dd5c" formatted="false">"Hermex کی درجہ بندی کریں، Google Play کھولتا ہے"</string>
+    <string name="l10n_5eaa08bc3fc3c2c3" formatted="false">"ہر جوڑے گئے ڈیوائس تک پہنچتا ہے؛ آپ کے ہوسٹ کو نہیں جانچتا۔"</string>
+    <string name="l10n_dd5c26104dc21517" formatted="false">"اس ڈیوائس کو ریلے سے ہٹائیں"</string>
+    <string name="l10n_2ecc642365d4d2eb" formatted="false">"اس سرور کو اس ڈیوائس سے ہٹاتا ہے۔"</string>
+    <string name="l10n_324985492eddf9b7" formatted="false">"”مسئلے کی اطلاع دیں“ GitHub کھولتا ہے جس میں ایپ، Android اور سرور کے ورژن پہلے سے بھرے ہوتے ہیں۔"</string>
+    <string name="l10n_f1fb6fd2da17181c" formatted="false">"محفوظ سائن اِن تفصیلات، اس کنکشن کے ڈرافٹس اور اس کی اطلاعاتی کیز حذف ہو جائیں گی۔ یہ ڈیوائس اس ہوسٹ کی اطلاعات وصول کرنا بند کر دے گا۔ Bots اور ان کا کام ہوسٹ پر برقرار رہتا ہے۔"</string>
+    <string name="l10n_febfcb30f4939a63" formatted="false">"ریلے کے ذریعے اس Hermes ہوسٹ سے پیئر ہر ڈیوائس کو ایک آزمائش بھیجتا ہے۔ یہ ریلے، Google اور اس ڈیوائس کو جانچتا ہے، آپ کے ہوسٹ کا ریلے سے کنکشن نہیں۔"</string>
+    <string name="l10n_dd5e33209cacedf9" formatted="false">"بھیج دیا گیا۔ Google نے آزمائش قبول کر لی؛ یہ چند سیکنڈ میں پہنچ جانی چاہیے۔"</string>
+    <string name="l10n_b136729ecdc45069" formatted="false">"سائن آؤٹ کر کے اس سرور کو اس ڈیوائس سے ہٹاتا ہے۔"</string>
+    <string name="l10n_d9074a97d0d8b696" formatted="false">"کچھ چیٹس شاید صرف %@ پر موجود ہوں۔ یہ منتقلی انہیں گن نہیں سکی۔ اسے ہٹانے کے بعد یہ ڈیوائس انہیں نہیں کھول سکتا؛ وہ سرور پر رہتی ہیں۔"</string>
+    <string name="l10n_816ac20e1fa1b0cc" formatted="false">"منتقلی تب رک گئی جب %1$@ کو اس ڈیوائس سے ہٹایا گیا۔ اس کی کاپی کی گئی چیٹس %2$@ میں رہتی ہیں۔ %3$@ پہلے کی طرح کام کرتا ہے اور دوبارہ منتقل کیا جا سکتا ہے۔"</string>
+    <string name="l10n_1eaf290088567a43" formatted="false">"نیا پلگ ان انسٹال ہو گیا ہے، لیکن Hermes پلگ انز صرف شروع ہوتے وقت لوڈ کرتا ہے۔ اپنے ہوسٹ پر `hermes dashboard` دوبارہ شروع کریں، پھر دوبارہ جانچیں۔ Hermex اسے اس ڈیوائس سے دوبارہ شروع نہیں کر سکتا۔"</string>
+    <string name="l10n_65e9c1784f5169e6" formatted="false">"اس سے اس سرور میں سائن اِن کرنے کا طریقہ بدل جاتا ہے۔ جب تک آپ اسے ہوسٹ پر ٹھیک نہیں کرتے، یہ ڈیوائس لاک آؤٹ ہو سکتا ہے۔"</string>
+    <string name="l10n_fa5a6dd9d2493c6f" formatted="false">"یہ ڈیوائس"</string>
+    <string name="l10n_f4a3601233e86b39" formatted="false">"یہ ڈیوائس منتقلی محفوظ نہیں کر سکا۔"</string>
+    <string name="l10n_7fba7a2282072ae8" formatted="false">"یہ ڈیوائس منتقلی کی پیش رفت محفوظ نہیں کر سکا، اس لیے مزید کچھ نہیں بھیجا گیا۔"</string>
+    <string name="l10n_bb58f49d690b8855" formatted="false">"یہ ڈیوائس آف لائن ہے۔"</string>
+    <string name="l10n_1ec981168040c8f2" formatted="false">"یہ ڈیوائس ریلے سے ہٹا دیا جائے گا، آپ کے Hermes ہوسٹ پر پلگ ان غیر فعال ہو جائے گا، اور اس ڈیوائس پر محفوظ کیز حذف ہو جائیں گی۔"</string>
+    <string name="l10n_fe0656a74345f7b5" formatted="false">"یہ اس سرور کا پاس ورڈ سائن اِن ہے۔ Hermex اسی سے سائن اِن کرتا ہے، اس لیے اسے بند کرنے سے یہ ڈیوائس لاک آؤٹ ہو سکتا ہے جب تک آپ اسے ہوسٹ پر ٹھیک نہیں کرتے۔"</string>
+    <string name="l10n_07d2f0dbe61a795d" formatted="false">"یہ سائن ان Mac کے براؤزر پر واپس جاتا ہے، اس لیے ڈیوائس پر مکمل نہیں ہو سکتا۔"</string>
+    <string name="l10n_48f0d1b6beb6b77a" formatted="false">"آپ کا Hermes ہوسٹ GitHub سے hermex-push دوبارہ ڈاؤن لوڈ کر کے اپنا گیٹ وے دوبارہ شروع کرے گا، جس سے وہاں چلتا کام رک جائے گا۔ یہ ڈیوائس پیئر رہے گا۔ مکمل کرنے کے لیے غالباً آپ کو ہوسٹ پر Hermes خود دوبارہ شروع کرنا ہوگا۔"</string>
     <string name="l10n_974d5b7ca48843c7" formatted="false">"%@ کو اس ڈیوائس سے ہٹا دیا گیا، اس لیے اس کی باقی چیٹس کاپی نہیں ہو سکتیں۔"</string>
     <string name="l10n_b9cba9b2cbc1433d" formatted="false">"%lld محفوظ شدہ سیشن"</string>
     <string name="l10n_e926bfb2bfdf0fb3" formatted="false">"%lld محفوظ شدہ سیشنز"</string>
@@ -3785,12 +3844,14 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"اپنے ایجنٹ کی واپس کردہ درست HTTPS Tailscale Serve URL درج کریں، مثلاً `https://server.tailnet-name.ts.net`۔"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"فلٹرز"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"تکمیل"</string>
+    <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes کا جواب مکمل ہو گیا"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ????? ?????? ???? ???? ???? ???? ?? ??? ???? ?? ?? ??? ?? ????? ???? ?????? ???? ??? ????? ??? ??? ????? ????? ?? ????? ???"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git بٹن، کمٹ کنٹرولز اور چیٹ میں فائل تبدیلیوں کا خلاصہ چھپاتا ہے۔"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"غیر موافق Kanban جواب"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"اس کی چیٹس منتقل نہیں کی جا سکتیں کیونکہ یہ اب کنفیگر نہیں ہے۔"</string>
     <string name="l10n_4b6178d058a0e88e" formatted="false">"کلید: %@"</string>
+    <string name="l10n_4cd01cce54ad3979" formatted="false">"لانچر شارٹ کٹس"</string>
     <string name="l10n_7a4e49bc1d9b6a0e" formatted="false">"ریموٹ تصویر لوڈ کریں"</string>
     <string name="l10n_4158bedc2fcd0e25" formatted="false">"نیچے منتقل کریں"</string>
     <string name="l10n_c6370aded9036c0e" formatted="false">"اوپر منتقل کریں"</string>
@@ -3808,11 +3869,13 @@
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ???? ?? ??? ????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"جواب"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"بحال کریں"</string>
+    <string name="l10n_5ca1e12b189908b6" formatted="false">"لانچر شارٹ کٹس سے نئی چیٹ جیسی Hermex کارروائیاں چلائیں۔ انہیں دیکھنے کے لیے ہوم اسکرین پر Hermex آئیکن کو دیر تک دبائیں۔"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"یادداشت محفوظ کی جا رہی ہے..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"????? ??????? ?? ???? ???? ?? ????? ??"</string>
     <string name="l10n_0941a63e7c7134bf" formatted="false">"سیلف ہوسٹڈ"</string>
     <string name="l10n_ed2a7acac11f4394" formatted="false">"سرور URLs، حسب ضرورت ہیڈرز اور کوکیز Android کی مرموز اسٹوریج میں محفوظ ہوتے ہیں۔"</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"سیشن کے اعمال"</string>
+    <string name="l10n_6871ae81e7ec682b" formatted="false">"اسے استعمال کرنے کے لیے Android سیٹنگز میں اسکرین لاک سیٹ کریں۔"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"شیئر کریں"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"جواب کے اقتباسات دکھائیں"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"%1$lld / %2$lld ماڈلز دکھائے جا رہے ہیں۔"</string>
@@ -3826,6 +3889,8 @@
     <string name="l10n_1dac75315ddc559d" formatted="false">"جو کچھ بھیجا گیا اس کے ریکارڈ پر بھروسا نہیں کیا جا سکتا، اس لیے اس سے مزید کچھ نہیں بھیجا جائے گا۔ یہ دیکھنے کے لیے دوبارہ اسکین کریں کہ %@ میں ابھی کیا کمی ہے۔"</string>
     <string name="l10n_7ce293d8a46f0e21" formatted="false">"یہ ڈیوائس اس وقت منتقلی کی پیش رفت نہیں پڑھ سکتا، جو اس کے اسٹوریج کے پہلی بار کھلنے سے پہلے ہو سکتا ہے۔ "</string>
     <string name="l10n_db86588be3cc24c8" formatted="false">"یہ ڈیوائس ابھی منتقلی کی پیش رفت نہیں پڑھ سکتا، جو اس کے اسٹوریج کے پہلی بار ان لاک ہونے سے پہلے ہو سکتا ہے۔ جب تک اسے پڑھا نہ جا سکے، مزید کچھ نہیں بھیجا جاتا۔"</string>
+    <string name="l10n_8302ccd226ce4cd8" formatted="false">"یہ ڈیوائس اس سرور کے Hermes ہوسٹ کے ساتھ پیئر ہے۔ اس کی کیز صرف اسی سرور کے لیے اس ڈیوائس پر محفوظ طریقے سے محفوظ ہیں۔"</string>
+    <string name="l10n_3eaeeab734487de2" formatted="false">"اس ڈیوائس پر اب اسکرین لاک نہیں ہے، اس لیے لاک بند ہے۔ اسکرین لاک سیٹ کریں، پھر سیٹنگز میں لاک دوبارہ آن کریں۔"</string>
     <string name="l10n_21b36a5019de06d9" formatted="false">"یہ سرور ہٹا دیا گیا"</string>
     <string name="l10n_b00103737df22a4b" formatted="false">"عنوانات، پنز اور فولڈرز webui سرور سے Hermes میزبان پر منتقل ہوتے ہیں۔ کچھ حذف نہیں ہوتا۔"</string>
     <string name="l10n_696dd6311952a353" formatted="false">"فعال سرور کی ترتیبات کو تازہ کرنے کی کوشش کریں۔"</string>
