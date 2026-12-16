@@ -69,6 +69,8 @@ class AuthRepository(
     private val onServerForgotten: (String) -> Unit = {},
     /** Bound on the best-effort server logout (iOS `AuthManager.logoutTimeout`). */
     private val logoutTimeoutMillis: Long = DEFAULT_LOGOUT_TIMEOUT_MILLIS,
+    /** A signed-out server leaves the Limits widget's snapshot too (#433, iOS `limitsPublisher.invalidate`). */
+    private val onSignedOut: (String) -> Unit = {},
 ) {
     private val authGenerations = ConcurrentHashMap<String, AtomicLong>()
     private val accountSelectionGeneration = AtomicLong()
@@ -635,6 +637,7 @@ class AuthRepository(
         runCatching { clearCachedServer(server.toString()) }
         if (active?.id == serverId) {
             _state.value = AuthState.LoggedOut(server)
+            onSignedOut(server.toString())
         }
     }
 

@@ -280,6 +280,15 @@ sealed class Endpoint(
     data object UpdatesCheck : Endpoint("/api/updates/check")
     data object UpdatesApply : Endpoint("/api/updates/apply")
     data class Insights(val days: Int) : Endpoint("/api/insights", listOf("days" to days.toString()))
+    /**
+     * One provider's subscription limits or prepaid credits (#415/#433, iOS `Endpoints.swift`
+     * `providerQuota`): `GET /api/provider/quota?provider=<id>`, with `refresh=1` only from an
+     * explicit gesture — it bypasses the server's 45 s cache and re-probes the upstream account.
+     */
+    data class ProviderQuota(val provider: String, val refresh: Boolean = false) : Endpoint(
+        "/api/provider/quota",
+        listOf("provider" to provider, "refresh" to if (refresh) "1" else null),
+    )
     data object Crons : Endpoint("/api/crons")
     data object CronCreate : Endpoint("/api/crons/create")
     data object CronUpdate : Endpoint("/api/crons/update")

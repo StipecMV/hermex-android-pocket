@@ -94,6 +94,18 @@
                 android:resource="@xml/hermex_bot_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.ProviderLimitsWidgetProvider"
+            android:exported="true"
+            android:label="@string/l10n_61a0ae3b849d95fb">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hermex_provider_limits_widget_info" />
+        </receiver>
+
         <activity
             android:name=".widget.BotWidgetConfigActivity"
             android:exported="true"
@@ -124,6 +136,7 @@
                 <data android:host="settings" />
                 <data android:host="panels" />
                 <data android:host="bot-widget" />
+                <data android:host="usage" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

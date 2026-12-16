@@ -90,6 +90,9 @@ import kotlin.coroutines.resume
 import com.uzairansar.hermex.widget.BotWidgetProvider
 import com.uzairansar.hermex.widget.BotWidgetPublisher
 import com.uzairansar.hermex.widget.BotWidgetSnapshotFile
+import com.uzairansar.hermex.widget.ProviderLimitsPublisher
+import com.uzairansar.hermex.widget.ProviderLimitsSnapshotFile
+import com.uzairansar.hermex.widget.ProviderLimitsWidgetProvider
 
 class HermexApplication : Application() {
     lateinit var container: AppContainer
@@ -226,6 +229,11 @@ class AppContainer(private val application: Application) {
     private val cacheOwnership = ServerCacheOwnership()
     val cacheMaintenanceRepository = CacheMaintenanceRepository(database.cacheDao(), cacheOwnership)
 
+    private val providerLimitsPublisher = ProviderLimitsPublisher(
+        file = ProviderLimitsSnapshotFile(application.filesDir),
+        reloadWidget = { ProviderLimitsWidgetProvider.requestUpdate(application) },
+    )
+
     val authRepository = AuthRepository(
         registry = registry,
         clientFactory = ::apiClient,
@@ -251,7 +259,9 @@ class AppContainer(private val application: Application) {
                 file = BotWidgetSnapshotFile(application.filesDir),
                 reloadWidget = { BotWidgetProvider.requestUpdate(application) },
             ).remove(serverUrl)
+            providerLimitsPublisher.invalidate(serverUrl)
         },
+        onSignedOut = { serverUrl -> providerLimitsPublisher.invalidate(serverUrl) },
     )
 
     fun apiClient(baseUrl: HttpUrl): HermesApiClient {

@@ -4,8 +4,9 @@ import com.uzairansar.hermex.core.model.*
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HermesUpdateClient
 import com.uzairansar.hermex.core.network.HermesUpdateHost
+import com.uzairansar.hermex.providerlimits.ProviderLimitsClient
 
-class PanelsRepository(private val client: HermesApiClient) {
+class PanelsRepository(private val client: HermesApiClient) : ProviderLimitsClient {
     suspend fun crons(): List<CronJob> {
         val response = client.crons()
         return response.crons ?: response.jobs.orEmpty()
@@ -24,6 +25,12 @@ class PanelsRepository(private val client: HermesApiClient) {
         client.cronRunDetail(jobId, filename)
     suspend fun cronDeliveryOptions(): CronDeliveryOptionsResponse = client.cronDeliveryOptions()
     suspend fun insights(days: Int = 30): InsightsResponse = client.insights(days)
+    /** One provider's quota (#415/#433, iOS `APIClient.providerQuota`). */
+    override suspend fun providerQuota(provider: String, refresh: Boolean): ProviderQuotaResponse =
+        client.providerQuota(provider, refresh)
+    /** The host's active Profile, the Limits widget snapshot's scope (iOS passes it from the screen). */
+    override suspend fun activeProfile(): String? =
+        client.profiles().active?.trim()?.takeIf { it.isNotEmpty() }
     suspend fun sessions(): List<SessionSummary> = client.sessions(includeArchived = true).sessions.orEmpty()
     suspend fun skills(): List<SkillSummary> = client.skills().skills.orEmpty()
     suspend fun skillContent(name: String, file: String? = null): SkillContentResponse = client.skillContent(name, file)
@@ -40,7 +47,7 @@ class PanelsRepository(private val client: HermesApiClient) {
     /** The host update flow (#211), on this connection's sign-in (iOS `HermesUpdateClient`). */
     fun updateHost(): HermesUpdateHost = HermesUpdateClient(client)
     suspend fun models(): ModelCatalogResponse = client.models()
-    suspend fun providers(): ProvidersResponse = client.providers()
+    override suspend fun providers(): ProvidersResponse = client.providers()
     suspend fun modelsLive(): ModelsLiveResponse = client.modelsLive()
     suspend fun saveDefaultModel(model: String, provider: String? = null): DefaultModelResponse = client.defaultModel(model, provider)
     suspend fun profiles(): ProfilesResponse = client.profiles()

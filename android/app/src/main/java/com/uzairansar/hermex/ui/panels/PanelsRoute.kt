@@ -122,6 +122,9 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
+import com.uzairansar.hermex.widget.ProviderLimitsPublisher
+import com.uzairansar.hermex.widget.ProviderLimitsSnapshotFile
+import com.uzairansar.hermex.widget.ProviderLimitsWidgetProvider
 
 private val PanelPrimaryText: Color
     @Composable get() = MaterialTheme.colorScheme.onSurface
@@ -134,16 +137,36 @@ fun PanelsRoute(
     panelsRepository: PanelsRepository,
     initialSection: String? = null,
     onBack: () -> Unit,
+    serverUrl: String? = null,
 ) {
+    val widgetContext = LocalContext.current.applicationContext
+    val providerLimitsLoader = remember(panelsRepository, serverUrl) {
+        serverUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { url ->
+            ProviderLimitsLoader(
+                client = panelsRepository,
+                serverUrl = url,
+                publisher = ProviderLimitsPublisher(
+                    file = ProviderLimitsSnapshotFile(widgetContext.filesDir),
+                    reloadWidget = { ProviderLimitsWidgetProvider.requestUpdate(widgetContext) },
+                ),
+                translate = { key -> widgetContext.localizedString(key) },
+                locale = Locale.getDefault(),
+            )
+        }
+    }
     val viewModel: PanelsViewModel = viewModel(factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
-            return PanelsViewModel(panelsRepository) as T
+            return PanelsViewModel(panelsRepository, providerLimitsLoader = providerLimitsLoader) as T
         }
 
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             @Suppress("UNCHECKED_CAST")
-            return PanelsViewModel(panelsRepository, extras.createSavedStateHandle()) as T
+            return PanelsViewModel(
+                panelsRepository,
+                extras.createSavedStateHandle(),
+                providerLimitsLoader = providerLimitsLoader,
+            ) as T
         }
     })
     val state by viewModel.state.collectAsStateWithLifecycle()
