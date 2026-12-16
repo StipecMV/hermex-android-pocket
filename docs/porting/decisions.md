@@ -2053,3 +2053,22 @@ pairing; marker is a boolean `preferences_need_sync` in the pairing document; no
 surface), `HermesPushNotificationsSessionTest` (+3 controller/session end-to-end incl. refusal + Try again and resume
 retry). Full suite 2471 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
 green.
+
+### F8: PDF/audio/video previews and the Quick Look office fallback (issue #359)
+
+iOS `FilePreviewViewModel.swift:103` + `QuickLookFilePreview` (v2.2.0) preview a workspace binary through Quick Look
+when its extension has a Quick Look type (`pdf`, audio `aiff flac m4a mp3 wav`, video `avi mov mp4`, office/iWork
+`doc docx xls xlsx ppt pptx key numbers pages`, `rtf`, `svg`, `usdz`) after downloading at most 25 MiB
+(`BotArtifactBuffer.maximumBytes`); listed binaries (`zip 7z tar gz xz bz2 rar exe jar class dmg pkg sqlite db …`) are
+never downloaded to preview and the rest takes the text preview. Android had text/image previews only. The port adds
+`WorkspacePreviewKind` and the classification policy to `WorkspaceFilePreviewPolicy.kt` (extension sets,
+`QUICK_LOOK_MAX_BYTES = 25 MiB`, `previewKind`, `loadsTextPreview`, `shouldLoadRawPreview`, `exceedsPreviewLimit`) and
+`ui/workspace/WorkspaceMediaPreview.kt`: PDF pages rendered with Android's `PdfRenderer`, audio and video with
+`MediaPlayer`/`VideoView` inside an `AndroidView` with a media controller, bytes written to `cacheDir/workspace-preview`
+for the platform renderer; `WorkspaceRoute`/`WorkspaceViewModel` drive the download (≤ 25 MiB), loading/error states
+and the download-only fallback. Deltas are in `android-notes.md` row 52 (office/iWork types resolve as `DownloadOnly`
+— no native office viewer, no new dependency; `MediaPlayer`/`VideoView` instead of AVPlayer; cache directory).
+
+**Test.** `WorkspaceFilePreviewPolicyTest` (12): preview kinds for every extension table, unavailable binaries, the
+25 MiB cap, raw-byte load rules, mime types, display name/line count, empty text content, badges, readable sizes.
+Full suite 2474 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
