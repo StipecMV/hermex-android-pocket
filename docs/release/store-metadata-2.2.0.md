@@ -27,9 +27,9 @@ Where this copy lands:
 Hermex Pocket
 ```
 
-13 characters. The existing `title.txt` says `Hermex`, while the launcher label is
-`Hermex Pocket` (`app_name`); pick one and make the listing and the installed app agree
-(checklist item 0.5 in [`2.2.0.md`](2.2.0.md)).
+13 characters. Decided 2026-12-16 (checklist item 0.5): the store title is `Hermex Pocket`,
+matching the launcher label (`app_name`); `title.txt` was updated to it, so the listing and
+the installed app agree.
 
 ## Short description (limit 80)
 
