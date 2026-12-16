@@ -2184,5 +2184,20 @@ page) with a `Usage Reports` row under Settings › App, the foreground send on 
 only two features observed; English App Store/TestFlight labels).
 
 **Test.** `UsageReportsTest` (17 new) inside the 23-test targeted run (`ComposeLocalizedStringCatalogTest`,
-`SettingsAppInfoTest`). Full suite see the gates run; lint + androidTest compile + parity/parity_test/catalog/literals/
+`SettingsAppInfoTest`). Full suite 2574 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/
 UI copy/keys green.
+
+### F8: Ask Hermex quote-to-composer (issue #337)
+
+iOS `ResponseSelectionInput.swift:264` + `ComposerQuote` (v2.2.0): selecting text in a reply offers an "Ask Hermex"
+action; the passage attaches to the composer as a quote chip (with a "Quoted passage" detail sheet and Remove Quote),
+the outgoing prompt carries the quote as a Markdown blockquote, the quote persists across relaunch (tolerant codec),
+send is gated while the quote is pending, and the quote clears when the send is consumed and returns if it fails. The
+port adds `ui/chat/ComposerQuote.kt` (pure model, preview, persisted codec, message formatter),
+`ResponseSelectionAction.kt` (selection extraction + `TextView` ActionMode callback for reply Markdown/quoted text
+and the Select Text sheet), the quote chip + detail sheet UI, `ComposerSendAvailabilityPolicy` gating,
+`ChatViewModel`/`ChatRoute`/`ChatTranscriptPendingRows` persistence/serialization/clear-and-restore wiring, and a
+`MarkdownText` selection hook.
+
+**Test.** `ComposerQuoteTest` (9), `ComposerQuoteWiringTest` (2). Full suite 2585 / 0 failures; lint + androidTest
+compile + parity/parity_test/catalog/literals/UI copy/keys green.
