@@ -2223,3 +2223,22 @@ bitmap snapshot cache, and a renderer crash recreates the WebView instead of rel
 
 **Test.** `HTMLReportTest` (9), `TranscriptMediaParserTest` (13). Full suite 2594 / 0 failures; lint + androidTest
 compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: comment on diff and source lines into the chat draft (issue #354)
+
+iOS `ReviewCommentSheet.swift` + `GitDiffView.swift:15` (v2.2.0): selecting lines on a Git diff or a source view
+attaches a review comment to the chat draft — tap/long-press selects a line range, a selection bar shows the count with
+Clear / Copy / Comment…, the Comment… sheet names the file with `Lx-Ly` and an optional note (Cancel / Add), a status
+bar confirms "N comments added" with Back to Chat, and the comment lands in the draft as its own paragraph, persisted
+immediately and never sent. The port adds `ui/review/ReviewComment.kt` (pure selection/context/composer policy, stable
+diff and source rows) + `ReviewCommentSheet.kt`, line selection on `GitDiffContent`/`GitRoute` (diff) and
+`SourceFileReader`/`SourceFileRows`/`WorkspaceRoute` (source), draft append via
+`ChatViewModel.appendReviewCommentMarkdown` (chat turn-diff sheet) and `SharedDraftStore.appendReviewCommentDraft` +
+`ChatRoute` resume/effect consumption (separate Git and Workspace routes), and `HermexApp` navigation wiring. Deltas
+(row 61): a dedicated `SharedDraftStore` slot instead of iOS's in-memory hook; bars above the code surface instead of
+the bottom safe area; `AlertDialog` sheet; no read-only session gate (Android has no such state); source comments use
+normal back navigation.
+
+**Test.** `ReviewCommentSelectionTest` (9), `SharedDraftPolicyTest` (10), `SourceFileModelTest` (7),
+`ReviewProgressStoreTest` (12). Full suite 2604 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green.
