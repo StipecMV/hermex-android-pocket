@@ -356,6 +356,10 @@ data class ChatUiState(
     val hasOlderMessages: Boolean = false,
     val compressionReferenceCard: CompressionReferenceCard? = null,
     val completedToolCallGroups: List<ToolCallGroup> = emptyList(),
+    /** Settled turns the reader expanded (iOS `ChatViewModel.expandedTurnKeys`). */
+    val expandedTurnKeys: Set<String> = emptySet(),
+    /** How the latest run ended, keyed to the turn it answered (iOS `latestRunOutcome`). */
+    val latestRunOutcome: TranscriptTurnRunOutcome? = null,
     val draft: String = "",
     val modelOptions: List<ModelSummary> = emptyList(),
     val agentCommands: List<AgentCommand> = emptyList(),
@@ -1615,6 +1619,7 @@ class ChatViewModel internal constructor(
         // billing link and warning only a live `message.complete` carries.
         val failure = if (failed) HermesTurnOutcome.failure(change.payload) else null
         val notice = HermesTurnOutcome.completion(change.payload)
+        recordRunOutcome(if (failed) TranscriptTurnRunOutcome.Ending.Failed else TranscriptTurnRunOutcome.Ending.Completed)
         _state.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
@@ -1649,6 +1654,44 @@ class ChatViewModel internal constructor(
         }
     }
 
+
+    fun toggleTurnFold(turnKey: String) {
+        _state.update { current ->
+            val expanded = if (turnKey in current.expandedTurnKeys) {
+                current.expandedTurnKeys - turnKey
+            } else {
+                current.expandedTurnKeys + turnKey
+            }
+            current.copy(expandedTurnKeys = expanded)
+        }
+    }
+
+    /**
+     * Records how the run that just ended ended, so its settled turn's fold row can read
+     * "You stopped after 8s"; a failed or stopped turn starts open (iOS
+     * `streamCoordinatorDidFinishStream` + `handleLatestRunOutcomeChange`).
+     */
+    private fun recordRunOutcome(ending: TranscriptTurnRunOutcome.Ending) {
+        val current = _state.value
+        if (!current.isStreaming) return
+        val endedAt = System.currentTimeMillis()
+        val outcome = TranscriptTurnRunOutcome(
+            turnKey = TranscriptTurnClassifier.latestTurnKey(current.messages, current.messagesOffset),
+            startedAtMillis = current.activeRunStartedAtMillis ?: endedAt,
+            endedAtMillis = endedAt,
+            ending = ending,
+        )
+        _state.update { state ->
+            state.copy(
+                latestRunOutcome = outcome,
+                expandedTurnKeys = if (ending == TranscriptTurnRunOutcome.Ending.Completed) {
+                    state.expandedTurnKeys
+                } else {
+                    state.expandedTurnKeys + outcome.turnKey
+                },
+            )
+        }
+    }
 
     fun updateDraft(value: String) {
         _state.update { it.copy(draft = value, error = null, notice = null) }
@@ -4518,6 +4561,7 @@ class ChatViewModel internal constructor(
             streamRecoveryJob = null
             streamRecoveryAttempt = 0
             stopPendingPromptPolling(clearPrompts = true)
+            recordRunOutcome(TranscriptTurnRunOutcome.Ending.Cancelled)
             _state.update {
                 it.copy(
                     isStreaming = false,
@@ -4570,6 +4614,7 @@ class ChatViewModel internal constructor(
         streamRecoveryJob = null
         streamJob?.cancel()
         stopPendingPromptPolling(clearPrompts = true)
+        recordRunOutcome(TranscriptTurnRunOutcome.Ending.Cancelled)
         _state.update {
             it.copy(
                 isStreaming = false,
@@ -6538,6 +6583,9 @@ class ChatViewModel internal constructor(
         streamRecoveryJob = null
         streamRecoveryAttempt = 0
         stopPendingPromptPolling(clearPrompts = true)
+        recordRunOutcome(
+            if (error != null) TranscriptTurnRunOutcome.Ending.Failed else TranscriptTurnRunOutcome.Ending.Completed,
+        )
         _state.update {
             it.copy(
                 isStreaming = false,
@@ -6630,6 +6678,7 @@ class ChatViewModel internal constructor(
         streamRecoveryJob = null
         streamRecoveryAttempt = 0
         stopPendingPromptPolling(clearPrompts = true)
+        recordRunOutcome(TranscriptTurnRunOutcome.Ending.Completed)
         _state.update {
             it.copy(
                 isStreaming = false,
@@ -6708,6 +6757,7 @@ class ChatViewModel internal constructor(
         streamRecoveryJob = null
         streamRecoveryAttempt = 0
         stopPendingPromptPolling(clearPrompts = true)
+        recordRunOutcome(TranscriptTurnRunOutcome.Ending.Completed)
         _state.update {
             it.copy(
                 isStreaming = false,

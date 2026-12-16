@@ -779,6 +779,8 @@ data class ChatMessage(
     val reasoning: List<ReasoningSegment>? = null,
     @SerialName("tool_calls") val toolCalls: List<ToolCall>? = null,
     @SerialName("_turnTps") val turnTokensPerSecond: Double? = null,
+    /** Server-measured wall-clock seconds for the whole turn (`_turnDuration`). */
+    @SerialName("_turnDuration") val turnDuration: Double? = null,
 ) {
     val displayText: String
         get() = content ?: text ?: parts?.joinToString("\n") { it.toString() }.orEmpty()
@@ -811,6 +813,7 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
         element<List<ReasoningSegment>?>("reasoning")
         element<List<ToolCall>?>("toolCalls")
         element<Double?>("turnTokensPerSecond")
+        element<Double?>("turnDuration")
     }
 
     override fun deserialize(decoder: Decoder): ChatMessage {
@@ -854,6 +857,9 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
             turnTokensPerSecond = element["_turnTps"].doubleValueOrNull()
                 ?: element["turn_tps"].doubleValueOrNull()
                 ?: element["turnTps"].doubleValueOrNull(),
+            turnDuration = element["_turnDuration"].doubleValueOrNull()
+                ?: element["turn_duration"].doubleValueOrNull()
+                ?: element["turnDuration"].doubleValueOrNull(),
         )
     }
 
@@ -875,6 +881,7 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
                 value.reasoning?.let { put("reasoning", jsonEncoder.json.encodeToJsonElement(it)) }
                 value.toolCalls?.let { put("tool_calls", jsonEncoder.json.encodeToJsonElement(it)) }
                 value.turnTokensPerSecond?.let { put("_turnTps", it) }
+                value.turnDuration?.let { put("_turnDuration", it) }
             },
         )
     }
