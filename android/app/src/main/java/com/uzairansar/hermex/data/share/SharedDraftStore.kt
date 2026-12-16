@@ -40,6 +40,16 @@ internal object SharedDraftPolicy {
 
     fun acceptsByteCount(byteCount: Long): Boolean =
         byteCount in 1..MAXIMUM_SHARED_ATTACHMENT_BYTES
+
+    /**
+     * Appends a review comment block to a draft as its own paragraph, ending in a newline
+     * so the next comment or the user's typing starts on a fresh line. Port of iOS
+     * `ReviewCommentComposer.appending(_:to:)`.
+     */
+    fun appendingDraftText(draft: String, markdown: String): String {
+        val separator = if (draft.isEmpty()) "" else if (draft.endsWith("\n")) "\n" else "\n\n"
+        return draft + separator + markdown + "\n"
+    }
 }
 
 internal fun selectSharedAttachments(
@@ -250,8 +260,37 @@ class SharedDraftStore(
 
     fun hasPendingDraft(): Boolean = loadPendingDraft(removeAfterLoad = false) != null
 
+    /**
+     * Appends a review comment's Markdown to the pending chat-draft handoff. Git and
+     * workspace source surfaces live on their own routes, apart from the chat's live
+     * composer, so they leave the comment here for [ChatRoute] to fold into the draft
+     * when the chat resumes; iOS's in-memory reviewCommentHook updates draftMessage directly.
+     */
+    fun appendReviewCommentDraft(markdown: String): Boolean = synchronized(STORE_LOCK) {
+        if (markdown.isBlank()) return@synchronized false
+        val existing = preferences.getString(KEY_REVIEW_COMMENT, null).orEmpty()
+        val combined = SharedDraftPolicy.appendingDraftText(existing, markdown)
+        preferences.edit().putString(KEY_REVIEW_COMMENT, combined).commit()
+    }
+
+    fun loadPendingReviewCommentDraft(removeAfterLoad: Boolean = true): String? = synchronized(STORE_LOCK) {
+        val value = preferences.getString(KEY_REVIEW_COMMENT, null) ?: return@synchronized null
+        if (value.isBlank()) {
+            preferences.edit().remove(KEY_REVIEW_COMMENT).apply()
+            return@synchronized null
+        }
+        if (removeAfterLoad && !preferences.edit().remove(KEY_REVIEW_COMMENT).commit()) {
+            return@synchronized null
+        }
+        value
+    }
+
+    fun hasPendingReviewCommentDraft(): Boolean =
+        loadPendingReviewCommentDraft(removeAfterLoad = false) != null
+
     companion object {
         private const val KEY = "pending_share_draft"
+        private const val KEY_REVIEW_COMMENT = "pending_review_comment_draft"
         private val STORE_LOCK = Any()
     }
 }

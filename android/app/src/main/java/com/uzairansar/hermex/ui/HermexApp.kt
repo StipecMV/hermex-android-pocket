@@ -561,6 +561,9 @@ fun HermexApp(
                             repository = container.workspaceRepository(server),
                             localSettingsRepository = container.localSettingsRepository,
                             fileSearch = fileSearch,
+                            onAddToPrompt = { markdown ->
+                                container.sharedDraftStore.appendReviewCommentDraft(markdown)
+                            },
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -576,6 +579,10 @@ fun HermexApp(
                             viewModelKey = "git:$activeServerKey:${entry.arguments?.getString("sessionId")}",
                             repository = container.gitRepository(server),
                             reviewProgressStore = container.reviewProgressStore,
+                            onAddToPrompt = { markdown ->
+                                container.sharedDraftStore.appendReviewCommentDraft(markdown)
+                            },
+                            onReturnToChat = { navController.popBackStack() },
                             onBack = { navController.popBackStack() },
                         )
                     }

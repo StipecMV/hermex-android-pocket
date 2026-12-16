@@ -1,7 +1,9 @@
 package com.uzairansar.hermex.ui.git
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,13 +40,30 @@ import com.uzairansar.hermex.core.model.DiffHunkParser
 import com.uzairansar.hermex.core.model.DiffLine
 import com.uzairansar.hermex.core.model.DiffLineKind
 import com.uzairansar.hermex.core.model.GitDiffResponse
+import com.uzairansar.hermex.ui.review.ReviewCommentComposer
+import com.uzairansar.hermex.ui.review.ReviewCommentRows
+import com.uzairansar.hermex.ui.review.ReviewCommentSelectionBar
+import com.uzairansar.hermex.ui.review.ReviewCommentSheet
+import com.uzairansar.hermex.ui.review.ReviewCommentStatusBar
+import com.uzairansar.hermex.ui.review.ReviewDiffSelection
 import com.uzairansar.hermex.ui.theme.HermexPillButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.uzairansar.hermex.ui.localization.localizedString
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HermexGitDiffContent(diff: GitDiffResponse) {
+fun HermexGitDiffContent(
+    diff: GitDiffResponse,
+    path: String? = null,
+    /** Appends a comment and its quoted lines to the chat draft. Nil hides Comment…. */
+    onAddToPrompt: ((String) -> Unit)? = null,
+    /** Closes the surface back to the chat; shown once a comment was added. */
+    onReturnToChat: (() -> Unit)? = null,
+) {
+    val fileID = path?.trim()?.takeIf { it.isNotEmpty() }
+        ?: diff.path?.trim()?.takeIf { it.isNotEmpty() }
+        ?: "diff"
     when {
         diff.binary == true -> Text(localizedString("Binary file changed."), style = MaterialTheme.typography.bodySmall)
         diff.isTooLarge -> Text(localizedString("Diff too large to show."), style = MaterialTheme.typography.bodySmall)
@@ -65,61 +84,111 @@ fun HermexGitDiffContent(diff: GitDiffResponse) {
             } else if (resolvedHunks.isEmpty()) {
                 Text(localizedString("No changes."), style = MaterialTheme.typography.bodySmall)
             } else {
-                var collapsedHunks by remember(diff.diff) { mutableStateOf(emptySet<Int>()) }
-                val additions = diff.additions ?: resolvedHunks.sumOf { it.additions }
-                val deletions = diff.deletions ?: resolvedHunks.sumOf { it.deletions }
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(localizedString("1 file changed"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Text("+$additions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                    Text("-$deletions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                    HermexPillButton(
-                        if (collapsedHunks.size == resolvedHunks.size) "Expand all" else "Collapse all",
-                        onClick = {
-                            collapsedHunks = if (collapsedHunks.size == resolvedHunks.size) {
-                                emptySet()
-                            } else {
-                                resolvedHunks.map { it.id }.toSet()
-                            }
-                        },
-                    )
+                val rows = remember(fileID, resolvedHunks) {
+                    ReviewCommentRows.diffRows(fileID, resolvedHunks)
                 }
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    var renderedLineCount = 0
-                    resolvedHunks.forEach { hunk ->
-                        HermexDiffHunkHeader(
-                            hunk = hunk,
-                            collapsed = hunk.id in collapsedHunks,
-                            onToggle = {
-                                collapsedHunks = if (hunk.id in collapsedHunks) {
-                                    collapsedHunks - hunk.id
+                var selection by remember(fileID, diff.diff) { mutableStateOf(ReviewDiffSelection()) }
+                var composer by remember(fileID, diff.diff) { mutableStateOf(ReviewCommentComposer()) }
+                val selectedRowIDs = remember(selection, rows) { selection.selectedRowIDs(rows) }
+                Column(Modifier.fillMaxWidth()) {
+                    var collapsedHunks by remember(diff.diff) { mutableStateOf(emptySet<Int>()) }
+                    val additions = diff.additions ?: resolvedHunks.sumOf { it.additions }
+                    val deletions = diff.deletions ?: resolvedHunks.sumOf { it.deletions }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(localizedString("1 file changed"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("+$additions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                        Text("-$deletions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                        HermexPillButton(
+                            if (collapsedHunks.size == resolvedHunks.size) "Expand all" else "Collapse all",
+                            onClick = {
+                                collapsedHunks = if (collapsedHunks.size == resolvedHunks.size) {
+                                    emptySet()
                                 } else {
-                                    collapsedHunks + hunk.id
+                                    resolvedHunks.map { it.id }.toSet()
                                 }
                             },
                         )
-                        if (hunk.id !in collapsedHunks) {
-                            val remaining = (MAX_RENDERED_DIFF_LINES - renderedLineCount).coerceAtLeast(0)
-                            hunk.lines.take(remaining).forEachIndexed { lineIndex, line ->
-                                HermexDiffLineRow(line, hunk.wordDiffRanges[lineIndex].orEmpty())
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (selectedRowIDs.isNotEmpty()) {
+                        ReviewCommentSelectionBar(
+                            count = selectedRowIDs.size,
+                            onClear = { selection = selection.clear() },
+                            onComment = if (onAddToPrompt != null) {
+                                {
+                                    composer = composer.open(selection.commentContext(rows))
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    } else if (composer.addedCount > 0) {
+                        ReviewCommentStatusBar(
+                            addedCount = composer.addedCount,
+                            onReturnToChat = onReturnToChat,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Column(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                    ) {
+                        var renderedLineCount = 0
+                        resolvedHunks.forEachIndexed { hunkIndex, hunk ->
+                            HermexDiffHunkHeader(
+                                hunk = hunk,
+                                collapsed = hunk.id in collapsedHunks,
+                                onToggle = {
+                                    collapsedHunks = if (hunk.id in collapsedHunks) {
+                                        collapsedHunks - hunk.id
+                                    } else {
+                                        collapsedHunks + hunk.id
+                                    }
+                                },
+                            )
+                            if (hunk.id !in collapsedHunks) {
+                                val remaining = (MAX_RENDERED_DIFF_LINES - renderedLineCount).coerceAtLeast(0)
+                                hunk.lines.take(remaining).forEachIndexed { lineIndex, line ->
+                                    val rowID = ReviewCommentRows.diffLineRowID(fileID, hunkIndex, lineIndex)
+                                    HermexDiffLineRow(
+                                        line = line,
+                                        wordDiffRanges = hunk.wordDiffRanges[lineIndex].orEmpty(),
+                                        selected = rowID in selectedRowIDs,
+                                        onTap = { selection = selection.tap(rowID, fileID) },
+                                        onLongClick = { selection = selection.longPress(rowID, fileID) },
+                                    )
+                                }
+                                renderedLineCount += minOf(hunk.lines.size, remaining)
                             }
-                            renderedLineCount += minOf(hunk.lines.size, remaining)
+                        }
+                        if (resolvedHunks.sumOf { it.lines.size } > MAX_RENDERED_DIFF_LINES) {
+                            Text(
+                                "Diff display limited to $MAX_RENDERED_DIFF_LINES lines.",
+                                modifier = Modifier.padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
-                    if (resolvedHunks.sumOf { it.lines.size } > MAX_RENDERED_DIFF_LINES) {
-                        Text(
-                            "Diff display limited to $MAX_RENDERED_DIFF_LINES lines.",
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                }
+                composer.context?.let { context ->
+                    ReviewCommentSheet(
+                        commentContext = context,
+                        onAdd = { comment ->
+                            val added = composer.add(comment)
+                            composer = added.composer
+                            val markdown = added.markdown
+                            if (markdown != null) {
+                                onAddToPrompt?.invoke(markdown)
+                                selection = selection.clear()
+                            }
+                        },
+                        onDismiss = { composer = composer.discard() },
+                    )
                 }
             }
         }
@@ -154,8 +223,15 @@ private fun HermexDiffHunkHeader(
 
 private const val MAX_RENDERED_DIFF_LINES = 2_000
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HermexDiffLineRow(line: DiffLine, wordDiffRanges: List<IntRange> = emptyList()) {
+private fun HermexDiffLineRow(
+    line: DiffLine,
+    wordDiffRanges: List<IntRange> = emptyList(),
+    selected: Boolean = false,
+    onTap: () -> Unit = {},
+    onLongClick: () -> Unit = {},
+) {
     val rowColor = when (line.kind) {
         DiffLineKind.Addition -> Color(0xFF34C759).copy(alpha = 0.16f)
         DiffLineKind.Deletion -> Color(0xFFFF3B30).copy(alpha = 0.16f)
@@ -169,7 +245,8 @@ private fun HermexDiffLineRow(line: DiffLine, wordDiffRanges: List<IntRange> = e
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowColor),
+            .combinedClickable(onClick = onTap, onLongClick = onLongClick)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else rowColor),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

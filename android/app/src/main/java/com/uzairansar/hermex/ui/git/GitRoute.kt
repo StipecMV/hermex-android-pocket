@@ -68,6 +68,10 @@ fun GitRoute(
     viewModelKey: String = "git:$sessionId",
     repository: GitRepository,
     reviewProgressStore: ReviewProgressStore,
+    /** Appends a comment and its quoted lines to the chat draft. Nil hides Comment…. */
+    onAddToPrompt: ((String) -> Unit)? = null,
+    /** Closes the Git presentation back to the chat; shown once a comment was added. */
+    onReturnToChat: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val viewModel: GitViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
@@ -201,6 +205,8 @@ fun GitRoute(
                         onStage = viewModel::stageSelected,
                         onUnstage = viewModel::unstageSelected,
                         onDiscard = viewModel::requestDiscardSelected,
+                        onAddToPrompt = onAddToPrompt,
+                        onReturnToChat = onReturnToChat,
                     )
                 }
                 CommitSection(
@@ -468,6 +474,8 @@ private fun DiffSection(
     onStage: () -> Unit,
     onUnstage: () -> Unit,
     onDiscard: () -> Unit,
+    onAddToPrompt: ((String) -> Unit)? = null,
+    onReturnToChat: (() -> Unit)? = null,
 ) {
     SectionSurface(path ?: "Diff") {
         Row(
@@ -503,7 +511,12 @@ private fun DiffSection(
             )
         } else {
             Spacer(Modifier.height(8.dp))
-            HermexGitDiffContent(diff)
+            HermexGitDiffContent(
+                diff = diff,
+                path = path,
+                onAddToPrompt = onAddToPrompt,
+                onReturnToChat = onReturnToChat,
+            )
         }
     }
 }

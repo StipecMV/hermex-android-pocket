@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.ui.workspace
 
+import com.uzairansar.hermex.core.model.DiffLineKind
+import com.uzairansar.hermex.ui.review.ReviewDiffLine
+import com.uzairansar.hermex.ui.review.ReviewDiffRow
+
 /**
  * Turns file text into the flat rows the source reader draws: one row per line,
  * numbered from one, tabs expanded to four spaces so the character grid holds.
@@ -21,4 +25,19 @@ object SourceFileRows {
         if (lines.size > 1 && lines.last().isEmpty()) lines.removeAt(lines.lastIndex)
         return lines
     }
+
+    /** One context row per line, keeping the same ids and numbering iOS uses for selection. */
+    fun rows(lines: List<String>): List<ReviewDiffRow> =
+        lines.mapIndexed { index, line ->
+            ReviewDiffRow(
+                id = rowID(index),
+                fileID = fileID,
+                line = ReviewDiffLine(
+                    content = line,
+                    change = DiffLineKind.Context,
+                    oldLineNumber = null,
+                    newLineNumber = index + 1,
+                ),
+            )
+        }
 }

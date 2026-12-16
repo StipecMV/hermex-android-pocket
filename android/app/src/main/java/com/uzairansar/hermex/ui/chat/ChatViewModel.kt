@@ -72,6 +72,7 @@ import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotQuestionRequest
 import com.uzairansar.hermex.ui.bots.BotRequestResolution
 import com.uzairansar.hermex.ui.bots.BotServerRequest
+import com.uzairansar.hermex.ui.review.ReviewCommentComposer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1762,6 +1763,20 @@ class ChatViewModel internal constructor(
             else current.copy(quotes = current.quotes.filterNot { it.id == id })
         }
         persistPendingState()
+    }
+
+    /**
+     * Appends a review comment's Markdown to the draft and persists it at once, never
+     * sending it (iOS `ChatView.reviewCommentHook` -> `persistDraftEdit`).
+     */
+    fun appendReviewCommentMarkdown(markdown: String) {
+        val block = markdown.trimEnd('\n')
+        if (block.isEmpty()) return
+        val updated = ReviewCommentComposer.appending(block, to = _state.value.draft)
+        _state.update { it.copy(draft = updated, error = null, notice = null) }
+        draftPersistenceJob?.cancel()
+        draftPersistenceJob = null
+        runCatching { persistPendingState(durable = true) }
     }
 
     /**

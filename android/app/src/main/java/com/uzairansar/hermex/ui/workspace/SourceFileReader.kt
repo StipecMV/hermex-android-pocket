@@ -1,5 +1,11 @@
 package com.uzairansar.hermex.ui.workspace
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -36,6 +43,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.review.ReviewCommentComposer
+import com.uzairansar.hermex.ui.review.ReviewCommentSelectionBar
+import com.uzairansar.hermex.ui.review.ReviewCommentSheet
+import com.uzairansar.hermex.ui.review.ReviewCommentStatusBar
+import com.uzairansar.hermex.ui.review.ReviewDiffSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -47,6 +59,7 @@ import kotlin.math.abs
  * applies. Port of iOS `SourceFileSurface` / `SourceFileViewModel` (windowed
  * highlighting with overscan, re-requested only after scrolling twenty rows).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SourceFileReader(
     content: String,
@@ -54,14 +67,32 @@ internal fun SourceFileReader(
     serverLanguage: String?,
     wrapsLines: Boolean,
     modifier: Modifier = Modifier,
+    /** Appends a comment and its quoted lines to the chat draft. Nil hides Comment…. */
+    onAddToPrompt: ((String) -> Unit)? = null,
+    /** Closes back to the chat once a comment was added; nil where ordinary back does that. */
+    onReturnToChat: (() -> Unit)? = null,
 ) {
     val lines = remember(content) { SourceFileRows.lines(content) }
+    val rows = remember(lines) { SourceFileRows.rows(lines) }
     val language = remember(path, serverLanguage) {
         SourceHighlightLanguage.resolve(path, serverLanguage)
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val highlighter = remember { SourceHighlighter() }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    var selection by remember(content) { mutableStateOf(ReviewDiffSelection()) }
+    var composer by remember(content) { mutableStateOf(ReviewCommentComposer()) }
+    val selectedRowIDs = remember(selection, rows) { selection.selectedRowIDs(rows) }
+    val copySelection: () -> Unit = {
+        val selected = selection.selectedRows(rows)
+        if (selected.isNotEmpty()) {
+            val text = selected.mapNotNull { it.line?.content }.joinToString("\n")
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText(path, text))
+            selection = selection.clear()
+        }
+    }
 
     var tokensByLine by remember(content, language, isDark) {
         mutableStateOf<Map<Int, List<SourceHighlightRun>>>(emptyMap())
@@ -166,6 +197,33 @@ internal fun SourceFileReader(
                 )
             }
         }
+        if (selectedRowIDs.isNotEmpty()) {
+            ReviewCommentSelectionBar(
+                count = selectedRowIDs.size,
+                onClear = { selection = selection.clear() },
+                onCopy = copySelection,
+                onComment = if (onAddToPrompt != null) {
+                    {
+                        composer = composer.open(
+                            selection.sourceCommentContext(
+                                rows = rows,
+                                path = path,
+                                language = language,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        } else if (composer.addedCount > 0) {
+            ReviewCommentStatusBar(
+                addedCount = composer.addedCount,
+                onReturnToChat = onReturnToChat,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+        }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val viewportWidth = maxWidth
             val contentWidth = if (wrapsLines) viewportWidth else maxOf(viewportWidth, estimatedWidth)
@@ -185,7 +243,28 @@ internal fun SourceFileReader(
                         val annotated = remember(line, runs) {
                             buildLineText(line, runs)
                         }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                        val rowID = SourceFileRows.rowID(index)
+                        val selected = rowID in selectedRowIDs
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .combinedClickable(
+                                    onClick = {
+                                        selection = selection.tap(rowID, SourceFileRows.fileID)
+                                    },
+                                    onLongClick = {
+                                        selection = selection.longPress(rowID, SourceFileRows.fileID)
+                                    },
+                                )
+                                .padding(vertical = 1.dp),
+                        ) {
                             Text(
                                 text = (index + 1).toString(),
                                 modifier = Modifier.width(gutterWidth).padding(end = 8.dp),
@@ -206,6 +285,21 @@ internal fun SourceFileReader(
                 }
             }
         }
+    }
+    composer.context?.let { commentContext ->
+        ReviewCommentSheet(
+            commentContext = commentContext,
+            onAdd = { comment ->
+                val added = composer.add(comment)
+                composer = added.composer
+                val markdown = added.markdown
+                if (markdown != null) {
+                    onAddToPrompt?.invoke(markdown)
+                    selection = selection.clear()
+                }
+            },
+            onDismiss = { composer = composer.discard() },
+        )
     }
 }
 

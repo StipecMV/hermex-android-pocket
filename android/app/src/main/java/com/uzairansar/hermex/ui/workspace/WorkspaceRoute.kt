@@ -96,6 +96,8 @@ fun WorkspaceRoute(
     localSettingsRepository: LocalSettingsRepository? = null,
     /** The host's workspace-wide search (#352); null on a host without one. */
     fileSearch: WorkspaceFileSearch? = null,
+    /** Appends a comment from a workspace source line to the chat draft; nil hides Comment…. */
+    onAddToPrompt: ((String) -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val searchScope = fileSearch?.let { "workspace:$sessionId" }
@@ -237,6 +239,7 @@ fun WorkspaceRoute(
                     wrapsLines = wrapsLines,
                     onToggleWrap = toggleWrapLines,
                     binaryPreview = null,
+                    onAddToPrompt = onAddToPrompt,
                     onClose = viewModel::closePreview,
                     onSaveAs = { savePreviewAs(state.preview?.path, state.preview?.content, null) },
                     onShare = {
@@ -262,6 +265,7 @@ fun WorkspaceRoute(
                     wrapsLines = wrapsLines,
                     onToggleWrap = toggleWrapLines,
                     binaryPreview = state.binaryPreview,
+                    onAddToPrompt = onAddToPrompt,
                     onClose = viewModel::closePreview,
                     onSaveAs = { savePreviewAs(state.binaryPreview?.path, null, state.binaryPreview) },
                     onShare = {
@@ -634,6 +638,7 @@ private fun FilePreview(
     wrapsLines: Boolean,
     onToggleWrap: () -> Unit,
     binaryPreview: BinaryPreview?,
+    onAddToPrompt: ((String) -> Unit)? = null,
     onClose: () -> Unit,
     onSaveAs: () -> Unit,
     onShare: () -> Unit,
@@ -865,6 +870,7 @@ private fun FilePreview(
                     serverLanguage = language,
                     wrapsLines = wrapsLines,
                     modifier = Modifier.fillMaxWidth().weight(1f),
+                    onAddToPrompt = onAddToPrompt,
                 )
             }
         } else {
