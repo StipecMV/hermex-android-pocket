@@ -2146,3 +2146,23 @@ Again, hit rows, Open Folders header, clear search) and wiring from `HermexApp`/
 **Test.** `WorkspaceFileSearchPolicyTest` (6), `WorkspaceViewModelSearchTest` (5), `HostWorkspaceFileSearchTest` (3),
 transport `HermesCallsTest` (12). Full suite 2524 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green.
+
+### F8: relay activity-token leg behind the foreground-service card (issue #383)
+
+iOS `PushRelayClient.swift:11-14,78-90,128-137` with `PushActivityRegistrar` (`PushRegistrar.swift:520-614`, v2.2.0)
+registers a running reply's foreground-service card with the relay:
+`PUT {relay}/installs/{install_key}/devices/{device_token}/activities/{session}` (URL-encoded session segment, strict
+`{"activity_token": …}` body) and `DELETE`s it when the run finishes, stops, clears, expires or times out. The
+registrar keeps the desired and the relay-confirmed route per server/session (equality over relay, install, device and
+session), retires a route (cleaning a persisted route first), forgets routes on server removal, republishes on
+refresh, and a failed retirement blocks a replacement for the same route. Android had the card black (`StreamRecoveryService`)
+but never told the relay. The port adds `push/PushActivityRegistrar.kt` (pure: desired/registered routes, retire,
+forget, refresh), the relay client's activity PUT/DELETE calls, `PushDeviceRegistrar` hooks (refresh republishes the
+card routes, preference updates refresh, revoke/forget forget them), `AppContainer.pushActivities` as the single shared
+registrar, and `StreamRecoveryService` registering on stream start/resume and retiring on finish/stop/clear/expiry/
+timeout. Delta (row 57): Android has no ActivityKit push token, so the card's activity token is the pairing's FCM
+registration token (`registeredToken`), resolved at PUT time.
+
+**Test.** `PushActivityRegistrarTest` (11) plus extended `PushDeviceRegistrarTest`, `PushRelayClientTest`,
+`PushTestSupport`. Full suite 2528 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI
+copy/keys green.

@@ -203,12 +203,93 @@ class PushRelayClientTest {
     }
 
     @Test
+    fun activityRegistrationPutsTheStrictBodyToTheEncodedSessionRoute() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(ok())
+            server.enqueue(ok())
+            val client = client()
+            val pairing = pairing(server.url("/").toString())
+
+            val call = client.registerActivity("aabb", "session/a%? #", "ccdd", pairing)
+
+            assertEquals(PushRelayCall.Ok, call)
+            val put = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("PUT", put.method)
+            assertEquals(
+                "/installs/$installKey/devices/ccdd/activities/session%2Fa%25%3F%20%23",
+                put.url.encodedPath,
+            )
+            assertTrue(put.headers["Content-Type"]!!.startsWith("application/json"))
+            val body = HermesJson.parseToJsonElement(put.body!!.utf8()).jsonObject
+            assertEquals("the relay's one activity key", setOf("activity_token"), body.keys)
+            assertEquals("aabb", body["activity_token"]!!.jsonPrimitive.content)
+
+            val deleted = client.deleteActivity("session/a%? #", "ccdd", pairing)
+
+            assertEquals(PushRelayCall.Ok, deleted)
+            val delete = server.takeRequest(5, TimeUnit.SECONDS)!!
+            assertEquals("DELETE", delete.method)
+            assertEquals(put.url.encodedPath, delete.url.encodedPath)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun anActivityCallTheRelayCannotAddressSendsNothing() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val client = client()
+            val pairing = pairing(server.url("/").toString())
+
+            assertEquals(
+                PushRelayCall.UnusableRequest,
+                client.registerActivity("aabb", "session", "ccdd", pairing(url = server.url("/").toString(), install = "A".repeat(64))),
+            )
+            assertEquals(PushRelayCall.UnusableRequest, client.registerActivity("", "session", "ccdd", pairing))
+            assertEquals(PushRelayCall.UnusableRequest, client.registerActivity("aabb", " ", "ccdd", pairing))
+            assertEquals(PushRelayCall.UnusableRequest, client.registerActivity("aabb", "session", " ", pairing))
+            assertEquals(
+                PushRelayCall.UnusableRequest,
+                client.deleteActivity("session", "ccdd", pairing(url = server.url("/").toString(), install = "A".repeat(64))),
+            )
+            assertNull("nothing that could not be addressed was sent", server.takeRequest(1, TimeUnit.SECONDS))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun activityRefusalsAreOnlyTheirStatus() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(refusal(400))
+            server.enqueue(refusal(409))
+            server.enqueue(refusal(503))
+            val pairing = pairing(server.url("/").toString())
+
+            assertEquals(PushRelayCall.Refused(400), client().registerActivity("aabb", "s", "ccdd", pairing))
+            assertEquals(PushRelayCall.Refused(409), client().registerActivity("aabb", "s", "ccdd", pairing))
+            assertEquals(PushRelayCall.Refused(503), client().deleteActivity("s", "ccdd", pairing))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun noUrlBuiltForTheRelayCarriesAQueryOrCredentials() {
         val url = PushRelayDeviceApi.devicesUrl("https://relay.example.test/", installKey)!!
         assertEquals("https://relay.example.test/installs/$installKey/devices", url)
         assertNull(PushRelayDeviceApi.devicesUrl("https://user:secret@relay.example.test", installKey))
         assertNull(PushRelayDeviceApi.devicesUrl("http://relay.example.test", installKey))
         assertNull(PushRelayDeviceApi.deviceUrl("https://relay.example.test", installKey, " "))
+        assertNull(PushRelayDeviceApi.activityUrl("https://relay.example.test", installKey, "tok", ""))
+        assertNull(PushRelayDeviceApi.activityUrl("https://relay.example.test", installKey, " ", "session"))
+        assertNull(PushRelayDeviceApi.activityUrl("http://relay.example.test", installKey, "tok", "session"))
     }
 
     @Test

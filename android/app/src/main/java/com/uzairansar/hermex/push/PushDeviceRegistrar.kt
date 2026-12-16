@@ -83,13 +83,29 @@ sealed interface PushRevocationOutcome {
  * The device token is a parameter, not minted here: FCM lands with F8, and this slice must
  * not pretend a locally-made string is one. Callers pass `FirebaseMessaging.token`, or a
  * token the app received on launch.
+ *
+ * The foreground-service card's relay route lives in [activities]: the same pairing store
+ * and relay, so a device refresh republishes the card's route and a teardown deletes it
+ * (iOS `PushRegistrar.activities`, `Push/PushRegistrar.swift:76-78`).
  */
 class PushDeviceRegistrar(
     private val store: PushPairingStore,
     private val relay: PushRelayRegistering,
     private val identity: PushDeviceIdentity,
+    activityRelay: PushActivityRelaying? = relay as? PushActivityRelaying,
 ) {
     private val lock = Mutex()
+
+    /**
+     * The relay activity-token leg behind the foreground-service card (iOS
+     * `PushActivityRegistrar`). [refresh], [revoke], [forget] and [updatePreferences] drive
+     * it the way iOS `PushRegistrar` does; `StreamRecoveryService` registers the card's own
+     * route here. A relay that cannot address the activity route leaves it inert.
+     */
+    val activities: PushActivityRegistrar = PushActivityRegistrar(
+        relay = activityRelay ?: DisabledActivityRelay,
+        pairing = { serverKey -> store.pairing(serverKey) },
+    )
 
     /**
      * Registers [pairing] for [serverKey] under [token], then stores it.
@@ -133,6 +149,9 @@ class PushDeviceRegistrar(
 
             saveAfterAccepting(serverKey, pairing, token)
             retire(pairing, serverKey, accepted = token)
+            // iOS `reregisterAllPairings` (PushRegistrar.swift:392): a device refresh
+            // republishes every card route, because the relay keys the route by this token.
+            activities.refresh(republish = true)
             PushRegistrationOutcome.Registered(token)
         }
     }
@@ -155,6 +174,7 @@ class PushDeviceRegistrar(
                 PushRelayCall.UnusableRequest -> {
                     // Nothing the relay could ever address: the keys are the only thing left.
                     store.remove(serverKey)
+                    activities.forget(serverKey)
                     return@withLock PushRevocationOutcome.Unusable
                 }
                 is PushRelayCall.Refused ->
@@ -162,6 +182,8 @@ class PushDeviceRegistrar(
             }
         }
         store.remove(serverKey)
+        // iOS `disable` (PushRegistrar.swift:194): the card's relay route goes with the keys.
+        activities.forget(serverKey)
         PushRevocationOutcome.Revoked
     }
 
@@ -181,6 +203,7 @@ class PushDeviceRegistrar(
                 runCatching { relay.deleteDevice(token, pairing) }
             }
             store.remove(serverKey)
+            activities.forget(serverKey)
         }
     }
 
@@ -217,6 +240,9 @@ class PushDeviceRegistrar(
                 return@withLock PushPreferencesOutcome.PairingChanged
             }
             if (runCatching { store.save(serverKey, accepted) }.isSuccess) {
+                // iOS `updatePreferences` (PushRegistrar.swift:307): preferences do not move
+                // a live card's route, but a refresh reconciles anything pending.
+                activities.refresh()
                 return@withLock PushPreferencesOutcome.Saved
             }
         }
@@ -337,13 +363,17 @@ class PushDeviceRegistrar(
          * both the app instance id and the install key are Keystore-encrypted, and the app's
          * OkHttp client.
          */
-        fun create(secrets: SecretStore, client: OkHttpClient = OkHttpClient()): PushDeviceRegistrar =
-            PushDeviceRegistrar(
-                store = PushPairingStore(secrets),
-                relay = OkHttpPushRelayClient(client),
+        fun create(secrets: SecretStore, client: OkHttpClient = OkHttpClient()): PushDeviceRegistrar {
+            val store = PushPairingStore(secrets)
+            val relay = OkHttpPushRelayClient(client)
+            return PushDeviceRegistrar(
+                store = store,
+                relay = relay,
                 identity = PushDeviceIdentity.forThisBuild(
                     PushAppInstanceStore(secrets).appInstanceId(),
                 ),
+                activityRelay = relay,
             )
+        }
     }
 }

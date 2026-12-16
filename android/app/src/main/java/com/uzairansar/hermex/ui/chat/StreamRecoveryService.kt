@@ -12,6 +12,8 @@ import com.uzairansar.hermex.HermexApplication
 import com.uzairansar.hermex.core.model.SessionStatusResponse
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.data.secure.ServerRegistry
+import com.uzairansar.hermex.push.PushActivityRegistrar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 class StreamRecoveryService : Service() {
@@ -48,14 +51,17 @@ class StreamRecoveryService : Service() {
                             jobs.remove(record.key)?.cancel()
                             store.remove(record.key)
                             notifier.clear(record.serverId, record.sessionId)
+                            retireCardActivity(record)
                         }
                 }
             }
             ACTION_STOP -> {
-                val keys = intent.recordKeys(store.records())
-                keys.forEach { key ->
-                    jobs.remove(key)?.cancel()
-                    store.remove(key)
+                val records = store.records()
+                val keys = intent.recordKeys(records)
+                records.filter { it.key in keys }.forEach { record ->
+                    jobs.remove(record.key)?.cancel()
+                    store.remove(record.key)
+                    retireCardActivity(record)
                 }
                 intent.serverId()?.let { serverId ->
                     intent.sessionId()?.let { sessionId -> notifier.clear(serverId, sessionId) }
@@ -67,6 +73,7 @@ class StreamRecoveryService : Service() {
                     .forEach { replaced ->
                         jobs.remove(replaced.key)?.cancel()
                         store.remove(replaced.key)
+                        retireCardActivity(replaced)
                     }
                 store.put(record)
             }
@@ -79,6 +86,7 @@ class StreamRecoveryService : Service() {
             return START_NOT_STICKY
         }
         ensureForeground(records.first())
+        records.forEach(::registerCardActivity)
         records.forEach(::launchMonitor)
         // Records are durable and age out after five hours, so a killed monitor can safely resume.
         return START_STICKY
@@ -106,6 +114,7 @@ class StreamRecoveryService : Service() {
                         if (streamRecoveryRecordExpired(record.startedAtMillis, System.currentTimeMillis())) {
                             if (store.removeIfCurrent(record)) {
                                 notifier.clear(record.serverId, record.sessionId)
+                                retireCardActivity(record)
                             }
                             return@launch
                         }
@@ -143,6 +152,7 @@ class StreamRecoveryService : Service() {
     private suspend fun finish(record: StreamRecoveryRecord, completedNormally: Boolean) {
         if (!store.removeIfCurrent(record)) return
         notifier.clear(record.serverId, record.sessionId)
+        retireCardActivity(record)
         if (completedNormally) {
             val settings = (application as HermexApplication).container.localSettingsRepository
             val enabled = settings.responseCompletionNotificationsEnabled.first()
@@ -176,10 +186,39 @@ class StreamRecoveryService : Service() {
         records.forEach { record ->
             store.remove(record.key)
             notifier.clear(record.serverId, record.sessionId)
+            retireCardActivity(record)
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+
+    /**
+     * The relay activity-token leg behind this foreground-service card (#383): iOS mints
+     * the card's activity token from ActivityKit (`activity.pushToken`) and registers it
+     * for the session; Android has no per-card push token, so [PushActivityRegistrar] uses
+     * the pairing's FCM registration token. Runs on [cardRelayScope], not the service
+     * scope, so stopping the card cannot cancel its DELETE.
+     */
+    private fun registerCardActivity(record: StreamRecoveryRecord) {
+        val serverKey = cardServerKey(record)
+        cardRelayScope.launch {
+            runCatching { cardActivities()?.registerCard(record.key, serverKey, record.sessionId) }
+        }
+    }
+
+    private fun retireCardActivity(record: StreamRecoveryRecord) {
+        val serverKey = cardServerKey(record)
+        cardRelayScope.launch {
+            runCatching { cardActivities()?.retire(record.key, serverKey, record.sessionId) }
+        }
+    }
+
+    private fun cardActivities(): PushActivityRegistrar? =
+        runCatching { (application as HermexApplication).container.pushActivities }.getOrNull()
+
+    /** The pairing store keys servers by the normalised URL `ServerRegistry` gives. */
+    private fun cardServerKey(record: StreamRecoveryRecord): String =
+        record.serverId.toHttpUrlOrNull()?.let(ServerRegistry::normalizedId) ?: record.serverId
 
     private fun ensureForeground(record: StreamRecoveryRecord) {
         val notification = notifier.ongoingNotification(
@@ -207,6 +246,13 @@ class StreamRecoveryService : Service() {
     }
 
     companion object {
+        /**
+         * Relay calls for card routes outlive this service instance: stopping the card must
+         * still deliver its DELETE. Process-lifetime, IO dispatcher, failures swallowed by
+         * each caller.
+         */
+        private val cardRelayScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         private const val ACTION_START = "com.uzairansar.hermex.action.START_STREAM_RECOVERY"
         private const val ACTION_STOP = "com.uzairansar.hermex.action.STOP_STREAM_RECOVERY"
         private const val ACTION_CLEAR_SERVER = "com.uzairansar.hermex.action.CLEAR_SERVER_STREAM_RECOVERY"

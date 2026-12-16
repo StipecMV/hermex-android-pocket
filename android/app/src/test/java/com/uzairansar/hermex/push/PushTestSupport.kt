@@ -123,13 +123,22 @@ internal class RecordingPushHost(
  * second registration of the same token replaces the first instead of adding one, and the
  * test can tell "nobody called" from "called twice, kept one".
  */
-internal class FakeRelay : PushRelayRegistering {
+internal class FakeRelay : PushRelayRegistering, PushActivityRelaying {
     data class Call(
         val action: String,
         val installKey: String,
         val token: String,
         val identity: PushDeviceIdentity? = null,
         val preferences: PushPreferences? = null,
+    )
+
+    /** One activity-route call: `put` carries a token, `delete` retires the route. */
+    data class ActivityCall(
+        val action: String,
+        val installKey: String,
+        val deviceToken: String,
+        val sessionID: String,
+        val token: String = "",
     )
 
     data class Device(
@@ -154,6 +163,12 @@ internal class FakeRelay : PushRelayRegistering {
 
     /** Every test notification sent, by install key — the key itself never leaves the relay. */
     val testCalls = mutableListOf<String>()
+
+    /** Every activity PUT/DELETE, in the order the relay saw them. */
+    val activityCalls = mutableListOf<ActivityCall>()
+
+    /** What the next activity PUT/DELETE answers. [PushRelayCall.Ok] unless a test says otherwise. */
+    var activityAnswer: PushRelayCall = PushRelayCall.Ok
 
     val registrations: List<Call> get() = calls.filter { it.action == "register" }
     val deletions: List<Call> get() = calls.filter { it.action == "delete" }
@@ -190,5 +205,24 @@ internal class FakeRelay : PushRelayRegistering {
         testCalls += pairing.installKey
         calls += Call("test", pairing.installKey, token = "")
         return testAnswer
+    }
+
+    override suspend fun registerActivity(
+        token: String,
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall {
+        activityCalls += ActivityCall("put", pairing.installKey, deviceToken, sessionID, token)
+        return activityAnswer
+    }
+
+    override suspend fun deleteActivity(
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall {
+        activityCalls += ActivityCall("delete", pairing.installKey, deviceToken, sessionID)
+        return activityAnswer
     }
 }
