@@ -2166,3 +2166,23 @@ registration token (`registeredToken`), resolved at PUT time.
 **Test.** `PushActivityRegistrarTest` (11) plus extended `PushDeviceRegistrarTest`, `PushRelayClientTest`,
 `PushTestSupport`. Full suite 2528 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI
 copy/keys green.
+
+### F8: usage reports consent, preview and weekly send (issue #373)
+
+iOS `SettingsUsageReportsPage.swift` + `Config/UsageReports.swift` (v2.2.0) implement a device-wide, opt-in weekly
+usage report: consent stored under `usageReports.acceptedVersion`/`declinedVersion`, a preview page showing every wire
+field (an example with sample counts before consent, this week so far after consent), per-week tallies (days active,
+completed responses, features used, cards, settings, servers by kind and version), and a weekly rollover that sends
+the finished week to the collector (`first_report_of_month`; the attempt is recorded before the POST). The port adds
+`data/usage/UsageReports.kt` (pure wire model with sorted-key JSON, `UsageWeekID`, `UsageTallies`, `UsageFeature`,
+consent and rollover/send; 17 tests) and `data/usage/AndroidUsageReports.kt` (SharedPreferences store under the iOS
+keys, device facts, OkHttp POST, debug builds never send), `ui/settings/UsageReportsRoute.kt` (consent page + preview
+page) with a `Usage Reports` row under Settings › App, the foreground send on app visibility
+(`AppVisibilityTracker`/`HermexApplication`), the completed-response tally from `ChatViewModel`,
+`home_widget`/`share_extension` tallies, and the route in `HermexApp`. Deltas are in `android-notes.md` row 58
+(`appstore` channel fallback; `app_lock` false until #370; push_enabled from stored pairings; Settings-only consent;
+only two features observed; English App Store/TestFlight labels).
+
+**Test.** `UsageReportsTest` (17 new) inside the 23-test targeted run (`ComposeLocalizedStringCatalogTest`,
+`SettingsAppInfoTest`). Full suite see the gates run; lint + androidTest compile + parity/parity_test/catalog/literals/
+UI copy/keys green.
