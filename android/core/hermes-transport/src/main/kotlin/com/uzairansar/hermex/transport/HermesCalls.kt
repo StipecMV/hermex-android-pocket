@@ -393,6 +393,19 @@ object HermesCalls {
             put("session_id", sessionId)
             put("profile", profile)
         }
+
+    /**
+     * `complete.path` against a chat's folder instead of its runtime (iOS
+     * `HermesCall.completeWorkspacePath`, `HermesCall.swift:269`, params at `:805-806`): `{word,
+     * cwd, profile}`. Files' workspace search asks this while the chat it was opened from is
+     * detached; the host ranks and caps its own rows and answers `{items: [{text, meta, display}]}`.
+     */
+    fun completeWorkspacePath(word: String, cwd: String, profile: String): JsonObject =
+        buildJsonObject {
+            put("word", word)
+            put("cwd", cwd)
+            put("profile", profile)
+        }
     /**
      * `prompt.btw` in a Hermes session (iOS `HermesCall.promptBtw`, #1013): a side question
      * answered over a snapshot of the conversation with tools off. The host answers
