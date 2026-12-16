@@ -29,6 +29,23 @@ class SharedDraftPolicyTest {
     }
 
     @Test
+    fun reviewCommentAppendsAsItsOwnParagraphEndingInNewline() {
+        val markdown = "Sources/App.swift L10-L11\n```diff\n+new()\n```"
+        assertEquals(
+            "$markdown\n",
+            SharedDraftPolicy.appendingDraftText("", markdown),
+        )
+        assertEquals(
+            "Can you tighten these up?\n\n$markdown\n",
+            SharedDraftPolicy.appendingDraftText("Can you tighten these up?", markdown),
+        )
+        assertEquals(
+            "Already ending in a newline\n\n$markdown\n",
+            SharedDraftPolicy.appendingDraftText("Already ending in a newline\n", markdown),
+        )
+    }
+
+    @Test
     fun attachmentSelectionRejectsEmptyOversizeAndCountOverflow() {
         val empty = temporaryFolder.newFile("empty")
         val oversized = temporaryFolder.newFile("oversized")

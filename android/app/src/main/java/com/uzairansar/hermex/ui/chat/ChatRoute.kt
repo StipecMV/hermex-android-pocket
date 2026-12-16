@@ -154,6 +154,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1068,6 +1069,14 @@ fun ChatRoute(
         }
     }
 
+    // A Git or workspace source route leaves its comment Markdown in SharedDraftStore;
+    // fold it in on return even when the lifecycle event does not beat the composition.
+    LaunchedEffect(sharedDraftStore, viewModel) {
+        sharedDraftStore?.loadPendingReviewCommentDraft(removeAfterLoad = true)
+            ?.takeIf { it.isNotBlank() }
+            ?.let(viewModel::appendReviewCommentMarkdown)
+    }
+
     LaunchedEffect(autoStartVoice, autoVoiceConsumed) {
         if (autoStartVoice && !autoVoiceConsumed) {
             autoVoiceConsumed = true
@@ -1108,6 +1117,21 @@ fun ChatRoute(
     // alert shows, so it is asked once per install and never again; a chat that left the
     // screen while the answer was read shows nothing and leaves the offer for a later run.
     val lifecycleOwner = LocalLifecycleOwner.current
+    // Git and workspace source surfaces run on their own routes and leave a review comment's
+    // Markdown in SharedDraftStore; fold it into this chat's draft when the chat resumes, as
+    // iOS's reviewCommentHook updates draftMessage directly while the sheet stays over the chat.
+    val reviewDraftStore = sharedDraftStore
+    DisposableEffect(lifecycleOwner, reviewDraftStore, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reviewDraftStore?.loadPendingReviewCommentDraft(removeAfterLoad = true)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(viewModel::appendReviewCommentMarkdown)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val latestOnOpenNotificationSettings by rememberUpdatedState(onOpenNotificationSettings)
     val latestLocalSettingsRepository by rememberUpdatedState(localSettingsRepository)
     LaunchedEffect(state.notificationOfferTrigger) {
@@ -1763,6 +1787,7 @@ fun ChatRoute(
                 sessionId = sessionId,
                 repository = repository,
                 presentation = presentation,
+                onAddToPrompt = viewModel::appendReviewCommentMarkdown,
                 onDismiss = { turnDiffPresentation = null },
             )
         }
@@ -6888,6 +6913,7 @@ private fun GitTurnDiffSheet(
     sessionId: String,
     repository: GitRepository,
     presentation: TurnDiffPresentation,
+    onAddToPrompt: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val files = presentation.files.distinctBy { it.gitPath() }
@@ -6993,7 +7019,12 @@ private fun GitTurnDiffSheet(
                         Text(localizedString(error.orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         HermexPillButton(localizedString("Try Again"), onClick = { retryNonce++ })
                     }
-                    diff != null -> HermexGitDiffContent(requireNotNull(diff))
+                    diff != null -> HermexGitDiffContent(
+                        diff = requireNotNull(diff),
+                        path = selectedFile?.gitPath(),
+                        onAddToPrompt = onAddToPrompt,
+                        onReturnToChat = onDismiss,
+                    )
                     else -> Text(localizedString("No diff selected."), style = MaterialTheme.typography.bodySmall)
                 }
             }
