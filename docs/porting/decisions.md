@@ -2259,3 +2259,19 @@ migration on launch), and updates `HermexUiFlowTest`.
 **Test.** `ChatDisplaySettingsTest`, `ChatCompletionScrollPolicyTest`, `ComposerPreferencesTest`,
 `TranscriptTurnFoldingTest` (33 tests targeted). Full suite 2614 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: literal catalog keys instead of expression call sites (issue #392, part of #53)
+
+Android-only i18n hygiene slice over the iOS `Localizable.xcstrings` keys. `localizedString(<expression>)` can never
+match a literal catalog key, so expression sites were re-measured (180 at this base; 138 at tick 47) and every
+inline-literal-expression site (if/when/elvis/concat — 38 sites across 15 files) was converted to a literal
+`localizedString("…")` call or a literal branch: 32 via existing catalog keys, 6 branches with English text absent from
+the catalog ("Something went wrong.", "Download complete", "Response Timestamps", "One header per line…",
+"TestFlight", "App Store") keep the same runtime fallback without the expression wrapper — no keys invented. New
+`LocalizedStringExpressionSitesTest` scans main sources and fails on any `localizedString(...)` first argument
+containing an inline literal expression. The 145 remaining non-literal first-arg sites are dynamic runtime key lookups
+(`failure.titleKey`, `localizedString(template, args)`) and need key-level refactors like #393 `MoveCopy`; they stay
+out of scope and were noted for a follow-up.
+
+**Test.** `LocalizedStringExpressionSitesTest` (1 new; verified failing on a reverted file). Full suite 2615 / 0
+failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
