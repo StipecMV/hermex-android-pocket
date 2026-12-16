@@ -1978,3 +1978,21 @@ login when the status reports `logged_in` and otherwise raise the matching messa
 OIDC-only and trusted-header-without-session error copy; passkey-only and missing `password_auth_enabled` fallthrough)
 and new `OnboardingViewModelWebuiSignInTest` (3: status messages and when the password is required). Full suite 2431 /
 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F8: syntax-highlighted source reader with line numbers and wrap toggle (issue #353)
+
+iOS `SourceViewer` (`SourceFileRows`, `SourceHighlightLanguage`, `SourceHighlighter`, `SourceFileSurface`/ViewModel,
+v2.2.0) shows a workspace text file as a line-numbered source reader: a monospace gutter with line numbers, syntax
+colours, windowed highlighting (40 rows of overscan, re-requested 20 rows from the end), lines over 1000 characters
+left plain, tabs expanded to four spaces, trailing CR/final newline handled, a `Plain Text` chip when no language
+applies and a `Wrap Lines` pill sharing the `chatDisplaySettings.wrapsCodeBlockLines` setting; Markdown previews
+honour the wrap setting too. Android's workspace preview showed the file as one plain blob. The port adds
+`ui/workspace/SourceFileRows.kt` (rows, language resolution, run splitting, windowing), `SourceHighlightLanguage.kt`,
+`SourceHighlighter.kt` (existing Prism4j with `HermexGrammarLocator`, no new dependency) and `SourceFileReader.kt`,
+wires them into `WorkspaceRoute`'s preview and threads the settings into `HermexApp`. Deltas are in
+`android-notes.md` row 48 (grammar coverage, plain-text languages, no tap-to-select copy/comment affordances, no
+Markdown Preview/Source toggle, approximate Highlightr palettes).
+
+**Test.** `SourceFileModelTest` (7): rows, language resolution, run splitting, JSON highlighting and long-line
+blanking, unsupported language, light/dark colours. Full suite 2431 / 0 failures; lint + androidTest compile +
+parity/parity_test/catalog/literals/UI copy/keys green.
