@@ -453,6 +453,30 @@ class HermesApiClient(
             is TranscriptMediaSource.LocalPath -> media(sessionId, source.path)
             is TranscriptMediaSource.RemoteUrl -> remoteTranscriptMediaData(source.url)
         }
+
+    /**
+     * A Hermes reply's HTML report for its inline render (#1623, iOS
+     * `ChatViewModel.transcriptHTMLReportData`): a host path reads the session's media endpoint
+     * bounded at [maxBytes], and a remote URL is a public, cookie-less fetch with no server's
+     * credentials, as the document sheet's is. A larger file fails with [ApiError.ResponseTooLarge].
+     */
+    suspend fun transcriptHTMLReportData(
+        reference: TranscriptMediaReference,
+        sessionId: String,
+        maxBytes: Long,
+    ): ByteArray = when (val source = reference.source) {
+        is TranscriptMediaSource.LocalPath ->
+            data(Endpoint.Media(sessionId, source.path), "GET", maxResponseBytes = maxBytes)
+        is TranscriptMediaSource.RemoteUrl -> {
+            val requestUrl = rebaseLoopbackMediaUrl(source.url, baseUrl)
+            val request = Request.Builder()
+                .url(requestUrl)
+                .get()
+                .header("Accept", "*/*")
+                .build()
+            executeData(publicMediaClient.newCall(request), maxBytes)
+        }
+    }
     suspend fun remoteTranscriptMediaData(url: HttpUrl): ByteArray {
         val requestUrl = rebaseLoopbackMediaUrl(url, baseUrl)
         val request = Request.Builder()

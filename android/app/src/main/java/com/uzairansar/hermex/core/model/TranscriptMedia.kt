@@ -70,6 +70,14 @@ data class TranscriptMediaReference(
     val fileExtension: String?
         get() = pathExtension.takeIf { it.isNotEmpty() }
 
+    /**
+     * An `.html` or `.htm` file, which a Hermes reply renders in place (#1623, iOS
+     * `TranscriptMediaReference.isHTMLReportCandidate`). A remote URL is classified by its
+     * path, never its query.
+     */
+    val isHTMLReportCandidate: Boolean
+        get() = mediaKind == TranscriptMediaKind.Unsupported && pathExtension in htmlReportExtensions
+
     private val pathExtension: String
         get() {
             val path = when (val resolvedSource = source) {
@@ -99,6 +107,7 @@ data class TranscriptMediaReference(
         )
         private val audioExtensions = setOf("aac", "caf", "m4a", "mp3", "wav")
         private val videoExtensions = setOf("m4v", "mov", "mp4")
+        private val htmlReportExtensions = setOf("html", "htm")
     }
 }
 

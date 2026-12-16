@@ -516,6 +516,13 @@ class ChatRepository(
     suspend fun transcribe(file: File): TranscribeResponse = client.transcribe(file)
     suspend fun transcriptMediaData(sessionId: String, reference: TranscriptMediaReference): ByteArray =
         client.transcriptMediaData(reference, sessionId)
+
+    /** A Hermes reply's HTML report for its inline render (#1623), bounded at [maxBytes]. */
+    suspend fun transcriptHTMLReportData(
+        sessionId: String,
+        reference: TranscriptMediaReference,
+        maxBytes: Long,
+    ): ByteArray = client.transcriptHTMLReportData(reference, sessionId, maxBytes)
     suspend fun attachmentFile(sessionId: String, path: String): FileResponse = client.file(sessionId, path)
 
     /**
