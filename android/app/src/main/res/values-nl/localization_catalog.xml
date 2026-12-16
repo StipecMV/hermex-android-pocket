@@ -3866,6 +3866,8 @@
     <string name="l10n_bfa710ae1583142c" formatted="false">"Openstaande vragen: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Kies de Hermes-host die de chats van %@ moet overnemen."</string>
     <string name="l10n_1116570f37c7a356" formatted="false">"Antwoorden van je Hermes-bots."</string>
+    <string name="l10n_cfc6b8268c4ecc29" formatted="false">"Biometrie vereisen"</string>
+    <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Schermvergrendeling vereisen"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Beveiligde gegevens opnieuw instellen"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Antwoord"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Herstellen"</string>

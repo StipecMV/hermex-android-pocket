@@ -108,6 +108,7 @@ fun HermexApp(
     val hapticsEnabled by container.localSettingsRepository.hapticsEnabled.collectAsStateWithLifecycle(
         initialValue = true,
     )
+    val appLockState by container.appLock.state.collectAsStateWithLifecycle()
     val localHeaderLogoColorHex by container.localSettingsRepository.headerLogoColorHex.collectAsStateWithLifecycle(
         initialValue = "#FFD700",
     )
@@ -161,7 +162,7 @@ fun HermexApp(
         container.localSettingsRepository.setHeaderLogoColorHex(activeAccount.headerLogoColorHex)
     }
 
-    if (!restoredSessionValidationComplete) {
+    if (!restoredSessionValidationComplete || !appLockState.isLoaded) {
         HermexTheme(themeMode = themeMode, accentHex = accentHex) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(strokeWidth = 2.dp)
@@ -281,6 +282,7 @@ fun HermexApp(
 
     HermexTheme(themeMode = themeMode, accentHex = accentHex) {
         CompositionLocalProvider(LocalHermexHapticsEnabled provides hapticsEnabled) {
+            Box(Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = if (authState is AuthState.LoggedIn) "sessions" else "onboarding",
@@ -688,6 +690,7 @@ fun HermexApp(
                         onOpenDiagnostics = { navController.navigateSingleTop("diagnostics") },
                         usageReports = container.usageReports,
                         onOpenUsageReports = { navController.navigateSingleTop("settings/usage-reports") },
+                        appLock = container.appLock,
                         onTroubleshootWithHermes = { prompt ->
                             val saved = container.sharedDraftStore.savePendingDraft(prompt, emptyList())
                             if (saved) {
@@ -885,6 +888,15 @@ fun HermexApp(
                         }
                     }
                 }
+            }
+            if (appLockState.showsLockWindow) {
+                val lockScope = rememberCoroutineScope()
+                AppLockScreen(
+                    state = appLockState,
+                    onUnlock = { lockScope.launch { container.appLock.unlock() } },
+                    onContinue = { container.appLock.continueWithoutPasscode() },
+                )
+            }
             }
         }
     }

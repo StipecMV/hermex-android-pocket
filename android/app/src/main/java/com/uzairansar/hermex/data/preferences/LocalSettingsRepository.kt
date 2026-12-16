@@ -90,6 +90,13 @@ data class SessionIdentitySettings(
     val initials: String = "MU",
 )
 
+/** Persisted flag keys shared with iOS (`UserDefaults`) so a port keeps the same storage names. */
+object LocalSettingsKeys {
+    const val APP_LOCK_ENABLED = "appLockEnabled"
+    const val STREAMING_PULSE_ENABLED = "appHaptics.streamingPulse.isEnabled"
+    const val HAPTICS_ENABLED = "appHaptics.isEnabled"
+}
+
 class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, AppAppearanceStore {
     private val dataStore = context.applicationContext.localSettingsDataStore
 
@@ -128,6 +135,16 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
 
     val hapticsEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[HAPTICS_ENABLED] ?: true
+    }
+
+    /** Opt-in tick while assistant text streams (iOS `AppHaptics.streamingPulseIsEnabledKey`). */
+    val streamingPulseEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[STREAMING_PULSE_ENABLED] ?: false
+    }
+
+    /** App-wide app lock switch, stored under iOS `AppLock.enabledKey` (`appLockEnabled`). */
+    val appLockEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[APP_LOCK_ENABLED] ?: false
     }
 
     /**
@@ -247,6 +264,18 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
     suspend fun setHapticsEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[HAPTICS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setStreamingPulseEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[STREAMING_PULSE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[APP_LOCK_ENABLED] = enabled
         }
     }
 
@@ -634,7 +663,9 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         val DISMISS_KEYBOARD_AFTER_SEND = booleanPreferencesKey("sessionChat.dismissKeyboardAfterSend")
         val RETURN_SENDS = booleanPreferencesKey("sessionChat.returnSends")
         val TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR = booleanPreferencesKey("appearance.tintsPrimaryActionsWithThemeColor")
-        val HAPTICS_ENABLED = booleanPreferencesKey("appHaptics.isEnabled")
+        val HAPTICS_ENABLED = booleanPreferencesKey(LocalSettingsKeys.HAPTICS_ENABLED)
+        val STREAMING_PULSE_ENABLED = booleanPreferencesKey(LocalSettingsKeys.STREAMING_PULSE_ENABLED)
+        val APP_LOCK_ENABLED = booleanPreferencesKey(LocalSettingsKeys.APP_LOCK_ENABLED)
         val BOT_MODE_ENABLED = booleanPreferencesKey(BotModeGate.StorageKey)
         val SESSION_IDENTITY_DISPLAY_NAME = stringPreferencesKey("sessionIdentity.displayName")
         val SESSION_IDENTITY_INITIALS = stringPreferencesKey("sessionIdentity.initials")

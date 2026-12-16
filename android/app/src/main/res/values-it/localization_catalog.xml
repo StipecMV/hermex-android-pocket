@@ -3866,6 +3866,8 @@
     <string name="l10n_bfa710ae1583142c" formatted="false">"Richieste in sospeso: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Scegli l’host Hermes che deve ricevere le chat di %@."</string>
     <string name="l10n_1116570f37c7a356" formatted="false">"Risposte dai tuoi bot Hermes."</string>
+    <string name="l10n_cfc6b8268c4ecc29" formatted="false">"Richiedi biometria"</string>
+    <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Richiedi blocco schermo"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Reimposta dati sicuri"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Risposta"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Ripristina"</string>

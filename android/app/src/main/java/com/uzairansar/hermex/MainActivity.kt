@@ -4,8 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.fragment.app.FragmentActivity
 import com.uzairansar.hermex.ui.HermexApp
 import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.reportHermexShortcutUsage
@@ -15,7 +15,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val shortcutIntentChannel = Channel<Intent>(
         capacity = MAXIMUM_PENDING_NAVIGATION_INTENTS,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -29,12 +29,15 @@ class MainActivity : ComponentActivity() {
                 it.reportHermexShortcutUsage(this)
             }
         val container = (application as HermexApplication).container
+        container.attachAppLockHost(this)
         setContent {
             HermexApp(
                 container = container,
                 shortcutIntents = shortcutIntentChannel.receiveAsFlow(),
                 onResetSecureStorage = {
-                    (application as HermexApplication).resetSecureStorage()
+                    (application as HermexApplication).resetSecureStorage().onSuccess {
+                        (application as HermexApplication).container.attachAppLockHost(this@MainActivity)
+                    }
                 },
                 onShortcutIntentConsumed = { consumed ->
                     if (pendingShortcutIntent === consumed) pendingShortcutIntent = null
@@ -62,6 +65,11 @@ class MainActivity : ComponentActivity() {
         setIntent(sanitized)
         pendingShortcutIntent = sanitized
         shortcutIntentChannel.trySend(sanitized)
+    }
+
+    override fun onDestroy() {
+        (application as HermexApplication).container.detachAppLockHost(this)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

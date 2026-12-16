@@ -490,6 +490,9 @@ fun ChatRoute(
     }
     val hapticView = LocalView.current
     val hapticsEnabled = LocalHermexHapticsEnabled.current
+    val streamingPulseEnabled by remember(localSettingsRepository) {
+        localSettingsRepository?.streamingPulseEnabled ?: flowOf(false)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val latestResponseCompletionNotificationsEnabled by rememberUpdatedState(responseCompletionNotificationsEnabled)
     val latestShowResponseExcerpts by rememberUpdatedState(chatDisplaySettings.showsStatusNotificationResponseExcerpts)
     val recorder = remember(context) { VoiceNoteRecorder(context) }
@@ -1212,6 +1215,26 @@ fun ChatRoute(
                 }
                 previousIsStreaming = isStreaming
                 previousCompletionTrigger = completionTrigger
+            }
+    }
+
+    LaunchedEffect(viewModel, hapticsEnabled, streamingPulseEnabled) {
+        var previousTrigger = viewModel.state.value.streamingPulseTrigger
+        viewModel.state
+            .map { it.streamingPulseTrigger }
+            .distinctUntilChanged()
+            .collect { trigger ->
+                if (
+                    StreamingPulsePolicy.shouldPulse(
+                        previousTrigger = previousTrigger,
+                        currentTrigger = trigger,
+                        hapticsEnabled = hapticsEnabled,
+                        streamingPulseEnabled = streamingPulseEnabled,
+                    )
+                ) {
+                    hapticView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                previousTrigger = trigger
             }
     }
 

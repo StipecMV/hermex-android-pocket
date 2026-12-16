@@ -507,6 +507,12 @@ data class ChatUiState(
     /** Every run-ended notification trigger is answered once; see `responseCompletionTrigger`. */
     val responseCompletionTrigger: Int = 0,
     /**
+     * Bumps at most once per [StreamingPulseThrottle] interval while live (non-replay) assistant
+     * text arrives; the view turns each bump into one streaming pulse haptic (iOS
+     * `streamingHapticPulseTrigger`).
+     */
+    val streamingPulseTrigger: Int = 0,
+    /**
      * Bumped when a normal send or voice note actually started a run (iOS ChatView
      * `offerNotificationsIfNeeded`, #863). Steers, queued admissions, slash commands,
      * waiting sends and failed sends never bump it, so they never use the offer up.
@@ -748,6 +754,8 @@ class ChatViewModel internal constructor(
     private val appearanceStore: AppAppearanceStore? = null,
     /** Counts each completed turn for the weekly usage report (#373, iOS `RatingPromptState`). */
     private val usageReports: UsageReports? = null,
+    /** Injectable monotonic millis so tests can pin the streaming-pulse throttle window. */
+    private val nowMillis: () -> Long = ::monotonicMillis,
 ) : ViewModel() {
 
     /**
@@ -809,6 +817,7 @@ class ChatViewModel internal constructor(
     private val streamingRevealBuffer = StreamingRevealBuffer()
     /** Replay matcher for the attached stream; a normal stream's matcher never touches content. */
     private var streamingReplayDeduper = StreamingReplayDeduper(isReplayConnection = false)
+    private var streamingPulseThrottle = StreamingPulseThrottle()
     private var streamRecoveryJob: Job? = null
     private var streamRecoveryAttempt = 0
     private var streamLivenessJob: Job? = null
@@ -6079,6 +6088,10 @@ class ChatViewModel internal constructor(
         // Only a reconnect replays content it already sent; a normal stream appends verbatim
         // (iOS ebb376bf). `after_seq == 0` means the host re-sends from the start of the run.
         streamingReplayDeduper = StreamingReplayDeduper(isReplayConnection = replayAfterSeq != null)
+        // A fresh connection re-arms the pulse so a reply's first live token always ticks, even
+        // when the previous reply pulsed less than an interval ago. A replay continues the same
+        // reply, so its window carries over (iOS `streamCoordinatorDidStartConnection`).
+        if (replayAfterSeq == null) streamingPulseThrottle.reset()
         startStreamLivenessMonitoring(streamId, isReplayConnection = replayAfterSeq != null)
         streamJob = viewModelScope.launch {
             repository.stream(streamId, replayAfterSeq)
@@ -6122,6 +6135,14 @@ class ChatViewModel internal constructor(
                             markStreamProgress()
                             assistantText += tokenText
                             enqueueStreamingAssistantText(streamId, tokenText)
+                            // Replayed text is catch-up, not new work: reattaching to a running
+                            // stream must not pulse for tokens that already happened.
+                            if (
+                                !streamingReplayDeduper.isReplayConnection &&
+                                streamingPulseThrottle.shouldPulse(nowMillis())
+                            ) {
+                                _state.update { it.copy(streamingPulseTrigger = it.streamingPulseTrigger + 1) }
+                            }
                         }
                     }
                     is SseEvent.InterimAssistant -> {

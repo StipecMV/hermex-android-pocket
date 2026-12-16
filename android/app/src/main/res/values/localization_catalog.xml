@@ -3866,6 +3866,8 @@
     <string name="l10n_bfa710ae1583142c" formatted="false">"Pending prompts: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Pick the Hermes host that should take %@’s chats."</string>
     <string name="l10n_1116570f37c7a356" formatted="false">"Replies from your Hermes bots."</string>
+    <string name="l10n_cfc6b8268c4ecc29" formatted="false">"Require Biometrics"</string>
+    <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Require Screen Lock"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Reset secure data"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Response"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Restore"</string>
