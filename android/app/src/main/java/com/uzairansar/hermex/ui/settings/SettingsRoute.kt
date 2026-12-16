@@ -1973,6 +1973,7 @@ private fun SettingsDialogs(
             onDismiss = viewModel::dismissAddServer,
             onSubmit = { viewModel.submitAddServer(browserPresenter) },
             onReplace = { viewModel.confirmReplaceAddServer(browserPresenter) },
+            onUseSavedSignIn = viewModel::useAddServerSavedSignIn,
         )
     }
 
@@ -2535,6 +2536,7 @@ private fun AddServerDialog(
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
     onReplace: () -> Unit,
+    onUseSavedSignIn: (com.uzairansar.hermex.data.connection.SavedHermesSignIn) -> Unit,
 ) {
     // Connection Options is a page of its own inside the sheet, as it is in iOS's
     // NavigationStack (#162): the address and its sign-in stay on the first one.
@@ -2590,6 +2592,7 @@ private fun AddServerDialog(
                         onSignInMethodChange = onSignInMethodChange,
                         onOpenConnectionOptions = { showsConnectionOptions = true },
                         onReplaceClick = { isConfirmingReplace = true },
+                        onUseSavedSignIn = onUseSavedSignIn,
                     )
                 }
             }
@@ -2666,6 +2669,7 @@ private fun AddServerConnectionPage(
     onSignInMethodChange: (SignInMethod) -> Unit,
     onOpenConnectionOptions: () -> Unit,
     onReplaceClick: () -> Unit,
+    onUseSavedSignIn: (com.uzairansar.hermex.data.connection.SavedHermesSignIn) -> Unit,
 ) {
     OutlinedTextField(
         value = state.addServerUrl,
@@ -2722,6 +2726,38 @@ private fun AddServerConnectionPage(
         )
     }
     if (state.addServerDetection.showsUsername) {
+        if (state.addServerReusedSignIn != null) {
+            Text(
+                localizedStringFormat(
+                    "Filled in from %@’s Hermes connection.",
+                    state.addServerReusedSignIn.serverName,
+                ),
+                modifier = Modifier.testTag("add_server_reused_signin"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        } else if (state.addServerSavedSignIns.isNotEmpty()) {
+            state.addServerSavedSignIns.forEach { saved ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !state.isAddingServer) { onUseSavedSignIn(saved) }
+                        .padding(vertical = 4.dp)
+                        .testTag("add_server_saved_signin"),
+                ) {
+                    Text(
+                        localizedStringFormat("Use the sign-in saved on %@", saved.serverName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        localizedString("Fills in the username, password and headers."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+        }
         OutlinedTextField(
             value = state.addServerUsername,
             onValueChange = onUsernameChange,

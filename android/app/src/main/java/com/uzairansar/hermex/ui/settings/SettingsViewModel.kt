@@ -26,6 +26,8 @@ import com.uzairansar.hermex.core.auth.BrowserSignInPresenter
 import com.uzairansar.hermex.core.model.SignInMethod
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
+import com.uzairansar.hermex.data.connection.SavedHermesSignIn
+import com.uzairansar.hermex.data.connection.SavedSignInPolicy
 import com.uzairansar.hermex.data.repository.AddServerResult
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.preferences.modelIdentifier
@@ -162,6 +164,10 @@ data class SettingsUiState(
      * [SettingsViewModel.confirmReplaceAddServer] can replace (iOS `offersWebuiReplace`, #1027).
      */
     val addServerOffersWebuiReplace: Boolean = false,
+    /** The Hermes sign-ins webui servers keep at a detected dashboard's address (#364). */
+    val addServerSavedSignIns: List<SavedHermesSignIn> = emptyList(),
+    /** The saved sign-in the Add Server fields were filled from; its copies leave on address edits. */
+    val addServerReusedSignIn: SavedHermesSignIn? = null,
     val clearCacheServer: ServerAccount? = null,
     val forgetServer: ServerAccount? = null,
     val isForgettingServer: Boolean = false,
@@ -1100,6 +1106,8 @@ class SettingsViewModel(
                 addServerDetection = AddServerDetection(),
                 addServerError = null,
                 addServerOffersWebuiReplace = false,
+                addServerSavedSignIns = emptyList(),
+                addServerReusedSignIn = null,
                 notice = null,
                 error = null,
             )
@@ -1124,6 +1132,8 @@ class SettingsViewModel(
                 addServerDetection = AddServerDetection(),
                 addServerError = null,
                 addServerOffersWebuiReplace = false,
+                addServerSavedSignIns = emptyList(),
+                addServerReusedSignIn = null,
             )
         }
     }
@@ -1138,11 +1148,48 @@ class SettingsViewModel(
         _state.update { current ->
             val detection = AddServerProbe.afterEdit(current.addServerDetection, bounded)
             val forgotProbe = detection != current.addServerDetection
+            val reused = current.addServerReusedSignIn
+            val keepReused = reused != null && SavedSignInPolicy.addressStillMatches(bounded, reused)
+            val dropReused = reused != null && !keepReused
             current.copy(
                 addServerUrl = bounded,
                 addServerDetection = detection,
-                addServerPassword = if (forgotProbe) "" else current.addServerPassword,
+                addServerUsername = if (dropReused && current.addServerUsername == reused.connection.username) {
+                    ""
+                } else {
+                    current.addServerUsername
+                },
+                addServerPassword = if (forgotProbe || (dropReused && current.addServerPassword == reused.connection.password)) {
+                    ""
+                } else {
+                    current.addServerPassword
+                },
+                addServerHeadersText = if (dropReused && current.addServerHeadersText == SavedSignInPolicy.headersText(reused.connection)) {
+                    ""
+                } else {
+                    current.addServerHeadersText
+                },
                 addServerNeedsPassword = if (forgotProbe) false else current.addServerNeedsPassword,
+                addServerError = null,
+                addServerOffersWebuiReplace = false,
+                addServerSavedSignIns = if (forgotProbe || dropReused) emptyList() else current.addServerSavedSignIns,
+                addServerReusedSignIn = if (keepReused) reused else null,
+            )
+        }
+    }
+
+    /**
+     * Copies a saved webui server's Hermes sign-in into the Add Server fields (iOS
+     * `OnboardingViewModel.useSavedSignIn`, #364): username, password and headers.
+     */
+    fun useAddServerSavedSignIn(signIn: SavedHermesSignIn) {
+        if (_state.value.isAddingServer) return
+        _state.update {
+            it.copy(
+                addServerUsername = signIn.connection.username,
+                addServerPassword = signIn.connection.password,
+                addServerHeadersText = SavedSignInPolicy.headersText(signIn.connection),
+                addServerReusedSignIn = signIn,
                 addServerError = null,
                 addServerOffersWebuiReplace = false,
             )
@@ -1328,6 +1375,11 @@ class SettingsViewModel(
                 .onSuccess { outcome ->
                     when (outcome) {
                         is AddServerOutcome.Detected -> {
+                            val savedSignIns = if (SignInMethod.Password in outcome.detection.signInMethods) {
+                                authRepository.savedHermesSignInsAt(snapshot.addServerUrl)
+                            } else {
+                                emptyList()
+                            }
                             _state.update {
                                 it.copy(
                                     isAddingServer = false,
@@ -1335,6 +1387,8 @@ class SettingsViewModel(
                                     addServerNeedsPassword = false,
                                     addServerError = null,
                                     addServerOffersWebuiReplace = false,
+                                    addServerSavedSignIns = savedSignIns,
+                                    addServerReusedSignIn = null,
                                     notice = null,
                                 )
                             }
@@ -1401,6 +1455,8 @@ class SettingsViewModel(
                                     addServerDetection = AddServerDetection(),
                                     addServerError = null,
                                     addServerOffersWebuiReplace = false,
+                                    addServerSavedSignIns = emptyList(),
+                                    addServerReusedSignIn = null,
                                     notice = "Server added: ${savedAccount.displayName}.",
                                     error = null,
                                 )

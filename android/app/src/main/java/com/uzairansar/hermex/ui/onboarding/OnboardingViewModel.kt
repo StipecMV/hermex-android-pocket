@@ -10,6 +10,8 @@ import com.uzairansar.hermex.core.model.SignInMethod
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.parseCustomHeaderLines
 import com.uzairansar.hermex.core.runSuspendCatching
+import com.uzairansar.hermex.data.connection.SavedHermesSignIn
+import com.uzairansar.hermex.data.connection.SavedSignInPolicy
 import com.uzairansar.hermex.data.repository.AddServerResult
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
@@ -44,6 +46,10 @@ data class OnboardingUiState(
      * #1027).
      */
     val offersWebuiReplace: Boolean = false,
+    /** The Hermes sign-ins webui servers keep at the detected dashboard's address (#364). */
+    val savedSignIns: List<SavedHermesSignIn> = emptyList(),
+    /** The saved sign-in the fields were filled from; its copies leave when the address moves. */
+    val reusedSignIn: SavedHermesSignIn? = null,
 ) {
     /** A dashboard asks for its username and password; a webui keeps the password-only form (#434). */
     val showsUsername: Boolean get() = detection.showsUsername
@@ -116,15 +122,25 @@ class OnboardingViewModel(
         // for one host never goes out to another.
         val detection = AddServerProbe.afterEdit(it.detection, boundedValue)
         val forgotProbe = detection != it.detection
+        val reused = it.reusedSignIn
+        val keepReused = reused != null && SavedSignInPolicy.addressStillMatches(boundedValue, reused)
+        val dropReused = reused != null && !keepReused
         it.copy(
             serverUrl = boundedValue,
             detection = detection,
-            username = if (forgotProbe) "" else it.username,
-            password = if (forgotProbe) "" else it.password,
+            username = if (forgotProbe || (dropReused && it.username == reused.connection.username)) "" else it.username,
+            password = if (forgotProbe || (dropReused && it.password == reused.connection.password)) "" else it.password,
+            customHeadersText = if (dropReused && it.customHeadersText == SavedSignInPolicy.headersText(reused.connection)) {
+                ""
+            } else {
+                it.customHeadersText
+            },
             message = null,
             messageIsError = false,
             isPasswordRequired = true,
             offersWebuiReplace = if (forgotProbe) false else it.offersWebuiReplace,
+            savedSignIns = if (forgotProbe) emptyList() else it.savedSignIns,
+            reusedSignIn = if (keepReused) reused else null,
         )
     }
 
@@ -147,6 +163,25 @@ class OnboardingViewModel(
             current
         } else {
             current.copy(detection = updated, message = null, messageIsError = false)
+        }
+    }
+
+    /**
+     * Copies a saved webui server's Hermes sign-in into the dashboard fields (iOS
+     * `OnboardingViewModel.useSavedSignIn`, #364): username, password and headers. Connect
+     * still signs in once; the new server gets its own record.
+     */
+    fun useSavedSignIn(signIn: SavedHermesSignIn) {
+        if (_state.value.isBusy) return
+        _state.update {
+            it.copy(
+                username = signIn.connection.username,
+                password = signIn.connection.password,
+                customHeadersText = SavedSignInPolicy.headersText(signIn.connection),
+                reusedSignIn = signIn,
+                message = null,
+                messageIsError = false,
+            )
         }
     }
 
@@ -311,6 +346,11 @@ class OnboardingViewModel(
     private fun reportDashboard(host: DetectedHost, address: String) {
         val detection = AddServerProbe.detected(host, address)
         val openWarning = detection.openDashboardWarning
+        val savedSignIns = if (SignInMethod.Password in host.signInMethods) {
+            authRepository.savedHermesSignInsAt(address)
+        } else {
+            emptyList()
+        }
         _state.update {
             it.copy(
                 isBusy = false,
@@ -319,6 +359,8 @@ class OnboardingViewModel(
                 message = openWarning ?: detection.unsupportedCopy
                     ?: if (detection.signInMethod == SignInMethod.Password) "Connection ok. Password required." else null,
                 messageIsError = openWarning != null || detection.isUnsupported,
+                savedSignIns = savedSignIns,
+                reusedSignIn = null,
             )
         }
     }

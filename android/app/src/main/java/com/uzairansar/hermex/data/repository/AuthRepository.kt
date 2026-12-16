@@ -20,8 +20,15 @@ import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.core.network.ServerCredential
 import com.uzairansar.hermex.core.network.isPrivateNetworkHost
 import com.uzairansar.hermex.core.network.requireAllowedServerTransport
+import com.uzairansar.hermex.core.network.sanitized
+import com.uzairansar.hermex.data.connection.BotConnection
+import com.uzairansar.hermex.data.connection.BotConnectionAddress
+import com.uzairansar.hermex.data.connection.SavedHermesSignIn
+import com.uzairansar.hermex.data.connection.SavedHermesSignIns
+import com.uzairansar.hermex.data.secure.BotConnectionStore
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.data.secure.ServerRegistry
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -70,6 +77,7 @@ data class DetectedHost(
 
 class AuthRepository(
     private val registry: ServerRegistry,
+    val botConnectionStore: BotConnectionStore = BotConnectionStore(registry.secretStore),
     private val clientFactory: (okhttp3.HttpUrl) -> HermesApiClient,
     private val probeClientFactory: (okhttp3.HttpUrl, List<CustomHeader>) -> HermesApiClient = { url, _ -> clientFactory(url) },
     private val cookieJar: PersistentCookieJar,
@@ -229,6 +237,17 @@ class AuthRepository(
                 }
                 accountSelectionGeneration.incrementAndGet()
                 val account = withSecureStorage {
+                    botConnectionStore.save(
+                        dashboardConnection(
+                            url = url,
+                            host = host,
+                            displayName = displayName,
+                            username = username,
+                            password = password,
+                            customHeaders = customHeaders,
+                        ),
+                        server = url,
+                    )
                     registry.activate(
                         url = url,
                         displayName = displayName,
@@ -310,6 +329,18 @@ class AuthRepository(
                 accountSelectionGeneration.incrementAndGet()
                 val account = withSecureStorage {
                     registry.remove(serverId)
+                    botConnectionStore.remove(url)
+                    botConnectionStore.save(
+                        dashboardConnection(
+                            url = url,
+                            host = host,
+                            displayName = saved.displayName,
+                            username = username,
+                            password = password,
+                            customHeaders = customHeaders,
+                        ),
+                        server = url,
+                    )
                     registry.activate(
                         url = url,
                         displayName = saved.displayName,
@@ -557,6 +588,95 @@ class AuthRepository(
         }
     }
 
+    /**
+     * The sign-ins configured webui servers keep for exactly [address] (iOS
+     * `AuthManager.savedHermesSignIns(at:)`, `AuthManager.swift:425-444`), matched by parsed
+     * address equality and never by `install_id`.
+     */
+    fun savedHermesSignInsAt(address: okhttp3.HttpUrl): List<SavedHermesSignIn> =
+        SavedHermesSignIns.at(address, registry.snapshot.value.servers, botConnectionStore)
+
+    fun savedHermesSignInsAt(addressText: String): List<SavedHermesSignIn> =
+        SavedHermesSignIns.at(addressText, registry.snapshot.value.servers, botConnectionStore)
+
+    /**
+     * Verifies a dashboard sign-in the connection form enters and returns the record its store
+     * commits, without registering a server: the form keeps a side connection on a webui server
+     * (iOS `BotConnectionSetup.connect` → `wire.connect()` → `BotConnectionStore.save`). Refuses
+     * a host whose live `install_id` contradicts the saved record's before the password goes out
+     * (trust on first use: either side missing connects as before). The new record gets its own
+     * UUID unless the same install or the same account is kept; a replacement never reuses the
+     * old host's identity.
+     */
+    suspend fun verifyBotConnection(
+        serverUrlString: String,
+        addressText: String,
+        username: String,
+        password: String,
+        name: String = "",
+        customHeaders: List<CustomHeader> = emptyList(),
+        replacingHost: Boolean = false,
+    ): BotConnection {
+        val url = BotConnection.address(addressText)
+        val generation = advanceAuthGeneration(url)
+        return withAuthMutation(url) {
+            ensureCurrentAuthGeneration(url, generation)
+            val client = probeClientFactory(url, customHeaders)
+            val host = detectDashboardHost(client, SignInMethod.Password)
+            val trimmedUsername = username.trim()
+            if (trimmedUsername.isEmpty() || password.isEmpty()) {
+                throw IllegalArgumentException("Enter the server password.")
+            }
+            signInDashboard(client, url, generation, trimmedUsername, password)
+            val old = runCatching { botConnectionStore.load(serverUrlString) }.getOrNull()
+            val sameAddress = old != null &&
+                runCatching { BotConnectionAddress.sameAddress(old.address, BotConnectionAddress.absoluteString(url)) }
+                    .getOrDefault(false)
+            if (!replacingHost && sameAddress && old?.installID != null && host.installId != null &&
+                old.installID != host.installId
+            ) {
+                throw IllegalStateException(
+                    "The Hermes host at this address reports a different identity than the one you connected to. " +
+                        "Check the address in the Hermes connection.",
+                )
+            }
+            val sameInstall = host.installId != null && host.installId == old?.installID
+            val sameAccount = sameAddress && old?.username == trimmedUsername
+            val kept = if (replacingHost) null else if (sameInstall || sameAccount) old else null
+            val label = name.trim().ifEmpty { kept?.name?.takeIf { it.isNotBlank() } ?: url.host.ifEmpty { "Hermes" } }
+            val headers = customHeaders.sanitized().takeIf { it.isNotEmpty() }
+            BotConnection(
+                id = kept?.id ?: UUID.randomUUID().toString(),
+                name = label,
+                address = BotConnectionAddress.absoluteString(url),
+                username = trimmedUsername,
+                password = password,
+                hermesVersion = host.version,
+                installID = host.installId ?: kept?.installID,
+                headers = headers,
+                oauth = null,
+            )
+        }
+    }
+
+    private fun dashboardConnection(
+        url: okhttp3.HttpUrl,
+        host: DetectedHost,
+        displayName: String?,
+        username: String,
+        password: String,
+        customHeaders: List<CustomHeader>,
+    ): BotConnection = BotConnection(
+        id = UUID.randomUUID().toString(),
+        name = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: url.host.ifEmpty { "Hermes" },
+        address = BotConnectionAddress.absoluteString(url),
+        username = username.trim(),
+        password = password,
+        hermesVersion = host.version,
+        installID = host.installId,
+        headers = customHeaders.sanitized().takeIf { it.isNotEmpty() },
+    )
+
     suspend fun activate(id: String) {
         val selectionGeneration = accountSelectionGeneration.incrementAndGet()
         registry.snapshot.value.servers.firstOrNull { it.id == id }
@@ -697,6 +817,7 @@ class AuthRepository(
         if (url == null) {
             _state.value = withSecureStorage {
                 registry.remove(id)
+                account?.urlString?.let { server -> runCatching { botConnectionStore.remove(server) } }
                 restoreState()
             }
             account?.urlString?.let(onServerForgotten)
@@ -707,6 +828,7 @@ class AuthRepository(
                 // Keep the configured account and its session intact if durable cache cleanup fails.
                 clearCachedServer(url.toString())
                 advanceAuthGeneration(url)
+                runCatching { botConnectionStore.remove(url) }
                 cookieJar.whileClearing(url) { cookieMutation ->
                     registry.remove(id, cookieMutation)
                 }
