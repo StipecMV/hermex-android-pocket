@@ -60,6 +60,7 @@ import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
+import com.uzairansar.hermex.push.PushActivityRegistrar
 import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
@@ -178,6 +179,15 @@ class AppContainer(private val application: Application) {
     private val pushRegistrar: PushDeviceRegistrar by lazy {
         PushDeviceRegistrar.create(secretStore, okHttpClient)
     }
+
+    /**
+     * The relay activity-token leg behind the foreground-service card (#383). It is the
+     * one [PushActivityRegistrar] the device registrar refreshes on a token rotation and
+     * forgets on a teardown, so the card's route is shared with the same lock and the
+     * same pairing document. Null when this build cannot open its secure storage.
+     */
+    val pushActivities: PushActivityRegistrar?
+        get() = runCatching { pushRegistrar.activities }.getOrNull()
 
     private val database = HermexDatabase.create(application)
     private val cacheOwnership = ServerCacheOwnership()

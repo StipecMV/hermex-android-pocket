@@ -66,6 +66,16 @@ data class PushPairing(
     fun sharesInstallWith(other: PushPairing): Boolean =
         installKey == other.installKey && relayUrl == other.relayUrl
 
+    /**
+     * Whether this pairing still names the same registration: relay, install, preview key
+     * and the registered device token all equal (iOS `PushPairing.hasSameRegistration(as:)`).
+     * A token rotation or a re-pair changes it, which is what makes an activity route
+     * stale after either.
+     */
+    fun hasSameRegistration(other: PushPairing): Boolean =
+        relayUrl == other.relayUrl && installKey == other.installKey &&
+            previewKey == other.previewKey && registeredToken == other.registeredToken
+
     fun toJson(): JsonObject = buildJsonObject {
         put("relay_url", relayUrl)
         put("install_key", installKey)

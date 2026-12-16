@@ -5,14 +5,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * The two device routes the relay exposes, and the one body it accepts (iOS
- * `PushRelayClient.devicesURL` / `DeviceRegistration`; the shapes are the relay's own
- * contract, documented in `docs/porting/push-pairing-host-api.md`).
+ * The relay routes the client speaks, and the bodies it accepts (iOS
+ * `PushRelayClient.devicesURL` / `activityURL` / `DeviceRegistration`; the shapes are the
+ * relay's own contract, documented in `docs/porting/push-pairing-host-api.md`).
  *
  * Nothing here is a client: the transport slice decides the call. URLs are built from a
- * normalised [PushRelayAddress] and never carry anything but the install key and the device
- * token — no query, no credentials, no fragment. The install key is a bearer capability in
- * the *path*, so no URL built here may be logged.
+ * normalised [PushRelayAddress] and never carry anything but the install key, the device
+ * token and the session — no query, no credentials, no fragment. The install key is a
+ * bearer capability in the *path*, so no URL built here may be logged.
  */
 object PushRelayDeviceApi {
     /**
@@ -59,6 +59,30 @@ object PushRelayDeviceApi {
         val devices = devicesUrl(relayUrl, installKey) ?: return null
         if (deviceToken.isBlank()) return null
         return "$devices/${encodeSegment(deviceToken)}"
+    }
+
+    /**
+     * `PUT` to register one card's activity token for [sessionID], `DELETE` to retire it
+     * (iOS `PushRelayClient.activityURL`). The session is one opaque path segment, so any
+     * slash or percent sign is encoded rather than splitting the path.
+     */
+    fun activityUrl(
+        relayUrl: String,
+        installKey: String,
+        deviceToken: String,
+        sessionID: String,
+    ): String? {
+        val device = deviceUrl(relayUrl, installKey, deviceToken) ?: return null
+        if (sessionID.isBlank()) return null
+        return "$device/activities/${encodeSegment(sessionID)}"
+    }
+
+    /**
+     * The activity route's only body (iOS `PushRelayClient.registerActivity`):
+     * `{"activity_token": "…"}`. Nothing else is sent.
+     */
+    fun activityBody(token: String): JsonObject = buildJsonObject {
+        put("activity_token", token)
     }
 
     /**

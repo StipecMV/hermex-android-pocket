@@ -557,4 +557,75 @@ class PushDeviceRegistrarTest {
         assertEquals(PushPreferencesOutcome.PairingChanged, outcome)
         assertTrue(rig.relay.calls.isEmpty())
     }
+
+    // --- #383: the relay activity-token leg behind the foreground-service card ---------
+
+    @Test
+    fun aDeviceRefreshRepublishesTheCardsActivityRoute() = runBlocking {
+        val rig = rig()
+        rig.registrar.register("server", pairing(), "tok-1")
+        rig.registrar.activities.registerCard("card", "server", "session-1")
+        assertEquals(
+            "the card registers the pairing's FCM token as its activity token",
+            listOf(FakeRelay.ActivityCall("put", installKey, "tok-1", "session-1", "tok-1")),
+            rig.relay.activityCalls,
+        )
+
+        rig.registrar.refresh("tok-2")
+
+        assertEquals(
+            "a device refresh deletes the old route and republishes under the new token",
+            listOf("put" to "tok-1", "delete" to "tok-1", "put" to "tok-2"),
+            rig.relay.activityCalls.map { it.action to it.deviceToken },
+        )
+        assertEquals("tok-2", rig.relay.activityCalls.last().token)
+        assertTrue(rig.registrar.activities.isRegistered("card"))
+    }
+
+    @Test
+    fun revokingAServerDeletesItsCardsActivityRoute() = runBlocking {
+        val rig = rig()
+        rig.registrar.register("server", pairing(), "tok-1")
+        rig.registrar.activities.registerCard("card", "server", "session-1")
+        rig.relay.activityCalls.clear()
+
+        val outcome = rig.registrar.revoke("server")
+
+        assertEquals(PushRevocationOutcome.Revoked, outcome)
+        assertEquals(
+            listOf(FakeRelay.ActivityCall("delete", installKey, "tok-1", "session-1")),
+            rig.relay.activityCalls,
+        )
+        assertFalse(rig.registrar.activities.isRegistered("card"))
+    }
+
+    @Test
+    fun forgettingAServerDeletesItsCardsActivityRoute() = runBlocking {
+        val rig = rig()
+        rig.registrar.register("server", pairing(), "tok-1")
+        rig.registrar.activities.registerCard("card", "server", "session-1")
+        rig.relay.activityCalls.clear()
+
+        rig.registrar.forget("server")
+
+        assertEquals(
+            listOf(FakeRelay.ActivityCall("delete", installKey, "tok-1", "session-1")),
+            rig.relay.activityCalls,
+        )
+        assertFalse(rig.registrar.activities.isRegistered("card"))
+    }
+
+    @Test
+    fun aPreferenceChangeDoesNotRetireALiveCardRoute() = runBlocking {
+        val rig = rig()
+        rig.store.save("server", pairedPairing())
+        rig.registrar.activities.registerCard("card", "server", "session-1")
+        rig.relay.activityCalls.clear()
+
+        val outcome = rig.registrar.updatePreferences("server", PushPreferences(previews = false))
+
+        assertEquals(PushPreferencesOutcome.Saved, outcome)
+        assertTrue("preferences do not move the card's route", rig.relay.activityCalls.isEmpty())
+        assertTrue(rig.registrar.activities.isRegistered("card"))
+    }
 }

@@ -42,6 +42,30 @@ interface PushRelayRegistering {
 }
 
 /**
+ * Registering and retiring the card's activity token at one install's relay (iOS
+ * `PushActivityRelaying`, `Push/PushRelayClient.swift:11-14`).
+ *
+ * A seam like [PushRelayRegistering]: [PushActivityRegistrar] takes it so the serialized
+ * PUT/DELETE ordering is asserted against a host that records calls, without a socket.
+ */
+interface PushActivityRelaying {
+    /** `PUT {relay}/installs/{install_key}/devices/{token}/activities/{session}`. */
+    suspend fun registerActivity(
+        token: String,
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall
+
+    /** `DELETE` on the same route. Idempotent: a token the relay already dropped is a 200. */
+    suspend fun deleteActivity(
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall
+}
+
+/**
  * What the relay said about Settings' test notification (iOS `PushRelayTestOutcome`).
  * Any 200 is delivered: Apple accepted every banner, or the relay had already sent this
  * event.
@@ -101,7 +125,7 @@ sealed interface PushRelayCall {
  * failure carries more than a number. The test notification's refusal is the one answer whose
  * `result` word is read, as iOS does — it is a code, never key material or a URL.
  */
-class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering {
+class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering, PushActivityRelaying {
     private val client: OkHttpClient = client.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -128,6 +152,43 @@ class OkHttpPushRelayClient(client: OkHttpClient) : PushRelayRegistering {
 
     override suspend fun deleteDevice(token: String, pairing: PushPairing): PushRelayCall {
         val url = PushRelayDeviceApi.deviceUrl(pairing.relayUrl, pairing.installKey, token)
+            ?: return PushRelayCall.UnusableRequest
+        val request = Request.Builder().url(url).delete().build()
+        return send(request)
+    }
+
+    /**
+     * Registers one card's activity token for [sessionID] (iOS
+     * `PushRelayClient.registerActivity`, `Push/PushRelayClient.swift:78-84`): a `PUT` to
+     * `…/devices/{deviceToken}/activities/{session}` with the strict
+     * `{"activity_token": "…"}` body. A blank token or a session that cannot be a path
+     * segment is refused before anything is sent — the relay would answer 400.
+     */
+    override suspend fun registerActivity(
+        token: String,
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall {
+        val url = PushRelayDeviceApi.activityUrl(pairing.relayUrl, pairing.installKey, deviceToken, sessionID)
+            ?: return PushRelayCall.UnusableRequest
+        if (token.isBlank()) return PushRelayCall.UnusableRequest
+        val body = PushRelayDeviceApi.activityBody(token)
+        val request = Request.Builder()
+            .url(url)
+            .put(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+            .build()
+        return send(request)
+    }
+
+    /** Retires the card's activity route (iOS `PushRelayClient.deleteActivity`, lines 86-90). */
+    override suspend fun deleteActivity(
+        sessionID: String,
+        deviceToken: String,
+        pairing: PushPairing,
+    ): PushRelayCall {
+        val url = PushRelayDeviceApi.activityUrl(pairing.relayUrl, pairing.installKey, deviceToken, sessionID)
             ?: return PushRelayCall.UnusableRequest
         val request = Request.Builder().url(url).delete().build()
         return send(request)
