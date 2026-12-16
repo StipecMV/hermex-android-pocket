@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -143,6 +144,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.uzairansar.hermex.ui.workspace.WorkspaceFilePreviewPolicy
 import androidx.compose.ui.unit.Dp
@@ -446,7 +448,11 @@ fun ChatRoute(
         systemLayoutDirection
     }
     val hasSendableContent =
-        ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size)
+        ComposerSendAvailabilityPolicy.hasSendableContent(
+            state.draft,
+            state.pendingAttachments.size,
+            state.quotes.size,
+        )
     val sendButtonEnabled = if (state.isStreaming) {
         true
     } else {
@@ -1380,6 +1386,7 @@ fun ChatRoute(
                                     onCopy = { copyText(actionContext?.copyText ?: visibleText) },
                                     onListen = { listenText(actionContext, visibleText) },
                                     onSelectText = { selectedTextContext = it },
+                                    onAskHermex = viewModel::addSelectedPassage,
                                     onEdit = {
                                         editMessageDraft = it.copyText
                                         if (transcriptMessagesAfter(it) > 0) {
@@ -1664,6 +1671,7 @@ fun ChatRoute(
                             },
                             onCancelVoice = { viewModel.cancelVoiceNote(recorder) },
                             onRemoveAttachment = viewModel::removeAttachment,
+                            onRemoveQuote = viewModel::removeQuote,
                             loadAttachmentImage = viewModel::attachmentImageData,
                             loadAttachmentFile = viewModel::attachmentTextFile,
                         )
@@ -1748,6 +1756,10 @@ fun ChatRoute(
     selectedTextContext?.let { context ->
         SelectableMessageTextSheet(
             text = context.copyText,
+            onAskHermex = { passage ->
+                viewModel.addSelectedPassage(passage)
+                selectedTextContext = null
+            },
             onDismiss = { selectedTextContext = null },
         )
     }
@@ -3016,10 +3028,12 @@ private fun ComposerSurface(
     onStopVoiceNote: () -> Unit,
     onCancelVoice: () -> Unit,
     onRemoveAttachment: (UploadResponse) -> Unit,
+    onRemoveQuote: (String) -> Unit,
     loadAttachmentImage: suspend (String) -> ByteArray?,
     loadAttachmentFile: suspend (String) -> FileResponse?,
 ) {
     var previewAttachment by remember { mutableStateOf<UploadResponse?>(null) }
+    var selectedQuote by remember { mutableStateOf<ComposerQuote?>(null) }
     // A plain-text Send while the chat shows its offline cache waits for the reconnect (#1407),
     // so it stays enabled; the waiting send itself holds every other Send.
     val offersWaitingSend = ChatWaitingSendPolicy.offersWaitingSend(
@@ -3028,7 +3042,11 @@ private fun ComposerSurface(
         hasAttachments = state.pendingAttachments.isNotEmpty(),
         hasWaitingSend = state.waitingSend != null,
     )
-    val canSend = ComposerSendAvailabilityPolicy.hasSendableContent(state.draft, state.pendingAttachments.size) &&
+    val canSend = ComposerSendAvailabilityPolicy.hasSendableContent(
+        state.draft,
+        state.pendingAttachments.size,
+        state.quotes.size,
+    ) &&
         (!state.isViewingCachedData || (offersWaitingSend && state.draft.isNotBlank() && state.pendingAttachments.isEmpty())) &&
         !state.isRunningSessionAction &&
         !state.isRollingBack &&
@@ -3061,7 +3079,7 @@ private fun ComposerSurface(
         isHostSessionCanonical = state.isHostSessionCanonical,
     )
     val sendChoices = ChatSendChoicePolicy.choices(
-        hasText = state.draft.isNotBlank(),
+        hasText = state.draft.isNotBlank() || state.quotes.isNotEmpty(),
         hasStagedAttachments = state.pendingAttachments.isNotEmpty(),
         stagedFilesDropSteer = stagedFilesDropSteer,
     )
@@ -3229,6 +3247,15 @@ private fun ComposerSurface(
                     loadAttachmentImage = loadAttachmentImage,
                 )
             }
+            if (state.quotes.isNotEmpty()) {
+                ComposerQuoteChipRow(
+                    quotes = state.quotes,
+                    onOpen = { selectedQuote = it },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 10.dp),
+                )
+            }
             BasicTextField(
                 value = composerField,
                 onValueChange = { value ->
@@ -3350,7 +3377,7 @@ private fun ComposerSurface(
                     modifier = Modifier.size(48.dp),
                 )
             }
-            if (state.isStreaming && state.draft.isNotBlank()) {
+            if (state.isStreaming && (state.draft.isNotBlank() || state.quotes.isNotEmpty())) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3389,6 +3416,124 @@ private fun ComposerSurface(
             loadAttachmentFile = loadAttachmentFile,
             onDismiss = { previewAttachment = null },
         )
+    }
+    selectedQuote?.let { quote ->
+        ComposerQuoteDetailSheet(
+            quote = quote,
+            onRemove = {
+                onRemoveQuote(quote.id)
+                selectedQuote = null
+            },
+            onDismiss = { selectedQuote = null },
+        )
+    }
+}
+
+/**
+ * The composer's explicitly quoted passages, ahead of the typed draft (iOS quote chips drawn
+ * before the editor text). Tapping one opens the Quoted passage sheet, where it can be removed.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ComposerQuoteChipRow(
+    quotes: List<ComposerQuote>,
+    onOpen: (ComposerQuote) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val quoteGlyph = "\u201C"
+    val quotedPassageLabel = localizedString("Quoted passage")
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        quotes.forEach { quote ->
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable { onOpen(quote) }
+                    .semantics { contentDescription = "$quotedPassageLabel: ${quote.text}" }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    quoteGlyph,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    quote.preview,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** The Quoted passage sheet: the full passage, Done, and Remove Quote (iOS `ComposerQuoteDetailView`). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComposerQuoteDetailSheet(
+    quote: ComposerQuote,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(localizedString("Done"))
+                }
+                Text(
+                    localizedString("Quoted passage"),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onRemove) {
+                    Text(localizedString("Remove Quote"), color = MaterialTheme.colorScheme.error)
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SelectionContainer {
+                Text(
+                    quote.text,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
     }
 }
 
@@ -4655,6 +4800,7 @@ private fun MessageRow(
     onCopy: () -> Unit,
     onListen: () -> Unit,
     onSelectText: (MessageActionContext) -> Unit,
+    onAskHermex: (String) -> Unit,
     onEdit: (MessageActionContext) -> Unit,
     onRegenerate: (MessageActionContext) -> Unit,
     onFork: (MessageActionContext) -> Unit,
@@ -4732,6 +4878,7 @@ private fun MessageRow(
             streamedTextAnimationEnabled = streamedTextAnimationEnabled,
             linkPreviewUrl = linkPreviewUrl,
             loadTranscriptMediaImage = loadTranscriptMediaImage,
+            onAskHermex = onAskHermex,
             onPreviewAttachment = { previewAttachment = it },
             onPreviewTranscriptMedia = { reference, replyMedia ->
                 if (reference.opensInImageLightbox) {
@@ -4904,6 +5051,7 @@ private fun StartNewProfileSessionDialog(
 private fun SelectableMessageTextSheet(
     text: String,
     onDismiss: () -> Unit,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     PickerSheet(
         title = "Select Text",
@@ -4911,17 +5059,15 @@ private fun SelectableMessageTextSheet(
         heightFraction = 0.86f,
     ) {
         val scrollState = rememberScrollState()
-        SelectionContainer {
-            Text(
-                text = text.ifBlank { " " },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(18.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-        }
+        QuotableText(
+            text = text.ifBlank { " " },
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(18.dp),
+            textSizeSp = 16f,
+            onAskHermex = onAskHermex,
+        )
     }
 }
 
@@ -5015,6 +5161,7 @@ private fun AssistantMessageRow(
     streamedTextAnimationEnabled: Boolean,
     linkPreviewUrl: HttpUrl?,
     loadTranscriptMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
+    onAskHermex: (String) -> Unit,
     onPreviewAttachment: (MessageAttachment) -> Unit,
     onPreviewTranscriptMedia: (TranscriptMediaReference, List<TranscriptMediaReference>) -> Unit,
     onShowActions: () -> Unit,
@@ -5067,6 +5214,7 @@ private fun AssistantMessageRow(
                     wrapsCodeBlockLines = wrapsCodeBlockLines,
                     isStreaming = isStreamingMessage,
                     streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+                    onAskHermex = onAskHermex,
                 )
             } else {
                 MarkdownText(
@@ -5074,6 +5222,7 @@ private fun AssistantMessageRow(
                     wrapsCodeBlockLines = wrapsCodeBlockLines,
                     isStreaming = isStreamingMessage,
                     streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+                    onAskHermex = onAskHermex,
                 )
             }
         } else if (attachments.isEmpty() && reasoningTexts.isEmpty() && tools.isEmpty()) {
@@ -5101,6 +5250,7 @@ private fun TranscriptMediaContentView(
     wrapsCodeBlockLines: Boolean,
     isStreaming: Boolean,
     streamedTextAnimationEnabled: Boolean,
+    onAskHermex: ((String) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         segments.forEach { segment ->
@@ -5112,6 +5262,7 @@ private fun TranscriptMediaContentView(
                             wrapsCodeBlockLines = wrapsCodeBlockLines,
                             isStreaming = isStreaming,
                             streamedTextAnimationEnabled = streamedTextAnimationEnabled,
+                            onAskHermex = onAskHermex,
                         )
                     }
                 }

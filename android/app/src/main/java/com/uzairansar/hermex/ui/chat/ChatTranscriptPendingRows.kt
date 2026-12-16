@@ -74,7 +74,8 @@ object ChatWaitingSendPolicy {
         hasWaitingSend: Boolean,
         draft: String,
         isSlashCommand: Boolean,
-    ): Boolean = draft.isNotBlank() && !isSlashCommand && offersWaitingSend(
+        hasQuotes: Boolean = false,
+    ): Boolean = !hasQuotes && draft.isNotBlank() && !isSlashCommand && offersWaitingSend(
         isViewingCachedData = isViewingCachedData,
         isStreaming = isStreaming,
         hasAttachments = hasAttachments,

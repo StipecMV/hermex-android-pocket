@@ -7,6 +7,6 @@ package com.uzairansar.hermex.ui.chat
  * staged without a caption could never be sent even though the server accepts it.
  */
 object ComposerSendAvailabilityPolicy {
-    fun hasSendableContent(draft: String, attachmentCount: Int): Boolean =
-        draft.isNotBlank() || attachmentCount > 0
+    fun hasSendableContent(draft: String, attachmentCount: Int, quoteCount: Int = 0): Boolean =
+        draft.isNotBlank() || attachmentCount > 0 || quoteCount > 0
 }
