@@ -5,6 +5,7 @@ import com.uzairansar.hermex.core.model.PendingApproval
 import com.uzairansar.hermex.core.model.PendingClarification
 import com.uzairansar.hermex.transport.HermesCalls
 import com.uzairansar.hermex.ui.bots.ApprovalScope
+import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.transport.HermesEvent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,6 +44,10 @@ data class HostPrompt(
     val toolName: String? = null,
     /** The tool's own folder, which takes precedence over the session's. */
     val workingDirectory: String? = null,
+    /** The sandbox folder or website a Hermes 1.0 approval names (#1911). */
+    val target: BotApprovalRequest.Target? = null,
+    /** The host's risk sentence for a sandbox target. */
+    val risk: String? = null,
 ) {
     /** The approval card's model, so the one Compose card renders host and webui prompts alike. */
     val pendingApproval: PendingApproval
@@ -59,16 +64,20 @@ data class HostPrompt(
      * host offered are described.
      */
     val scopeLine: ApprovalScope.Line?
-        get() = ApprovalScope.line(
-            keys = patternKeys,
-            description = body ?: title,
-            command = command,
-            toolName = toolName,
-            host = ApprovalScope.Host.Hermes(
-                offersSession = choices.contains("session"),
-                offersAlways = choices.contains("always"),
-            ),
-        )
+        get() = if (target != null) {
+            null
+        } else {
+            ApprovalScope.line(
+                keys = patternKeys,
+                description = body ?: title,
+                command = command,
+                toolName = toolName,
+                host = ApprovalScope.Host.Hermes(
+                    offersSession = choices.contains("session"),
+                    offersAlways = choices.contains("always"),
+                ),
+            )
+        }
 
     val pendingClarification: PendingClarification
         get() = PendingClarification(
@@ -107,6 +116,7 @@ object HostPrompts {
         val body = payload.text("body")
             ?: payload.text("description")
             ?: payload.text("question")
+        val target = if (kind == HostPromptKind.Approval) BotApprovalRequest.target(payload) else null
         return HostPrompt(
             promptId = id,
             kind = kind,
@@ -114,11 +124,15 @@ object HostPrompts {
             title = payload.text("title"),
             body = body,
             command = payload.text("command"),
-            choices = payload.list("choices"),
+            choices = payload.list("choices").let { offered ->
+                if (target == null) offered else offered.filter { it != "session" }
+            },
             pendingCount = (payload["pending_count"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
             patternKeys = payload.list("pattern_keys").ifEmpty { listOfNotNull(payload.text("pattern_key")) },
             toolName = payload.text("tool_name"),
             workingDirectory = payload.text("cwd"),
+            target = target,
+            risk = target?.let { payload.text("risk") },
         )
     }
 

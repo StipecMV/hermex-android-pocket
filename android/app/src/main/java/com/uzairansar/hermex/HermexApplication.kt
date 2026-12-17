@@ -61,10 +61,12 @@ import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketChangeFeed
 import com.uzairansar.hermex.data.transport.HermesSocketSessionRoster
+import com.uzairansar.hermex.data.transport.HermesSocketSessionActivity
 import com.uzairansar.hermex.data.transport.HermesSocketProjectLanes
 import com.uzairansar.hermex.data.repository.HermesChangeFeed
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
+import com.uzairansar.hermex.data.repository.HermesSessionActivity
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
@@ -570,6 +572,18 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketSessionRoster(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The session list's `session.active_list` read (#1874): which chats are working or waiting.
+     * Null on a host with no `/api/ws` gateway.
+     */
+    fun sessionActivity(baseUrl: HttpUrl): HermesSessionActivity? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketSessionActivity(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }

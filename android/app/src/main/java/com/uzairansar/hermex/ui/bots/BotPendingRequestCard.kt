@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -21,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -45,8 +48,8 @@ import com.uzairansar.hermex.ui.localization.localizedStringFormat
  * `a3bfd683`).
  *
  * Only the Desktop-task body has no input, because its answer is data the Desktop
- * renderer holds. Everything else — approvals, questions, sudo and secret prompts — is
- * answered from here. [isEnabled] false is a resolved, expired or in-flight request: the
+ * renderer holds. Everything else — approvals, questions, sudo, secret and vault prompts —
+ * is answered from here. [isEnabled] false is a resolved, expired or in-flight request: the
  * card stays readable and stops acting.
  */
 @Composable
@@ -65,6 +68,8 @@ fun BotPendingRequestCard(
     /** Sends a typed sudo password or secret. Empty is the host's skip. */
     onCredential: (String) -> Unit,
     onStop: () -> Unit,
+    /** The chat card asks before a sandbox target gets a permanent Allow; rooms don't. */
+    confirmTargetAlways: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -85,6 +90,7 @@ fun BotPendingRequestCard(
                     identity = identity,
                     isEnabled = isEnabled && !isAnswering,
                     onApprove = onApprove,
+                    confirmTargetAlways = confirmTargetAlways,
                 )
 
                 is BotPendingRequest.Question -> BotQuestionBody(
@@ -140,24 +146,36 @@ private fun BotApprovalBody(
     identity: String,
     isEnabled: Boolean,
     onApprove: (BotApprovalRequest.Choice) -> Unit,
+    confirmTargetAlways: Boolean,
 ) {
-    BotRequestHeader(localizedString("Approval required"), identity)
-    approval.consequence?.let { consequence ->
-        Text(localizedString(consequence), style = MaterialTheme.typography.bodyMedium)
-    }
-    approval.command?.let { command ->
-        // Horizontally scrollable, so a long command is readable in full before approval.
-        Text(
-            command,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .testTag("bot_request_command"),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+    var confirmingAlways by remember(approval.requestId) { mutableStateOf(false) }
+    val approvalTitle = approval.target?.let { target -> localizedString(target.title) }
+        ?: localizedString("Approval required")
+    BotRequestHeader(approvalTitle, identity)
+    if (approval.target != null) {
+        ApprovalTargetDetails(
+            target = approval.target,
+            risk = approval.risk,
+            offersOnce = approval.choices.contains(BotApprovalRequest.Choice.Once),
         )
+    } else {
+        approval.consequence?.let { consequence ->
+            Text(localizedString(consequence), style = MaterialTheme.typography.bodyMedium)
+        }
+        approval.command?.let { command ->
+            // Horizontally scrollable, so a long command is readable in full before approval.
+            Text(
+                command,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("bot_request_command"),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            )
+        }
     }
     // What Allow session and Always allow cover, absent when neither is offered (iOS
-    // `BotPendingRequestCard.swift:145-150`).
+    // `BotPendingRequestCard.swift:145-150`) and never for a sandbox target.
     approval.scopeLine?.let { scope ->
         Text(
             localizedStringFormat(scope.template, *scope.arguments.toTypedArray()),
@@ -165,6 +183,25 @@ private fun BotApprovalBody(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    if (confirmingAlways) {
+        val target = approval.target
+        if (target != null) {
+            AlertDialog(
+                onDismissRequest = { confirmingAlways = false },
+                title = { Text(localizedString(target.alwaysTitle)) },
+                text = { Text(localizedString(BotApprovalRequest.Target.ALWAYS_CONSEQUENCE)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmingAlways = false
+                        onApprove(BotApprovalRequest.Choice.Always)
+                    }) { Text(localizedString("Always allow")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmingAlways = false }) { Text(localizedString("Cancel")) }
+                },
+            )
+        }
     }
     // Two per row, in the host's order, so Allow once and Deny stay reachable without the
     // layout changing when a choice is withheld.
@@ -174,8 +211,14 @@ private fun BotApprovalBody(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             rowChoices.forEach { choice ->
-                val label = localizedString(choiceLabel(choice))
-                val onClick = { onApprove(choice) }
+                val label = localizedString(choiceLabel(choice, approval.target))
+                val onClick = {
+                    if (confirmTargetAlways && approval.target != null && choice == BotApprovalRequest.Choice.Always) {
+                        confirmingAlways = true
+                    } else {
+                        onApprove(choice)
+                    }
+                }
                 when (choice) {
                     BotApprovalRequest.Choice.Once -> Button(
                         onClick = onClick,
@@ -324,59 +367,90 @@ private fun BotCredentialBody(
     onSkip: () -> Unit,
 ) {
     var value by remember(credential.requestId) { mutableStateOf("") }
-    val canSubmit = isEnabled && !isAnswering && value.isNotEmpty()
-    BotRequestHeader(localizedString(credential.kind.title), identity)
-    Text(localizedString(credential.detail), style = MaterialTheme.typography.bodyMedium)
-    credential.envVar?.let { envVar ->
-        // The name the host will store it under, so the user knows which key to paste.
-        Text(
-            envVar,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+    var identifier by remember(credential.requestId) { mutableStateOf("") }
+    val isSaveLogin = credential.kind == BotCredentialRequest.Kind.VaultSaveLogin
+    val outgoing = when {
+        value.isEmpty() -> null
+        isSaveLogin -> BotCredentialRequest.saveLoginValue(identifier, value)
+        else -> value
+    }
+    val canSubmit = isEnabled && !isAnswering && outgoing != null
+    BotRequestHeader(credentialTitle(credential), identity)
+    credential.detail?.let { detail ->
+        Text(localizedString(detail), style = MaterialTheme.typography.bodyMedium)
+    }
+    (if (isSaveLogin) credential.origin else credential.envVar)?.let { block ->
+        // The origin or the name the host will store it under, so the user knows what it is for.
+        SelectionContainer {
+            Text(
+                block,
+                modifier = Modifier.testTag("bot_credential_block"),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            )
+        }
+    }
+    if (isSaveLogin) {
+        OutlinedTextField(
+            value = identifier,
+            onValueChange = { identifier = it },
+            modifier = Modifier.fillMaxWidth().testTag("bot_credential_identifier"),
+            enabled = isEnabled && !isAnswering,
+            singleLine = true,
+            placeholder = { Text(localizedString("Email or username")) },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next,
+            ),
         )
     }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val isOneTimeCode = credential.kind == BotCredentialRequest.Kind.VaultCode
         OutlinedTextField(
             value = value,
             onValueChange = { value = it },
             modifier = Modifier.weight(1f).testTag("bot_credential_value"),
-            enabled = isEnabled,
+            enabled = isEnabled && !isAnswering,
             singleLine = true,
-            placeholder = {
-                Text(
-                    if (credential.kind == BotCredentialRequest.Kind.Sudo) {
-                        localizedString("Administrator password")
-                    } else {
-                        localizedString("Secret value")
-                    },
-                )
+            placeholder = { Text(localizedString(credential.kind.fieldPrompt)) },
+            visualTransformation = if (isOneTimeCode) {
+                androidx.compose.ui.text.input.VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
             },
-            visualTransformation = PasswordVisualTransformation(),
+            textStyle = if (isOneTimeCode) {
+                MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
             keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
+                keyboardType = if (isOneTimeCode) KeyboardType.Number else KeyboardType.Password,
                 imeAction = ImeAction.Send,
             ),
         )
         Button(
             onClick = {
                 if (!canSubmit) return@Button
-                val outgoing = value
-                // Dropped from the field the moment it is handed over; nothing on the phone
-                // keeps the value after the write.
+                val sending = outgoing ?: return@Button
+                // Dropped from the fields the moment they are handed over; nothing on the
+                // phone keeps the value after the write.
                 value = ""
-                onCredential(outgoing)
+                identifier = ""
+                onCredential(sending)
             },
             enabled = canSubmit,
             modifier = Modifier.testTag("bot_credential_send"),
-        ) { Text(localizedString("Send")) }
+        ) { Text(localizedString(credential.kind.sendLabel)) }
     }
-    Text(
-        localizedString(credential.handling),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    credential.handling?.let { handling ->
+        Text(
+            localizedString(handling),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     OutlinedButton(
         onClick = onSkip,
         enabled = isEnabled && !isAnswering,
@@ -387,6 +461,24 @@ private fun BotCredentialBody(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** The card heading, naming the vault/site without losing the catalog's placeholder keys. */
+@Composable
+private fun credentialTitle(credential: BotCredentialRequest): String = when (credential.kind) {
+    BotCredentialRequest.Kind.VaultUnlock -> credential.displayName?.let {
+        localizedStringFormat("Unlock %@", it)
+    } ?: localizedString("Unlock password manager")
+
+    BotCredentialRequest.Kind.VaultSaveLogin -> credential.site?.let {
+        localizedStringFormat("Save a login for %@?", it)
+    } ?: localizedString("Save a login?")
+
+    BotCredentialRequest.Kind.VaultCode -> credential.site?.let {
+        localizedStringFormat("Verification code for %@", it)
+    } ?: localizedString("Verification code")
+
+    else -> localizedString(credential.kind.title)
 }
 
 @Composable
@@ -435,11 +527,69 @@ private fun BotRequestHeader(title: String, identity: String) {
 /** A question's state key: the host's qid, or one shared key for the unkeyed shape. */
 private fun BotQuestionRequest.Question.key(): String = wireId ?: ""
 
-private fun choiceLabel(choice: BotApprovalRequest.Choice): String = when (choice) {
-    BotApprovalRequest.Choice.Once -> "Allow once"
-    BotApprovalRequest.Choice.Session -> "Allow session"
-    BotApprovalRequest.Choice.Always -> "Always allow"
-    BotApprovalRequest.Choice.Deny -> "Deny"
+private fun choiceLabel(choice: BotApprovalRequest.Choice, target: BotApprovalRequest.Target?): String =
+    target?.let { BotApprovalRequest.Target.choiceTitle(choice) } ?: when (choice) {
+        BotApprovalRequest.Choice.Once -> "Allow once"
+        BotApprovalRequest.Choice.Session -> "Allow session"
+        BotApprovalRequest.Choice.Always -> "Always allow"
+        BotApprovalRequest.Choice.Deny -> "Deny"
+    }
+
+/**
+ * The sandbox target block of an approval card (iOS `ApprovalTargetDetails`,
+ * `ApprovalRequestInset.swift:62-105`, #1911): the folder or site as sent in monospace, the
+ * folder's access level, the server's risk sentence, and how long Allow lasts.
+ */
+@Composable
+internal fun ApprovalTargetDetails(
+    target: BotApprovalRequest.Target,
+    risk: String?,
+    offersOnce: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp)
+                .testTag("approval_target"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SelectionContainer {
+                Text(
+                    target.name,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            val access = (target as? BotApprovalRequest.Target.Folder)?.access
+            if (access != null) {
+                val accessLabel = if (access == BotApprovalRequest.Target.FolderAccess.ReadWrite) {
+                    localizedString("Read and write")
+                } else {
+                    localizedString("Read only")
+                }
+                Text(
+                    accessLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        risk?.let { text ->
+            Text(
+                text,
+                modifier = Modifier.testTag("approval_risk"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        if (offersOnce) {
+            Text(
+                localizedString("Allow lasts until the sandbox is switched off."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 private fun toggle(

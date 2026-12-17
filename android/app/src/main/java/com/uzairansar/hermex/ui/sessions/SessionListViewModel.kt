@@ -29,6 +29,9 @@ import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.repository.HermesRosterResult
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
+import com.uzairansar.hermex.data.repository.HermesSessionActivity
+import com.uzairansar.hermex.data.repository.HermesSessionActivityResult
+import com.uzairansar.hermex.data.repository.HermesLiveStatus
 import com.uzairansar.hermex.data.repository.hermesNewSessionFolder
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
@@ -552,6 +555,8 @@ class SessionListViewModel(
     private val isHermesHost: Boolean = false,
     /** The host's `subagent.roster` read (#1766); null on a host with no `/api/ws` gateway. */
     private val sessionRoster: HermesSessionRoster? = null,
+    /** The host's `session.active_list` read (#1874); null on a host with no `/api/ws` gateway. */
+    private val sessionActivity: HermesSessionActivity? = null,
     /** The phone-local draft index the Draft filter reads (#1767). */
     private val draftLookup: SessionDraftLookup? = null,
 ) : ViewModel() {
@@ -564,6 +569,14 @@ class SessionListViewModel(
             .copy(isHermesHost = isHermesHost),
     )
     val state: StateFlow<SessionListUiState> = _state
+    private val _sessionNeedingYou = MutableStateFlow<SessionSummary?>(null)
+    /** The other listed chat waiting for the user while a chat covers the list (#1874). */
+    val sessionNeedingYou: StateFlow<SessionSummary?> = _sessionNeedingYou
+    private var coveredChatKeys: Set<String>? = null
+    private var coverPollJob: Job? = null
+    private var hermesReadsStatus = true
+    private var hermesReadsApprovals = true
+    private var hermesStatusSerial = 0L
     private var refreshJob: Job? = null
     private var remoteSearchJob: Job? = null
     private var profilesJob: Job? = null
@@ -1103,6 +1116,7 @@ class SessionListViewModel(
                 _state.update { current ->
                     if (current.attentionStates.isEmpty()) current else current.copy(attentionStates = emptyMap())
                 }
+                publishNeedingYou()
                 return@withLock
             }
             val probes = coroutineScope {
@@ -1124,7 +1138,126 @@ class SessionListViewModel(
                 val merged = mergeAttentionStates(streaming, current.attentionStates, probes)
                 if (merged == current.attentionStates) current else current.copy(attentionStates = merged)
             }
+            publishNeedingYou()
         }
+    }
+
+    /**
+     * A chat now covers the compact list: keep `session.active_list` polling while another
+     * listed chat has a state, so a "<chat> needs you" banner can name it (iOS
+     * `SessionListViewModel.coverHermes(byChat:)`, #1874).
+     */
+    fun coverHermes(byChat: Set<String>) {
+        if (!isHermesHost) return
+        val wasCovering = coveredChatKeys != null
+        coveredChatKeys = byChat
+        publishNeedingYou()
+        if (!wasCovering || coverPollJob?.isActive != true) startCoverPolling()
+    }
+
+    /** Returning to the covered chat reads active statuses again (iOS `resumeCoveredHermes`). */
+    fun resumeCoveredHermes(byChat: Set<String>) {
+        if (!isHermesHost) return
+        coveredChatKeys = byChat
+        publishNeedingYou()
+        startCoverPolling()
+    }
+
+    /** The chat closed: no banner and no covered polling remain. */
+    fun clearCoveredHermes() {
+        coveredChatKeys = null
+        coverPollJob?.cancel()
+        coverPollJob = null
+        hermesStatusSerial += 1
+        _sessionNeedingYou.value = null
+    }
+
+    /** The other listed chat waiting for the user, or null when none is (iOS `sessionNeedingYou`). */
+    fun sessionNeedingYou(excluding: Set<String>): SessionSummary? =
+        needsYouSession(_state.value.sessions, _state.value.attentionStates, excluding)
+
+    private fun publishNeedingYou() {
+        val covering = coveredChatKeys
+        val next = if (covering == null) null else sessionNeedingYou(covering)
+        if (_sessionNeedingYou.value != next) _sessionNeedingYou.value = next
+    }
+
+    private fun startCoverPolling() {
+        coverPollJob?.cancel()
+        if (!isHermesHost || coveredChatKeys == null) return
+        coverPollJob = viewModelScope.launch {
+            while (coveredChatKeys != null) {
+                refreshCoveredAttention()
+                if (!hermesKeepsReadingStatus()) break
+                delay(CoverPollIntervalMillis)
+            }
+        }
+    }
+
+    private fun hermesKeepsReadingStatus(): Boolean {
+        val covering = coveredChatKeys ?: return false
+        val attention = _state.value.attentionStates
+        if (attention.isEmpty()) return false
+        return _state.value.sessions.any { session ->
+            val id = session.sessionId?.takeIf { it.isNotBlank() } ?: return@any false
+            attention[id] != null && !session.isChatIn(covering) && session.archived != true
+        }
+    }
+
+    private suspend fun refreshCoveredAttention() {
+        val snapshot = _state.value
+        val covering = coveredChatKeys ?: return
+        val listed = snapshot.sessions.mapNotNull { it.sessionId?.takeIf(String::isNotBlank) }.toSet()
+        val activity = sessionActivity
+        if (activity == null) {
+            // No gateway: keep the REST probe path, which can still lift streaming rows.
+            refreshAttentionStates()
+            return
+        }
+        hermesStatusSerial += 1
+        val serial = hermesStatusSerial
+        val result = runSuspendCatching { activity.read() }.getOrNull()
+        if (serial != hermesStatusSerial || coveredChatKeys == null) return
+        when (result) {
+            is HermesSessionActivityResult.Ready -> {
+                val states = LinkedHashMap<String, SessionRowAttentionState>()
+                result.states.forEach { (key, status) ->
+                    if (key !in listed) return@forEach
+                    states[key] = when (status) {
+                        HermesLiveStatus.Working -> SessionRowAttentionState.Working
+                        HermesLiveStatus.Waiting -> SessionRowAttentionState.Input
+                    }
+                }
+                if (hermesReadsApprovals && result.waiting.isNotEmpty()) {
+                    val pending = coroutineScope {
+                        result.waiting.mapNotNull { waiting ->
+                            if (waiting.sessionKey !in listed) return@mapNotNull null
+                            async {
+                                val approval = pendingProbe { repository.approvalPending(waiting.sessionKey) }
+                                    ?.pending?.isEmpty == false
+                                waiting.sessionKey to (approval == true)
+                            }
+                        }.awaitAll()
+                    }
+                    pending.forEach { (key, isApproval) ->
+                        states[key] = if (isApproval) SessionRowAttentionState.Approval else SessionRowAttentionState.Input
+                    }
+                }
+                _state.update { current ->
+                    if (current.attentionStates == states) current else current.copy(attentionStates = states)
+                }
+            }
+
+            HermesSessionActivityResult.Unsupported -> {
+                hermesReadsStatus = false
+                _state.update { current ->
+                    if (current.attentionStates.isEmpty()) current else current.copy(attentionStates = emptyMap())
+                }
+            }
+
+            HermesSessionActivityResult.Failed, null -> Unit
+        }
+        publishNeedingYou()
     }
 
     /**

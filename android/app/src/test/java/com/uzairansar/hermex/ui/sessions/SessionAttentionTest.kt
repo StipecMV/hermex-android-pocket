@@ -115,4 +115,26 @@ class SessionAttentionTest {
 
         assertTrue(state.scheduledSessionGroups.needsYou.isEmpty())
     }
+
+    /** iOS `sessionNeedingYou(excluding:)` (#1874): another chat waiting for the user. */
+    @Test
+    fun `the cross chat banner names another chat that needs the user`() {
+        val sessions = listOf(
+            SessionSummary(sessionId = "open", title = "Open chat"),
+            SessionSummary(sessionId = "other", title = "Other chat"),
+            SessionSummary(sessionId = "working", title = "Working chat"),
+        )
+        val states = mapOf(
+            "open" to SessionRowAttentionState.Approval,
+            "other" to SessionRowAttentionState.Input,
+            "working" to SessionRowAttentionState.Working,
+        )
+
+        assertEquals("other", needsYouSession(sessions, states, setOf("open"))?.sessionId)
+        // The open chat itself never triggers its own banner.
+        assertNull(needsYouSession(sessions, mapOf("open" to SessionRowAttentionState.Approval), setOf("open")))
+        // A chat only working does not need the user.
+        assertNull(needsYouSession(sessions, mapOf("working" to SessionRowAttentionState.Working), setOf("open")))
+        assertEquals("open", needsYouSession(sessions, states, setOf("other"))?.sessionId)
+    }
 }

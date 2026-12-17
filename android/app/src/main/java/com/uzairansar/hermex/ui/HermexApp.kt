@@ -64,7 +64,9 @@ import com.uzairansar.hermex.ui.onboarding.OnboardingRoute
 import com.uzairansar.hermex.ui.panels.PanelsRoute
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.ui.screen.ScreenRoute
+import com.uzairansar.hermex.ui.sessions.CrossChatNeedsYouBanner
 import com.uzairansar.hermex.ui.sessions.SessionListRoute
+import com.uzairansar.hermex.ui.sessions.rememberSharedSessionListViewModel
 import com.uzairansar.hermex.data.settings.APIKeysModel
 import com.uzairansar.hermex.data.settings.ConnectedAppsModel
 import com.uzairansar.hermex.data.settings.PluginsModel
@@ -169,6 +171,13 @@ fun HermexApp(
             }
         }
         return
+    }
+
+    val loggedInAuth = authState as? AuthState.LoggedIn
+    val sharedSessionList = if (loggedInAuth != null) {
+        rememberSharedSessionListViewModel(container, loggedInAuth)
+    } else {
+        null
     }
 
     LaunchedEffect(navController, shortcutIntents) {
@@ -442,6 +451,7 @@ fun HermexApp(
                             onOpenRoom = { roomId ->
                                 navController.navigateSingleTop("room/${Uri.encode(roomId)}")
                             },
+                            sharedViewModel = sharedSessionList,
                         )
                     }
                     if (!usesRegularWidthLayout) {
@@ -460,33 +470,41 @@ fun HermexApp(
                             },
                             detail = {
                                 if (server != null && detailSessionId != null) {
-                                    ChatRoute(
-                                        sessionId = detailSessionId,
-                                        serverId = activeServerKey ?: server.toString(),
-                                        viewModelKey = "chat:$activeServerKey:$detailSessionId",
-                                        repository = container.chatRepository(server),
-                                        gitRepository = container.gitRepository(server),
-                                        workspaceRepository = container.workspaceRepository(server),
-                                        localSettingsRepository = container.localSettingsRepository,
-                                        activeHeaderColorHex = headerLogoColorHex,
-                                        sharedDraftStore = container.sharedDraftStore,
-                                        usageReports = container.usageReports,
-                                        reviewProgressStore = container.reviewProgressStore,
-                                        consumeSharedDraft = selectedConsumesShare,
-                                        autoStartVoice = selectedAutoStartsVoice,
-                                        appLocked = appLockState.isLocked,
-                                        startingFolder = selectedStartingFolder,
-                                        pushSessionFor = pushSessionFor,
-                                        onOpenNotificationSettings = {
-                                            navController.navigateSingleTop(
-                                                settingsRoute(openNotifications = true),
-                                            )
-                                        },
-                                        onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
-                                        onBack = { selectedSessionId = null },
-                                        onOpenWorkspace = { navController.navigate("workspace/$detailSessionId") },
-                                        onOpenGit = { navController.navigate("git/$detailSessionId") },
-                                    )
+                                    Box(Modifier.fillMaxSize()) {
+                                        ChatRoute(
+                                            sessionId = detailSessionId,
+                                            serverId = activeServerKey ?: server.toString(),
+                                            viewModelKey = "chat:$activeServerKey:$detailSessionId",
+                                            repository = container.chatRepository(server),
+                                            gitRepository = container.gitRepository(server),
+                                            workspaceRepository = container.workspaceRepository(server),
+                                            localSettingsRepository = container.localSettingsRepository,
+                                            activeHeaderColorHex = headerLogoColorHex,
+                                            sharedDraftStore = container.sharedDraftStore,
+                                            usageReports = container.usageReports,
+                                            reviewProgressStore = container.reviewProgressStore,
+                                            consumeSharedDraft = selectedConsumesShare,
+                                            autoStartVoice = selectedAutoStartsVoice,
+                                            appLocked = appLockState.isLocked,
+                                            startingFolder = selectedStartingFolder,
+                                            pushSessionFor = pushSessionFor,
+                                            onOpenNotificationSettings = {
+                                                navController.navigateSingleTop(
+                                                    settingsRoute(openNotifications = true),
+                                                )
+                                            },
+                                            onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
+                                            onBack = { selectedSessionId = null },
+                                            onOpenWorkspace = { navController.navigate("workspace/$detailSessionId") },
+                                            onOpenGit = { navController.navigate("git/$detailSessionId") },
+                                        )
+                                        CrossChatNeedsYouBanner(
+                                            viewModel = sharedSessionList,
+                                            currentChatId = detailSessionId,
+                                            onOpenChat = { sessionId -> selectSession(sessionId, false, false) },
+                                            modifier = Modifier.align(Alignment.TopCenter),
+                                        )
+                                    }
                                 } else {
                                     RegularWidthEmptyDetail(
                                         onNewChat = {
@@ -522,37 +540,46 @@ fun HermexApp(
                     if (server == null) {
                         OnboardingRoute(container.authRepository) {}
                     } else {
-                        ChatRoute(
-                            sessionId = requireNotNull(entry.arguments?.getString("sessionId")),
-                            serverId = activeServerKey ?: server.toString(),
-                            viewModelKey = "chat:$activeServerKey:${entry.arguments?.getString("sessionId")}",
-                            repository = container.chatRepository(server),
-                            gitRepository = container.gitRepository(server),
-                            workspaceRepository = container.workspaceRepository(server),
-                            localSettingsRepository = container.localSettingsRepository,
-                            activeHeaderColorHex = headerLogoColorHex,
-                            sharedDraftStore = container.sharedDraftStore,
-                            usageReports = container.usageReports,
-                            reviewProgressStore = container.reviewProgressStore,
-                            consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
-                            autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
-                            appLocked = appLockState.isLocked,
-                            startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
-                            pushSessionFor = pushSessionFor,
-                            onOpenNotificationSettings = {
-                                navController.navigateSingleTop(
-                                    settingsRoute(openNotifications = true),
-                                )
-                            },
-                            onOpenChat = { sessionId -> navController.navigateSingleTop("chat/$sessionId") },
-                            onBack = { navController.popBackStack() },
-                            onOpenWorkspace = {
-                                navController.navigate("workspace/${requireNotNull(entry.arguments?.getString("sessionId"))}")
-                            },
-                            onOpenGit = {
-                                navController.navigate("git/${requireNotNull(entry.arguments?.getString("sessionId"))}")
-                            },
-                        )
+                        val chatSessionId = requireNotNull(entry.arguments?.getString("sessionId"))
+                        Box(Modifier.fillMaxSize()) {
+                            ChatRoute(
+                                sessionId = chatSessionId,
+                                serverId = activeServerKey ?: server.toString(),
+                                viewModelKey = "chat:$activeServerKey:${entry.arguments?.getString("sessionId")}",
+                                repository = container.chatRepository(server),
+                                gitRepository = container.gitRepository(server),
+                                workspaceRepository = container.workspaceRepository(server),
+                                localSettingsRepository = container.localSettingsRepository,
+                                activeHeaderColorHex = headerLogoColorHex,
+                                sharedDraftStore = container.sharedDraftStore,
+                                usageReports = container.usageReports,
+                                reviewProgressStore = container.reviewProgressStore,
+                                consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
+                                autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
+                                appLocked = appLockState.isLocked,
+                                startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
+                                pushSessionFor = pushSessionFor,
+                                onOpenNotificationSettings = {
+                                    navController.navigateSingleTop(
+                                        settingsRoute(openNotifications = true),
+                                    )
+                                },
+                                onOpenChat = { sessionId -> navController.navigateSingleTop("chat/$sessionId") },
+                                onBack = { navController.popBackStack() },
+                                onOpenWorkspace = {
+                                    navController.navigate("workspace/$chatSessionId")
+                                },
+                                onOpenGit = {
+                                    navController.navigate("git/$chatSessionId")
+                                },
+                            )
+                            CrossChatNeedsYouBanner(
+                                viewModel = sharedSessionList,
+                                currentChatId = chatSessionId,
+                                onOpenChat = { sessionId -> navController.navigateSingleTop("chat/${Uri.encode(sessionId)}") },
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
                     }
                 }
                 composable(

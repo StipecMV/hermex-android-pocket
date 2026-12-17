@@ -65,6 +65,30 @@ internal fun SessionSummary.selfResolvedAttentionState(isViewingCachedData: Bool
 /** How often the sessions screen re-probes a running row (iOS `ActiveSessionMonitorTaskID.pollInterval`). */
 internal const val AttentionPollIntervalMillis: Long = 3_000L
 
+/** How often a chat covering the list re-reads `session.active_list` (iOS `hermes.statusPollInterval`). */
+internal const val CoverPollIntervalMillis: Long = 5_000L
+
+/** True when this row is one of the chats currently covering the list. */
+internal fun SessionSummary.isChatIn(keys: Set<String>): Boolean =
+    keys.contains(stableId) ||
+        sessionId?.let(keys::contains) == true ||
+        hermes?.lineageRoot?.let(keys::contains) == true
+
+/**
+ * Another listed chat waiting for the user (approval or input), for the cross-chat
+ * "<chat> needs you" banner (iOS `SessionListViewModel.sessionNeedingYou(excluding:)`, #1874).
+ * Stale attention states show nothing, and the open chat's own keys are excluded.
+ */
+internal fun needsYouSession(
+    sessions: List<SessionSummary>,
+    attentionStates: Map<String, SessionRowAttentionState>,
+    excluding: Set<String>,
+): SessionSummary? = sessions.firstOrNull { session ->
+    val id = session.sessionId?.takeIf { it.isNotBlank() } ?: return@firstOrNull false
+    val state = attentionStates[id] ?: return@firstOrNull false
+    state != SessionRowAttentionState.Working && !session.isChatIn(excluding) && session.archived != true
+}
+
 /**
  * One streaming row's two pending probes. `null` is a failed probe — not evidence that nothing
  * is pending — so the merge keeps what the last successful tick knew.

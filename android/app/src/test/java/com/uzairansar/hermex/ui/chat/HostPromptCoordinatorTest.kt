@@ -44,6 +44,27 @@ class HostPromptCoordinatorTest {
     }
 
     @Test
+    fun aSandboxApprovalCarriesItsTargetAndDropsSession() {
+        val prompt = requireNotNull(
+            HostPrompts.request(
+                request(
+                    HermesEvent.PromptRequest.Kind.Approval,
+                    """{"prompt_id":"p-2","kind":"network","host":"api.example","label":"",
+                       "risk":"Sends a request.","choices":["once","session","always","deny"]}""",
+                ),
+            ),
+        )
+
+        assertEquals(
+            com.uzairansar.hermex.ui.bots.BotApprovalRequest.Target.Site("api.example"),
+            prompt.target,
+        )
+        assertEquals("Sends a request.", prompt.risk)
+        assertEquals(listOf("once", "always", "deny"), prompt.choices)
+        assertNull(prompt.scopeLine)
+    }
+
+    @Test
     fun aLegacyApprovalKeepsItsRequestId() {
         val event = request(
             HermesEvent.PromptRequest.Kind.Approval,

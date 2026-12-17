@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.core.network
 
+import java.io.IOException
 import kotlinx.serialization.Serializable
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -65,29 +66,57 @@ fun parseCustomHeaderLines(text: String): List<CustomHeader> {
     return sanitized
 }
 
+/** The exact custom headers one request admitted, kept across its redirect hops (#1787). */
+private data class SentCustomHeaders(val headers: List<CustomHeader>) {
+    val names: List<String> = headers
+        .map { it.name.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+
+    fun applyTo(builder: Request.Builder) {
+        names.forEach { name -> builder.removeHeader(name) }
+        headers.forEach { header -> builder.header(header.name.trim(), header.value) }
+    }
+
+    fun stripFrom(builder: Request.Builder) {
+        names.forEach { name -> builder.removeHeader(name) }
+    }
+}
+
 class SameOriginCustomHeaderInterceptor(
     private val baseUrl: HttpUrl,
     private val customHeaders: () -> List<CustomHeader>,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val headers = customHeaders().sanitized()
-        val controlledNames = headers
-            .map { it.name.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
-
-        if (controlledNames.isEmpty()) return chain.proceed(request)
-
-        val builder = request.newBuilder()
-        controlledNames.forEach { name -> builder.removeHeader(name) }
-
-        if (request.url.isSameOriginAs(baseUrl)) {
-            headers.forEach { header ->
-                builder.header(header.name.trim(), header.value)
+        val admitted = request.tag(SentCustomHeaders::class.java)
+        if (admitted != null) {
+            // A redirect hop: judge it against the headers the original request sent, not
+            // whatever the store holds now. The store may have been replaced by another
+            // server's headers since then (iOS #1787, `CrossOriginHeaderStripper`).
+            val builder = request.newBuilder()
+            if (request.url.isSameOriginAs(baseUrl)) {
+                admitted.applyTo(builder)
+                return chain.proceed(builder.build())
             }
+            if (request.method != "GET" && request.method != "HEAD") {
+                throw IOException("Refusing to follow a cross-origin redirect that carries a request body.")
+            }
+            admitted.stripFrom(builder)
+            return chain.proceed(builder.build())
         }
 
+        val headers = customHeaders().sanitized()
+        val sameOrigin = request.url.isSameOriginAs(baseUrl)
+        val sent = SentCustomHeaders(if (sameOrigin) headers else emptyList())
+        val builder = request.newBuilder()
+        headers.forEach { header ->
+            // Never carry a stale/store header on an off-origin request, even when the store
+            // changed its names between requests.
+            builder.removeHeader(header.name.trim())
+        }
+        sent.applyTo(builder)
+        builder.tag(SentCustomHeaders::class.java, sent)
         return chain.proceed(builder.build())
     }
 }

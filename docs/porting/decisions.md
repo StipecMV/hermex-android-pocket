@@ -2525,3 +2525,17 @@ fence View deferred; staged preview text/PDF/audio. One Android-only catalog key
 `ChatTranscriptLinkPolicyTest`, `WorkspaceFilePreviewPolicyTest`, `TranscriptMediaDataTest`, `HTMLReportTest` (+66
 targeted). Full suite 2815 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
 green.
+### F10: approvals/security group — sandbox approvals, vault sign-in prompts, needs-you banner, cross-origin header rule (issue #502)
+
+Ports upstream v2.5.0 #1911, #1874, #1787. Approvals decode sandbox folder/website targets (`kind`, `path`, `access`,
+`host`, `label`, `risk`), drop the `session` choice and render target cards with Allow / Always / Deny (rooms stay
+once/deny). Vault prompts (`vault.unlock_prompt`, `vault.save_login`, `vault.code`) answerable with one-time-code
+field and save-login JSON (`saveLoginValue`); cross-chat "<chat> needs you" banner from `session.active_list` over
+`/api/ws` excluding the open chat. Custom headers snapshotted per request; redirect guard strips exactly the sent
+header names across origins and refuses cross-origin non-GET/HEAD redirects. Deltas (row 77): Compose Material
+cards/AlertDialog; activity-scoped shared `SessionListViewModel` for the banner; fresh `/api/ws` `session.active_list`
+read.
+
+**Test.** `BotPendingRequestTest`, `BotServerRequestTest`, `HostPromptCoordinatorTest`, `CustomHeaderTest`,
+`HermesSessionActivityTest`, `HermesSocketSessionActivityTest`, `SessionAttentionTest`. Full suite 2793 / 0 failures;
+lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

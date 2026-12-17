@@ -34,8 +34,8 @@ class BotServerRequestTest {
         assertEquals("sudo-9", credential.requestId)
         assertNull(credential.envVar)
         assertNull(credential.prompt)
-        assertTrue(credential.detail.isNotEmpty())
-        assertTrue(credential.handling.isNotEmpty())
+        assertTrue(credential.detail.orEmpty().isNotEmpty())
+        assertTrue(credential.handling.orEmpty().isNotEmpty())
         assertEquals("Administrator password needed", credential.kind.title)
     }
 
