@@ -634,6 +634,7 @@ fun HermexApp(
                             initialSection = entry.arguments?.getString("section"),
                             onBack = { navController.popBackStack() },
                             serverUrl = server.toString(),
+                            changeFeed = container.hermesChangeFeed(server),
                         )
                     } else {
                         LaunchedEffect(Unit) {

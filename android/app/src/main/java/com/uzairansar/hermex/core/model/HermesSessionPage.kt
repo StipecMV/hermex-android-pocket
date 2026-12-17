@@ -105,7 +105,11 @@ data class HermesSessionRow(
             sessionSource = origin,
             parentSessionId = parentSessionId,
             lineageRootId = lineageRootId,
-            hermes = SessionSummary.Hermes(lineageRoot = identity),
+            hermes = SessionSummary.Hermes(
+                lineageRoot = identity,
+                unread = unread == true,
+                isBotChat = isBotChat,
+            ),
         )
     }
 

@@ -66,6 +66,12 @@ object HermesMethod {
      * output tail, and the destructive stop of one worker.
      */
     const val SubagentList = "subagent.list"
+    /**
+     * Which stored conversations in a Profile still run delegated children or background
+     * processes after their turn (iOS `HermesCall.subagentRoster`, #1766): `{profile}` in,
+     * `{sessions: [{session_id, subagents, background}]}` out.
+     */
+    const val SubagentRoster = "subagent.roster"
     const val SubagentTail = "subagent.tail"
     const val SubagentInterrupt = "subagent.interrupt"
 

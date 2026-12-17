@@ -16,6 +16,21 @@ internal fun localizedString(englishText: String): String {
     return stringResource(resourceId)
 }
 
+/** The non-composable twin of the plural helper, for callbacks and notification text. */
+internal fun Context.localizedPluralString(
+    englishTemplate: String,
+    quantity: Int,
+    vararg arguments: Any?,
+): String {
+    val resourceId = AndroidLocalizationCatalog.pluralResourceId(englishTemplate)
+    if (resourceId == null) {
+        return substitutePlaceholders(localizedString(englishTemplate), listOf(quantity) + arguments.asList())
+    }
+    val localized = resources.getQuantityString(resourceId, quantity, quantity)
+    if (arguments.isEmpty()) return localized
+    return substitutePlaceholders(localized, arguments.asList())
+}
+
 @Composable
 internal fun localizedString(englishTemplate: String, vararg arguments: Any?): String {
     val localizedTemplate = localizedString(englishTemplate)

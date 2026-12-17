@@ -235,6 +235,10 @@ data class SessionSummary(
     data class Hermes(
         /** The row's identity across a legacy compression chain, whose tip `sessionId` names. */
         val lineageRoot: String,
+        /** The host's read mark (iOS `SessionSummary.Hermes.unread`): absent reads as read. */
+        val unread: Boolean = false,
+        /** A bot's own Bot Chat, hidden from the list (iOS `isBotChat`). */
+        val isBotChat: Boolean = false,
     )
 
     /**
