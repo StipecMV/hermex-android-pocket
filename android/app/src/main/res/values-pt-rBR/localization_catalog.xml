@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"URLs de servidor, cabeçalhos personalizados e cookies são armazenados no armazenamento criptografado do Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Ações da sessão"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Defina um bloqueio de tela nas Configurações do Android para usar isto."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Definido no host, para cada dispositivo emparelhado."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Compartilhar"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Mostrar trechos da resposta"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Mostrando %1$lld de %2$lld modelos."</string>

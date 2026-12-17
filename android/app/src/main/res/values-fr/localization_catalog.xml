@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Les URL de serveur, les en-têtes personnalisés et les cookies sont stockés dans le stockage chiffré d’Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Actions de la session"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Définissez un verrouillage d’écran dans les Paramètres Android pour utiliser cette option."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Défini sur l’hôte, pour chaque appareil associé."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Partager"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Afficher les extraits de réponse"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Affichage de %1$lld modèles sur %2$lld."</string>

@@ -166,10 +166,34 @@ enum class ScreenSource(
  *
  * Port of iOS `HermexScreenPlugin` (`Features/Screen/ScreenSession.swift:225-258`).
  */
+/** hermex-screen's `release.json`: a version and the full 40-hex commit (#1853). */
+data class HermexScreenRelease(
+    val version: com.uzairansar.hermex.push.PushPluginVersion,
+    val commit: String,
+) {
+    companion object {
+        fun fromPointer(text: String?): HermexScreenRelease? {
+            val body = parseJsonObject(text) ?: return null
+            val version = body.stringAt("version")?.let({ text -> com.uzairansar.hermex.push.PushPluginVersion.parse(text) }) ?: return null
+            val commit = body.stringAt("commit") ?: return null
+            if (commit.length != 40 || !commit.all { it in "0123456789abcdefABCDEF" }) return null
+            return HermexScreenRelease(version, commit)
+        }
+    }
+}
+
 object ScreenPlugin {
     const val NAME = "hermex-screen"
     const val INSTALL_IDENTIFIER = "uzairansaruzi/hermex-screen"
     const val PINNED_COMMIT = "463935999b5bfa11e7a25585869a387f804625e7"
+    const val RELEASE_URL = "https://raw.githubusercontent.com/uzairansaruzi/hermex-screen/main/release.json"
+    val latestRelease: com.uzairansar.hermex.push.HermexLatestRelease<HermexScreenRelease> by lazy {
+        com.uzairansar.hermex.push.HermexLatestRelease(
+            url = RELEASE_URL,
+            parse = { text -> HermexScreenRelease.fromPointer(text) },
+            download = { url -> com.uzairansar.hermex.push.downloadPublicText(url) },
+        )
+    }
 
     /** `GET /capabilities`: whether its routes are live, from the status and the body it answers. */
     fun capabilitiesRequest(): ScreenRequest = ScreenRequest.Rest(ScreenSource.HTTP_GET, Endpoint.ScreenCapabilities)

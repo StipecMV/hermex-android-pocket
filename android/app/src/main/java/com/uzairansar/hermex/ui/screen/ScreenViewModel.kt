@@ -75,6 +75,12 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** Removes hermex-screen from this Profile, after its hold ends and nobody holds it. */
     fun removePlugin() = session.removePlugin()
 
+    /** Updates hermex-screen to the offered release (#1853). */
+    fun updatePlugin() = session.updatePlugin()
+
+    /** The newer hermex-screen release offered on the screen, or null. */
+    val pluginUpdate: StateFlow<com.uzairansar.hermex.data.screen.HermexScreenRelease?> get() = session.pluginUpdate
+
     val isAskingStillThere: StateFlow<Boolean> get() = session.isAskingStillThere
     val latchedModifiers: StateFlow<Set<com.uzairansar.hermex.data.screen.ScreenKey>> get() = session.latchedModifiers
 
@@ -107,6 +113,8 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
      * control change, so the menu tracks the state the host reported.
      */
     val canRemovePlugin: Boolean get() = session.canRemovePlugin
+
+    val canManagePlugin: Boolean get() = session.canManagePlugin
 
     override fun onCleared() {
         // A screen torn down without the route's leave (a process-level navigation) still hands

@@ -16,6 +16,7 @@ class PanelsRepository(private val client: HermesApiClient) : ProviderLimitsClie
     suspend fun runCron(jobId: String): CronMutationResponse = client.runCron(jobId)
     suspend fun pauseCron(jobId: String, reason: String? = null): CronMutationResponse = client.pauseCron(jobId, reason)
     suspend fun resumeCron(jobId: String): CronMutationResponse = client.resumeCron(jobId)
+    suspend fun cancelCron(jobId: String): CronCancelResponse = client.cancelCron(jobId)
     suspend fun deleteCron(jobId: String): CronMutationResponse = client.deleteCron(jobId)
     suspend fun cronStatus(): CronStatusResponse = client.cronStatus()
     suspend fun cronOutput(jobId: String): CronOutputResponse = client.cronOutput(jobId)

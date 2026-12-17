@@ -7,6 +7,7 @@ import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.model.CronCreateRequest
 import com.uzairansar.hermex.core.model.CronDeliveryPlatform
 import com.uzairansar.hermex.core.model.CronJob
+import com.uzairansar.hermex.core.model.CronMissedRuns
 import com.uzairansar.hermex.core.model.CronOutputResponse
 import com.uzairansar.hermex.core.model.CronRunDetailResponse
 import com.uzairansar.hermex.core.model.CronRunSummary
@@ -48,6 +49,7 @@ data class CronTaskDraft(
     val provider: String = "",
     val profile: String = "",
     val toastNotifications: Boolean = true,
+    val missedRuns: CronMissedRuns = CronMissedRuns.ServerDefault,
 ) {
     val isEditing: Boolean get() = editingJobId != null
     val skills: List<String>
@@ -141,6 +143,9 @@ data class PanelsUiState(
     val isLoading: Boolean = true,
     val isMutating: Boolean = false,
     val crons: List<CronJob> = emptyList(),
+    val tracksLiveRuns: Boolean = false,
+    val stoppingCronIds: Set<String> = emptySet(),
+    val actionNotice: String? = null,
     val cronDeliveryOptions: List<CronDeliveryPlatform>? = null,
     val runningCrons: Map<String, Double> = emptyMap(),
     val taskDraft: CronTaskDraft? = null,
@@ -289,10 +294,13 @@ class PanelsViewModel(
                             val crons = repository.crons()
                             if (refreshGeneration != generation || tasksRead != tasksReadGeneration) return@launch
                             _state.update { state ->
-                                val sorted = crons.sortedForTasks(state.runningCrons)
+                                val running = runningElapsedWithLive(crons, state.runningCrons)
+                                val sorted = crons.sortedForTasks(running)
                                 val currentDetailId = state.selectedCronDetail?.stableId
                                 state.copy(
                                     crons = sorted,
+                                    tracksLiveRuns = tracksLiveRuns(crons),
+                                    runningCrons = running,
                                     selectedCronDetail = currentDetailId?.let { id ->
                                         sorted.firstOrNull { it.stableId == id }
                                     },
@@ -322,11 +330,12 @@ class PanelsViewModel(
                             val runningCrons = repository.cronStatus().runningJobDurations
                             if (refreshGeneration != generation) return@launch
                             _state.update { state ->
-                                val sorted = state.crons.sortedForTasks(runningCrons)
+                                val merged = runningElapsedWithLive(state.crons, runningCrons)
+                                val sorted = state.crons.sortedForTasks(merged)
                                 val currentDetailId = state.selectedCronDetail?.stableId
                                 state.copy(
                                     crons = sorted,
-                                    runningCrons = runningCrons,
+                                    runningCrons = merged,
                                     selectedCronDetail = currentDetailId?.let { id ->
                                         sorted.firstOrNull { it.stableId == id }
                                     },
@@ -446,10 +455,13 @@ class PanelsViewModel(
                 .onSuccess { crons ->
                     if (read != tasksReadGeneration) return@onSuccess
                     _state.update { state ->
-                        val sorted = crons.sortedForTasks(state.runningCrons)
+                        val running = runningElapsedWithLive(crons, state.runningCrons)
+                        val sorted = crons.sortedForTasks(running)
                         val currentDetailId = state.selectedCronDetail?.stableId
                         state.copy(
                             crons = sorted,
+                            tracksLiveRuns = tracksLiveRuns(crons),
+                            runningCrons = running,
                             selectedCronDetail = currentDetailId?.let { id ->
                                 sorted.firstOrNull { it.stableId == id }
                             },
@@ -540,6 +552,61 @@ class PanelsViewModel(
                     "Task is already running${response.elapsed?.let { " (${String.format(java.util.Locale.US, "%.1f", it)}s)" }.orEmpty()}."
                 else -> response.mutationError("The server could not start this task.")
             }
+        }
+    }
+
+    fun offersStop(job: CronJob): Boolean =
+        taskOffersStop(job, _state.value.tracksLiveRuns, _state.value.runningCrons.runningElapsedFor(job) != null)
+
+    val offersMissedRuns: Boolean
+        get() = taskOffersMissedRuns(_state.value.tracksLiveRuns)
+
+    fun isStopping(job: CronJob): Boolean = job.serverJobId in _state.value.stoppingCronIds
+
+    /**
+     * Stops the running Task in flight (#1872): POST cancel, keep the schedule, and say
+     * whether the run stopped or finished before the cancel landed. The map of running jobs
+     * is updated locally; the following quiet refresh reconciles with the host.
+     */
+    fun stopCron(job: CronJob) {
+        val id = job.serverJobId ?: return
+        if (id in _state.value.stoppingCronIds || _state.value.isMutating) return
+        _state.update {
+            it.copy(
+                stoppingCronIds = it.stoppingCronIds + id,
+                actionNotice = null,
+                error = null,
+                notice = null,
+            )
+        }
+        viewModelScope.launch {
+            val result = runSuspendCatching { repository.cancelCron(id) }
+            result.fold(
+                onSuccess = { response ->
+                    val stopped = response.cancelled
+                    _state.update { state ->
+                        state.copy(
+                            stoppingCronIds = state.stoppingCronIds - id,
+                            runningCrons = if (stopped) state.runningCrons - id else state.runningCrons,
+                            actionNotice = if (stopped) {
+                                stopBanner(true, job.lastStatus)
+                            } else {
+                                response.detail?.trim()?.takeIf { it.isNotEmpty() }
+                            },
+                        )
+                    }
+                    if (stopped) refresh(clearNotice = false) else refreshTasksQuietly()
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) return@fold
+                    _state.update { state ->
+                        state.copy(
+                            stoppingCronIds = state.stoppingCronIds - id,
+                            error = error.message ?: "The server could not stop this task.",
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -818,6 +885,7 @@ class PanelsViewModel(
                     provider = job.provider.orEmpty(),
                     profile = job.profile.orEmpty(),
                     toastNotifications = job.toastNotifications ?: true,
+                    missedRuns = CronMissedRuns.from(job.catchUp),
             ),
         )
     }
@@ -846,6 +914,7 @@ class PanelsViewModel(
             return
         }
         mutate(if (draft.isEditing) "Task updated." else "Task created.") {
+            val editingJob = draft.editingJobId?.let { id -> _state.value.crons.firstOrNull { it.serverJobId == id } }
             val error = if (draft.isEditing) {
                 repository.updateCron(
                     CronUpdateRequest(
@@ -859,6 +928,8 @@ class PanelsViewModel(
                         provider = draft.provider.trim().ifBlank { null },
                         profile = draft.profile.trim().ifBlank { null },
                         toastNotifications = draft.toastNotifications,
+                        catchUp = draft.missedRuns.catchUp,
+                        sendsCatchUp = editingJob?.let { draft.missedRuns.isChangedFrom(it) } ?: false,
                     ),
                 ).mutationError("The server could not update this task.")
             } else {
@@ -873,6 +944,7 @@ class PanelsViewModel(
                         provider = draft.provider.trim().ifBlank { null },
                         profile = draft.profile.trim().ifBlank { null },
                         toastNotifications = draft.toastNotifications,
+                        catchUp = draft.missedRuns.catchUp,
                     ),
                 ).mutationError("The server could not create this task.")
             }
@@ -1217,6 +1289,16 @@ private fun List<SkillSummary>.withSkillDisabled(name: String, disabled: Boolean
             skill
         }
     }
+
+private fun runningElapsedWithLive(crons: List<CronJob>, running: Map<String, Double>): Map<String, Double> {
+    if (crons.isEmpty()) return running
+    val merged = running.toMutableMap()
+    crons.forEach { job ->
+        val id = job.serverJobId ?: return@forEach
+        if (job.isCurrentlyRunning && id !in merged) merged[id] = 0.0
+    }
+    return merged
+}
 
 private fun List<CronJob>.sortedForTasks(runningCrons: Map<String, Double>): List<CronJob> =
     sortedWith { left, right ->

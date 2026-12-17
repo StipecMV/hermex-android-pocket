@@ -10,13 +10,32 @@ import com.uzairansar.hermex.core.model.CronJob
  * job that has a `last_run_at`; that is the same source the upstream endpoint reads.
  */
 
+/** How a recent run ended, as the Tasks list names it (#1779). */
+internal enum class RecentRunOutcome {
+    Completed,
+    Failed,
+    Stopped,
+    Unknown,
+    ;
+}
+
 /** One job's latest finished run, as the recent-runs group shows it. */
 internal data class RecentRun(
     val job: CronJob,
     val displayName: String,
-    val didFail: Boolean,
+    val outcome: RecentRunOutcome,
     val completedAt: Double,
-)
+) {
+    val didFail: Boolean get() = outcome == RecentRunOutcome.Failed
+}
+
+/** The reported outcome of a run, read from the job's last status (#1779). */
+internal fun recentRunOutcome(status: String?): RecentRunOutcome = when (status?.trim()?.lowercase()) {
+    "ok", "success" -> RecentRunOutcome.Completed
+    "error", "failed", "delivery_failed" -> RecentRunOutcome.Failed
+    "cancelled" -> RecentRunOutcome.Stopped
+    else -> RecentRunOutcome.Unknown
+}
 
 /** The compact count the group shows before "Show All"; iOS `compactRecentRunCount`. */
 internal const val COMPACT_RECENT_RUN_COUNT = 3
@@ -31,8 +50,7 @@ internal fun recentRuns(jobs: List<CronJob>): List<RecentRun> =
         RecentRun(
             job = job,
             displayName = job.name?.trim()?.takeIf { it.isNotEmpty() } ?: job.displayName,
-            didFail = job.lastStatus.equals("error", ignoreCase = true) ||
-                job.lastStatus.equals("failed", ignoreCase = true),
+            outcome = recentRunOutcome(job.lastStatus),
             completedAt = completedAt,
         )
     }.sortedByDescending { it.completedAt }

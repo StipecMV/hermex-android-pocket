@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"يتم تخزين عناوين URL للخوادم والرؤوس المخصصة وملفات تعريف الارتباط في التخزين المشفر على Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"إجراءات الجلسة"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"عيّن قفل شاشة في إعدادات Android لاستخدام هذا."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"يُضبط على المضيف، لكل جهاز مقترن."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"مشاركة"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"إظهار مقتطفات الرد"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"عرض %1$lld من %2$lld نموذجًا."</string>

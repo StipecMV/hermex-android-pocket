@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.kanban
 import com.uzairansar.hermex.core.model.KanbanBoardSnapshot
 import com.uzairansar.hermex.core.model.KanbanCardSummary
 import com.uzairansar.hermex.core.model.KanbanDependencyRequestBody
+import com.uzairansar.hermex.core.model.KanbanWorkerStopResult
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import java.util.UUID
@@ -20,6 +21,8 @@ internal sealed interface KanbanCardWorkflowAction {
     data object Unblock : KanbanCardWorkflowAction
     data class Complete(val result: String? = null) : KanbanCardWorkflowAction
     data object Archive : KanbanCardWorkflowAction
+    data object Reclaim : KanbanCardWorkflowAction
+    data class TerminateRun(val runId: Int) : KanbanCardWorkflowAction
 }
 
 internal sealed interface KanbanCardMutationKind {
@@ -31,6 +34,15 @@ internal sealed interface KanbanCardMutationKind {
     data class RemovePrerequisite(val prerequisiteId: String) : KanbanCardMutationKind
     data class Archive(val previousStatus: String) : KanbanCardMutationKind
     data class UndoArchive(val status: String) : KanbanCardMutationKind
+    data class Reclaim(val stoppedRunId: String?) : KanbanCardMutationKind
+    data class TerminateRun(val runId: Int) : KanbanCardMutationKind
+
+    /** iOS `offersRetry`: a worker stop is never resent without confirming again. */
+    val offersRetry: Boolean
+        get() = when (this) {
+            is Reclaim, is TerminateRun -> false
+            else -> true
+        }
 }
 
 internal enum class KanbanCardMutationPhase {
@@ -103,6 +115,10 @@ internal class KanbanWorkflowController(
     /** Whether completing [card] needs a note of what was done (iOS `completionNeedsResult`). */
     fun completionNeedsResult(card: KanbanCardSummary): Boolean =
         backend.completionNeedsResult(card.status)
+
+    /** Hermes hosts stop a running Card's worker; webui has no such route (#1888). */
+    fun canStopWorker(card: KanbanCardSummary): Boolean =
+        backend == KanbanBackend.Hermes && canMutateCard(card) && card.status?.trim() == "running"
 
     fun isMutatingCard(cardId: String?): Boolean = cardId.normalized() in activeMutationIds
 
@@ -217,6 +233,19 @@ internal class KanbanWorkflowController(
         }
     }
 
+    fun reclaimCard(card: KanbanCardSummary) {
+        val stoppedRunId = card.currentRunId?.trim()?.takeIf { it.isNotEmpty() }
+        stopWorker(card, KanbanCardMutationKind.Reclaim(stoppedRunId)) { cardId, board ->
+            repository.reclaimKanbanCard(cardId, board)
+        }
+    }
+
+    fun terminateRun(runId: Int, card: KanbanCardSummary) {
+        stopWorker(card, KanbanCardMutationKind.TerminateRun(runId)) { _, board ->
+            repository.terminateKanbanRun(runId, board)
+        }
+    }
+
     fun addPrerequisite(prerequisiteId: String, card: KanbanCardSummary) {
         startDependencyMutation(prerequisiteId, card, isAdding = true)
     }
@@ -237,6 +266,7 @@ internal class KanbanWorkflowController(
             is KanbanCardMutationKind.RemovePrerequisite -> removePrerequisite(kind.prerequisiteId, card)
             is KanbanCardMutationKind.Archive -> archiveCard(card, confirmingRunningExit)
             is KanbanCardMutationKind.UndoArchive -> startStatusMutation(card, kind.status, kind)
+            is KanbanCardMutationKind.Reclaim, is KanbanCardMutationKind.TerminateRun -> Unit
         }
     }
 
@@ -255,7 +285,7 @@ internal class KanbanWorkflowController(
                 val authoritative = requireNotNull(detail.card)
                 uncertainProtectedCards.remove(cardId)
                 replaceCard(authoritative)
-                val succeeded = when (val kind = mutation.kind) {
+                val succeeded: Boolean? = when (val kind = mutation.kind) {
                     is KanbanCardMutationKind.Status -> authoritative.status == kind.status
                     is KanbanCardMutationKind.Complete -> authoritative.status == "done"
                     is KanbanCardMutationKind.Block -> authoritative.status == "blocked"
@@ -264,9 +294,18 @@ internal class KanbanWorkflowController(
                     is KanbanCardMutationKind.UndoArchive -> authoritative.status == kind.status
                     is KanbanCardMutationKind.AddPrerequisite -> kind.prerequisiteId in detail.links?.prerequisites.orEmpty()
                     is KanbanCardMutationKind.RemovePrerequisite -> kind.prerequisiteId !in detail.links?.prerequisites.orEmpty()
+                    is KanbanCardMutationKind.Reclaim ->
+                        workerStopped(authoritative, kind.stoppedRunId, runAddressed = false)
+                    is KanbanCardMutationKind.TerminateRun ->
+                        workerStopped(authoritative, kind.runId.toString(), runAddressed = true)
                 }
-                finishMutation(cardId, mutation.kind, if (succeeded) KanbanCardMutationPhase.Succeeded else KanbanCardMutationPhase.Failed)
-                if (succeeded && mutation.kind is KanbanCardMutationKind.UndoArchive) clearArchiveUndo()
+                val phase = when (succeeded) {
+                    true -> KanbanCardMutationPhase.Succeeded
+                    false -> KanbanCardMutationPhase.Failed
+                    null -> KanbanCardMutationPhase.OutcomeUncertain
+                }
+                finishMutation(cardId, mutation.kind, phase)
+                if (succeeded == true && mutation.kind is KanbanCardMutationKind.UndoArchive) clearArchiveUndo()
             } catch (error: CancellationException) {
                 finishMutation(cardId, mutation.kind, KanbanCardMutationPhase.Failed)
                 throw error
@@ -344,6 +383,57 @@ internal class KanbanWorkflowController(
         uncertainProtectedCards.clear()
         pendingUndoRecovery.clear()
         mutableState.value = KanbanWorkflowUiState()
+    }
+
+    /**
+     * Whether the host confirmed a worker stop (iOS `workerStopped`): any status other than
+     * running is done; a different running run id also proves the stopped run is gone; the
+     * same running run after a lost reply is still unknown.
+     */
+    private fun workerStopped(landed: KanbanCardSummary, stoppedRunId: String?, runAddressed: Boolean): Boolean? {
+        val status = landed.status?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (status != "running") return true
+        val runningRunId = landed.currentRunId?.trim()?.takeIf { it.isNotEmpty() }
+        if (stoppedRunId == null || runningRunId == null || runningRunId != stoppedRunId) return false
+        return if (runAddressed) true else null
+    }
+
+    private fun stopWorker(
+        card: KanbanCardSummary,
+        kind: KanbanCardMutationKind,
+        write: suspend (String, String) -> KanbanWorkerStopResult,
+    ) {
+        if (!canStopWorker(card)) return
+        val cardId = card.cardId.normalized() ?: return
+        val board = selectedBoard() ?: return
+        if (activeMutationIds.containsKey(cardId)) return
+        val mutationId = UUID.randomUUID().toString()
+        activeMutationIds[cardId] = mutationId
+        uncertainProtectedCards.remove(cardId)
+        updateState { it.copy(settledDetailStatuses = it.settledDetailStatuses - cardId) }
+        setMutation(cardId, kind, KanbanCardMutationPhase.Updating)
+        scope.launch {
+            try {
+                val result = write(cardId, board)
+                if (activeMutationIds[cardId] != mutationId) return@launch
+                if (result.ok != true) error("Kanban worker stop was not confirmed")
+                finishMutation(cardId, kind, KanbanCardMutationPhase.Succeeded)
+            } catch (error: CancellationException) {
+                if (activeMutationIds[cardId] == mutationId) {
+                    finishMutation(cardId, kind, KanbanCardMutationPhase.Failed)
+                }
+                throw error
+            } catch (error: Throwable) {
+                if (activeMutationIds[cardId] != mutationId) return@launch
+                if (isMissingKanbanCapability(error)) onCapabilityUnavailable()
+                if (isDefinitiveWriteFailure(error)) {
+                    finishMutation(cardId, kind, KanbanCardMutationPhase.Failed)
+                } else {
+                    finishMutation(cardId, kind, KanbanCardMutationPhase.OutcomeUncertain)
+                    checkUncertainMutation(card)
+                }
+            }
+        }
     }
 
     private fun startStatusMutation(

@@ -79,6 +79,15 @@ ROUTE_BUILDERS: dict[str, str] = {
 
 WS_UPGRADE = re.compile(r'parts\.scheme\s*=\s*[^\n]*"(?:ws|wss)"')
 
+#: Helper-built routes whose call sites iOS v2.5.0 added without adding them to
+#: Endpoints.swift: `cronJob(base, id, "cancel")` and `kanban(base, [...])` compose
+#: the paths directly from their helper mounts. Reading every `cronJob` action would
+#: report legacy `/api/cron/jobs/<id>/pause|resume|trigger` calls Android sends under
+#: `/api/crons/...`, so only the cancel action is read; `kanban` calls are read whole
+#: because their segments are literal (a non-literal id/runID becomes `{param}`).
+CRON_JOB_ACTIONS_READ = {"cancel"}
+KANBAN_HELPER_MOUNT = "/api/kanban"
+
 #: Inline literals a `send(...)` branch builds straight off `base`, e.g.
 #: ``base.appendingPathComponent("api/chat/image-upload")`` (HermesREST.swift
 #: `.uploadImage`, #1644/#404). They are not in the catalogue, not a route
@@ -286,6 +295,29 @@ def expanded_route_paths(text: str, builders: dict[str, tuple[str, str]]) -> tup
     return paths, problems
 
 
+def helper_built_paths(routes: str) -> set[str]:
+    """Routes composed by the `cronJob` and `kanban` helpers in `HermesREST.swift`."""
+    paths: set[str] = set()
+    for match in re.finditer(
+        r'(?:Self\.)?cronJob\(\s*base\s*,\s*[^,]+,\s*"([^"]+)"', routes
+    ):
+        if match.group(1) in CRON_JOB_ACTIONS_READ:
+            paths.add(f"/api/cron/jobs/{{param}}/{match.group(1)}")
+    for match in re.finditer(r'(?:Self\.)?kanban\(\s*base\s*,\s*\[([^\]]*)\]', routes):
+        parts: list[str] = []
+        for raw in match.group(1).split(","):
+            part = raw.strip()
+            if not part:
+                continue
+            if part.startswith('"') and part.endswith('"'):
+                parts.append(part[1:-1])
+            else:
+                parts.append("{param}")
+        if parts:
+            paths.add(KANBAN_HELPER_MOUNT + "/" + "/".join(parts))
+    return paths
+
+
 def ios_paths(root: Path = ROOT) -> tuple[set[str], list[str]]:
     catalogue = read(root, IOS_CATALOGUE)
     routes = read(root, IOS_ROUTES)
@@ -325,7 +357,7 @@ def ios_paths(root: Path = ROOT) -> tuple[set[str], list[str]]:
         for literal in INLINE_REST_LITERALS
         if f'appendingPathComponent("{literal}")' in routes
     }
-    return paths | expanded | dynamic | chained | inline, problems + call_problems
+    return paths | expanded | dynamic | chained | inline | helper_built_paths(routes), problems + call_problems
 
 
 def paths_from_ios(root: Path = ROOT) -> set[str]:

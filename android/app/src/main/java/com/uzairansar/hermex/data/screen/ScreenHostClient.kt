@@ -148,6 +148,32 @@ internal class ScreenHostClient(
         ScreenPlugin.State.from(refused.statusCode, parseJsonObject(refused.body)) ?: throw refused
     }
 
+    override suspend fun pluginVersion(): com.uzairansar.hermex.push.PushPluginVersion? =
+        runCatching {
+            api.screenCall(Endpoint.ScreenCapabilities, ScreenSource.HTTP_GET)
+        }.getOrNull()?.let { com.uzairansar.hermex.push.HermexPushPlugin.loadedVersion(it) }
+
+    override suspend fun installedPluginVersion(): com.uzairansar.hermex.push.PushPluginVersion? =
+        runCatching {
+            gateway(
+                HermesMethod.PluginsManage,
+                buildJsonObject { put("action", "list") },
+            )
+        }.getOrNull()?.let { body ->
+            com.uzairansar.hermex.push.HermexPushPlugin.hostListing(body, named = ScreenPlugin.NAME)?.installed
+        }
+
+    override suspend fun installPlugin(ref: String): Boolean =
+        api.dashboardInstallPlugin(ScreenPlugin.INSTALL_IDENTIFIER, ref)
+
+    override suspend fun restartCanRestart(): Boolean {
+        val body = api.hermesPushCapabilities() ?: return false
+        val routes = (body["routes"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+            .orEmpty()
+        return "POST /restart" in routes
+    }
+
     override fun jpegDecoder(): RfbJpegDecoder = jpegDecoder
 
     override fun close() {

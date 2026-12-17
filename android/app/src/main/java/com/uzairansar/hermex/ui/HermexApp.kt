@@ -74,6 +74,7 @@ import com.uzairansar.hermex.data.settings.ServeEveryProfileModel
 import com.uzairansar.hermex.ui.settings.APIKeysRoute
 import com.uzairansar.hermex.ui.settings.ConnectedAppsRoute
 import com.uzairansar.hermex.ui.settings.DiagnosticsRoute
+import com.uzairansar.hermex.ui.settings.HermesPushAutomationRoute
 import com.uzairansar.hermex.ui.settings.PluginsRoute
 import com.uzairansar.hermex.ui.settings.ServeEveryProfileRoute
 import com.uzairansar.hermex.ui.settings.SettingsRoute
@@ -442,6 +443,9 @@ fun HermexApp(
                             onOpenPanel = { section -> navController.navigateSingleTop("panels?section=$section") },
                             onOpenKanban = { navController.navigateSingleTop("kanban") },
                             onOpenSettings = { navController.navigateSingleTop(settingsRoute()) },
+                            onOpenNotificationSettings = {
+                                navController.navigateSingleTop(settingsRoute(openNotifications = true))
+                            },
                             onAddServer = { navController.navigateSingleTop(settingsRoute(openAddServer = true)) },
                             onNeedsOnboarding = {
                                 navController.navigate("onboarding") {
@@ -714,6 +718,8 @@ fun HermexApp(
                         panelsRepository = server?.let { container.panelsRepository(it) },
                         authState = authState,
                         pushSessionFor = pushSessionFor,
+                        pushUpdateControllerFor = { serverKey -> container.pushUpdateController(serverKey) },
+                        onOpenPushAutomation = { navController.navigateSingleTop("settings/push-automation") },
                         startWithAddServer = entry.arguments?.getBoolean("addServer") == true,
                         openNotifications = entry.arguments?.getBoolean("openNotifications") == true,
                         diagnosticsStore = container.diagnosticsStore,
@@ -797,6 +803,30 @@ fun HermexApp(
                                     launchSingleTop = true
                                     popUpTo("settings")
                                 }
+                            },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { if (!navController.popBackStack()) navController.navigate("settings") }
+                    }
+                }
+                composable(route = "settings/push-automation") {
+                    val server = (authState as? AuthState.LoggedIn)?.server
+                    val servers by container.authRepository.servers.collectAsStateWithLifecycle()
+                    val hostVersion = servers.servers
+                        .firstOrNull { it.id == servers.activeServerId }
+                        ?.serverVersion
+                    if (server != null) {
+                        val model = remember(server.toString(), hostVersion) {
+                            PluginsModel(container.pluginsClient(server, hostVersion))
+                        }
+                        HermesPushAutomationRoute(
+                            model = model,
+                            onBack = { navController.popBackStack() },
+                            onOpenScreen = { profile ->
+                                navController.navigateSingleTop("screen/${Uri.encode(profile)}")
+                            },
+                            onOpenNotifications = {
+                                navController.navigateSingleTop(settingsRoute(openNotifications = true))
                             },
                         )
                     } else {

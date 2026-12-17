@@ -231,6 +231,7 @@ data class CronCreateRequest(
     val provider: String? = null,
     val profile: String? = null,
     @SerialName("toast_notifications") val toastNotifications: Boolean,
+    @SerialName("catch_up") val catchUp: Boolean? = null,
 )
 
 @Serializable
@@ -245,6 +246,9 @@ data class CronUpdateRequest(
     val provider: String? = null,
     val profile: String? = null,
     @SerialName("toast_notifications") val toastNotifications: Boolean? = null,
+    @SerialName("catch_up") val catchUp: Boolean? = null,
+    /** False keeps `catch_up` out of the body so an unrelated edit preserves the stored value. */
+    @kotlinx.serialization.Transient val sendsCatchUp: Boolean = false,
 )
 
 @Serializable

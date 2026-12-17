@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Server-URLs, benutzerdefinierte Header und Cookies werden im verschlüsselten Android-Speicher gespeichert."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Sitzungsaktionen"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Lege in den Android-Einstellungen eine Bildschirmsperre fest, um dies zu verwenden."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Am Host festgelegt, für jedes gekoppelte Gerät."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Teilen"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Antwortauszüge anzeigen"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Zeigt %1$lld von %2$lld Modellen."</string>

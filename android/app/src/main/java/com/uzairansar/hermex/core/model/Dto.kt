@@ -2205,6 +2205,17 @@ data class CronJob(
     val provider: String? = null,
     val profile: String? = null,
     @SerialName("toast_notifications") val toastNotifications: Boolean? = null,
+    /** The host's latest execution record, whose `status` and `error` explain a stopped run. */
+    @SerialName("latest_execution") val latestExecution: CronLatestExecution? = null,
+    /**
+     * `live_execution` presence is the host's live-run capability signal (#1872): absent means
+     * the host does not report live runs (legacy webui), null means idle, a value means in
+     * flight. The serializer keeps the three states apart.
+     */
+    @Serializable(with = CronLiveExecutionSerializer::class)
+    @SerialName("live_execution") val liveExecution: CronLiveExecution = CronLiveExecution.Unreported,
+    /** Whether a missed scheduled run is caught up once (`true`), skipped (`false`), or server default. */
+    @SerialName("catch_up") val catchUp: Boolean? = null,
     /**
      * Seconds since the host's scheduler last ticked for this job's Profile
      * (`scheduler_heartbeat_age_s`, iOS `Cron.schedulerHeartbeatAge`); null when the host
@@ -2212,7 +2223,97 @@ data class CronJob(
      * when the scheduler has stopped (#400).
      */
     @SerialName("scheduler_heartbeat_age_s") val schedulerHeartbeatAge: Double? = null,
+) {
+    val latestExecutionStatus: String?
+        get() = latestExecution?.status
+    val latestExecutionError: String?
+        get() = latestExecution?.error?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** Live-run support the host reports per job (iOS `CronLiveExecution`). */
+enum class CronLiveExecution { Unreported, Idle, InFlight }
+
+object CronLiveExecutionSerializer : KSerializer<CronLiveExecution> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("CronLiveExecution")
+    override fun deserialize(decoder: Decoder): CronLiveExecution {
+        val jsonDecoder = decoder as? JsonDecoder ?: return CronLiveExecution.Unreported
+        return if (jsonDecoder.decodeJsonElement() is kotlinx.serialization.json.JsonNull) {
+            CronLiveExecution.Idle
+        } else {
+            CronLiveExecution.InFlight
+        }
+    }
+    override fun serialize(encoder: Encoder, value: CronLiveExecution) {
+        val jsonEncoder = encoder as? JsonEncoder ?: return
+        jsonEncoder.encodeJsonElement(
+            when (value) {
+                CronLiveExecution.Unreported -> kotlinx.serialization.json.JsonNull
+                CronLiveExecution.Idle -> kotlinx.serialization.json.JsonNull
+                CronLiveExecution.InFlight -> kotlinx.serialization.json.JsonPrimitive(true)
+            },
+        )
+    }
+}
+
+@Serializable
+data class CronLatestExecution(
+    val status: String? = null,
+    val error: String? = null,
 )
+
+/** The missed-run preference offered by a host that tracks live runs (iOS `CronMissedRuns`). */
+@Serializable
+enum class CronMissedRuns(val catchUp: Boolean?, val labelKey: String) {
+    ServerDefault(null, "Server default"),
+    RunOnce(true, "Run once when back"),
+    Skip(false, "Skip");
+
+    companion object {
+        fun from(catchUp: Boolean?): CronMissedRuns = when (catchUp) {
+            true -> RunOnce
+            false -> Skip
+            null -> ServerDefault
+        }
+    }
+}
+
+/** `POST /api/cron/jobs/{id}/cancel` (iOS `CronCancelResponse`). */
+@Serializable
+data class CronCancelResponse(
+    val cancelled: Boolean = false,
+    val detail: String? = null,
+)
+
+/** One outcome a stopped or missed run can name (iOS `CronRunOutcome`). */
+sealed interface CronRunOutcome {
+    data object Running : CronRunOutcome
+    data object Completed : CronRunOutcome
+    data class Failed(val reason: String?) : CronRunOutcome
+    data class Stopped(val reason: String?) : CronRunOutcome
+    data class Missed(val reason: String?) : CronRunOutcome
+
+    companion object {
+        /** Parses the host's `TITLE · reason` run title into an outcome (#1872). */
+        fun fromHostTitle(title: String?): CronRunOutcome? {
+            val text = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val separator = text.indexOf('·')
+            if (separator < 0) return null
+            val status = text.substring(0, separator).trim()
+            val reason = text.substring(separator + 1).trim().takeIf { it.isNotEmpty() }
+            return when (status) {
+                "COMPLETED" -> Completed
+                "FAILED" -> Failed(reason)
+                "CANCELLED" -> Stopped(reason)
+                "MISSED" -> Missed(reason)
+                else -> null
+            }
+        }
+    }
+}
+
+/** `reason` body for the Kanban worker stop routes (iOS `HermesKanbanClient`). */
+@Serializable
+data class KanbanReasonRequest(val reason: String)
 
 @Serializable(with = CronScheduleSerializer::class)
 data class CronSchedule(
@@ -2422,10 +2523,14 @@ data class CronHistoryResponse(
 @Serializable
 data class CronRunSummary(
     val filename: String? = null,
+    val title: String? = null,
     val size: Int? = null,
     val modified: Double? = null,
     val usage: CronRunUsage? = null,
-)
+) {
+    val recordedOutcome: CronRunOutcome?
+        get() = CronRunOutcome.fromHostTitle(title)
+}
 
 @Serializable
 data class CronRunUsage(

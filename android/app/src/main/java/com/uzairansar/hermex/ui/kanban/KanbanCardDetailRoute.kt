@@ -15,11 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +74,7 @@ internal fun KanbanCardDetailRoute(
     canUseWorkflow: Boolean,
     moveDestinations: (KanbanCardSummary) -> List<String>,
     canCompleteCard: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
+    canStopWorker: (KanbanCardSummary) -> Boolean = { false },
     displayedCard: (KanbanCardSummary) -> KanbanCardSummary,
     displayedPrerequisites: (String, List<String>) -> List<String>,
     onLoadedCardDetail: (String) -> Unit,
@@ -95,6 +98,7 @@ internal fun KanbanCardDetailRoute(
         factory = factory,
     )
     val state by model.state.collectAsStateWithLifecycle()
+    var pendingWorkerStop by remember { mutableStateOf<Pair<KanbanCardSummary, KanbanCardWorkflowAction>?>(null) }
     val canonicalDetail = state.detail
     val canonicalCard = canonicalDetail?.card
     val renderedCard = canonicalCard?.let(displayedCard)
@@ -144,8 +148,15 @@ internal fun KanbanCardDetailRoute(
                     card = card,
                     destinations = moveDestinations(card),
                     enabled = canUseWorkflow && card.cardId !in workflowState.activeCardIds && card.hasSupportedStatus,
-                    onAction = onWorkflowAction,
+                    onAction = { card, action ->
+                        if (action is KanbanCardWorkflowAction.Reclaim || action is KanbanCardWorkflowAction.TerminateRun) {
+                            pendingWorkerStop = card to action
+                        } else {
+                            onWorkflowAction(card, action)
+                        }
+                    },
                     canComplete = canCompleteCard,
+                    canStopWorker = canStopWorker(card),
                 )
             }
             HermexIconButton(
@@ -175,9 +186,41 @@ internal fun KanbanCardDetailRoute(
                 onAddPrerequisite = onAddPrerequisite,
                 onRemovePrerequisite = onRemovePrerequisite,
                 onUndoArchive = onUndoArchive,
+                canStopWorker = canStopWorker,
+                onRequestWorkerStop = { card, action -> pendingWorkerStop = card to action },
             )
             else -> DetailUnavailable(state.availability, model::load)
         }
+    }
+
+    pendingWorkerStop?.let { (card, action) ->
+        val isReclaim = action is KanbanCardWorkflowAction.Reclaim
+        AlertDialog(
+            onDismissRequest = { pendingWorkerStop = null },
+            title = {
+                Text(
+                    if (isReclaim) localizedString("Reclaim this Card?") else localizedString("Stop this run?"),
+                )
+            },
+            text = { Text(localizedString("The worker stops. The Card may start again.")) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingWorkerStop = null
+                        onWorkflowAction(card, action)
+                    },
+                    modifier = Modifier.testTag("kanban_confirm_worker_stop"),
+                ) {
+                    Text(
+                        if (isReclaim) localizedString("Reclaim") else localizedString("Terminate Run"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWorkerStop = null }) { Text(localizedString("Cancel")) }
+            },
+        )
     }
 }
 
@@ -222,6 +265,8 @@ internal fun KanbanCardDetailContent(
     onAddPrerequisite: (String, KanbanCardSummary) -> Unit = { _, _ -> },
     onRemovePrerequisite: (String, KanbanCardSummary) -> Unit = { _, _ -> },
     onUndoArchive: () -> Unit = {},
+    canStopWorker: (KanbanCardSummary) -> Boolean = { false },
+    onRequestWorkerStop: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit = { _, _ -> },
 ) {
     val detail = state.detail ?: return
     val card = detail.card ?: return
@@ -285,7 +330,14 @@ internal fun KanbanCardDetailContent(
         }
         if (showsOperationalHistory) {
             item("events") { EventsSection(detail.events.orEmpty()) }
-            item("runs") { RunsSection(detail.runs.orEmpty()) }
+            item("runs") {
+                RunsSection(
+                    runs = detail.runs.orEmpty(),
+                    card = card,
+                    canStopWorker = canStopWorker(card),
+                    onTerminate = { runId -> onRequestWorkerStop(card, KanbanCardWorkflowAction.TerminateRun(runId)) },
+                )
+            }
             item("operational-metadata") { OperationalMetadataSection(card) }
             item("worker-log") { WorkerLogSection(state.workerLog, state.isStale, onLoadWorkerLog) }
         }
@@ -503,7 +555,12 @@ private fun EventsSection(events: List<KanbanDetailEvent>) {
 }
 
 @Composable
-private fun RunsSection(runs: List<KanbanDispatchRun>) {
+private fun RunsSection(
+    runs: List<KanbanDispatchRun>,
+    card: KanbanCardSummary,
+    canStopWorker: Boolean,
+    onTerminate: (Int) -> Unit,
+) {
     DetailSection(localizedString("Dispatch Runs"), Modifier.testTag("kanban_detail_runs")) {
         if (runs.isEmpty()) Text(localizedString("No Content"), color = MaterialTheme.colorScheme.secondary)
         runs.forEach { run ->
@@ -514,6 +571,19 @@ private fun RunsSection(runs: List<KanbanDispatchRun>) {
             val dates = listOfNotNull(formatKanbanDetailDate(run.startedAt), formatKanbanDetailDate(run.completedAt)).joinToString(" → ")
             DetailHistoryRow(title, dates.takeIf(String::isNotBlank))
             run.error?.takeIf(String::isNotBlank)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            val openRunId = run.openRunId
+            if (canStopWorker && card.status == "running" && openRunId != null) {
+                val terminateLabel = localizedString("Terminate Run")
+                val stopRunLabel = localizedString("Stop this run")
+                HermexPillButton(
+                    terminateLabel,
+                    { onTerminate(openRunId) },
+                    outlinedContentColor = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .testTag("kanban_terminate_run_$openRunId")
+                        .semantics { contentDescription = stopRunLabel },
+                )
+            }
         }
     }
 }

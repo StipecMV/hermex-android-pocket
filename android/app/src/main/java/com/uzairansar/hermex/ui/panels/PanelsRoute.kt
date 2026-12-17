@@ -181,6 +181,7 @@ fun PanelsRoute(
 
     var taskFilterName by rememberSaveable { mutableStateOf(TaskFilter.All.name) }
     var isShowingAllRecentRuns by rememberSaveable { mutableStateOf(false) }
+    var pendingStopJob by remember { mutableStateOf<CronJob?>(null) }
     val selectedTaskFilter = TaskFilter.entries.firstOrNull { it.name == taskFilterName } ?: TaskFilter.All
     val runningJobIds = state.runningCrons.keys
     val recentTaskRuns = recentRuns(state.crons)
@@ -227,6 +228,7 @@ fun PanelsRoute(
                 createTaskEnabled = !state.isMutating,
             )
             state.notice?.let { Text(localizedString(it), color = PanelSecondaryText, style = MaterialTheme.typography.bodySmall) }
+            state.actionNotice?.let { Text(localizedString(it), color = PanelSecondaryText, style = MaterialTheme.typography.bodySmall) }
             state.error?.let { Text(localizedString(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (state.isLoading) {
                 Row(
@@ -328,9 +330,12 @@ fun PanelsRoute(
                                                 job = job,
                                                 runningElapsed = state.runningCrons.runningElapsedFor(job),
                                                 isMutating = state.isMutating,
+                                                offersStop = viewModel.offersStop(job),
+                                                isStopping = viewModel.isStopping(job),
                                                 onDetails = { viewModel.openCronDetail(job) },
                                                 onEdit = { viewModel.openEditTask(job) },
                                                 onRun = { viewModel.runCron(job) },
+                                                onStop = { pendingStopJob = job },
                                                 onPauseResume = { viewModel.pauseOrResumeCron(job) },
                                                 onOutput = { viewModel.openCronDetail(job) },
                                                 onDelete = { viewModel.requestDeleteCron(job) },
@@ -352,9 +357,12 @@ fun PanelsRoute(
                                                 job = job,
                                                 runningElapsed = state.runningCrons.runningElapsedFor(job),
                                                 isMutating = state.isMutating,
+                                                offersStop = viewModel.offersStop(job),
+                                                isStopping = viewModel.isStopping(job),
                                                 onDetails = { viewModel.openCronDetail(job) },
                                                 onEdit = { viewModel.openEditTask(job) },
                                                 onRun = { viewModel.runCron(job) },
+                                                onStop = { pendingStopJob = job },
                                                 onPauseResume = { viewModel.pauseOrResumeCron(job) },
                                                 onOutput = { viewModel.openCronDetail(job) },
                                                 onDelete = { viewModel.requestDeleteCron(job) },
@@ -495,9 +503,32 @@ fun PanelsRoute(
         )
     }
 
+    pendingStopJob?.let { job ->
+        AlertDialog(
+            modifier = Modifier.panelDialogChrome(),
+            shape = HermexGlassShape,
+            containerColor = Color.Transparent,
+            onDismissRequest = { pendingStopJob = null },
+            title = { Text(localizedString("Stop this run?")) },
+            text = { Text(localizedString("The Task keeps its schedule.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingStopJob = null
+                    viewModel.stopCron(job)
+                }, enabled = !viewModel.isStopping(job)) {
+                    Text(localizedString("Stop"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStopJob = null }) { Text(localizedString("Cancel")) }
+            },
+        )
+    }
+
     state.taskDraft?.let { draft ->
         TaskEditorDialog(
             draft = draft,
+            offersMissedRuns = viewModel.offersMissedRuns,
             deliveryOptions = state.cronDeliveryOptions,
             skills = state.skills,
             isLoadingSkills = state.isLoadingSkills || state.isLoading,
@@ -514,6 +545,9 @@ fun PanelsRoute(
         TaskDetailSheet(
             job = job,
             runningElapsed = state.runningCrons.runningElapsedFor(job),
+            offersStop = viewModel.offersStop(job),
+            isStopping = viewModel.isStopping(job),
+            actionNotice = state.actionNotice,
             output = state.selectedCronOutput,
             isLoadingOutput = state.isLoadingCronOutput,
             cronRuns = state.selectedCronRuns,
@@ -527,6 +561,7 @@ fun PanelsRoute(
             onDismiss = viewModel::dismissCronDetail,
             onRefreshOutput = viewModel::refreshCronDetailOutput,
             onRun = { viewModel.runCron(job) },
+            onStop = { pendingStopJob = job },
             onPauseResume = { viewModel.pauseOrResumeCron(job) },
             onEdit = {
                 viewModel.dismissCronDetail()
@@ -952,18 +987,30 @@ private fun TaskRecentRunsSection(
                         modifier = Modifier
                             .size(8.dp)
                             .background(
-                                color = if (run.didFail) MaterialTheme.colorScheme.error else Color(0xFF34C759),
+                                color = when (run.outcome) {
+                                    RecentRunOutcome.Completed -> Color(0xFF34C759)
+                                    RecentRunOutcome.Failed -> MaterialTheme.colorScheme.error
+                                    RecentRunOutcome.Stopped, RecentRunOutcome.Unknown -> MaterialTheme.colorScheme.secondary
+                                },
                                 shape = CircleShape,
                             ),
                     )
-                    Text(
-                        run.displayName,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PanelPrimaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            run.displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PanelPrimaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (run.outcome == RecentRunOutcome.Stopped) {
+                            Text(
+                                localizedString("Stopped"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PanelSecondaryText,
+                            )
+                        }
+                    }
                     Text(
                         run.completedAt.relativeTimeAgoText(context),
                         style = MaterialTheme.typography.bodySmall,
@@ -1049,9 +1096,12 @@ private fun FocusedTaskCard(
     job: CronJob,
     runningElapsed: Double?,
     isMutating: Boolean,
+    offersStop: Boolean = false,
+    isStopping: Boolean = false,
     onDetails: () -> Unit,
     onEdit: () -> Unit,
     onRun: () -> Unit,
+    onStop: () -> Unit = {},
     onPauseResume: () -> Unit,
     onOutput: () -> Unit,
     onDelete: () -> Unit,
@@ -1073,9 +1123,12 @@ private fun FocusedTaskCard(
                 runningElapsed = runningElapsed,
                 isMutating = isMutating,
                 showInlineActions = false,
+                offersStop = offersStop,
+                isStopping = isStopping,
                 onDetails = onDetails,
                 onEdit = onEdit,
                 onRun = onRun,
+                onStop = onStop,
                 onPauseResume = onPauseResume,
                 onOutput = onOutput,
                 onDelete = onDelete,
@@ -1225,9 +1278,12 @@ private fun CronRow(
     runningElapsed: Double?,
     isMutating: Boolean,
     showInlineActions: Boolean = true,
+    offersStop: Boolean = false,
+    isStopping: Boolean = false,
     onDetails: () -> Unit,
     onEdit: () -> Unit,
     onRun: () -> Unit,
+    onStop: () -> Unit = {},
     onPauseResume: () -> Unit,
     onOutput: () -> Unit,
     onDelete: () -> Unit,
@@ -1286,7 +1342,16 @@ private fun CronRow(
             ) {
                 HermexPillButton(localizedString("Details"), onDetails, enabled = !isMutating, filled = true)
                 HermexPillButton(localizedString("Edit"), onEdit, enabled = !isMutating)
-                HermexPillButton(localizedString("Run"), onRun, enabled = !isMutating)
+                if (offersStop) {
+                    HermexPillButton(
+                        if (isStopping) localizedString("Stopping…") else localizedString("Stop"),
+                        onStop,
+                        enabled = !isMutating && !isStopping,
+                        outlinedContentColor = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    HermexPillButton(localizedString("Run"), onRun, enabled = !isMutating)
+                }
                 HermexPillButton(if (job.isPaused) localizedString("Resume") else localizedString("Pause"), onPauseResume, enabled = !isMutating)
                 HermexPillButton(localizedString("Output"), onOutput, enabled = !isMutating)
                 HermexPillButton(localizedString("Delete"), onDelete, enabled = !isMutating)
@@ -1300,6 +1365,9 @@ private fun CronRow(
 private fun TaskDetailSheet(
     job: CronJob,
     runningElapsed: Double?,
+    offersStop: Boolean = false,
+    isStopping: Boolean = false,
+    actionNotice: String? = null,
     output: CronOutputResponse?,
     isLoadingOutput: Boolean,
     cronRuns: List<CronRunSummary>,
@@ -1313,6 +1381,7 @@ private fun TaskDetailSheet(
     onDismiss: () -> Unit,
     onRefreshOutput: () -> Unit,
     onRun: () -> Unit,
+    onStop: () -> Unit = {},
     onPauseResume: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1364,6 +1433,18 @@ private fun TaskDetailSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (runningElapsed == null) {
+                        job.lastRunStop?.let { stop ->
+                            Text(
+                                stop.reason?.let { localizedStringFormat("Last run stopped: %@", it) }
+                                    ?: localizedString("Last run stopped"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 StatusBadge(localizedString(job.statusLabel(runningElapsed)), job.statusColor(runningElapsed))
                 HermexIconButton(
@@ -1380,7 +1461,16 @@ private fun TaskDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 HermexPillButton(localizedString("Refresh"), onRefreshOutput, enabled = !isLoadingOutput)
-                HermexPillButton(localizedString("Run Now"), onRun, enabled = !isMutating)
+                if (offersStop) {
+                    HermexPillButton(
+                        if (isStopping) localizedString("Stopping…") else localizedString("Stop"),
+                        onStop,
+                        enabled = !isMutating && !isStopping,
+                        outlinedContentColor = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    HermexPillButton(localizedString("Run Now"), onRun, enabled = !isMutating)
+                }
                 HermexPillButton(if (job.isPaused) localizedString("Resume") else localizedString("Pause"), onPauseResume, enabled = !isMutating)
                 HermexPillButton(localizedString("Edit"), onEdit, enabled = !isMutating)
                 HermexPillButton(localizedString("Delete"), onDelete, enabled = !isMutating)
@@ -1399,6 +1489,14 @@ private fun TaskDetailSheet(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
+            }
+
+            actionNotice?.takeIf { it.isNotBlank() }?.let { notice ->
+                Text(
+                    localizedString(notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
             }
 
             Column(
@@ -1574,6 +1672,15 @@ private fun CronRunHistoryRow(
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)),
             )
         }
+        run.runOutcomeText()?.let { outcome ->
+            Text(
+                outcome,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         run.runDetailText()?.let { detail ->
             Text(
                 detail,
@@ -1704,6 +1811,21 @@ private fun CronRunSummary.runDetailText(): String? {
         usage?.estimatedCostUsd?.takeIf { it.isFinite() && it > 0.0 }?.let { add(formattedCost(it)) }
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+@Composable
+private fun CronRunSummary.runOutcomeText(): String? {
+    val outcome = recordedOutcome ?: return null
+    return when (outcome) {
+        com.uzairansar.hermex.core.model.CronRunOutcome.Running -> localizedString("Running")
+        com.uzairansar.hermex.core.model.CronRunOutcome.Completed -> localizedString("Completed")
+        is com.uzairansar.hermex.core.model.CronRunOutcome.Failed ->
+            listOfNotNull(localizedString("Failed"), outcome.reason).joinToString(" · ")
+        is com.uzairansar.hermex.core.model.CronRunOutcome.Stopped ->
+            listOfNotNull(localizedString("Stopped"), outcome.reason).joinToString(" · ")
+        is com.uzairansar.hermex.core.model.CronRunOutcome.Missed ->
+            listOfNotNull(localizedString("Missed"), outcome.reason).joinToString(" · ")
+    }
 }
 
 private fun runSizeText(bytes: Int): String {
@@ -2047,6 +2169,7 @@ private fun ActivityPanelRow(title: String, value: String, detail: String) {
 @Composable
 private fun TaskEditorDialog(
     draft: CronTaskDraft,
+    offersMissedRuns: Boolean = false,
     deliveryOptions: List<CronDeliveryPlatform>?,
     skills: List<SkillSummary>,
     isLoadingSkills: Boolean,
@@ -2059,6 +2182,7 @@ private fun TaskEditorDialog(
 ) {
     var deliveryMenuExpanded by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
     var skillsPickerOpen by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
+    var missedRunsExpanded by rememberSaveable(draft.editingJobId) { mutableStateOf(false) }
     val deliverLabel = localizedString("Deliver")
     val pickerOptions = cronDeliverPickerOptions(
         serverOptions = deliveryOptions,
@@ -2188,6 +2312,44 @@ private fun TaskEditorDialog(
                         enabled = !isMutating,
                     )
                     Text(localizedString("Toast notifications"))
+                }
+                if (offersMissedRuns) {
+                    val missedRunsLabel = localizedString("Missed runs")
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = localizedString(draft.missedRuns.labelKey),
+                            onValueChange = {},
+                            label = { Text(missedRunsLabel) },
+                            trailingIcon = { Text(if (missedRunsExpanded) "^" else "v") },
+                            singleLine = true,
+                            readOnly = true,
+                            enabled = !isMutating,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clickable(enabled = !isMutating, role = Role.Button) {
+                                    missedRunsExpanded = true
+                                }
+                                .semantics { contentDescription = missedRunsLabel },
+                        )
+                        DropdownMenu(
+                            expanded = missedRunsExpanded,
+                            onDismissRequest = { missedRunsExpanded = false },
+                        ) {
+                            com.uzairansar.hermex.core.model.CronMissedRuns.entries.forEach { choice ->
+                                DropdownMenuItem(
+                                    text = { Text(localizedString(choice.labelKey)) },
+                                    onClick = {
+                                        missedRunsExpanded = false
+                                        onDraftChange(draft.copy(missedRuns = choice))
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },

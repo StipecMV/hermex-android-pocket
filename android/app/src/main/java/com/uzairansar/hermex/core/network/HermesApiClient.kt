@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
 import okhttp3.Call
@@ -731,14 +733,24 @@ class HermesApiClient(
         get(Endpoint.ProviderQuota(provider, refresh))
     suspend fun crons(): CronsResponse = get(Endpoint.Crons)
     suspend fun createCron(request: CronCreateRequest): CronMutationResponse = post(Endpoint.CronCreate, request)
-    suspend fun updateCron(request: CronUpdateRequest): CronMutationResponse =
-        post(Endpoint.CronUpdate, request, bodyJson = cronMutationJson)
+    suspend fun updateCron(request: CronUpdateRequest): CronMutationResponse {
+        val encoded = cronMutationJson.encodeToJsonElement(request) as JsonObject
+        val payload = if (request.sendsCatchUp) encoded else JsonObject(encoded - "catch_up")
+        return request(
+            Endpoint.CronUpdate,
+            "POST",
+            json.encodeToString(payload).toRequestBody(jsonMediaType),
+        )
+    }
     suspend fun deleteCron(jobId: String): CronMutationResponse = post(Endpoint.CronDelete, CronJobIdRequest(jobId))
     suspend fun runCron(jobId: String): CronMutationResponse = post(Endpoint.CronRun, CronJobIdRequest(jobId))
     suspend fun cronRunDetail(jobId: String, filename: String): CronRunDetailResponse =
         get(Endpoint.CronRunDetail(jobId, filename))
     suspend fun pauseCron(jobId: String, reason: String? = null): CronMutationResponse = post(Endpoint.CronPause, CronJobIdRequest(jobId, reason))
     suspend fun resumeCron(jobId: String): CronMutationResponse = post(Endpoint.CronResume, CronJobIdRequest(jobId))
+    /** `POST /api/cron/jobs/{id}/cancel`: stops a live run and keeps the schedule (iOS `HermesREST.cronCancel`). */
+    suspend fun cancelCron(jobId: String): CronCancelResponse =
+        request(Endpoint.CronCancel(jobId), "POST", ByteArray(0).toRequestBody())
     suspend fun cronStatus(jobId: String? = null): CronStatusResponse = get(Endpoint.CronStatus(jobId))
     suspend fun cronOutput(jobId: String, limit: Int? = 5): CronOutputResponse = get(Endpoint.CronOutput(jobId, limit))
     suspend fun cronHistory(jobId: String, offset: Int? = null, limit: Int? = 50): CronHistoryResponse =
@@ -821,6 +833,12 @@ class HermesApiClient(
         post(Endpoint.KanbanCardBlock(cardId, board), KanbanCardActionRequestBody(reason))
     suspend fun unblockKanbanCard(cardId: String, board: String): KanbanCardMutationEnvelope =
         post(Endpoint.KanbanCardUnblock(cardId, board), KanbanCardActionRequestBody())
+    /** `POST /api/kanban/tasks/{id}/reclaim`, Hermes hosts only (iOS `HermesKanbanClient.reclaimKanbanCard`). */
+    suspend fun reclaimKanbanCard(cardId: String, board: String): KanbanWorkerStopResult =
+        post(Endpoint.KanbanCardReclaim(cardId, board), KanbanReasonRequest("Reclaimed from Hermex"))
+    /** `POST /api/kanban/runs/{id}/terminate`, Hermes hosts only (iOS `terminateKanbanRun`). */
+    suspend fun terminateKanbanRun(runId: Int, board: String): KanbanWorkerStopResult =
+        post(Endpoint.KanbanRunTerminate(runId, board), KanbanReasonRequest("Run stopped from Hermex"))
     suspend fun addKanbanDependency(board: String, body: KanbanDependencyRequestBody): KanbanDependencyMutationEnvelope =
         post(Endpoint.KanbanLinks(board), body)
     suspend fun removeKanbanDependency(board: String, body: KanbanDependencyRequestBody): KanbanDependencyMutationEnvelope =
@@ -1022,6 +1040,23 @@ class HermesApiClient(
 
     /** `GET /api/gateway/migrate/plan` (iOS `HermesREST.migrationPlan`). */
     suspend fun gatewayMigrationPlan(): JsonObject = hermesSettingsObject(GATEWAY_MIGRATE_PLAN_PATH, "GET")
+
+    /** `POST /api/dashboard/agent-plugins/install` (iOS `HermesREST.installPlugin`), true when 2xx. */
+    suspend fun dashboardInstallPlugin(identifier: String, ref: String? = null): Boolean = runCatching {
+        val body = buildJsonObject {
+            put("identifier", identifier)
+            put("enable", true)
+            put("force", true)
+            if (ref != null) put("ref", ref)
+        }
+        hermesSettingsData("/api/dashboard/agent-plugins/install", "POST", body = body)
+        true
+    }.getOrDefault(false)
+
+    /** `GET /api/plugins/hermex-push/capabilities`: its `routes` carry `POST /restart`. */
+    suspend fun hermesPushCapabilities(): JsonObject? = runCatching {
+        hermesSettingsObject("/api/plugins/hermex-push/capabilities", "GET")
+    }.getOrNull()
 
     /** `POST /api/gateway/migrate` with no body (iOS `HermesREST.migrateGateway`). */
     suspend fun migrateGateway() {

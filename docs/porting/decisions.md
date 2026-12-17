@@ -2539,3 +2539,18 @@ read.
 **Test.** `BotPendingRequestTest`, `BotServerRequestTest`, `HostPromptCoordinatorTest`, `CustomHeaderTest`,
 `HermesSessionActivityTest`, `HermesSocketSessionActivityTest`, `SessionAttentionTest`. Full suite 2793 / 0 failures;
 lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F10: Tasks/Kanban/notifications group — stop Task, missed runs, Kanban Reclaim/Terminate, notification prefs, plugin updates (issue #503)
+
+Ports upstream v2.5.0 #1872, #1779, #1888, #1837, #1807/#1850/#1853/#1848, #1855. Task stop in flight via
+`POST /api/cron/jobs/{id}/cancel` with confirmation, `live_execution` tracking, stop/finished-before-stop banner, last-run
+stopped reason, cancelled/missed/failed/completed outcomes, `catch_up` missed-run field; Ran Recently shows Stopped;
+Kanban Card Reclaim / Terminate Run with confirmations and lost-reply verification (hidden for Webui); notification
+prefs Off/Failures/All (hermex-push 0.8+); hermex-push update offers via a shared hourly release manifest, Settings
+Notifications callout, Tasks-and-Kanban plugin settings page, session-list update card + dismissal persistence;
+hermex-screen update offer and restart prompt persistence after hand-back. Rebase merged the supplemental key
+"Set on the host, for every paired device." with #501's `HTML` and regenerated the catalog (3 580 keys / 18 locales).
+
+**Test.** `TaskStopAndRunOutcomeTest`, `TaskRecentRunsTest`, `KanbanWorkflowControllerTest`, `HermexPluginUpdateTest`,
+`ScreenPluginStateTest` (+ existing wording/expression tests). Full suite 2840 / 0 failures; lint + androidTest compile
++ parity/parity_test/catalog/literals/UI copy/keys green.

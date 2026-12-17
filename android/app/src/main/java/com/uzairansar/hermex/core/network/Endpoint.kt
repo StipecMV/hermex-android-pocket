@@ -300,6 +300,10 @@ sealed class Endpoint(
     )
     data object CronPause : Endpoint("/api/crons/pause")
     data object CronResume : Endpoint("/api/crons/resume")
+    data class CronCancel(val jobId: String) : Endpoint(
+        "/api/cron/jobs/$jobId/cancel",
+        pathSegments = listOf("api", "cron", "jobs", jobId, "cancel"),
+    )
     data class CronStatus(val jobId: String? = null) : Endpoint("/api/crons/status", listOf("job_id" to jobId))
     data class CronOutput(val jobId: String, val limit: Int? = null) : Endpoint(
         "/api/crons/output",
@@ -371,6 +375,16 @@ sealed class Endpoint(
         "/api/kanban/tasks/$cardId/block",
         listOf("board" to board),
         listOf("api", "kanban", "tasks", cardId, "block"),
+    )
+    data class KanbanCardReclaim(val cardId: String, val board: String) : Endpoint(
+        "/api/kanban/tasks/$cardId/reclaim",
+        listOf("board" to board),
+        listOf("api", "kanban", "tasks", cardId, "reclaim"),
+    )
+    data class KanbanRunTerminate(val runId: Int, val board: String) : Endpoint(
+        "/api/kanban/runs/$runId/terminate",
+        listOf("board" to board),
+        listOf("api", "kanban", "runs", runId.toString(), "terminate"),
     )
     data class KanbanCardUnblock(val cardId: String, val board: String) : Endpoint(
         "/api/kanban/tasks/$cardId/unblock",

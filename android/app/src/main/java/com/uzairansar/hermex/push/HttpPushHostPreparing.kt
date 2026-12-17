@@ -1,7 +1,9 @@
 package com.uzairansar.hermex.push
 
 import com.uzairansar.hermex.core.network.CustomHeader
+import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.SameOriginCustomHeaderInterceptor
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -56,6 +58,19 @@ class HttpPushHostPreparing(
 
     override suspend fun restartGateway(): Int =
         status("POST", PushHostApi.gatewayRestartUrl(baseUrl.toString()), PushHostApi.EMPTY_BODY)
+
+    override suspend fun loadedPluginVersion(): PushPluginVersion? {
+        val answer = request("GET", PushPairingHostApi.capabilitiesUrl(baseUrl.toString()), null) ?: return null
+        if (answer.first !in 200..299) return null
+        return PushPairingHostApi.decodeCapabilities(answer.second).pluginVersion
+    }
+
+    override suspend fun installedPluginVersion(): PushPluginVersion? {
+        val answer = request("GET", PushHostApi.hubUrl(baseUrl.toString()), null) ?: return null
+        if (answer.first !in 200..299) return null
+        val body = runCatching { HermesJson.parseToJsonElement(answer.second) as? JsonObject }.getOrNull()
+        return HermexPushPlugin.installedVersion(body)
+    }
 
     private suspend fun status(method: String, url: String, body: String): Int =
         request(method, url, body)?.first ?: PushHostState.UNREACHED
