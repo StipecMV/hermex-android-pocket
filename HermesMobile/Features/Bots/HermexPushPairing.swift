@@ -1,58 +1,47 @@
 import Foundation
 
-/// What the `hermex-push` plugin is called on a Hermes host, and how the pairing route
-/// it mounts answers. The keys themselves are a `PushPairing`, stored once by
-/// `PushRegistrar` in the Keychain access group the Notification Service Extension
-/// reads; provisioning keeps no copy of its own.
 enum HermexPushPlugin {
-    /// The plugin's own vocabulary: the env var it reads, its installed directory name,
-    /// and the identifier hermes-agent resolves to the `plugin/` subfolder of the repo.
     static let relayURLEnvironmentKey = "HERMEX_PUSH_RELAY_URL"
     static let name = "hermex-push"
     static let installIdentifier = "https://github.com/uzairansaruzi/hermex-push.git/plugin"
-    /// The relay Hermex runs (hermex#556), used for a host that has never been set up.
-    /// It is not offered as a choice: a host that already names its own relay keeps it,
-    /// and self-hosting stays a server-side setting rather than a field on the phone.
     static let defaultRelayURL = URL(string: "https://hermex-relay.hermex-relay.workers.dev")!
-    /// The newest plugin this build knows (#851). A host that has anything older loaded is
-    /// offered an update in Settings → Notifications. Bump it in the app release that
-    /// follows a plugin release (TESTFLIGHT.md's release gates).
-    static let newestVersion = HermexPushPluginVersion("0.7.0")!
-    /// The first plugin with `POST /api/plugins/hermex-push/restart` (#934). Settings offers
-    /// "Restart Hermes…" only while a plugin this new is loaded: an older one has no route to
-    /// call, so its card keeps asking for a restart on the host.
-    static let restartVersion = HermexPushPluginVersion("0.4.0")!
+    static let releaseManifestURL = URL(string: "https://raw.githubusercontent.com/uzairansaruzi/hermex-push/main/plugin/plugin.yaml")!
+    static let minimumVersion = HermexPluginVersion("0.8.2")!
+    static let restartVersion = HermexPluginVersion("0.4.0")!
+    @MainActor static let latestRelease = HermexLatestRelease(url: releaseManifestURL, parse: releasedVersion(manifest:))
 
-    /// Whether the dashboard running `loaded` can be restarted from the phone.
-    static func canRestart(_ loaded: HermexPushPluginVersion?) -> Bool {
+    static func canRestart(_ loaded: HermexPluginVersion?) -> Bool {
         loaded.map { $0 >= restartVersion } ?? false
     }
 
-    /// `plugin_version` from the pairing route: the code the dashboard process has loaded,
-    /// which lags the files on disk until that process restarts. Nil for a plugin older than
-    /// 0.2.0, which leaves it out, and for anything unparseable; both count as older than
-    /// every known version. Tolerant, unlike the keys beside it.
-    static func loadedVersion(_ body: BotJSON) -> HermexPushPluginVersion? {
-        body["plugin_version"].text.flatMap(HermexPushPluginVersion.init)
+    static func loadedVersion(_ body: BotJSON) -> HermexPluginVersion? {
+        body["plugin_version"].text.flatMap(HermexPluginVersion.init)
     }
 
-    /// Whether the plugins hub lists hermex-push, i.e. it is on the host's disk. Nil for a
-    /// reply without a plugins list, which says nothing either way.
+    static func releasedVersion(manifest: Data) -> HermexPluginVersion? {
+        String(decoding: manifest, as: UTF8.self).split(whereSeparator: \.isNewline).lazy
+            .compactMap { line -> HermexPluginVersion? in
+                guard line.hasPrefix("version:") else { return nil }
+                let value = line.dropFirst("version:".count).trimmingCharacters(in: .whitespaces)
+                return HermexPluginVersion(value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")))
+            }
+            .first
+    }
+
     static func isOnDisk(hub body: BotJSON) -> Bool? {
         body["plugins"].list?.contains { $0["name"].text == name }
     }
 
-    /// The version on the host's disk: `plugin.yaml`'s, as `GET /api/dashboard/plugins/hub`
-    /// lists it per plugin. Nil when the plugin is not listed or its version doesn't parse.
-    static func installedVersion(hub body: BotJSON) -> HermexPushPluginVersion? {
-        body["plugins"].list?.first { $0["name"].text == name }?["version"].text.flatMap(HermexPushPluginVersion.init)
+    static func installedVersion(hub body: BotJSON) -> HermexPluginVersion? {
+        body["plugins"].list?.first { $0["name"].text == name }?["version"].text.flatMap(HermexPluginVersion.init)
     }
 
-    /// Why the pairing route answered 404, from the body the dashboard sent (hermes-agent
-    /// ca678285, #1178). Its auth middleware answers "Plugin not found" for a plugin that is
-    /// off or not installed. The SPA catch-all answers "No such API endpoint" for a plugin
-    /// that is on but whose routes the dashboard never mounted, since it mounts them only at
-    /// startup; `hermes serve`'s headless catch-all means the same. Nil for any other body.
+    static func hostListing(_ body: BotJSON, named plugin: String = name) -> HermexPushHostListing? {
+        guard let row = body["plugins"].list?.first(where: { ($0["key"].text ?? $0["name"].text) == plugin }) else { return nil }
+        let target = row["update_available"].flag == true ? row["update_target"].text.flatMap { $0.isEmpty ? nil : $0 } : nil
+        return HermexPushHostListing(installed: row["version"].text.flatMap(HermexPluginVersion.init), updateTarget: target)
+    }
+
     static func missingRoute(_ body: BotJSON) -> HermexPushRouteMissing? {
         if body["detail"].text == "Plugin not found" { return .pluginOff }
         if body["detail"].text?.hasPrefix("No such API endpoint") == true
@@ -60,10 +49,6 @@ enum HermexPushPlugin {
         return nil
     }
 
-    /// Decodes `GET /api/plugins/hermex-push/pairing`. Fields the plugin may add later
-    /// are ignored, but a key the relay could not use fails instead of pairing a phone
-    /// that can never receive a push: the install key is 64 lowercase hex characters and
-    /// the preview key is base64 of exactly 32 bytes (AES-256-GCM).
     static func pairing(_ body: BotJSON) throws -> PushPairing {
         guard let install = body["install_key"].text,
               let preview = body["preview_key"].text, Data(base64Encoded: preview)?.count == 32,
@@ -74,9 +59,6 @@ enum HermexPushPlugin {
         return pairing
     }
 
-    /// Accepts the relay addresses the plugin itself accepts: https anywhere, plain http
-    /// only to loopback for a local capture. A host that answers with anything else is
-    /// refused rather than pairing a phone the relay could never reach.
     static func relayURL(_ text: String) -> URL? {
         guard var parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let host = parts.host, !host.isEmpty,
@@ -87,18 +69,13 @@ enum HermexPushPlugin {
         guard scheme == "https" || (scheme == "http" && isLoopback) else { return nil }
         parts.scheme = scheme
         parts.host = host.lowercased()
-        // The relay refuses redirects, so a trailing slash must not become `//installs`.
         while parts.path.hasSuffix("/") { parts.path.removeLast() }
         return parts.url
     }
 }
 
-/// Failures that belong to setting a Hermes host up for push rather than to the Hermes
-/// gateway. Each one is shown next to the step that produced it, so the user knows what
-/// to retry.
 enum HermexPushFailure: Error, Equatable, LocalizedError {
     case unusablePairing, pairingUnavailable, noConnection
-    /// A plugin update turned hermex-push off and could not turn it back on.
     case pluginLeftOff
     var errorDescription: String? {
         switch self {
@@ -114,26 +91,18 @@ enum HermexPushFailure: Error, Equatable, LocalizedError {
     }
 }
 
-/// What the hermex-push routes the dashboard has mounted, from
-/// `GET /api/plugins/hermex-push/capabilities` (plugin 0.5.0, #1235). Each route is a method
-/// and the path below the plugin's mount, as in `"GET /pairing"`. A feature that needs a
-/// plugin route shows only where `supports` says the route is mounted, since a POST can't be
-/// probed without running it. `closed` supports nothing: an older plugin, or one the
-/// dashboard hasn't loaded since it was installed. Read per screen, never cached, so one
-/// server's answer can't gate another's.
 struct HermexCompanionRoutes: Equatable, Sendable {
     static let closed = HermexCompanionRoutes(pluginVersion: nil, routes: [])
 
-    let pluginVersion: HermexPushPluginVersion?
+    let pluginVersion: HermexPluginVersion?
     let routes: Set<String>
 
-    /// Fields the plugin may add later are ignored, and an entry that isn't a string is skipped.
     init(_ body: BotJSON) {
         self.init(pluginVersion: HermexPushPlugin.loadedVersion(body),
                   routes: Set(body["routes"].list?.compactMap(\.text) ?? []))
     }
 
-    init(pluginVersion: HermexPushPluginVersion?, routes: Set<String>) {
+    init(pluginVersion: HermexPluginVersion?, routes: Set<String>) {
         self.pluginVersion = pluginVersion
         self.routes = routes
     }
@@ -141,13 +110,49 @@ struct HermexCompanionRoutes: Equatable, Sendable {
     func supports(_ route: String) -> Bool { routes.contains(route) }
 }
 
-/// The pairing route's 404s that say what the host lacks (`HermexPushPlugin.missingRoute`).
-/// `notMounted` never clears without a dashboard restart on the host.
+struct HermexPushHostListing: Equatable, Sendable {
+    let installed: HermexPluginVersion?
+    let updateTarget: String?
+}
+
 enum HermexPushRouteMissing: Error, Equatable { case pluginOff, notMounted }
 
-/// A hermex-push version, compared number by number so 0.10.0 is newer than 0.9.0, and
-/// 0.3 equals 0.3.0. Only dot-separated whole numbers parse.
-struct HermexPushPluginVersion: Comparable, Sendable, CustomStringConvertible {
+private let releaseSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpShouldSetCookies = false
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForResource = 10
+    return URLSession(configuration: configuration)
+}()
+
+@MainActor final class HermexLatestRelease<Release: Sendable> {
+    private let url: URL
+    private let parse: (Data) -> Release?
+    private let download: @Sendable (URL) async -> Data?
+    private let now: @MainActor () -> ContinuousClock.Instant
+    private var checked: (release: Release, at: ContinuousClock.Instant)?
+
+    init(url: URL, parse: @escaping (Data) -> Release?, download: (@Sendable (URL) async -> Data?)? = nil,
+         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now }) {
+        self.url = url
+        self.parse = parse
+        self.download = download ?? { url in
+            guard let (data, response) = try? await releaseSession.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
+        }
+        self.now = now
+    }
+
+    func latest() async -> Release? {
+        if let checked, now() - checked.at < HermexPushUpdateOffers.recheckInterval { return checked.release }
+        guard let read = await download(url).flatMap(parse) else { return checked?.release }
+        checked = (read, now())
+        return read
+    }
+}
+
+struct HermexPluginVersion: Comparable, Sendable, CustomStringConvertible {
     let description: String
     private let numbers: [Int]
 
@@ -164,5 +169,93 @@ struct HermexPushPluginVersion: Comparable, Sendable, CustomStringConvertible {
 
     private func padded(to other: Self) -> [Int] {
         numbers + Array(repeating: 0, count: max(0, other.numbers.count - numbers.count))
+    }
+}
+
+struct HermexPushUpdateOffer: Equatable {
+    enum Kind: Equatable {
+        case required(loaded: HermexPluginVersion?)
+        case newer(loaded: HermexPluginVersion)
+        case restart
+    }
+
+    let kind: Kind
+    let dismissal: String
+}
+
+@MainActor @Observable final class HermexPushUpdateOffers {
+    static let shared = HermexPushUpdateOffers()
+    static let recheckInterval: Duration = .seconds(60 * 60)
+    #if DEBUG
+    static let debugForcesCardKey = "hermexPush.debugForcesUpdateCard"
+    static let debugOffer = HermexPushUpdateOffer(kind: .required(loaded: HermexPluginVersion("0.6.0")), dismissal: "debug")
+    #endif
+
+    private var offers: [URL: HermexPushUpdateOffer] = [:]
+    private var dismissals: [URL: String] = [:]
+    @ObservationIgnored private var checkedAt: [URL: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var revisions: [URL: Int] = [:]
+    @ObservationIgnored private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    static func dismissalKey(for server: URL) -> String { "hermexPush.dismissedUpdate|\(server.absoluteString)" }
+
+    static func forget(_ server: URL, in defaults: UserDefaults) {
+        defaults.removeObject(forKey: dismissalKey(for: server))
+        shared.clear(server)
+    }
+
+    func offer(for server: URL) -> HermexPushUpdateOffer? { offers[server] }
+
+    func cardOffer(for server: URL) -> HermexPushUpdateOffer? {
+        offers[server].flatMap { $0.dismissal == dismissals[server] ? nil : $0 }
+    }
+
+    func dismiss(_ offer: HermexPushUpdateOffer, for server: URL) {
+        defaults.set(offer.dismissal, forKey: Self.dismissalKey(for: server))
+        dismissals[server] = offer.dismissal
+    }
+
+    func beginRead(for server: URL) -> Int {
+        revisions[server, default: 0] += 1
+        return revisions[server, default: 0]
+    }
+
+    func record(_ standing: HermexPushProvisioner.PluginUpdate, for server: URL, readSince revision: Int? = nil) {
+        if let revision {
+            guard revision == revisions[server, default: 0] else { return }
+        } else {
+            revisions[server, default: 0] += 1
+        }
+        switch standing {
+        case .available(let loaded):
+            offers[server] = HermexPushUpdateOffer(kind: .required(loaded: loaded),
+                                                   dismissal: "minimum \(HermexPushPlugin.minimumVersion)")
+        case .newer(let loaded, let target):
+            offers[server] = HermexPushUpdateOffer(kind: .newer(loaded: loaded), dismissal: "update \(target)")
+        case .restartNeeded(let loaded):
+            offers[server] = HermexPushUpdateOffer(kind: .restart, dismissal: "restart \(loaded?.description ?? "")")
+        case .upToDate:
+            offers[server] = nil
+        case .setupNeedsRestart, .restartTimedOut, .checkFailed:
+            return
+        }
+        dismissals[server] = defaults.string(forKey: Self.dismissalKey(for: server))
+    }
+
+    func clear(_ server: URL) {
+        revisions[server, default: 0] += 1
+        offers[server] = nil
+        dismissals[server] = nil
+        checkedAt[server] = nil
+    }
+
+    func checkIfDue(server: URL, connection: BotConnection, now: ContinuousClock.Instant = .now) async {
+        let provisioner = HermexPushProvisioner(server: server, connection: connection, offers: self)
+        guard provisioner.pairing != nil else { return clear(server) }
+        if let last = checkedAt[server], now - last < Self.recheckInterval { return }
+        checkedAt[server] = now
+        await provisioner.checkPlugin()
     }
 }

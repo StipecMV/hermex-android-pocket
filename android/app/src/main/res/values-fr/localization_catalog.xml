@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"%@ n’a pas répondu. Vérifiez que cet iPhone peut le joindre sur ce réseau, ou utilisez l’adresse de votre tunnel."</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"%@ n’a pas répondu pour elles, ou deux de ses profils les contiennent. Ce transfert ne les copiera pas ; « Recopier les discussions manquantes » les vérifiera plus tard."</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"%@ n’a pas répondu. Vérifiez que le serveur fonctionne et que vous êtes connecté."</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"%@ revient à son état à ce point de contrôle. Son contenu actuel est écrasé."</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"%@ n’a pas d’identifiants Hermes enregistrés. Choisissez l’hôte qui doit recevoir ses discussions."</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"Couleur du logo d'en-tête %@"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"%1$@ entrée / %2$@ sortie"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"%1$@ est mis à jour sur %2$@ et actif dès maintenant."</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"%1$@ est mis à jour sur %2$@. Il prend pleinement effet après un redémarrage."</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"%1$@ est mis à jour sur %2$@. Les nouveaux outils démarrent dans les nouvelles sessions."</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ n’est pas un tableau de bord Hermes. Vérifiez le chemin."</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ n’est pas un tableau de bord Hermes. Utilisez l’adresse du tableau de bord, pas celle de Hermes Web UI."</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ n’est pas un en-tête valide : les noms ne peuvent pas contenir d’espaces ni de deux-points, et les valeurs doivent tenir sur une ligne. Corrigez-le ou supprimez-le pour vous connecter."</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"%@ restant"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"%1$@ a besoin de ces éléments sur %2$@ pour pouvoir s’exécuter."</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"%@ a besoin de vous"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@ sur %2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%1$@ sur %2$@ caractères"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%1$@ sur %2$@ caractères, %3$@ au-delà de la limite"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"%@ de l'entrée observée"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%1$@ sur %2$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"%@ s’ouvre désormais sur cette Webapp."</string>
+    <string name="l10n_517de537d6582249" formatted="false">"%@ s’ouvre désormais sur cet hôte."</string>
     <string name="l10n_e641040d7f057372" formatted="false">"%@ par jour actif"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@ pour cent"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"%@ a refusé la connexion. Vérifiez le port et que le tableau de bord Hermes est en cours d’exécution."</string>
@@ -465,6 +468,14 @@
     <string name="l10n_742513c394183897" formatted="false">"%lld à copier"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"%lld trop volumineuse(s) pour être copiée(s)"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld outils"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d outils"</item>
+        <item quantity="one">"%d outil"</item>
+        <item quantity="two">"%d outils"</item>
+        <item quantity="few">"%d outils"</item>
+        <item quantity="many">"%d outils"</item>
+        <item quantity="other">"%d outils"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld workers"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld workers achevés"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30 jours"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7 jours"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90 jours"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"&lt;1 min"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"Une mise à jour de Hermes sur votre serveur ne s’est pas terminée. Vérifiez-la, redémarrez Hermes WebUI, puis réessayez."</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"Un bot n’a qu’une seule discussion, donc /%@ ne peut pas en ouvrir une autre."</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"Un bot n’a qu’une seule discussion, donc /%@ ne peut pas en démarrer une autre."</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"Une légère pulsation pendant la diffusion de chaque réponse."</string>
     <string name="l10n_66e922af1be76636" formatted="false">"Un transfert depuis %@ est déjà en cours. Reprenez-le ou terminez-le d’abord."</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"Une version plus récente de Hermes est disponible."</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"Une version plus récente de hermex-push est disponible. Votre hôte Hermes exécute la %@."</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"Un tout petit chat orange tenant une clé à molette"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"Un serveur webui est enregistré à cette adresse."</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"Un résumé hebdomadaire des versions et fonctionnalités que vous utilisez est envoyé au développeur. Jamais le texte des messages, les adresses des serveurs ni les noms de fichiers. Un seul réglage pour cet iPhone et tous les serveurs."</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"Ajouter %d photos"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"Ajouter 1 photo"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"Ajouter une clé API"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"Ajouter un en-tête"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"Ajouter une clé"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"Ajouter un prérequis"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"Autoriser"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"Autorisez l'accès aux Photos pour enregistrer des images depuis Hermex."</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"Autorisez l’accès à Photos pour enregistrer des médias depuis Hermex."</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"Autorisez l’accès dans Réglages pour parcourir ici vos photos récentes."</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"Autorisez l’accès à l’appareil photo dans Réglages pour prendre une photo pour cette discussion."</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"Autoriser reste valable jusqu’à la désactivation du bac à sable."</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"Autorisez les notifications de Hermex dans les Réglages d’iOS, puis réactivez cette option."</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"Autoriser une fois"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"Autoriser l’accès à l’écran"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"Également transférés"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"Accepte aussi un nom du catalogue, hermes plugins install name ou un lien hermes://plugin/install."</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"Toujours autoriser"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"Toujours autoriser ce dossier ?"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"Toujours autoriser ce site ?"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"Toujours autoriser…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"Toujours utiliser l'icône sombre"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"Toujours utiliser l'icône disco"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"Toujours utiliser l'icône dégradée sombre"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"L’accès à l’appareil photo est désactivé"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"Sélecteur de pièces jointes de l’appareil photo"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"Annuler"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"Annuler la mise à jour"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"Annuler l’enregistrement"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"Annuler la réponse"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"Annuler le message en attente"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"Annulé"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"Annulation…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"Impossible de pousser depuis un HEAD détaché"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"Impossible de joindre le serveur"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"Impossible de joindre %@. Rien de plus n’a été envoyé."</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"Vérification du flux"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"Vérification de celles qui sont dans %@"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"Vérification…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"Les points de contrôle sont désactivés sur cet hôte Hermes."</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"Points de contrôle, du plus récent au plus ancien :"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"Choisir un tableau"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"Choisir un bot"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"Choisir une carte"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access : collez le Client ID et le Client Secret de votre jeton de service comme valeurs. Laissez les deux vides si Access est désactivé."</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"Cloudflare ne parvient pas à joindre votre tunnel. Vérifiez que cloudflared et le tableau de bord sont en cours d’exécution sur l’hôte."</string>
     <string name="l10n_adac69379a626c24" formatted="false">"Code"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"Froid"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"Réduire le sélecteur de profil actif"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"Réduire l’approbation"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"Réduire la clarification"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"Commit effectué, mais le push a échoué."</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"Validation..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"Communauté"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"Compactage du contexte · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"Comparé à la base de la branche"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"Compare le commit d'avant ce tour avec les fichiers actuels. Les modifications déjà non validées sont incluses."</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"Terminer"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"Impossible d’envoyer les pièces jointes. Votre message et vos pièces jointes sont toujours là."</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"Impossible d’ajouter les fichiers partagés"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"Impossible d’ajouter le média"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"Annulation impossible : la mise à jour a déjà commencé à modifier des fichiers."</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"Impossible de vérifier la version du plug-in"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"Impossible d’abandonner la réponse perdue. Réessayez."</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"Impossible de joindre le relais. Vérifiez la connexion Internet de cet iPhone, puis réessayez."</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"Plantage"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"Planté"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"Créer"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"Créer une pull request"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"Créer une pull request ?"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"Créer une carte prête et non attribuée ?"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"Créez la branche à partir du HEAD actuel et passez-y."</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"Créer le dossier s'il n'existe pas"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"Créé, avec une remarque"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"Crée un nouveau projet vide."</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"Créer un tableau ne l’active pas."</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"Création de la pull request..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"Création…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"Crédits"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"Sessions cron"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"Bas"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"Télécharger %@"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"Échec du téléchargement"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"Brouillon"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"Brouillons"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"Arrêt en cours"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"Goutte"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"Dupliquer"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"Dupliquer le bot"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"Plus tôt"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"Messages précédents non chargés"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"Modifier"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"Modifier %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"Modifier la carte"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"Chemin du fichier manquant."</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"Fichiers"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"Bouton Fichiers"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"Les fichiers modifiés par l’agent depuis ce point de contrôle reviennent à leur état d’origine. Vos propres modifications sont conservées. Si le dernier tour a fait ces modifications, il est supprimé de la conversation."</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"Rempli après le transfert"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"Rempli à partir de la connexion Hermes de %@."</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"Remplit le nom d’utilisateur, le mot de passe et les en-têtes."</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"Terminer sans le reste ?"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"Terminé"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"Terminé plus tôt"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"Terminée avant de pouvoir être arrêtée"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"Arrêt en cours…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"Premier rapport du mois"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"Corriger sur ce téléphone"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"Focus : %@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"Replier les tours terminés"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"Dossier"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"Accès au dossier"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"Dossier sur « %@ »"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"Message suivant en attente. Arrêter peut annuler le travail en attente."</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"Police"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"Pour les serveurs sans push."</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"Pour cet iPhone et le serveur sélectionné. « Mettre en sourdine la discussion ouverte » masque les bannières de la discussion affichée, sauf les approbations, questions et erreurs. Les aperçus contiennent le texte des messages ; les réglages de notification de l’iPhone restent applicables."</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"Forcer la mise à jour"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"Forcer la mise à jour…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"Forcer la mise à jour maintenant ?"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"Dériver depuis ici"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"Dériver la conversation"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"Dérivé de %@"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"Les actions Git ne sont pas disponibles pour cet espace de travail."</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"Git n’a pas pu terminer cette modification sur votre hôte Hermes."</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"Git n’a pas pu terminer cette modification, et les fichiers indexés n’ont pas pu être restaurés."</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"GitHub n’a pas ouvert la pull request. Vérifiez la branche sur l’hôte."</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"Aller à la discussion %lld"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"Objectif"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"Contrôles d'objectif"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"Hermes a accepté la connexion, mais la connexion en direct a été refusée. Si un proxy ou un tunnel se trouve devant Hermes, activez la prise en charge de WebSocket et laissez passer l’en-tête Sec-WebSocket-Protocol."</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"Adresse Hermes"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"Hermes ne trouve pas le dossier %@, la session n’a donc pas été déplacée."</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"Hermes ne trouve pas le dossier de cette session sur l’hôte, la session n’a donc pas démarré. Vérifiez le dossier sur l’hôte, puis réessayez."</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"Connexion Hermes"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"Hermes n’a pas pu charger hermex-screen, et un redémarrage n’y changera rien. Le journal du tableau de bord sur l’hôte en indique la raison."</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"Hermes n’a pas pu forcer cette mise à jour."</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"Hermes n’a pas pu joindre sa passerelle sur l’hôte, les conversations ne peuvent donc pas s’ouvrir. Sur l’hôte, hermes gateway status indique pourquoi."</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"Hermes n’a pas pu lire l’historique des sessions de ce profil. Exécutez hermes doctor sur l’hôte, puis réessayez."</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"Hermes n’a pas pu restaurer ce point de contrôle."</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"Hermes n’a pas accepté /%@."</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"Hermes n’a pas accepté ce message. Votre brouillon est toujours là."</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"Hermes n’a pas accepté cette question secondaire."</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"Hermes n’est pas revenu"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"Hermes n’a pas indiqué ce qui n’a pas fonctionné. Le journal de mise à jour sur l’hôte contient les détails."</string>
     <string name="l10n_34af20096602f89d" formatted="false">"Hermes n’accepte pas %1$@ comme adresse. Sur l’hôte, définissez dashboard.public_url sur %2$@, puis redémarrez le tableau de bord."</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"Passerelle Hermes"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes travaille depuis %@"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"Hermes n’a pas répondu depuis son redémarrage. S’il s’est arrêté, lancez `hermes dashboard` sur votre hôte, puis vérifiez à nouveau."</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"Hermes a rencontré une erreur interne pendant ce tour"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"Hôte Hermes"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"Hermes est de retour et Hermex s’est reconnecté."</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermes vérifie le flux de réponse"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"Hermes compacte le contexte, travaille depuis %@"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"Hermes installe %lld commits sur votre hôte."</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Hermes installe %d commits sur votre hôte."</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermes travaille sur la réponse"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermes travaille · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"Hermes charge le nouveau plugin au redémarrage."</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"Hermes revient à une version antérieure et redémarre une fois le travail en cours terminé."</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"Hermes revient à une version antérieure. Les tours en cours sur cet hôte s’arrêtent et Hermes redémarre. Hermex se reconnecte dès son retour."</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"Hermes doit coordonner cette session sur l’hôte avant de pouvoir l’ouvrir d’ici. Ouvrez-la dans Hermes Desktop."</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"Hermes sur ce serveur perdra l’accès à ce compte %1$@ pour le profil %2$@."</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"Hermes lit Authorization: Bearer comme sa propre connexion et le refuse. Supprimez cet en-tête pour vous connecter."</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"Hermes a enregistré cette fin sans résultat."</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"Hermes a refusé ce nom. Il existe peut‑être déjà sur l’hôte."</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"Hermes a refusé d’ouvrir cette session (%@). Vérifiez Hermes sur l’hôte, puis réessayez."</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"Hermes a redémarré avant la fin de cette réponse. Les messages mis en file après elle attendent que vous l’abandonniez."</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"Hermes a redémarré pendant que ce bot répondait ; sa réponse est perdue."</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"Hermes redémarre une fois le travail en cours terminé. Cette action est irréversible."</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"Hermes l’enregistre comme résultat de la carte."</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"Session Hermes"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"Hermes a lancé une nouvelle discussion du bot. La conversation précédente se trouve dans Sessions sous un nouveau nom."</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"Hermes a été mis à jour sur votre serveur. Redémarrez Hermes WebUI sur ce serveur, puis réessayez."</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"Hermes travaillera dans %@ à partir de maintenant, y compris pour la réponse en cours. Les fichiers ne sont pas déplacés."</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"Hermes travaillera dans %@ à partir de maintenant. Les fichiers ne sont pas déplacés."</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"Hermes ne le redemandera dans aucune conversation de ce profil."</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"L’analyse de sécurité de Hermes a signalé un problème dans cette mise à jour. Rien ne change à moins que vous ne mettiez à jour quand même."</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"L’analyse de sécurité de Hermes a jugé cette mise à jour dangereuse : elle ne peut donc pas être appliquée."</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"Hermex peut vous alerter quand une réponse se termine ou échoue pendant que l’app est en arrière-plan. Vous pouvez modifier ce choix dans Réglages → Notifications."</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"Hermex ne peut pas interpréter cela comme un dépôt ou un nom de plug-in."</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"Hermex ne peut pas encore exécuter /%@ dans un chat Hermes (#702)."</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"Hermex ne peut pas restaurer un tableau archivé dans l’app."</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"Hermex ne peut pas corriger cela depuis le téléphone. L’agent sur %@ peut l’expliquer et proposer des commandes à exécuter sur l’hôte. Hermex lui demande de ne lire aucun secret et de ne pas redémarrer la passerelle. Vérifiez ensuite à nouveau."</string>
     <string name="l10n_764cf68094b91144" formatted="false">"Hermex ne peut pas se verrouiller"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"Masque la ligne de chemin de fichier dans vos messages envoyés. Les pièces jointes apparaissent toujours en aperçu et le serveur reçoit toujours les chemins."</string>
     <string name="l10n_159877b358b715e3" formatted="false">"Masque le menu Git, le sélecteur de branches et les commandes de commit."</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"Élevé"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"Widget de l’écran d’accueil"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"Par défaut de l’hôte"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"Apparence du contrôle de réflexion dans Réglages du modèle."</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"Comment ce bot doit travailler (facultatif)"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"Gardez-la connectée pendant que vous utilisez Hermex."</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"Garder sur %@"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"Garde le bot"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"Vos modifications ont été conservées : %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"Clé"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"Clé configurée"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"Clés du fichier .env de ce profil. Les clés que l'hôte obtient de son environnement ou d'une connexion fonctionnent toujours, mais ne sont pas listées."</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"Uniquement les types et numéros de version. Une version personnalisée apparaît comme « other »."</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"Uniquement les types, passerelles et numéros de version. Une version personnalisée apparaît comme « other »."</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"Problèmes connus"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"Langue"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"Dernier"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"Dernier état connu : %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"Dernière exécution échouée"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"La dernière exécution a échoué. %@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"Dernière exécution arrêtée"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"Dernière exécution arrêtée : %@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"Dernière exécution · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"Plus tard"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"Plus tard aujourd’hui"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"Aperçu du lien"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"Aperçu du lien pour %@"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"Fichiers liés"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"Lister, comparer ou restaurer les points de contrôle des fichiers de l’agent"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"Listé"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"Écouter"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"Écoute en cours…"</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"La sortie en direct n’est plus disponible pour ce worker."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Mises à jour en direct retardées"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Mises à jour en direct arrêtées"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Charger plus %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"Charger %lld de plus"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Charger les précédents"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"Charger les messages plus anciens"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"Chargez les messages plus anciens avant de régénérer cette réponse."</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"Chargé"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"Réponses chargées : %lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"Chargement"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"Chargement de Kanban"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"Chargement des statistiques…"</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"Chargement des profils…"</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"Chargement des projets…"</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"Chargement des fournisseurs…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"Chargement des photos récentes"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"Chargement des exécutions…"</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"Chargement des sessions"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"Chargement de la compétence…"</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"Définit ce serveur comme serveur actif. Les sessions, discussions et réglages se rechargent."</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"Activer ce tableau modifie l’état partagé du serveur pour les autres clients Hermes."</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"Gérer"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"Gérer l’accès"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"Gérer les serveurs"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"Gérer les espaces de travail"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"Géré par un autre Hermes"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"Manuel"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"Configuration manuelle"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"Marquer %lld discussions comme lues"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"Marquer %d discussions comme lues"</item>
+        <item quantity="one">"Marquer %d discussion comme lue"</item>
+        <item quantity="two">"Marquer %d discussions comme lues"</item>
+        <item quantity="few">"Marquer %d discussions comme lues"</item>
+        <item quantity="many">"Marquer %d discussions comme lues"</item>
+        <item quantity="other">"Marquer %d discussions comme lues"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"Marquer comme terminé"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"Marquer comme lu"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"Marquer comme non lu"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"Marquer comme non vu"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"Marquer comme vu"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"%lld discussions marquées comme lues"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d discussions marquées comme lues"</item>
+        <item quantity="one">"%d discussion marquée comme lue"</item>
+        <item quantity="two">"%d discussions marquées comme lues"</item>
+        <item quantity="few">"%d discussions marquées comme lues"</item>
+        <item quantity="many">"%d discussions marquées comme lues"</item>
+        <item quantity="other">"%d discussions marquées comme lues"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"Mot de passe principal"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"Correspondance : %@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"Suit l'apparence de l'appareil"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"Minuit"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"Min."</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"Minimal"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"Manquée"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"Exécutions manquées"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"Identifiant de tâche manquant."</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"Modèle"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"La confirmation du modèle a été refusée. Votre sélection n’est toujours pas enregistrée."</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"Plus récent que la dernière version"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"Suivant"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"Discussion suivante"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"Le prochain message retraite tout le prompt"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"Prochaine exécution · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"Prochain tour : %@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"Non"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"Pas encore de bot. Touchez « Nouvelle discussion » pour en créer un."</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"Aucun modèle dans le catalogue"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"Aucun changement"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"Aucune modification depuis ce point de contrôle."</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"Aucune commande ou compétence ne correspond à « %@ »"</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"Aucun message de commit n’a pu être généré."</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"Aucune modification validée par rapport à la base de la branche."</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"Aucun brouillon"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"Aucune clé"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"Aucune clé dans le .env de %@"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"Aucune limite pour l’instant"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"Aucune session correspondante"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"Aucune entrée microphone disponible. Vérifiez les réglages du microphone du simulateur ou de l'appareil."</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"Aucun modèle n’est encore défini pour ce bot. Choisissez-en un dans Modifier ou dans Hermes Desktop avant de discuter."</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"Aucun fournisseur de modèles pour l’instant. Ajoutez une clé API pour que Hermes puisse répondre."</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"Aucune note pour l'instant."</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"Aucune sortie pour cette exécution."</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"Aucune sortie pour le moment."</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"Aucune personnalité n'est configurée sur le serveur."</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"Aucune photo disponible."</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"Aucun profil pour l'instant."</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"Aucun profil"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"Aucun profil disponible"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"Non merci"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"Aucune utilisation de jetons disponible"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"Aucun outil"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"Aucune discussion non lue"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"Aucune discussion en cours"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"Personne n’a vérifié ceci. Hermes va télécharger ce code et l’exécuter sur votre hôte, avec les mêmes accès que Hermes. C’est le dernier commit qui est installé, pas un commit figé."</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"Aucun"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"Normal"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"Pas maintenant"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"Ne répond pas"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"Non planifié"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"Non sélectionnée"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"Non envoyé après 10 minutes hors ligne. Votre message est de retour dans le champ de saisie."</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"Non envoyé : Hermes a lancé une nouvelle discussion du bot."</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"Non défini"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"Rien n’a été ajouté. Supprimer efface ce partage enregistré de Hermex."</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"Rien n’a été modifié."</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"Rien n’a été envoyé. Supprimer efface ce texte de Hermex."</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"Avis : %@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"Notifications"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"Les notifications de Hermex sont désactivées"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"Les notifications de Hermex sont désactivées dans les Réglages iOS."</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"Les anciens liens, raccourcis et notifications des discussions transférées continuent de s’ouvrir dans %@."</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"Activé"</string>
     <string name="l10n_548e3239439a7460" formatted="false">"Sur un hôte Hermes, /reasoning %@ modifie les réglages d’affichage de tous les clients, donc Hermex ne l’envoie pas."</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"Sur un clavier physique. Maj-Retour ajoute une nouvelle ligne."</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"Sur cet ordinateur, dans les réglages de confidentialité, activez CuaDriver sous :"</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"Sur cet iPhone · Tous les serveurs"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"Activé · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"L’une des photos sélectionnées est trop volumineuse pour être jointe."</string>
     <string name="l10n_db4ab04666991840" formatted="false">"Uniquement les miens"</string>
     <string name="l10n_db21418b19544341" formatted="false">"Seuls les messages de l'assistant peuvent être régénérés."</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"Seules les discussions déjà chargées sont filtrées."</string>
     <string name="l10n_df93990af46f926a" formatted="false">"Seulement les compétences essentielles de l’hôte. Ajoutez-en d’autres plus tard dans les réglages du bot."</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"Seuls les messages de l'utilisateur peuvent être modifiés."</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"Ouvre Hermex sur une nouvelle discussion vide."</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"Ouvrez Hermex pour actualiser"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"Ouvrir le suivant"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"Ouvrir Notifications"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"Ouvrir l’écran"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"Ouvrir Réglages"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"Ouvrez l’utilisation dans Hermex"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"Ouvrez l’utilisation dans Hermex pour les afficher ici."</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"Ouvrir une session par son titre"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"Ouvrir une session par son ID ou son titre"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"Ouvrir la pièce jointe %@"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"Ouvrir la page de facturation"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"Ouvrez d’abord le Bot Chat de chaque bot dans Desktop. Ne démarrez pas un second backend utilisant le même stockage de profil."</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"Ouvrez pour lire la réponse"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"Ouvrir pour reconnecter"</string>
     <string name="l10n_db267715807770c1" formatted="false">"Ouvre Hermex"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"Ouvre les réglages Notifications."</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"Ouvre les Réglages. Appui long pour changer de serveur."</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"Ouvre la discussion d’un bot."</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"Ouvre une nouvelle discussion avec le micro activé."</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"Ouvre une nouvelle discussion avec vos détails pour l’assistance, à vérifier avant l’envoi."</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"Ouvre une nouvelle discussion."</string>
     <string name="l10n_12277122082c8aca" formatted="false">"S’ouvre dans votre navigateur. Hermes détecte quand vous avez terminé."</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"Ouvre les détails du serveur pour basculer, modifier ou supprimer."</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"Ouvre la page Tailscale dans l'App Store."</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"Personnalité de **%1$@** définie sur **%2$@**."</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"Personnalité définie sur **%@**."</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"Photo"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"L’accès aux photos est désactivé"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"Photo du %@"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"Photos"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"Photos peut enregistrer des images et des vidéos. Exportez plutôt l’audio vers Fichiers."</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"Photos n'a pas pu enregistrer cette image."</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"Projets"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"Promus"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"Invite"</string>
+    <string name="l10n_7130971472887369" formatted="false">"Cache du prompt"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"Minuteur du cache du prompt"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"Cache du prompt froid"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"Cache du prompt, encore %@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"L'invite est obligatoire."</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"Fier"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"Fournisseur"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"Extraire les modifications à distance ?"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"Pull request #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"Tirer terminé"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"Pull request ouverte"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"Pull utilise uniquement l'avance rapide et ne créera pas de validation de fusion."</string>
     <string name="l10n_a16658562d69b965" formatted="false">"Tirer..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"Pulsation pendant la diffusion"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"Réagir avec %@"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"Lu"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"Lire les discussions de %@"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"Lecture et écriture"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"Lecture seule"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"Lisez ceci avant de le partager. Il ne contient ni adresse de serveur, ni nom, ni identifiants."</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"Lecture seule"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"Lecture des fichiers"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"Récent"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"Jetons quotidiens récents"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"Sortie récente"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"Photos récentes"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"Récupérer"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"Récupérer la carte"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"Récupérer cette carte ?"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"Récupérés"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"Recommandé"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"Reconnecter"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"Supprimer cette connexion de Hermex ?"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"Retirer cet iPhone du relais"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"Supprimer ce serveur ?"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"Retirez « %@ » de l’adresse. Hermex a besoin de l’adresse principale du tableau de bord, comme https://example.com:9119, et ne prend pas encore en charge un tableau de bord servi sous un chemin."</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"Retiré du catalogue."</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"Retiré du catalogue : %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"Supprime ce serveur et ses réglages enregistrés sur cet appareil. Votre serveur actif n'est pas affecté."</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"Remplacer le serveur webui ?"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"Remplacer…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"Réponses"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"Réponses : %lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"Répondre"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"Notifications de réponse"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"Répondre dans le fil"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"Réponse affichée mais non enregistrée"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"Texte de la réponse sur l’écran verrouillé et la Dynamic Island."</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"Réponse à %@"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"Rapport"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"Signaler un problème"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"« Signaler un problème » ouvre GitHub avec les versions de l’app, d’iOS et du serveur déjà remplies."</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"Redémarrer la passerelle ?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Redémarrage de Hermes…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"Redémarrage de la passerelle…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Restaurer"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"Restaurer le point de contrôle %lld ?"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"%1$@ restauré au point de contrôle %2$@."</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"Modifications de l’agent restaurées au point de contrôle %@."</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"Restauré : %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"Résultat"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"Résultat indisponible."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"Reprendre"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"Reprendre le travail automatique pour cette discussion ?"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"Reprendre les messages en file d’attente"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"Reprise…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"Réessayer"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"Réessayer les échecs"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"La relance n'est disponible que pour les sessions WebUI."</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"Salon renommé en %@"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"Racine"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"Exécutez /%@ sur une seule ligne."</string>
+    <string name="l10n_fb064089babde652" formatted="false">"Exécutez /rollback diff N pour voir les modifications d’un point de contrôle, ou /rollback N [file] pour le restaurer."</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Exécuter le répartiteur"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Exécutez des actions Hermex comme Nouvelle discussion depuis Siri, Spotlight, l'écran verrouillé ou le bouton Action de l'iPhone. Pour utiliser le bouton Action, ouvrez Réglages iOS, choisissez Bouton Action, sélectionnez Raccourci, puis une action Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"Historique des exécutions"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"Historique des exécutions · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"Historique des exécutions · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Exécuter maintenant"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"Exécuter une tâche en parallèle"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"Exécuter après le travail en cours, ou immédiatement s’il est terminé."</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"Exécuter maintenant"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"Exécuter une fois au retour"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"Lance les tests"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"Exécutez ceci sur l’hôte pour voir ce qui ne va pas."</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"Exécuter sans demandes d’approbation"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"Les tours en cours sur cet hôte s’arrêtent et Hermes redémarre. Hermex se reconnecte dès son retour. Cette action est irréversible."</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"Le travail en cours sur %@ s’arrête. Si cet hôte utilise une seule passerelle pour tous ses profils, le travail sur les autres s’arrête aussi."</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"Le travail en cours sur tous les profils s’arrête, et les bots se taisent jusqu’au retour de la passerelle. Hermex se reconnecte alors."</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"Le travail en cours s’arrête maintenant et Hermes redémarre."</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"Fonctionne sur"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"ÉTAPE %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"Triste"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"Sélectionné"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"Fichier sélectionné"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"Sélectionné, %@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"Sélectionnée, numéro %lld"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"Envoyer"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"Envoyer le message"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"Envoyer une notification de test"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"Définir un objectif"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"Définir la priorité"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"Définissez un code dans les Réglages d’iOS pour utiliser cette option."</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"Réglé sur l’hôte, pour chaque iPhone jumelé."</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"Définir ou inspecter un objectif persistant"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"Définir le niveau d'effort de raisonnement"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"Définir l’adresse du relais"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"Réglages"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"Configuration"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"Partager %@"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"Partager vers"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"Extension de partage"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"Bouclier"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"Maj-Retour ajoute une nouvelle ligne sur un clavier physique."</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"Réponses courtes au-dessus de la zone de saisie du Bot Chat. Un toucher remplit le brouillon."</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"Impossible d’ouvrir le raccourci"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"Raccourcis et Siri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"Reste sur place"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"Guider"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"Orienter la réponse active"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"Indication envoyée"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"Orienter la réponse active"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"Guider le worker"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"Indication d'orientation"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"Indication d'orientation envoyée."</string>
     <string name="l10n_2e677578620ca579" formatted="false">"L'indication d'orientation n'a pas été utilisée avant la fin de la réponse ; elle a été mise en attente pour le prochain tour."</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"Guider…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"Étape 1 sur 3 · Réinstallation du plug-in"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"Étape 2 sur 3 · Redémarrage de la passerelle"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"Étape 3 sur 3 · Vérification de la version du plug-in"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"Arrêter la réponse et envoyer un nouveau message"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"Arrêter le travail en cours de ce bot ?"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"Arrêter cette réponse ?"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"Arrêter cette exécution"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"Arrêter cette exécution ?"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"Arrêter cet écran ?"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"Arrêter la saisie vocale"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"Arrêté"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"Sessions des sous-agents"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"Envoyer la clarification"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"Limites d’abonnement issues de l’utilisation dans Hermex."</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"Succès : %@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"Suggérer un message de commit"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"Suggestions"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"Les suggestions sont limitées aux racines d'espace de travail approuvées par le serveur."</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"Profil de la tâche"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"Compétences de la tâche"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"Tâches"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"Tâches et Kanban"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"Sarcelle"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"Locataire"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"Le locataire est défini lors de la création de la carte et ne peut pas être modifié ici."</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"Le terminal n'est pas disponible dans l'application mobile."</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"Arrêter l’exécution"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"Échec de la notification de test"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"Texte"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"Taille du texte"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"Texte uniquement"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"Texte uniquement. Remplit le brouillon du Bot Chat ; un /skill en tête s’exécute comme compétence à l’envoi."</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"Cette demande d'approbation a déjà expiré, l'agent a donc continué."</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"Ce chat se trouve dans plusieurs profils. Ouvrez-le depuis Sessions."</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"Le serveur Hermes exécute la dernière version."</string>
     <string name="l10n_770c414826d26cec" formatted="false">"Le serveur Kanban est indisponible."</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"Le profil « %1$@ » n’existe plus sur %2$@."</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"La tâche conserve sa planification."</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"Le jour UTC"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"La réponse n’était pas un avatar utilisable."</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"Le bot n’a pas pu accepter cette réponse. Vérifiez ce bot dans Desktop."</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"Le transfert a été fermé avant la fin. Reprendre repart là où il s’est arrêté. Les modifications qui ne peuvent pas être confirmées sont listées, pas renvoyées."</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"Le nouveau plug-in est installé, mais Hermes ne charge les plug-ins qu’au démarrage."</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"Le nouveau plug-in est installé, mais Hermes ne charge les plug-ins qu’au démarrage. Redémarrez `hermes dashboard` sur votre hôte, puis vérifiez à nouveau. Hermex ne peut pas le redémarrer depuis cet iPhone."</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"Le dernier tour a été supprimé de la conversation."</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"La discussion d’origine n’est plus sur ce serveur."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"Le mot de passe a été refusé. Vérifiez le mot de passe du serveur et réessayez."</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"L’approbation en attente est refusée."</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"Le plug-in n’a pas répondu après le redémarrage. Vérifiez que Hermes a bien redémarré, puis réessayez."</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"Le plug-in ne s’est pas chargé"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"Le plugin est installé. Redémarrez la passerelle Hermes sur l’hôte, puis vérifiez à nouveau."</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"La mise à jour est terminée, mais Hermes exécute toujours %@. Lancez ceci sur votre hôte, puis vérifiez à nouveau."</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"La mise à jour prend plus de temps que prévu. Réessayez dans un moment."</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"Le travail a changé avant l’envoi du message. Choisissez à nouveau une action."</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"Le worker lira ceci après son outil en cours. S’il est déjà en train de terminer, il risque de ne pas le voir."</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"Le worker s’arrête. La carte peut redémarrer."</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"L’arbre de travail est propre."</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"Thème"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"Accent du thème"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"Le changement de thème n'est pas disponible depuis les commandes slash mobiles."</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"Il n’y a aucune modification à valider."</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"Il n'y a pas de texte de l'assistant à écouter."</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"Le point de contrôle %@ n’existe pas. Exécutez /rollback pour afficher la liste."</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"Il n’y a aucun texte à ajouter à une nouvelle discussion."</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"Elles sont désactivées sur ce serveur, ou le compte Nous de ce profil ne les inclut pas."</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"Cette personne perd aussitôt le contrôle, et le bot continue."</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"Cette carte a changé sur le serveur après l'ouverture de l'éditeur. Votre brouillon a été conservé."</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"Cette version d’Hermes est trop ancienne"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"Cette Webapp Hermes ne sert pas le profil %1$@, ses conversations ne peuvent donc pas s’ouvrir ici. %2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"Cette Webapp Hermes ne sert pas le profil %@, ses conversations ne peuvent donc pas s’ouvrir ici. Sur l’hôte, hermes gateway status indique pourquoi. Ou connectez-vous à hermes dashboard, qui sert tous les profils."</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"Cette Webapp Hermes n’a pas de connexion, et Hermex ne se connecte qu’à une Webapp qui en a une. Activez sa connexion, ou connectez-vous plutôt à hermes dashboard (port 9119 par défaut)."</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"Cette connexion Hermes ne prend pas en charge les discussions avec des bots ici."</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"Cette connexion Hermes ne contrôle plus ces workers. Reconnectez-vous pour les inspecter."</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"Cet hôte Hermes ne peut pas gérer les plug-ins depuis Hermex. Mettez à jour Hermes sur l’hôte, puis réessayez."</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"Cet hôte Hermes ne prend pas en charge l’inspection du travail délégué."</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"Cet hôte Hermes ne propose pas la connexion par mot de passe dont la configuration push a besoin."</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"Cet hôte Hermes ne sert pas le profil %1$@, ses conversations ne peuvent donc pas s’ouvrir ici. %2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"Cet hôte Hermes ne sert pas le profil %@, ses conversations ne peuvent donc pas s’ouvrir ici. Sur l’hôte, hermes gateway status indique pourquoi."</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"Cet hôte Hermes ne propose que la connexion via un navigateur, que Hermex ne prend pas encore en charge. Pour vous connecter maintenant, ajoutez un nom d’utilisateur et un mot de passe au tableau de bord sur l’hôte."</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"Cet hôte Hermes a refusé l’étape (HTTP %lld). Consultez ses journaux, puis réessayez."</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"Cet hôte Hermes a refusé les identifiants enregistrés. Reconnectez-vous ci-dessus, puis réessayez."</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"Cet aperçu est obsolète. Relancez l’aperçu de la répartition avant de vous y fier."</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"Ce profil n’est plus sur le serveur."</string>
     <string name="l10n_723937599da2b40e" formatted="false">"Ce profil n’est pas connecté à Nous Portal. Connectez-vous sur le serveur, puis actualisez."</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"Cette Webapp n’ouvre les conversations que sur le profil qu’elle sert. Touchez pour servir tous les profils."</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"Cette Webapp sert tous les profils."</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"Cette semaine"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"Cette action n’est plus à jour. Actualisez la conversation."</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"Cette action n’est pas disponible pour le travail actuel du bot. Votre brouillon est toujours là."</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"Cette discussion a changé sur le serveur. Rouvrez-la et réessayez."</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"Cette discussion exécute des commandes sans demander"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"L’espace de travail de ce chat n’est pas un dépôt Git."</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"Le dossier de cette conversation n’a encore aucun point de contrôle."</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"Cette commande n'est pas disponible dans l'application mobile."</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"Le pilote de cet ordinateur n’a pas pu capturer l’écran."</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"Le vrai bureau de cet ordinateur"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"Cet hôte ne peut pas afficher son écran"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"Cet hôte ne propose aucun modèle nommé %@."</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"Cet hôte n’a pas de dossier correspondant."</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"Cet hôte n’ouvre les conversations que sur le profil qu’il sert. Touchez pour servir tous les profils."</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"Cet hôte sert tous les profils."</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"Le catalogue de cet hôte n’est pas disponible. Vous pouvez toujours installer depuis un dépôt."</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"Cet iPhone"</string>
     <string name="l10n_168196820730023d" formatted="false">"Cet iPhone ne peut pas lire la progression du transfert pour le moment, ce qui peut arriver avant son premier déverrouillage. Rien de plus n’est envoyé tant qu’elle n’est pas lisible."</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"Cela écrase le plug-in installé. Le remplacement laisse aussi passer tout ce que l’analyse de sécurité de Hermes marque comme « prudence », sans vous le montrer. Un résultat dangereux reste bloqué."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"Ce plug-in nécessite Hermes %@ ou version ultérieure : cet hôte ne peut donc pas encore l’installer."</string>
     <string name="l10n_bc15958918104240" formatted="false">"Cela télécharge la dernière version du serveur Hermes et le redémarre. Les discussions actives peuvent être brièvement interrompues ; l'application se reconnecte dès que le serveur est de retour."</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"Cela pousse %@ vers son dépôt distant et ouvre une pull request sur GitHub, intitulée d’après ses commits."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"Cette référence ne désigne aucun fichier sur cette connexion Bot."</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"Cette action supprime les modifications locales non validées et efface les fichiers non suivis. Elle est irréversible."</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"Cette action supprime les modifications locales non validées. Elle est irréversible."</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"Cette action arrête immédiatement ce worker délégué. Hermex ne peut pas le reprendre. Le worker parent et les workers associés continuent de s’exécuter."</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"Cela prend quelques secondes. Vous pouvez partir et revenir."</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"Cette tâche n'a pas encore produit de résultat."</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"Cette tâche n’est plus disponible."</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"Ce texte est en cours d'envoi et ne peut pas être modifié pour le moment."</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"Cette mise à jour donne de nouvelles capacités au plug-in. Rien ne change tant que vous n’acceptez pas."</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"Cette version ajoute %@ au résumé hebdomadaire. « Non merci » continue d’envoyer le résumé que vous avez déjà autorisé."</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"Cette vidéo n’est plus disponible pour l’enregistrement. Réessayez de la charger."</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"Cette semaine"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"Cette semaine jusqu’ici, générée par le même code que celui qui l’envoie. Elle est envoyée au développeur la première fois que vous ouvrez Hermex après la fin de la semaine (lundi, UTC)."</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"Cette semaine jusqu’ici, au format plus récent. Tant que vous ne l’autorisez pas, Hermex continue d’envoyer le résumé déjà autorisé."</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"Ce worker n’est plus actif."</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"Ce worker n’accepte plus d’indications."</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"Cet espace de travail comporte des modifications non validées. Enregistrez-les temporairement, changez de branche, puis restaurez toutes les modifications enregistrées pour la branche de destination."</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"A réfléchi"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"A réfléchi, %@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"Fil"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"Seuil"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"Délai dépassé"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"Le délai d’attente de la réponse a expiré."</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"Non lu"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Désindexer"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"Non pris en charge : %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"Jusqu’à %@"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"Sans titre"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"Carte sans titre"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"Projet sans titre"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"Mettez Hermex à jour pour modifier les sessions sur ce serveur."</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"Mise à jour disponible"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"Mise à jour disponible · %lld en retard"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"Mise à jour annulée"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"Vérification des mises à jour désactivée"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"La vérification des mises à jour est désactivée sur ce serveur."</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"Échec de la mise à jour"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"Mettre à jour hermex-push"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"Mettez à jour hermex-push sur l’hôte pour choisir quelles exécutions de Tâches et Kanban vous notifient."</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"Mettre à jour hermex-screen vers %@ ?"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"Mettre à jour le plug-in"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"Mettre à jour le plug-in…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"Mettre à jour le serveur ?"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"Mettre à jour les identifiants"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"Mettre à jour le plug-in hermex-push ?"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"Mise à jour en attente"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"Mis à jour : %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"Mis à jour il y a %@"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"Mis à jour vers %@"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"Mises à jour"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"Met à jour la couleur du logo d'en-tête des sessions."</string>
+    <string name="l10n_95382080930e291e" formatted="false">"Mise à jour à la fin du travail, ou dans environ %@."</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"Mettre à jour…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"Mise à jour et redémarrage…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"Mise à jour du tableau…"</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"Utilisation : /queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"Utilisation : /reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"Utilisation : /reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"Utilisation : /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"Utilisation : /steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"Utilisation : /workspace &lt;chemin&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"Utiliser les en-têtes de %@"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"Tout afficher"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"Voir le diagramme"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"Voir l’image"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"Voir la page"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"Voir les résultats"</string>
     <string name="l10n_f357562267187a09" formatted="false">"Vu"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"Violet"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"En attente d'approbation"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"En attente de connexion"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"En attente du réseau"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"En attente du travail en cours"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"En attente de connexion"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"En attente de votre réponse"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"En attente de votre réponse"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"En attente de Hermes Desktop"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"En attente · encore %@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"Voulez-vous une notification quand ce sera terminé ?"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"Avertissement : %@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"Méfiant"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"Regardez et contrôlez l’écran de cet hôte. Toute personne disposant des identifiants de ce serveur pourrait faire de même."</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"Arrosoir"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"Web"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"Accès au site web"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"Semaine"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"En semaine"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"Le week-end"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"Ce qui est envoyé"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"Quel hôte Hermes ?"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"Blanc"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"Widgets et commandes"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"Se connectera à %@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"Période"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"Chapeau de sorcière"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"Vous êtes à jour"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"Votre hôte Hermes télécharge à nouveau hermex-push depuis GitHub et redémarre sa passerelle, interrompant le travail en cours. Cet iPhone reste jumelé. Pour terminer, vous devrez probablement redémarrer Hermes vous-même sur l’hôte."</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"Votre hôte Hermes télécharge à nouveau hermex-push depuis GitHub et redémarre sa passerelle, interrompant le travail en cours. Pour terminer, vous devrez probablement redémarrer Hermes vous-même sur l’hôte."</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"Votre hôte Hermes a une ancienne version de hermex-push. La plus récente est la %@."</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"Votre hôte Hermes a chargé hermex-push %1$@. La plus récente est la %2$@."</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"Votre hôte Hermes a une ancienne version de hermex-push. Cette version de Hermex nécessite la %@ ou une version ultérieure."</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"Votre hôte Hermes a chargé hermex-push %1$@. Cette version de Hermex nécessite la %2$@ ou une version ultérieure."</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"Votre connexion à Hermes a expiré. Reconnectez-vous."</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"Vos bots, réunis."</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"Votre point de terminaison de modèle personnalisé n’a pas répondu"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"image"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"dans %@"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"ancien serveur webui"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"moins d’une minute"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"niveau"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"lien ouvert"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"Aperçu"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"jetons par seconde"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"outil"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"non mis en cache"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"Passerelle webui"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"Version de webui"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"si chaque serveur Hermes est une Webapp ou un tableau de bord"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"« %@ » sera supprimée du serveur Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"%@ n’a pas répondu pour elles, ou deux de ses profils les contiennent. Ce transfert ne les copiera pas ; « Recopier les discussions manquantes » les vérifiera plus tard."</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Exiger le verrouillage d’écran"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"R?initialiser les donn?es s?curis?es"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Réponse"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Restaurer"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"Exécutez des actions Hermex comme Nouvelle discussion depuis les raccourcis du launcher. Appuyez longuement sur l’icône Hermex de l’écran d’accueil pour les afficher."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Enregistrement de la mémoire..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"Le stockage s?curis? doit ?tre r?par?"</string>

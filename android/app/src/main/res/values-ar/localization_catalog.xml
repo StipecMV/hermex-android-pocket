@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"لم يستجب %@. تحقّق من أن هذا الـ iPhone يستطيع الوصول إليه على هذه الشبكة، أو استخدم عنوان النفق."</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"لم يستجب %@ بشأنها، أو أنها موجودة في اثنين من ملفات التعريف لديه. لن تنسخها عملية النقل هذه؛ وسيتحقق منها «نسخ المحادثات الناقصة مجددًا» لاحقًا."</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"لم يستجب %@. تأكّد من أنه قيد التشغيل وأنك سجّلت الدخول."</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"سيعود %@ إلى ما كان عليه عند نقطة التحقق هذه. سيتم استبدال محتواه الحالي."</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"لا يوجد لدى %@ تسجيل دخول محفوظ إلى Hermes. اختر المضيف الذي يجب أن يستقبل محادثاته."</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"لون شعار ترويسة %@"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"%1$@ داخل / %2$@ خارج"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"تم تحديث %1$@ في %2$@ وهو يعمل الآن."</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"تم تحديث %1$@ في %2$@. يسري مفعوله بالكامل بعد إعادة التشغيل."</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"تم تحديث %1$@ في %2$@. تبدأ الأدوات الجديدة في الجلسات الجديدة."</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ ليس لوحة تحكم Hermes. تحقّق من المسار."</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ ليس لوحة تحكم Hermes. استخدم عنوان لوحة التحكم، لا Hermes Web UI."</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ ليست ترويسة صالحة: لا يمكن أن تحتوي الأسماء على مسافات أو نقطتين، ويجب أن تكون القيم في سطر واحد. صحّحها أو أزلها للاتصال."</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"%@ متبقٍّ"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"يحتاج %1$@ إلى هذه العناصر في %2$@ قبل أن يعمل."</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"%@ يحتاج إليك"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@ من %2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%1$@ من %2$@ حرف"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%1$@ من %2$@ حرف، تجاوز الحد بمقدار %3$@"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"%@ من المدخلات المرصودة"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%1$@ على %2$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"يفتح %@ الآن على تطبيق Webapp هذا."</string>
+    <string name="l10n_517de537d6582249" formatted="false">"يفتح %@ الآن على هذا المضيف."</string>
     <string name="l10n_e641040d7f057372" formatted="false">"%@ لكل يوم نشط"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@ بالمئة"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"رفض %@ الاتصال. تحقّق من المنفذ ومن أن لوحة تحكم Hermes قيد التشغيل."</string>
@@ -464,7 +467,15 @@
     </plurals>
     <string name="l10n_742513c394183897" formatted="false">"%lld للنسخ"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"%lld أكبر من أن تُنسخ"</string>
-    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld من الأدوات"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld أداة"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d أداة"</item>
+        <item quantity="one">"%d أداة"</item>
+        <item quantity="two">"%d أداتان"</item>
+        <item quantity="few">"%d أدوات"</item>
+        <item quantity="many">"%d أداة"</item>
+        <item quantity="other">"%d أداة"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld عمليات عاملة"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"اكتملت %lld عمليات عاملة"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30 يومًا"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7 أيام"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90 يومًا"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"&lt;1 د"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"لم يكتمل تحديث Hermes على خادمك. تحقق منه، ثم أعد تشغيل Hermes WebUI وحاول مرة أخرى."</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"لدى البوت محادثة واحدة فقط، لذا لا يمكن لـ /%@ فتح محادثة أخرى."</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"لدى البوت محادثة واحدة فقط، لذا لا يمكن لـ /%@ بدء محادثة أخرى."</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"نبضة خفيفة أثناء بث كل رد."</string>
     <string name="l10n_66e922af1be76636" formatted="false">"هناك عملية نقل من %@ قيد التقدم بالفعل. استأنفها أو أنهِها أولًا."</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"يتوفر إصدار أحدث من Hermes."</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"يتوفر إصدار أحدث من hermex-push. يشغّل مضيف Hermes لديك الإصدار %@."</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"قطة برتقالية صغيرة تحمل مفتاح ربط"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"يوجد خادم webui محفوظ على هذا العنوان."</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"يُرسَل إلى المطوّر ملخص أسبوعي بالإصدارات والميزات التي تستخدمها. لا يتضمن أبدًا نصوص الرسائل أو عناوين الخوادم أو أسماء الملفات. إعداد واحد لجهاز iPhone هذا ولكل الخوادم."</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"إضافة %d صورة"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"إضافة صورة واحدة"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"إضافة مفتاح API"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"إضافة ترويسة"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"إضافة مفتاح"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"إضافة متطلب سابق"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"السماح"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"اسمح بالوصول إلى الصور لحفظ الصور من Hermex."</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"اسمح بالوصول إلى الصور لحفظ الوسائط من Hermex."</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"اسمح بالوصول في الإعدادات لتصفح الصور الحديثة هنا."</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"اسمح بالوصول إلى الكاميرا في الإعدادات لالتقاط صورة لهذه الدردشة."</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"يبقى السماح ساريًا حتى إيقاف وضع الحماية."</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"اسمح بإشعارات Hermex في إعدادات iOS، ثم شغّل هذا مرة أخرى."</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"السماح مرة واحدة"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"السماح بالوصول إلى الشاشة"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"ما يُنقل أيضًا"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"يقبل أيضًا اسمًا من الكتالوج، أو hermes plugins install name، أو رابط hermes://plugin/install."</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"السماح دائمًا"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"السماح دائمًا بهذا المجلد؟"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"السماح دائمًا بهذا الموقع؟"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"السماح دائمًا…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"استخدم الأيقونة الداكنة دائمًا"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"استخدم أيقونة الديسكو دائمًا"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"استخدم أيقونة التدرج الداكنة دائمًا"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"الوصول إلى الكاميرا متوقف"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"منتقي مرفقات الكاميرا"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"إلغاء"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"إلغاء التحديث"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"إلغاء التسجيل"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"إلغاء الرد"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"إلغاء الرسالة المنتظرة"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"أُلغي"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"جارٍ الإلغاء…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"لا يمكن الدفع من HEAD منفصل"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"تعذّر الوصول إلى الخادم"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"يتعذّر الوصول إلى %@. لم يُرسَل أي شيء آخر."</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"جارٍ التحقق من البث"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"جارٍ التحقق مما هو موجود في %@"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"جارٍ التحقق…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"نقاط التحقق متوقفة على مضيف Hermes هذا."</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"نقاط التحقق، من الأحدث:"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"اختر لوحة"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"اختيار بوت"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"اختر بطاقة"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access: الصق Client ID وClient Secret الخاصين برمز الخدمة كقيمتين. اترك كليهما فارغين إذا كان Access متوقفًا."</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"لا يستطيع Cloudflare الوصول إلى النفق. تحقّق من أن cloudflared ولوحة التحكم قيد التشغيل على المضيف."</string>
     <string name="l10n_adac69379a626c24" formatted="false">"التعليمات البرمجية"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"باردة"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"طيّ منتقي ملف التعريف النشط"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"طي الموافقة"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"طي التوضيح"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"تم الالتزام، لكن فشل الدفع."</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"جارٍ الالتزام..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"المجتمع"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"جارٍ ضغط السياق · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"مقارنةً بقاعدة الفرع"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"يقارن الالتزام الذي سبق هذه الجولة بالملفات الحالية. تُضمَّن التعديلات التي كانت غير ملتزم بها مسبقًا."</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"إكمال"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"تعذّر رفع المرفقات. لا تزال رسالتك ومرفقاتك هنا."</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"تعذّرت إضافة الملفات المشتركة"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"تعذّرت إضافة الوسائط"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"تعذّر الإلغاء: بدأ التحديث بالفعل في تغيير الملفات."</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"تعذّر التحقق من إصدار الإضافة"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"تعذّر تجاهل الرد المفقود. حاول مرة أخرى."</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"تعذّر الوصول إلى المُرحِّل. تحقق من اتصال هذا الـ iPhone بالإنترنت، ثم حاول مرة أخرى."</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"تعطل"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"تعطّل"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"إنشاء"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"إنشاء طلب سحب"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"إنشاء طلب سحب؟"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"هل تريد إنشاء بطاقة جاهزة وغير مخصصة؟"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"قم بإنشاء الفرع من HEAD الحالي وقم بالتبديل إليه."</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"إنشاء المجلد إذا لم يكن موجودًا"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"تم الإنشاء، مع ملاحظة"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"ينشئ مشروعًا فارغًا جديدًا."</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"إنشاء لوحة لا يجعلها نشطة."</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"جارٍ إنشاء طلب السحب..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"جارٍ الإنشاء…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"الرصيد"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"جلسات Cron"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"أسفل"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"تنزيل %@"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"فشل التنزيل"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"مسودة"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"المسودات"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"جارٍ الإنهاء"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"قطرة"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"تكرار"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"تكرار البوت"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"سابقًا"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"لم تُحمّل الرسائل السابقة"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"تحرير"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"تحرير %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"تحرير البطاقة"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"مسار الملف مفقود."</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"الملفات"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"زر الملفات"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"ستعود الملفات التي غيّرها الوكيل منذ نقطة التحقق هذه إلى ما كانت عليه. يتم الاحتفاظ بالتعديلات التي أجريتها بنفسك. وإذا كانت أحدث دورة هي التي أجرت هذه التغييرات، فستُزال من الدردشة."</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"تُطبَّق بعد النقل"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"تم الملء من اتصال Hermes الخاص بـ %@."</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"يملأ اسم المستخدم وكلمة المرور والترويسات."</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"هل تريد الإنهاء دون الباقي؟"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"اكتمل"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"انتهى مبكرًا"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"انتهى قبل أن يتوقف"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"جارٍ إنهاء الإيقاف…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"أول تقرير في الشهر"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"الإصلاح على هذا الهاتف"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"التركيز: %@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"طيّ الأدوار المنتهية"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"مجلد"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"الوصول إلى مجلد"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"مجلد على «%@»"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"أُضيفت رسالة المتابعة إلى قائمة الانتظار. قد يؤدي الإيقاف إلى إلغاء العمل المنتظر."</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"الخط"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"للخوادم التي لا تدعم الإشعارات الفورية."</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"لهذا iPhone والخادم المحدد. يخفي «إسكات الدردشة المفتوحة» اللافتات الخاصة بالدردشة المعروضة، باستثناء الموافقات والأسئلة والأخطاء. تتضمن المعاينات نص الرسالة؛ وتظل إعدادات إشعارات iPhone سارية."</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"فرض التحديث"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"فرض التحديث…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"فرض التحديث الآن؟"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"تفريع من هنا"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"تفريع المحادثة"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"متفرع من %@"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"إجراءات Git غير متوفرة لمساحة العمل هذه."</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"تعذّر على Git إكمال هذا التغيير على مضيف Hermes الخاص بك."</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"تعذّر على Git إكمال هذا التغيير، وتعذّرت استعادة الملفات المجهزة."</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"لم يفتح GitHub طلب السحب. تحقّق من الفرع على المضيف."</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"الانتقال إلى المحادثة %lld"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"الهدف"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"عناصر التحكم في الهدف"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"قبل Hermes تسجيل الدخول، لكن رُفض الاتصال المباشر. إذا كان أمام Hermes وكيل أو نفق، ففعّل دعم WebSocket واسمح بمرور الترويسة Sec-WebSocket-Protocol."</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"عنوان Hermes"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"لا يعثر Hermes على المجلد %@، لذا لم تُنقل الجلسة."</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"لا يعثر Hermes على مجلد هذه الجلسة على المضيف، لذا لم تبدأ الجلسة. تحقق من المجلد على المضيف، ثم حاول مجددًا."</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"اتصال Hermes"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"تعذّر على Hermes تحميل hermex-screen، ولن تحل إعادة التشغيل المشكلة. يوضح سجل اللوحة على المضيف السبب."</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"تعذّر على Hermes فرض هذا التحديث."</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"تعذّر على Hermes الوصول إلى البوابة الخاصة به على المضيف، لذا لا يمكن فتح المحادثات. على المضيف، يوضح hermes gateway status السبب."</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"تعذّر على Hermes قراءة سجل جلسات ملف التعريف هذا. شغّل hermes doctor على المضيف، ثم حاول مرة أخرى."</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"تعذّر على Hermes استعادة نقطة التحقق هذه."</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"لم يقبل Hermes الأمر /%@."</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"لم يقبل Hermes هذه الرسالة. مسودتك لا تزال هنا."</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"لم يقبل Hermes هذا السؤال الجانبي."</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"لم يعد Hermes"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"لم يذكر Hermes سبب المشكلة. تجد التفاصيل في سجل التحديث على المضيف."</string>
     <string name="l10n_34af20096602f89d" formatted="false">"لا يقبل Hermes العنوان %1$@. على المضيف، اضبط dashboard.public_url على %2$@، ثم أعد تشغيل لوحة التحكم."</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"بوابة Hermes"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes يعمل منذ %@"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"لم يستجب Hermes منذ إعادة تشغيله. إذا توقف، فشغّل `hermes dashboard` على مضيفك، ثم تحقق مرة أخرى."</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"واجه Hermes خطأً داخليًا أثناء تشغيل هذه الجولة"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"مضيف Hermes"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"عاد Hermes وأعاد Hermex الاتصال."</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermes يتحقق من بث الرد"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"يضغط Hermes السياق، ويعمل منذ %@"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"يثبّت Hermes %lld إيداع على مضيفك."</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"يثبّت Hermes %d إيداع على مضيفك."</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermes يعمل على الرد"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermes يعمل · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"يحمّل Hermes الإضافة الجديدة عند إعادة تشغيله."</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"يعود Hermes إلى إصدار أقدم ويُعاد تشغيله بعد انتهاء العمل الجاري."</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"يعود Hermes إلى إصدار أقدم. تتوقف الجولات الجارية على هذا المضيف ويُعاد تشغيل Hermes. يعيد Hermex الاتصال عند عودته."</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"يحتاج Hermes إلى تنسيق هذه الجلسة على المضيف قبل أن يتمكن من فتحها من هنا. افتحها في Hermes Desktop."</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"سيفقد Hermes على هذا الخادم الوصول إلى حساب %1$@ هذا لملف التعريف %2$@."</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"يقرأ Hermes الترويسة Authorization: Bearer على أنها تسجيل دخوله الخاص ويرفضها. أزل هذه الترويسة للاتصال."</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"سجّل Hermes هذا الاكتمال من دون محتوى للنتيجة."</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"رفض Hermes هذا الاسم. قد يكون موجودًا بالفعل على المضيف."</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"رفض Hermes فتح هذه الجلسة (%@). تحقق من Hermes على المضيف، ثم حاول مجددًا."</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"أُعيد تشغيل Hermes قبل اكتمال هذا الرد. تنتظر الرسائل المضافة إلى قائمة الانتظار بعده حتى تتجاهله."</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"أُعيد تشغيل Hermes أثناء رد هذا الروبوت، لذا فُقد رده."</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"يُعاد تشغيل Hermes بعد انتهاء العمل الجاري. لا يمكن التراجع عن ذلك."</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"يحفظ Hermes هذا كنتيجة للبطاقة."</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"جلسة Hermes"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"بدأ Hermes دردشة بوت جديدة. المحادثة السابقة موجودة في الجلسات باسم جديد."</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"تم تحديث Hermes على خادمك. أعد تشغيل Hermes WebUI هناك، ثم حاول مرة أخرى."</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"سيعمل Hermes في %@ من الآن فصاعدًا، بما في ذلك الرد الجاري الآن. لن تُنقل الملفات."</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"سيعمل Hermes في %@ من الآن فصاعدًا. لن تُنقل الملفات."</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"لن يسأل Hermes عن ذلك مرة أخرى في أي دردشة على هذا الملف الشخصي."</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"أشار فحص الأمان في Hermes إلى مشكلة في هذا التحديث. لن يتغير شيء ما لم تُحدِّث على أي حال."</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"وجد فحص الأمان في Hermes أن هذا التحديث خطير، لذا لا يمكن تطبيقه."</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"يمكن لـ Hermex تنبيهك عند اكتمال الرد أو فشله أثناء عمل التطبيق في الخلفية. يمكنك تغيير ذلك من الإعدادات ← الإشعارات."</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"لا يستطيع Hermex قراءة ذلك كمستودع أو اسم إضافة."</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"لا يستطيع Hermex تشغيل /%@ في دردشة Hermes بعد (#702)."</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"لا يستطيع Hermex استعادة لوحة مؤرشفة من داخل التطبيق."</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"لا يستطيع Hermex إصلاح هذا من الهاتف. يمكن للوكيل على %@ شرحه واقتراح أوامر لتشغيلها على المضيف. يطلب منه Hermex ألا يقرأ الأسرار أو يعيد تشغيل البوابة. ثم تحقق مرة أخرى."</string>
     <string name="l10n_764cf68094b91144" formatted="false">"لا يمكن قفل Hermex"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"يخفي سطر مسار الملف الملحق في رسائلك المرسلة. تظل المرفقات تظهر كمعاينات، ولا يزال الخادم يتلقى المسارات."</string>
     <string name="l10n_159877b358b715e3" formatted="false">"يخفي قائمة Git ومنتقي الفروع وعناصر التحكم في الالتزام."</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"مرتفع"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"أداة الشاشة الرئيسية"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"الافتراضي للمضيف"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"مظهر عنصر التفكير في إعدادات النموذج."</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"كيف يجب أن يعمل هذا البوت (اختياري)"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"أبقِه متصلًا أثناء استخدام Hermex."</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"الإبقاء على %@"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"يحتفظ بالبوت"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"تم الاحتفاظ بتعديلاتك على: %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"المفتاح"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"تم إعداد المفتاح"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"المفاتيح الموجودة في ملف .env لملف التعريف هذا. المفاتيح التي يحصل عليها المضيف من بيئته أو من تسجيل الدخول تظل تعمل لكنها لا تظهر هنا."</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"الأنواع وأرقام الإصدارات فقط. تظهر سلسلة الإصدار المخصصة على أنها «other»."</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"الأنواع والبوابات وأرقام الإصدارات فقط. تظهر سلسلة الإصدار المخصصة على أنها «other»."</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"مشكلات معروفة"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"اللغة"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"الأخير"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"آخر حالة معروفة: %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"فشل التشغيل الأخير"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"فشل آخر تشغيل. %@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"توقف آخر تشغيل"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"توقف آخر تشغيل: %@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"آخر تشغيل · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"لاحقًا"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"لاحقًا اليوم"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"معاينة الرابط"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"معاينة الرابط لـ %@"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"الملفات المرتبطة"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"عرض نقاط التحقق لملفات الوكيل أو مقارنتها أو استعادتها"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"تم الإدراج"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"استماع"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"جارٍ الاستماع..."</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"لم تعد المخرجات المباشرة متاحة لهذه العملية العاملة."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"تأخر التحديثات المباشرة"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"توقفت التحديثات المباشرة"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"تحميل المزيد %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"تحميل %lld إضافية"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"تحميل الأقدم"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"تحميل الرسائل الأقدم"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"حمّل الرسائل الأقدم قبل إعادة إنشاء هذا الردّ."</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"تم التحميل"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"الردود المحمّلة: %lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"جارٍ التحميل"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"جارٍ تحميل كانبان"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"جارٍ تحميل التحليلات..."</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"جارٍ تحميل ملفات التعريف..."</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"جارٍ تحميل المشاريع..."</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"جارٍ تحميل المزوّدين…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"جارٍ تحميل الصور الحديثة"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"جارٍ تحميل عمليات التشغيل..."</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"جارٍ تحميل الجلسات"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"جارٍ تحميل المهارة..."</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"يجعل هذا الخادم النشط. يُعاد تحميل الجلسات والمحادثات والإعدادات الخاصة به."</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"جعل هذه اللوحة نشطة يغيّر حالة الخادم المشتركة لعملاء Hermes الآخرين."</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"إدارة"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"إدارة الوصول"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"إدارة الخوادم"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"إدارة مساحات العمل"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"تديره نسخة Hermes أخرى"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"يدوي"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"إعداد يدوي"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"وضع علامة مقروء على %lld دردشة"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="one">"وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="two">"وضع علامة مقروء على %d دردشتين"</item>
+        <item quantity="few">"وضع علامة مقروء على %d دردشات"</item>
+        <item quantity="many">"وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="other">"وضع علامة مقروء على %d دردشة"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"وضع علامة تم"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"وضع علامة كمقروء"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"وضع علامة كغير مقروء"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"وضع علامة كغير مراجَع"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"وضع علامة كتمت المراجعة"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"تم وضع علامة مقروء على %lld دردشة"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"تم وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="one">"تم وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="two">"تم وضع علامة مقروء على %d دردشتين"</item>
+        <item quantity="few">"تم وضع علامة مقروء على %d دردشات"</item>
+        <item quantity="many">"تم وضع علامة مقروء على %d دردشة"</item>
+        <item quantity="other">"تم وضع علامة مقروء على %d دردشة"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"كلمة المرور الرئيسية"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"مطابقة: %@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"يطابق مظهر الجهاز"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"منتصف الليل"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"أدنى"</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"بسيط"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"فائت"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"عمليات التشغيل الفائتة"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"معرّف المهمة مفقود."</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"النموذج"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"تم رفض تأكيد النموذج. لا يزال اختيارك غير محفوظ."</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"أحدث من آخر إصدار"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"التالي"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"المحادثة التالية"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"ستعيد الرسالة التالية معالجة الموجّه بالكامل"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"التشغيل التالي · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"الدور التالي: %@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"لا"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"لا توجد بوتات بعد. اضغط «دردشة جديدة» لإنشاء واحد."</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"لا توجد نماذج في الكتالوج"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"لا تغييرات"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"لا توجد تغييرات منذ نقطة التحقق هذه."</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"لا توجد أوامر أو مهارات تطابق \"%@\""</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"تعذّر إنشاء رسالة التزام."</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"لا توجد تغييرات ملتزم بها مقارنةً بقاعدة الفرع."</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"لا توجد مسودات"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"لا يوجد مفتاح"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"لا توجد مفاتيح في ملف .env الخاص بـ %@"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"لا توجد حدود بعد"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"لا توجد جلسات مطابقة"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"لا يتوفر إدخال من الميكروفون. تحقق من إعدادات ميكروفون المحاكي أو الجهاز."</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"لم يتم تعيين نموذج لهذا البوت بعد. اختر واحدًا من ”تعديل“ أو من Hermes Desktop قبل الدردشة."</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"لا يوجد مزوّد نماذج بعد. أضف مفتاح API ليتمكن Hermes من الرد."</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"لا توجد ملاحظات بعد."</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"لا توجد مخرجات لهذا التشغيل."</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"لا توجد مخرجات بعد."</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"لا توجد شخصيات مُهيّأة على الخادم."</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"لا تتوفر صور."</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"لا يوجد ملف تعريف بعد."</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"لا توجد ملفات تعريف"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"لا تتوفر ملفات تعريف"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"لا، شكرًا"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"لا تتوفر بيانات استخدام الرموز"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"لا توجد أدوات"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"لا توجد دردشات غير مقروءة"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"لا توجد دردشات قيد العمل"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"لم يراجع أحد هذا. سيقوم Hermes بتنزيل هذه الشيفرة وتشغيلها على مضيفك، بنفس صلاحيات Hermes. يثبّت هذا أحدث التزام، لا التزامًا محددًا."</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"لا شيء"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"عادي"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"ليس الآن"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"لا يستجيب"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"غير مجدول"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"غير محدد"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"لم تُرسل بعد 10 دقائق دون اتصال. رسالتك عادت إلى مربع الكتابة."</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"لم يُرسل: بدأ Hermes دردشة بوت جديدة."</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"غير مُعيّن"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"لم تتم إضافة أي شيء. يؤدي التجاهل إلى حذف هذه المشاركة المحفوظة من Hermex."</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"لم يتغير شيء."</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"لم يُرسل شيء. يؤدي التجاهل إلى حذف هذا النص من Hermex."</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"تنبيه: %@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"الإشعارات"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"إشعارات Hermex متوقفة"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"الإشعارات متوقفة لـ Hermex في إعدادات iOS."</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"تواصل الروابط والاختصارات والإشعارات القديمة الخاصة بالمحادثات المنقولة الفتح في %@."</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"تشغيل"</string>
     <string name="l10n_548e3239439a7460" formatted="false">"على مضيف Hermes، يغيّر /reasoning %@ إعدادات العرض لكل العملاء، لذا لا يرسله Hermex."</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"على لوحة مفاتيح خارجية. Shift-Return يضيف سطرًا جديدًا."</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"على هذا الكمبيوتر، افتح إعدادات الخصوصية وشغّل CuaDriver ضمن:"</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"على هذا iPhone · جميع الخوادم"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"تشغيل · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"إحدى الصور المحددة كبيرة جدًا لإرفاقها."</string>
     <string name="l10n_db4ab04666991840" formatted="false">"الخاصة بي فقط"</string>
     <string name="l10n_db21418b19544341" formatted="false">"لا يمكن إعادة إنشاء إلا رسائل المساعد."</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"تتم تصفية الدردشات المحمّلة فقط."</string>
     <string name="l10n_df93990af46f926a" formatted="false">"مهارات المضيف الأساسية فقط. أضف المزيد لاحقًا من إعدادات البوت."</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"لا يمكن تحرير إلا رسائل المستخدم."</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"يفتح Hermex على محادثة جديدة فارغة."</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"افتح Hermex للتحديث"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"فتح التالي"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"فتح الإشعارات"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"فتح الشاشة"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"فتح الإعدادات"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"افتح الاستخدام في Hermex"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"افتح الاستخدام في Hermex لعرضها هنا."</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"فتح جلسة حسب عنوانها"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"فتح جلسة حسب معرّفها أو عنوانها"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"فتح المرفق %@"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"فتح صفحة الفوترة"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"افتح Bot Chat لكل روبوت في Desktop أولًا. لا تبدأ خلفية ثانية تستخدم تخزين ملف التعريف نفسه."</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"افتح لقراءة الرد"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"افتح لإعادة الاتصال"</string>
     <string name="l10n_db267715807770c1" formatted="false">"يفتح Hermex"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"يفتح إعدادات الإشعارات."</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"يفتح الإعدادات. اضغط مطولًا لتبديل الخوادم."</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"يفتح دردشة بوت."</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"يفتح دردشة جديدة مع تشغيل الميكروفون."</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"يفتح دردشة جديدة تتضمن تفاصيل الدعم لتراجعها قبل الإرسال."</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"يفتح دردشة جديدة."</string>
     <string name="l10n_12277122082c8aca" formatted="false">"يُفتح في متصفحك. يلاحظ Hermes عند انتهائك."</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"يفتح تفاصيل الخادم للتبديل أو التحرير أو الإزالة."</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"يفتح صفحة Tailscale في App Store."</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"تم تعيين شخصية **%1$@** إلى **%2$@**."</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"تم تعيين الشخصية إلى **%@**."</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"صورة"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"الوصول إلى الصور متوقف"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"صورة من %@"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"الصور"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"يمكن لتطبيق الصور حفظ الصور ومقاطع الفيديو. صدّر الصوت إلى الملفات بدلًا من ذلك."</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"تعذّر على الصور حفظ هذه الصورة."</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"المشاريع"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"تمت الترقية"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"المُوجّه"</string>
+    <string name="l10n_7130971472887369" formatted="false">"ذاكرة التخزين المؤقت للموجّه"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"مؤقّت ذاكرة التخزين المؤقت للموجّه"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"ذاكرة التخزين المؤقت للموجّه باردة"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"ذاكرة التخزين المؤقت للموجّه، متبقٍ %@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"المُوجّه مطلوب."</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"فخور"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"المزوّد"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"سحب التغييرات عن بعد؟"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"طلب السحب #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"اكتمل السحب"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"طلب السحب مفتوح"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"يستخدم السحب التقديم السريع فقط ولن يؤدي إلى إنشاء التزام دمج."</string>
     <string name="l10n_a16658562d69b965" formatted="false">"سحب..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"نبض أثناء البث"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"التفاعل بـ %@"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"تمت القراءة"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"قراءة محادثات %@"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"قراءة وكتابة"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"قراءة فقط"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"اقرأ هذا قبل مشاركته. لا يتضمن عنوان الخادم أو الأسماء أو بيانات الاعتماد."</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"للقراءة فقط"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"جارٍ قراءة الملفات"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"الأخيرة"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"الرموز اليومية الأخيرة"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"المخرجات الأخيرة"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"الصور الحديثة"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"استرداد"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"استرداد البطاقة"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"هل تريد استرداد هذه البطاقة؟"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"تمت الاستعادة"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"موصى به"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"إعادة الاتصال"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"إزالة هذا الاتصال من Hermex؟"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"إزالة هذا الـ iPhone من المُرحِّل"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"إزالة هذا الخادم؟"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"أزل “%@” من العنوان. يحتاج Hermex إلى العنوان الرئيسي للوحة، مثل https://example.com:9119، ولا يمكنه بعد استخدام لوحة مقدَّمة ضمن مسار."</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"أُزيل من الكتالوج."</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"أُزيل من الكتالوج: %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"يزيل هذا الخادم وإعداداته المحفوظة على هذا الجهاز. لا يتأثر خادمك النشط."</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"هل تريد استبدال خادم webui؟"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"استبدال…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"الردود"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"الردود: %lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"رد"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"إشعارات الردود"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"الرد في سلسلة المحادثة"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"عُرض الرد لكنه لم يُحفظ"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"نص الرد على شاشة القفل وDynamic Island."</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"الرد على %@"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"التقرير"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"الإبلاغ عن مشكلة"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"يفتح «الإبلاغ عن مشكلة» GitHub مع تعبئة إصدارات التطبيق وiOS والخادم."</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"هل تريد إعادة تشغيل البوابة؟"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"جارٍ إعادة تشغيل Hermes…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"جارٍ إعادة تشغيل البوابة…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"استعادة"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"هل تريد استعادة نقطة التحقق %lld؟"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"تمت استعادة %1$@ إلى نقطة التحقق %2$@."</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"تمت استعادة تغييرات الوكيل إلى نقطة التحقق %@."</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"تمت الاستعادة: %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"النتيجة"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"النتيجة غير متاحة."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"استئناف"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"هل تريد استئناف العمل التلقائي لهذه المحادثة؟"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"استئناف الرسائل الموجودة في قائمة الانتظار"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"جارٍ الاستئناف…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"إعادة المحاولة"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"إعادة محاولة الفاشلة"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"إعادة المحاولة متاحة لجلسات WebUI فقط."</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"أُعيدت تسمية الغرفة إلى %@"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"الجذر"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"شغّل /%@ في سطر واحد."</string>
+    <string name="l10n_fb064089babde652" formatted="false">"شغّل /rollback diff N لعرض تغييرات نقطة تحقق، أو /rollback N [file] لاستعادتها."</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"تشغيل الموزّع"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"نفّذ إجراءات Hermex مثل محادثة جديدة من Siri أو Spotlight أو شاشة القفل أو زر الإجراء في iPhone. لاستخدام زر الإجراء، افتح إعدادات iOS، واختر زر الإجراء، ثم اختر اختصار، ثم حدد إجراء Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"سجل التشغيل"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"سجل التشغيل · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"سجل التشغيل · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"تشغيل الآن"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"تشغيل مهمة متوازية"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"التنفيذ بعد العمل الحالي، أو فورًا إذا كان قد انتهى."</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"تشغيل الآن"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"تشغيل مرة واحدة عند العودة"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"شغّل الاختبارات"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"شغّل هذا على المضيف لمعرفة المشكلة."</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"التشغيل دون طلبات موافقة"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"تتوقف الجولات الجارية على هذا المضيف ويُعاد تشغيل Hermes. يعيد Hermex الاتصال عند عودته. لا يمكن التراجع عن ذلك."</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"سيتوقف العمل الجاري على %@. إذا كان هذا المضيف يشغّل بوابة واحدة لكل ملفاته الشخصية، فسيتوقف العمل على الملفات الأخرى أيضًا."</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"يتوقف العمل الجاري في جميع الملفات الشخصية، وتصمت البوتات حتى تعود البوابة. يعيد Hermex الاتصال عند عودتها."</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"يتوقف العمل الجاري الآن ويُعاد تشغيل Hermes."</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"يعمل على"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"الخطوة %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"حزين"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"محدّد"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"الملف المحدّد"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"محدّد، %@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"محدد، الرقم %lld"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"إرسال"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"إرسال الرسالة"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"إرسال إشعار تجريبي"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"تعيين هدف"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"تعيين الأولوية"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"عيّن رمز دخول في إعدادات iOS لاستخدام هذا."</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"يُضبط على المضيف، لكل iPhone مقترن."</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"تعيين هدف دائم أو معاينته"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"تعيين مستوى جهد الاستدلال"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"تعيين عنوان المُرحِّل"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"الإعدادات"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"الإعداد"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"مشاركة %@"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"مشاركة إلى"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"امتداد المشاركة"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"درع"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"على لوحة مفاتيح خارجية، يضيف Shift-Return سطرًا جديدًا."</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"ردود قصيرة فوق محرر الرسائل في Bot Chat. النقر يملأ المسودة."</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"تعذّر فتح الاختصار"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"الاختصارات وSiri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"ما يبقى"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"توجيه"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"توجيه الرد النشط"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"تم إرسال التوجيه"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"توجيه الرد النشط"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"توجيه العملية العاملة"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"تلميح التوجيه"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"تم تسليم تلميح التوجيه."</string>
     <string name="l10n_2e677578620ca579" formatted="false">"لم يُستهلَك تلميح التوجيه قبل انتهاء الرد، لذا وُضع في قائمة الانتظار للدور التالي."</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"توجيه…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"الخطوة 1 من 3 · جارٍ إعادة تثبيت الإضافة"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"الخطوة 2 من 3 · جارٍ إعادة تشغيل البوابة"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"الخطوة 3 من 3 · جارٍ التحقق من إصدار الإضافة"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"إيقاف الرد وإرسال رسالة جديدة"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"إيقاف العمل الحالي لهذا الروبوت؟"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"إيقاف هذا الرد؟"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"إيقاف هذا التشغيل"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"هل تريد إيقاف هذا التشغيل؟"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"هل تريد إيقاف هذه الشاشة؟"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"إيقاف الإدخال الصوتي"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"متوقف"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"جلسات الوكلاء الفرعيين"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"إرسال التوضيح"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"حدود الاشتراك من الاستخدام في Hermex."</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"تم بنجاح: %@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"اقتراح رسالة التزام"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"الاقتراحات"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"تقتصر الاقتراحات على جذور مساحة العمل الموثوقة من الخادم."</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"ملف تعريف المهمة"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"مهارات المهمة"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"المهام"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"المهام وكانبان"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"أزرق مخضر"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"المستأجر"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"يتم تعيين المستأجر عند إنشاء البطاقة ولا يمكن تحريره هنا."</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"الطرفية غير متاحة في تطبيق الهاتف."</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"إنهاء التشغيل"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"فشل الإشعار التجريبي"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"النص"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"حجم النص"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"نص فقط"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"نص فقط. يملأ مسودة Bot Chat؛ ويعمل /skill في البداية كمهارة عند الإرسال."</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"انتهت صلاحية طلب الموافقة هذا بالفعل، لذا واصل العميل عمله."</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"توجد تلك الدردشة في أكثر من ملف تعريف. افتحها من الجلسات."</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"يعمل خادم Hermes بأحدث إصدار."</string>
     <string name="l10n_770c414826d26cec" formatted="false">"خادم كانبان غير متاح."</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"لم يعد ملف التعريف “%1$@” موجودًا على %2$@."</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"تحتفظ المهمة بجدولها."</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"اليوم بتوقيت UTC"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"لم تكن الإجابة صورة رمزية صالحة للاستخدام."</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"تعذّر على الروبوت قبول تلك الإجابة. راجع هذا الروبوت في Desktop."</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"أُغلق النقل قبل اكتماله. يتابع «استئناف» من حيث توقف. التغييرات التي يتعذّر تأكيدها تُدرج ولا تُرسل مرة أخرى."</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"تم تثبيت الإضافة الجديدة، لكن Hermes لا يحمّل الإضافات إلا عند بدء تشغيله."</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"تم تثبيت الإضافة الجديدة، لكن Hermes لا يحمّل الإضافات إلا عند بدء تشغيله. أعد تشغيل `hermes dashboard` على مضيفك، ثم تحقق مرة أخرى. لا يستطيع Hermex إعادة تشغيله من هذا الـ iPhone."</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"تمت إزالة أحدث دورة من الدردشة."</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"لم تعد المحادثة الأصلية موجودة على هذا الخادم."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"رُفضت كلمة المرور. تحقق من كلمة مرور الخادم وحاول مرة أخرى."</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"سيتم رفض الموافقة المعلقة."</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"لم تستجب الإضافة بعد إعادة التشغيل. تأكد من عودة Hermes للعمل ثم حاول مرة أخرى."</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"لم تُحمَّل الإضافة"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"تم تثبيت الإضافة. أعد تشغيل بوابة Hermes على المضيف، ثم تحقّق مرة أخرى."</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"انتهى التحديث، لكن Hermes لا يزال يشغّل %@. شغّل هذا على مضيفك، ثم تحقق مرة أخرى."</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"يستغرق التحديث وقتًا أطول من المتوقع للانتهاء. حاول مرة أخرى بعد لحظة."</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"تغيّر العمل قبل إرسال هذه الرسالة. اختر إجراءً مرة أخرى."</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"ستقرأ العملية العاملة هذا بعد أداتها الحالية. إذا كانت على وشك الانتهاء، فقد لا تراه."</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"يتوقف العامل. قد تبدأ البطاقة مرة أخرى."</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"شجرة العمل نظيفة."</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"السمة"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"لون تمييز السمة"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"تبديل السمة غير متاح من أوامر الشرطة المائلة على الهاتف."</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"لا توجد تغييرات للالتزام بها."</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"لا يوجد نص من المساعد للاستماع إليه."</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"لا توجد نقطة تحقق %@. شغّل /rollback لعرض القائمة."</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"لا يوجد نص لإضافته إلى دردشة جديدة."</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"تم إيقافها على هذا الخادم، أو أن حساب Nous لملف التعريف هذا لا يتضمنها."</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"سيفقد التحكم فورًا، وسيتابع البوت عمله."</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"تم تغيير هذه البطاقة على الخادم بعد فتح المحرر. لقد تم الحفاظ على مسودتك."</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"إصدار Hermes هذا قديم جدًا"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"لا يخدم تطبيق Hermes Webapp هذا الملف الشخصي %1$@، لذا لا يمكن فتح محادثاته هنا. %2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"لا يخدم تطبيق Hermes Webapp هذا الملف الشخصي %@، لذا لا يمكن فتح محادثاته هنا. على المضيف، يوضح hermes gateway status السبب. أو اتصل بـ hermes dashboard الذي يخدم جميع الملفات الشخصية."</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"لا يحتوي تطبيق Hermes Webapp هذا على تسجيل دخول، ولا يتصل Hermex إلا بتطبيق يحتوي عليه. فعّل تسجيل الدخول فيه، أو اتصل بـ hermes dashboard (المنفذ 9119 افتراضيًا) بدلًا منه."</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"لا يدعم اتصال Hermes هذا دردشة الروبوتات هنا."</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"لم يعد اتصال Hermes هذا يملك هذه العمليات العاملة. أعد الاتصال لفحصها."</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"لا يمكن لمضيف Hermes هذا إدارة الإضافات من Hermex. حدّث Hermes على المضيف، ثم حاول مرة أخرى."</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"مضيف Hermes هذا لا يدعم فحص العمل المفوّض."</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"لا يوفّر مضيف Hermes هذا تسجيل الدخول بكلمة المرور الذي يحتاجه إعداد الإشعارات الفورية."</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"لا يخدم مضيف Hermes هذا الملف الشخصي %1$@، لذا لا يمكن فتح محادثاته هنا. %2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"لا يخدم مضيف Hermes هذا الملف الشخصي %@، لذا لا يمكن فتح محادثاته هنا. على المضيف، يوضح hermes gateway status السبب."</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"لا يوفّر مضيف Hermes هذا إلا تسجيل الدخول عبر المتصفح، وهو ما لا يدعمه Hermex بعد. للاتصال الآن، أضف اسم مستخدم وكلمة مرور للوحة التحكم على المضيف."</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"رفض مضيف Hermes هذا الخطوة (HTTP %lld). راجع سجلات المضيف ثم حاول مرة أخرى."</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"رفض مضيف Hermes هذا بيانات تسجيل الدخول المحفوظة. أعد الاتصال أعلاه ثم حاول مرة أخرى."</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"هذه المعاينة قديمة. شغّل معاينة التوزيع مرة أخرى قبل الاعتماد عليها."</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"لم يعد ملف التعريف هذا موجودًا على الخادم."</string>
     <string name="l10n_723937599da2b40e" formatted="false">"ملف التعريف هذا غير مسجّل الدخول إلى Nous Portal. سجّل الدخول على الخادم، ثم حدّث الصفحة."</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"يفتح تطبيق Webapp هذا المحادثات فقط في الملف الشخصي الذي يخدمه. اضغط لخدمة جميع الملفات الشخصية."</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"يخدم تطبيق Webapp هذا جميع الملفات الشخصية."</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"هذا الأسبوع"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"لم يعد هذا الإجراء حاليًا. حدّث المحادثة."</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"هذا الإجراء غير متاح لعمل البوت الحالي. مسودتك لا تزال هنا."</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"تغيّرت هذه المحادثة على الخادم. أعد فتحها وحاول مرة أخرى."</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"تنفذ هذه الدردشة الأوامر دون سؤال"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"مساحة عمل هذه المحادثة ليست مستودع Git."</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"لا توجد نقاط تحقق بعد في مجلد هذه الدردشة."</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"هذا الأمر غير متاح في تطبيق الهاتف."</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"لم يتمكن برنامج التشغيل على هذا الكمبيوتر من التقاط الشاشة."</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"سطح المكتب الحقيقي لهذا الكمبيوتر"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"لا يمكن لهذا المضيف عرض شاشته"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"لا يوفّر هذا المضيف نموذجًا باسم %@."</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"لا يحتوي هذا المضيف على مجلد مطابق."</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"يفتح هذا المضيف المحادثات فقط في الملف الشخصي الذي يخدمه. اضغط لخدمة جميع الملفات الشخصية."</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"يخدم هذا المضيف جميع الملفات الشخصية."</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"كتالوج هذا المضيف غير متاح. لا يزال بإمكانك التثبيت من مستودع."</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"جهاز iPhone هذا"</string>
     <string name="l10n_168196820730023d" formatted="false">"لا يمكن لهذا الـ iPhone قراءة تقدّم النقل الآن، وقد يحدث ذلك قبل فتح قفله للمرة الأولى. لن يُرسل أي شيء آخر حتى تمكن قراءته."</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"يؤدي هذا إلى استبدال الإضافة المثبّتة. كما يسمح الاستبدال بمرور كل ما يصنّفه فحص الأمان في Hermes على أنه «تحذير»، دون أن يعرضه عليك. وتظل النتيجة الخطيرة محظورة."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"تحتاج هذه الإضافة إلى Hermes %@ أو أحدث، لذا لا يستطيع هذا المضيف تثبيتها بعد."</string>
     <string name="l10n_bc15958918104240" formatted="false">"يجلب هذا أحدث إصدار من خادم Hermes ويعيد تشغيله. قد تتعطل المحادثات النشطة لفترة وجيزة؛ ويعيد التطبيق الاتصال عند عودة الخادم."</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"سيؤدي هذا إلى دفع ⁨%@⁩ إلى المستودع البعيد وفتح طلب سحب على GitHub بعنوان مأخوذ من الإيداعات."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"لا يشير هذا المرجع إلى ملف على اتصال الروبوتات هذا."</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"يزيل هذا التغييرات المحلية غير الملتزم بها ويحذف الملفات غير المتتبعة. لا يمكن التراجع عن ذلك."</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"يزيل هذا التغييرات المحلية غير الملتزم بها. لا يمكن التراجع عن ذلك."</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"يؤدي هذا إلى إيقاف العملية العاملة المفوّضة الآن. لا يمكن لـ Hermex استئنافها. وتستمر العملية الأصلية والعمليات الشقيقة في العمل."</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"يستغرق هذا بضع ثوانٍ. يمكنك المغادرة والعودة لاحقًا."</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"لم تُنتج هذه المهمة أي مخرجات بعد."</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"لم تعد هذه المهمة متاحة."</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"يجري إرسال هذا النص، لذا لا يمكن تحريره الآن."</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"يمنح هذا التحديث الإضافة قدرات جديدة. لن يتغير شيء حتى تقبل."</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"يضيف هذا الإصدار %@ إلى الملخص الأسبوعي. يؤدي اختيار «لا، شكرًا» إلى مواصلة إرسال الملخص الذي سمحت به من قبل."</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"لم يعد هذا الفيديو متاحًا للحفظ. حاول تحميله مرة أخرى."</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"هذا الأسبوع"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"هذا الأسبوع حتى الآن، أنشأته الشيفرة نفسها التي ترسله. يُرسَل إلى المطوّر في أول مرة تفتح فيها Hermex بعد انتهاء الأسبوع (الاثنين، بتوقيت UTC)."</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"هذا الأسبوع حتى الآن، بالتنسيق الأحدث. إلى أن تسمح به، يواصل Hermex إرسال الملخص الذي سمحت به من قبل."</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"لم تعد هذه العملية العاملة نشطة."</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"لم تعد هذه العملية العاملة تقبل التوجيه."</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"تحتوي مساحة العمل هذه على تغييرات متاحة. احفظها مؤقتًا، وقم بتبديل الفروع، ثم قم باستعادة أي تغييرات محفوظة للفرع الوجهة."</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"فكّر"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"فكّر، %@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"سلسلة محادثة"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"العتبة"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"انتهت المهلة"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"انتهت مهلة انتظار الإجابة."</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"غير مقروء"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"إلغاء التجهيز"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"غير مدعوم: %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"حتى %@"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"بلا عنوان"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"بطاقة بلا عنوان"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"مشروع بلا عنوان"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"حدّث Hermex لتغيير الجلسات على هذا الخادم."</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"يتوفر تحديث"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"تحديث متاح · متأخر بمقدار %lld"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"أُلغي التحديث"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"التحقق من التحديثات متوقف"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"التحقق من التحديثات متوقف على هذا الخادم."</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"فشل التحديث"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"حدّث hermex-push"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"حدّث hermex-push على المضيف لتختار أي تشغيلات المهام وكانبان تُرسل إليك إشعارات."</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"تحديث hermex-screen إلى %@؟"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"تحديث الإضافة"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"تحديث الإضافة…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"تحديث الخادم؟"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"تحديث تسجيل الدخول"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"تحديث إضافة hermex-push؟"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"التحديث في الانتظار"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"تم التحديث: %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"تم التحديث قبل %@"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"تم التحديث إلى %@"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"التحديثات"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"يحدّث لون شعار ترويسة الجلسات."</string>
+    <string name="l10n_95382080930e291e" formatted="false">"يُحدَّث عند انتهائه، أو بعد نحو %@."</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"تحديث…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"جارٍ التحديث وإعادة التشغيل…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"جارٍ تحديث اللوحة..."</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"الاستخدام: /queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"الاستخدام: /reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"الاستخدام: /reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"الاستخدام: /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"الاستخدام: /steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"الاستخدام: /workspace &lt;path&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"استخدام ترويسات %@"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"عرض الكل"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"عرض المخطط"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"عرض الصورة"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"عرض الصفحة"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"عرض النتائج"</string>
     <string name="l10n_f357562267187a09" formatted="false">"تمت المراجعة"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"بنفسجي"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"في انتظار الموافقة"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"في انتظار الاتصال"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"بانتظار الشبكة"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"في انتظار العمل الجاري"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"في انتظار تسجيل الدخول"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"بانتظارك"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"بانتظار إجابتك"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"بانتظار Hermes Desktop"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"في الانتظار · يتبقى %@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"هل تريد إشعارًا عند الانتهاء؟"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"تحذير: %@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"حذر"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"شاهد شاشة هذا المضيف وتحكم فيها. يمكن لأي شخص لديه بيانات دخول هذا الخادم فعل الشيء نفسه."</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"مرشّة ماء"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"الويب"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"الوصول إلى موقع ويب"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"الأسبوع"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"أيام العمل"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"عطلات نهاية الأسبوع"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"ما يُرسَل"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"أي مضيف Hermes؟"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"أبيض"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"الأدوات وعناصر التحكم"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"سيتم الاتصال بالعنوان %@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"الفترة الزمنية"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"قبعة ساحرة"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"لديك أحدث إصدار"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"سيعيد مضيف Hermes تنزيل hermex-push من GitHub ويعيد تشغيل بوابته، مما يقاطع العمل الجاري هناك. يبقى هذا الـ iPhone مقترنًا. للإنهاء، قد تحتاج إلى إعادة تشغيل Hermes على المضيف بنفسك."</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"سيعيد مضيف Hermes تنزيل hermex-push من GitHub ويعيد تشغيل بوابته، مما يقاطع العمل الجاري هناك. للإنهاء، قد تحتاج إلى إعادة تشغيل Hermes على المضيف بنفسك."</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"على مضيف Hermes لديك إصدار أقدم من hermex-push. أحدث إصدار هو %@."</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"حمّل مضيف Hermes لديك hermex-push %1$@. أحدث إصدار هو %2$@."</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"على مضيف Hermes لديك إصدار أقدم من hermex-push. يحتاج هذا الإصدار من Hermex إلى %@ أو أحدث."</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"حمّل مضيف Hermes لديك hermex-push %1$@. يحتاج هذا الإصدار من Hermex إلى %2$@ أو أحدث."</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"انتهت صلاحية تسجيل دخولك إلى Hermes. سجّل الدخول مرة أخرى."</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"روبوتاتك، معًا."</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"لم تستجب نقطة نهاية النموذج المخصصة لديك"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"صورة"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"خلال %@"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"خادم webui قديم"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"أقل من دقيقة"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"المستوى"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"فُتح الرابط"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"معاينة"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"رموز في الثانية"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"أداة"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"غير مخزّن مؤقتًا"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"بوابة webui"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"إصدار webui"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"ما إذا كان كل خادم Hermes هو Webapp أم لوحة تحكم"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"ستتم إزالة “%@” من خادم Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"لم يستجب %@ بشأنها، أو أنها موجودة في اثنين من ملفات التعريف لديه. لن تنسخها عملية النقل هذه؛ وسيتحقق منها «نسخ المحادثات الناقصة مجددًا» لاحقًا."</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"يتطلب قفل الشاشة"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ??? ???????? ??????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"الاستجابة"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"استعادة"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"نفّذ إجراءات Hermex مثل محادثة جديدة من اختصارات المشغّل. اضغط مطولًا على أيقونة Hermex في الشاشة الرئيسية لعرضها."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"جارٍ حفظ الذاكرة..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"????? ??????? ????? ??? ?????"</string>

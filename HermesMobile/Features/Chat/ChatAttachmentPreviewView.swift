@@ -9,6 +9,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
     let size: Int?
     let isImage: Bool?
     let localImageData: Data?
+    let draftFileName: String?
 
     init(message attachment: MessageAttachment, localData: Data?) {
         name = attachment.name
@@ -17,6 +18,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
         size = attachment.size
         isImage = attachment.isImage
         localImageData = localData
+        draftFileName = nil
     }
 
     init(pending attachment: PendingAttachment) {
@@ -26,6 +28,7 @@ struct ChatAttachmentPreviewItem: Identifiable, Equatable {
         size = attachment.size
         isImage = attachment.isImage
         localImageData = attachment.thumbnailData
+        draftFileName = attachment.draftFileName
     }
 
     var displayName: String {
@@ -87,11 +90,14 @@ struct ChatAttachmentPreviewView: View {
         session: SessionSummary,
         server: URL,
         item: ChatAttachmentPreviewItem,
+        draftAttachmentStore: any ChatDraftAttachmentStoring,
         onAPIError: @escaping (Error) -> Void
     ) {
         self.item = item
         self.onAPIError = onAPIError
-        _viewModel = State(initialValue: ChatAttachmentPreviewViewModel(session: session, server: server, item: item))
+        _viewModel = State(initialValue: ChatAttachmentPreviewViewModel(
+            session: session, server: server, item: item, draftAttachmentStore: draftAttachmentStore
+        ))
     }
 
     var body: some View {
@@ -107,13 +113,13 @@ struct ChatAttachmentPreviewView: View {
                         Text(errorMessage)
                     } actions: {
                         Button("Try Again") {
-                            Task { await loadAttachment() }
+                            Task { await loadAttachment(force: true) }
                         }
                     }
                 } else if let preview = viewModel.preview {
                     previewContent(preview)
                 } else {
-                    unavailableContent(String(localized: "Preview is not available for this attachment."))
+                    unavailableContent()
                 }
             }
             .themedPageBackground()
@@ -203,12 +209,14 @@ struct ChatAttachmentPreviewView: View {
         }
     }
 
-    private func unavailableContent(_ message: String) -> some View {
+    private func unavailableContent(_ message: String? = nil) -> some View {
         ContentUnavailableView {
             Label("No Preview", systemImage: item.inferredIsImage ? "photo" : "doc.questionmark")
         } description: {
             VStack(spacing: 8) {
-                Text(message)
+                if let message {
+                    Text(message)
+                }
                 Text(item.displayPath)
                     .font(AppFont.footnote())
                     .fontDesign(.monospaced)
@@ -229,6 +237,12 @@ struct ChatAttachmentPreviewView: View {
             if let metadataText {
                 Text(metadataText)
                     .font(AppFont.footnote())
+                    .foregroundStyle(.appSecondary)
+            }
+
+            if case let .text(file) = viewModel.preview, file.isTruncated {
+                Label("Preview truncated", systemImage: "scissors")
+                    .font(AppFont.caption())
                     .foregroundStyle(.appSecondary)
             }
         }
@@ -273,22 +287,16 @@ struct ChatAttachmentPreviewView: View {
     }
 }
 
-/// What a staged paste's sheet shows: its text, or the start of a paste too long to edit.
 struct StagedPasteText: Equatable, Sendable {
-    /// Past this the sheet shows only the start, read-only. The largest size whose sheet
-    /// stayed responsive on a loaded iOS 27 simulator; at 512 KB, Done stopped responding.
     static let editableBytes = 256_000
     static let sendingNotice = String(localized: "This text is being sent, so it can't be edited right now.")
 
     let text: String
     let totalBytes: Int
-    /// False when `text` is only the start of the file.
     let isWhole: Bool
 
-    /// Nil for bytes that aren't UTF-8, which would come back damaged if edited and saved.
     init?(data: Data) {
         var end = min(data.count, Self.editableBytes)
-        // A cut inside a character backs up to its first byte.
         while end > 0, end < data.count, data[data.startIndex + end] & 0xC0 == 0x80 { end -= 1 }
         guard let text = String(bytes: data.prefix(end), encoding: .utf8) else { return nil }
         self.text = text
@@ -297,17 +305,12 @@ struct StagedPasteText: Equatable, Sendable {
     }
 }
 
-/// Opens one staged paste. `isSending` is read as it opens: the sheet covers Send, and a
-/// save checks again.
 struct StagedPasteItem: Identifiable {
     let attachment: PendingAttachment
     let isSending: Bool
     var id: UUID { attachment.id }
 }
 
-/// Shows a staged paste and, unless a send holds it or it is too long, edits it (#1456).
-/// Cancel and Save both close the sheet. The chat's `load` and `save` keep it free of the
-/// attachment stores.
 struct StagedPasteSheet: View {
     private enum Content {
         case loading, unreadable
@@ -316,7 +319,6 @@ struct StagedPasteSheet: View {
 
     let item: StagedPasteItem
     let load: () async -> StagedPasteText?
-    /// Returns why the edit did not save, or nil once it has.
     let save: (String) async -> String?
 
     @State private var content = Content.loading
@@ -450,8 +452,6 @@ struct StagedPasteSheet: View {
     }
 }
 
-/// Owns the sheet's text view, whose text stays there until Save. Only the flags below reach
-/// SwiftUI, and only when they flip, so typing in a long paste redraws nothing and copies nothing.
 @MainActor
 @Observable
 final class StagedPasteBuffer: NSObject, UITextViewDelegate {
@@ -462,8 +462,6 @@ final class StagedPasteBuffer: NSObject, UITextViewDelegate {
 
     var text: String? { textView?.text }
 
-    /// Starts editing where the user is reading: a selection stays, otherwise the caret goes
-    /// to the top of what's on screen, so the keyboard doesn't jump back to the first line.
     func beginEditing() {
         guard let textView else { return }
         isEditing = true
@@ -480,7 +478,6 @@ final class StagedPasteBuffer: NSObject, UITextViewDelegate {
         textView.becomeFirstResponder()
     }
 
-    /// Off while a save runs, so nothing typed after Save is lost when the sheet closes.
     func setEditable(_ isEditable: Bool) {
         textView?.isEditable = isEditable
     }
@@ -492,8 +489,6 @@ final class StagedPasteBuffer: NSObject, UITextViewDelegate {
     }
 }
 
-/// The paste in a wrapping, selectable text view. Text-changing keyboard helpers stay off so
-/// a log isn't altered as it's edited.
 private struct StagedPasteTextView: UIViewRepresentable {
     let text: String
     let name: String
@@ -528,14 +523,9 @@ private struct StagedPasteTextView: UIViewRepresentable {
         return textView
     }
 
-    /// The text view keeps the text from here on (`StagedPasteBuffer`).
     func updateUIView(_ textView: UITextView, context: Context) {}
 }
 
-/// An attachment that is already known to be an image opens in the full-bleed lightbox.
-/// Text, audio, Quick Look documents, and anything without a preview keep
-/// `ChatAttachmentPreviewView`, which only learns what it has once the server answers.
-/// `page` ties it to its gallery's pager.
 struct ChatAttachmentImageLightbox: View {
     let onAPIError: (Error) -> Void
 
@@ -614,6 +604,7 @@ final class ChatAttachmentPreviewViewModel {
     private let session: SessionSummary
     private let item: ChatAttachmentPreviewItem
     private let apiClient: APIClient
+    private let draftAttachmentStore: any ChatDraftAttachmentStoring
     private var didLoad = false
     private var loadGeneration = 0
 
@@ -622,17 +613,22 @@ final class ChatAttachmentPreviewViewModel {
             previewImage = if case let .image(file) = preview { UIImage(data: file.data) } else { nil }
         }
     }
-    /// An image preview decoded once, so a redraw hands the lightbox the same image and
-    /// keeps its zoom.
     private(set) var previewImage: UIImage?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var lastError: Error?
 
-    init(session: SessionSummary, server: URL, item: ChatAttachmentPreviewItem, apiClient: APIClient? = nil) {
+    init(
+        session: SessionSummary,
+        server: URL,
+        item: ChatAttachmentPreviewItem,
+        apiClient: APIClient? = nil,
+        draftAttachmentStore: any ChatDraftAttachmentStoring = ChatDraftAttachmentStore.shared
+    ) {
         self.session = session
         self.item = item
         self.apiClient = apiClient ?? APIClient(baseURL: server)
+        self.draftAttachmentStore = draftAttachmentStore
     }
 
     func load(force: Bool = false) async {
@@ -648,11 +644,13 @@ final class ChatAttachmentPreviewViewModel {
         }
         preview = nil
 
-        // A pathless item, such as a Hermes session's chip (#1012), shows its local copy
-        // and never needs the session.
         let trimmedPath = item.path?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let path = trimmedPath, !path.isEmpty else {
-            preview = localFallbackPreview
+            if !item.inferredIsImage, let draftFileName = item.draftFileName {
+                await loadDraftCopy(named: draftFileName, generation: generation)
+            } else {
+                preview = localFallbackPreview
+            }
             return
         }
 
@@ -680,9 +678,6 @@ final class ChatAttachmentPreviewViewModel {
                     preview = .unavailable(String(localized: "Could not decode this image."))
                 }
             } else if item.inferredIsAudio {
-                // Raw bytes (no downsampling) so AVAudioPlayer gets the original
-                // encoded audio; checked before the Quick Look list, which would
-                // otherwise take m4a/mp3/wav/flac away from the inline player.
                 let data = try await apiClient.rawFileData(sessionID: sessionID, path: path)
                 guard generation == loadGeneration, !Task.isCancelled else { return }
                 preview = .audio(data)
@@ -705,6 +700,45 @@ final class ChatAttachmentPreviewViewModel {
             lastError = error
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func loadDraftCopy(named fileName: String, generation: Int) async {
+        isLoading = true
+        errorMessage = nil
+        lastError = nil
+        let store = draftAttachmentStore
+        do {
+            let content: FilePreviewContent
+            if item.inferredIsAudio {
+                content = .audio(try await store.data(named: fileName))
+            } else if item.binaryPreview == .quickLook {
+                content = try await FilePreviewContent.loadQuickLook(name: item.displayName, knownSize: item.size) {
+                    try await store.data(named: fileName)
+                }.content
+            } else if item.binaryPreview == .unavailable {
+                content = .unavailable(String(localized: "Preview is not available for this file type."))
+            } else {
+                let data = try await store.data(named: fileName)
+                let text = await Task.detached { StagedPasteText(data: data) }.value
+                content = textPreview(text, byteCount: data.count)
+            }
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            preview = content
+        } catch {
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func textPreview(_ text: StagedPasteText?, byteCount: Int) -> FilePreviewContent {
+        guard let text else {
+            return .unavailable(String(localized: "Preview is not available for this file type."))
+        }
+        return .text(FileResponse(
+            content: text.text, path: nil, name: item.displayName, language: nil, size: byteCount,
+            lines: text.isWhole ? HermesWorkspaceFileClient.lineCount(text.text) : nil,
+            error: nil, isTruncated: !text.isWhole
+        ))
     }
 
     private var localFallbackPreview: FilePreviewContent {

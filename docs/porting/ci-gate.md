@@ -227,7 +227,7 @@ option "exclude the vendored build until the SDK lands", taken permanently for t
 - The `test` job definition stays in the workflow (dormant): if a runner with the iOS 27.1 SDK
   ever appears, flipping the classifier's output back to `true` re-enables it deliberately.
 - The vendored tree's role is unchanged: read-only parity reference pinned at
-  `UPSTREAM_PARITY_TAG` (`v2.2.0`). Its contract with the port is verified on Ubuntu by
+  `UPSTREAM_PARITY_TAG` (`v2.5.0`). Its contract with the port is verified on Ubuntu by
   `ci/endpoint_parity.py` and the localization catalog gates in `android-ci.yml` — that is the
   real gate for every PR here.
 

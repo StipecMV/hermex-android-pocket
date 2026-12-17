@@ -1,42 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// The request blocking a bot, rendered in the transcript where its work
-/// stopped, so the command sits under the tool row that asked for it.
-///
-/// Placement is the only thing Bot-specific here: the surfaces, choice buttons,
-/// decision buttons and copy are the Sessions approval and clarification
-/// vocabulary. `isEnabled` false is a resolved, expired or in-flight request:
-/// the card stays readable and stops acting. A Hermes chat's request slot shows
-/// it too, with `subject` naming Hermes or the bot (#1141); the
-/// Desktop-task and connection bodies are the Hermes chat's own
-/// (`HermesRequestCards.swift`).
-///
-/// Only the Desktop-task body has no input, because its answer is data only
-/// Hermes Desktop holds. Everything else — approvals, questions, sudo and
-/// secret prompts, connection operations — is answered from here.
 struct BotPendingRequestCard: View {
     static let cornerRadius: CGFloat = 14
 
     let request: BotPendingRequest
-    /// Which bot on which connection is asking, so two hosts with equal Profile
-    /// names never produce an anonymous card.
     let identity: String
     let isEnabled: Bool
-    /// Stop is gated separately: a Desktop-only request is never answerable, but
-    /// stopping the work it blocks is exactly what the phone still owns.
     let canStop: Bool
     let isAnswering: Bool
     let resolution: BotRequestResolution?
     let onApprove: (BotApprovalRequest.Choice) -> Void
     let onAnswer: ([BotQuestionAnswer]) -> Void
     let onSkip: () -> Void
-    /// Sends a credential request's typed value. Empty is the host's skip.
     let onCredential: (String) -> Void
     let onStop: () -> Void
-    /// One row's answer, or Continue, for a connection operation.
     let onConnection: (BotConnectionOperation.Answer) -> Void
-    /// Who the copy says is waiting.
     var subject: HermesRequestSubject = .bot
     var summary: ApprovalSummaryPresentation? = nil
 
@@ -58,8 +37,6 @@ struct BotPendingRequestCard: View {
                     credential: credential, identity: identity, isEnabled: isEnabled,
                     isAnswering: isAnswering, onCredential: onCredential
                 )
-                // A new request gets a fresh, empty field: a password typed for a
-                // timed-out sudo prompt must never ride along into a secret.
                 .id(credential.requestID)
             case .desktopTask(let task):
                 HermesDesktopTaskRequestBody(task: task, identity: identity, subject: subject, canStop: canStop, onStop: onStop)
@@ -68,7 +45,6 @@ struct BotPendingRequestCard: View {
                     operation: operation, identity: identity, subject: subject, isEnabled: isEnabled,
                     isAnswering: isAnswering, onConnection: onConnection
                 )
-                // Typed setup values belong to one operation's rows.
                 .id(operation.opID)
             }
             if let resolution {
@@ -85,13 +61,12 @@ struct BotPendingRequestCard: View {
         .onChange(of: request.requestID, initial: true) { announce() }
     }
 
-    /// One announcement per request; re-renders and answers stay silent.
     private func announce() {
         guard UIAccessibility.isVoiceOverRunning else { return }
         let summary: String
         switch request {
         case .approval(let approval):
-            summary = approval.consequence ?? approval.command ?? String(localized: "Approval required")
+            summary = approval.target?.name ?? approval.consequence ?? approval.command ?? String(localized: "Approval required")
         case .question(let question):
             summary = question.questions.first?.prompt ?? String(localized: "Input needed")
         case .credential(let credential):
@@ -105,10 +80,6 @@ struct BotPendingRequestCard: View {
     }
 }
 
-/// A command approval. Only the choices the host actually offered are shown:
-/// a smart-denied or permanent-allow-blocked request legitimately has fewer.
-/// The scope line under the command says what Allow session and Always allow
-/// cover, and is absent when neither is offered.
 private struct BotApprovalRequestBody: View {
     let approval: BotApprovalRequest
     let identity: String
@@ -120,27 +91,14 @@ private struct BotApprovalRequestBody: View {
 
     var body: some View {
         HermesRequestHeader(
-            systemImage: "exclamationmark.triangle.fill", tint: .yellow,
-            title: String(localized: "Approval required"), identity: identity
+            systemImage: approval.target?.systemImage ?? "exclamationmark.triangle.fill",
+            tint: approval.target == nil ? .yellow : .orange,
+            title: approval.target?.title ?? String(localized: "Approval required"), identity: identity
         )
-        if let consequence = approval.consequence {
-            Text(consequence)
-                .font(AppFont.subheadline())
-                .foregroundStyle(.appPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if let command = approval.command {
-            // Horizontally scrollable and selectable, so a long command is
-            // readable in full before it is approved.
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(command)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            .pendingRequestBlockSurface()
-        }
-        if explainsApprovals, let summary {
-            ApprovalSummaryLine(presentation: summary)
+        if let target = approval.target {
+            ApprovalTargetDetails(target: target, risk: approval.risk, offersOnce: approval.choices.contains(.once))
+        } else {
+            commandDetails
         }
         if let scope = approval.scopeLine {
             Text(scope)
@@ -155,7 +113,7 @@ private struct BotApprovalRequestBody: View {
                         Button(role: choice == .deny ? .destructive : nil) {
                             onApprove(choice)
                         } label: {
-                            Label(Self.title(for: choice), systemImage: Self.symbol(for: choice))
+                            Label(title(for: choice), systemImage: Self.symbol(for: choice))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
@@ -166,15 +124,36 @@ private struct BotApprovalRequestBody: View {
         }
     }
 
-    /// Two per row, in the host's order, so Allow once and Deny stay reachable
-    /// without the layout changing when a choice is withheld.
+    @ViewBuilder private var commandDetails: some View {
+        if let consequence = approval.consequence {
+            Text(consequence)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let command = approval.command {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(command)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            .pendingRequestBlockSurface()
+        }
+        if explainsApprovals, let summary {
+            ApprovalSummaryLine(presentation: summary)
+        }
+    }
+
     private var rows: [[BotApprovalRequest.Choice]] {
         stride(from: 0, to: approval.choices.count, by: 2).map {
             Array(approval.choices[$0..<min($0 + 2, approval.choices.count)])
         }
     }
 
-    private static func title(for choice: BotApprovalRequest.Choice) -> String {
+    private func title(for choice: BotApprovalRequest.Choice) -> String {
+        if approval.target != nil, let title = ApprovalChoice(rawValue: choice.rawValue).flatMap(BotApprovalRequest.Target.choiceTitle) {
+            return title
+        }
         switch choice {
         case .once: return String(localized: "Allow once")
         case .session: return String(localized: "Allow session")
@@ -201,9 +180,6 @@ private struct BotApprovalRequestBody: View {
     }
 }
 
-/// One or many clarify questions. A single single-select question submits on
-/// tap, as the Sessions card does; multi-select and batches need a deliberate
-/// Send because no one tap can express the whole answer.
 private struct BotQuestionRequestBody: View {
     let question: BotQuestionRequest
     let identity: String
@@ -214,11 +190,9 @@ private struct BotQuestionRequestBody: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
-    /// Choice ids picked per question id, and the free text typed for it.
     @State private var picked: [String: Set<Int>] = [:]
     @State private var typed: [String: String] = [:]
 
-    /// True when one tap is the whole answer, so no Send control is needed.
     private var submitsOnTap: Bool {
         !question.isBatch && question.questions.first?.allowsMultipleChoices == false
     }
@@ -227,9 +201,6 @@ private struct BotQuestionRequestBody: View {
 
     private var canSubmit: Bool { isEnabled && !isAnswering && hasAnswer }
 
-    /// Every outstanding question, not just one. A partial send would lock the
-    /// untouched questions as skipped, so Send waits for the whole batch and
-    /// Skip stays the deliberate way to decline all of it.
     private var hasAnswer: Bool {
         !unanswered.isEmpty && unanswered.allSatisfy { item in
             !(picked[item.id]?.isEmpty ?? true)
@@ -330,8 +301,6 @@ private struct BotQuestionRequestBody: View {
                 .pendingRequestFieldSurface()
                 .disabled(!isEnabled || isAnswering)
 
-            // A batch or multi-select answer is sent by the Send control below,
-            // which speaks for every question at once.
             if submitsOnTap {
                 PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit) { onAnswer(answers()) }
                     .accessibilityLabel("Send answer")
@@ -358,8 +327,6 @@ private struct BotQuestionRequestBody: View {
         picked[item.id] = selection
     }
 
-    /// One answer per question the host has not already locked. A blank one is a
-    /// deliberate skip for that question, which is what the host's tool reads it as.
     private func answers() -> [BotQuestionAnswer] {
         unanswered.map { item in
             let labels = item.choices.filter { picked[item.id]?.contains($0.id) == true }.map(\.wireLabel)
@@ -372,13 +339,9 @@ private struct BotQuestionRequestBody: View {
     }
 }
 
-/// A sudo password or a secret the bot asked for. Masked, sent straight to the
-/// host and never held on the model, in a draft or anywhere else on the phone.
-/// The field offers AutoFill for passwords, and its value belongs to one
-/// request: the card keys this body by request id, so a replacement request
-/// starts empty. Skip is a first-class answer: it releases the bot immediately
-/// instead of leaving it parked until the host's deadline.
 private struct BotCredentialRequestBody: View {
+    private enum Field { case identifier, value }
+
     let credential: BotCredentialRequest
     let identity: String
     let isEnabled: Bool
@@ -386,43 +349,71 @@ private struct BotCredentialRequestBody: View {
     let onCredential: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var focus: Field?
     @State private var value = ""
+    @State private var identifier = ""
 
-    private var canSubmit: Bool { isEnabled && !isAnswering && !value.isEmpty }
+    private var isSaveLogin: Bool { credential.kind == .vaultSaveLogin }
+
+    private var outgoing: String? {
+        guard !value.isEmpty else { return nil }
+        return isSaveLogin ? BotCredentialRequest.saveLoginValue(identifier: identifier, password: value) : value
+    }
+
+    private var canSubmit: Bool { isEnabled && !isAnswering && outgoing != nil }
 
     private var canEdit: Bool { isEnabled && !isAnswering }
 
+    private var fieldTint: Color { PendingRequestSubmitButton.fill(canSubmit: canSubmit, colorScheme: colorScheme) }
+
     var body: some View {
         HermesRequestHeader(systemImage: symbol, tint: Color(.appTextSecondary), title: credential.title, identity: identity)
-        Text(credential.detail)
-            .font(AppFont.subheadline())
-            .foregroundStyle(.appPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-        // A secret's storage name, so the user knows which of their keys to paste.
-        if let envVar = credential.envVar {
-            Text(verbatim: envVar)
+        if let detail = credential.detail {
+            Text(detail)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let block = isSaveLogin ? credential.origin : credential.envVar {
+            Text(verbatim: block)
                 .font(.system(.footnote, design: .monospaced))
                 .textSelection(.enabled)
                 .pendingRequestBlockSurface()
         }
-        HStack(alignment: .bottom, spacing: 10) {
-            SecureField(fieldPrompt, text: $value)
-                .textContentType(.password)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.send)
-                .onSubmit(submit)
-                .tint(PendingRequestSubmitButton.fill(canSubmit: canSubmit, colorScheme: colorScheme))
-                .pendingRequestFieldSurface()
-                .disabled(!canEdit)
+        VStack(alignment: .leading, spacing: 8) {
+            if isSaveLogin {
+                TextField("Email or username", text: $identifier)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .focused($focus, equals: .identifier)
+                    .onSubmit { focus = .value }
+                    .tint(fieldTint)
+                    .pendingRequestFieldSurface()
+                    .disabled(!canEdit)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                valueField
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .focused($focus, equals: .value)
+                    .onSubmit(submit)
+                    .tint(fieldTint)
+                    .pendingRequestFieldSurface()
+                    .disabled(!canEdit)
 
-            PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit, action: submit)
-                .accessibilityLabel(sendLabel)
+                PendingRequestSubmitButton(isBusy: isAnswering, canSubmit: canSubmit, action: submit)
+                    .accessibilityLabel(sendLabel)
+            }
         }
-        Text(credential.handling)
-            .font(AppFont.caption())
-            .foregroundStyle(.appSecondary)
-            .fixedSize(horizontal: false, vertical: true)
+        if let handling = credential.handling {
+            Text(handling)
+                .font(AppFont.caption())
+                .foregroundStyle(.appSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         Button { onCredential("") } label: {
             Text("Skip").frame(maxWidth: .infinity)
         }
@@ -431,10 +422,25 @@ private struct BotCredentialRequestBody: View {
         .accessibilityHint(Text(credential.kind.skipConsequence))
     }
 
+    @ViewBuilder private var valueField: some View {
+        if credential.kind == .vaultCode {
+            TextField(fieldPrompt, text: $value)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.numberPad)
+                .font(.system(.body, design: .monospaced))
+        } else {
+            SecureField(fieldPrompt, text: $value)
+                .textContentType(.password)
+        }
+    }
+
     private var symbol: String {
         switch credential.kind {
         case .sudo: return "lock.shield.fill"
         case .secret: return "key.fill"
+        case .vaultUnlock: return "lock.fill"
+        case .vaultSaveLogin: return "person.badge.key.fill"
+        case .vaultCode: return "123.rectangle.fill"
         }
     }
 
@@ -442,29 +448,29 @@ private struct BotCredentialRequestBody: View {
         switch credential.kind {
         case .sudo: return "Administrator password"
         case .secret: return "Secret value"
+        case .vaultUnlock: return "Master password"
+        case .vaultSaveLogin: return "Password"
+        case .vaultCode: return "Verification code"
         }
     }
 
     private var sendLabel: LocalizedStringKey {
         switch credential.kind {
-        case .sudo: return "Send password"
+        case .sudo, .vaultUnlock: return "Send password"
         case .secret: return "Send secret"
+        case .vaultSaveLogin: return "Save login"
+        case .vaultCode: return "Send code"
         }
     }
 
     private func submit() {
-        guard canSubmit else { return }
-        let outgoing = value
-        // Dropped from the view the moment it is handed over; the model never
-        // holds it either, so no layer of the phone keeps the value around.
+        guard canSubmit, let outgoing else { return }
         value = ""
+        identifier = ""
         onCredential(outgoing)
     }
 }
 
-/// The line left in the card's slot when the host withdrew the request on screen
-/// (#892), in the room system line's style. Static: it appears and goes without
-/// a transition, and VoiceOver hears it once.
 struct BotRequestWithdrawalNote: View {
     let withdrawal: BotRequestWithdrawal
 

@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A Hermes chat's toolbar entry to its delegated workers (#1140, mock B): its own glass button
-/// beside the action cluster, `person.2` and a plain count, shown while any worker is active.
 struct HermesDelegatedWorkButton: View {
     let count: Int
     let action: () -> Void
@@ -26,9 +24,6 @@ struct HermesDelegatedWorkButton: View {
     }
 }
 
-/// A bounded preview at the live end of the transcript. Observing the roster here keeps tool
-/// updates in this leaf; the transcript only needs to observe whether any workers are active.
-/// Equal by `work`, which `onOpen` opens, so a stream tick above it skips this body.
 struct HermesDelegatedWorkInlineView: View, Equatable {
     let work: HermesDelegatedWork
     let onOpen: () -> Void
@@ -104,7 +99,6 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
         }
     }
 
-    /// A plain row rather than a `Label`, which truncates beside free space at accessibility sizes.
     private func toolRow(_ title: Text) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "hammer")
@@ -120,6 +114,8 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
     let work: HermesDelegatedWork
     @Environment(\.dismiss) private var dismiss
     @State private var interruptAction: HermesDelegatedWork.InterruptAction?
+    @State private var steerAction: HermesDelegatedWork.SteerAction?
+    @State private var steerText = ""
 
     var body: some View {
         NavigationStack {
@@ -137,9 +133,9 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                         ContentUnavailableView {
                             Label("No active workers", systemImage: "person.2")
                         } description: {
-                            Text(work.isRefreshing
-                                 ? "Refreshing delegated work…"
-                                 : "Workers appear here while the agent has delegated work in progress.")
+                            if work.isRefreshing {
+                                Text("Refreshing delegated work…")
+                            }
                         }
                     }
                 } else {
@@ -152,8 +148,6 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                     } appFooter: {
                         if work.omittedWorkerCount > 0 {
                             Text("Showing the first \(HermesDelegatedWork.maximumWorkers) workers. \(work.omittedWorkerCount) more are active.")
-                        } else {
-                            Text("Tails load only when requested and are limited to 16 KB.")
                         }
                     }
                 }
@@ -193,6 +187,27 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 }
             } message: {
                 Text("This stops this delegated worker now. Hermex cannot resume it. The parent and sibling workers keep running.")
+            }
+            .alert("Steer worker", isPresented: Binding(
+                get: { steerAction != nil }, set: { if !$0 { steerAction = nil } }
+            ), presenting: steerAction) { action in
+                TextField("Message", text: $steerText)
+                Button("Send") {
+                    let text = steerText
+                    Task {
+                        if await work.steer(action, text: text) {
+                            steerText = ""
+                        }
+                    }
+                }
+                .disabled(steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) { steerText = "" }
+            } message: { _ in
+                Text("The worker reads this after its current tool. If it is already finishing, it may not see it.")
+            }
+            .onChange(of: work.attachSerial) {
+                steerAction = nil
+                interruptAction = nil
             }
         }
     }
@@ -240,6 +255,12 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 tailView(tail)
             }
 
+            if work.steeredWorker == worker.identity {
+                Label("Steer sent", systemImage: "arrow.triangle.turn.up.right.circle")
+                    .font(AppFont.caption(weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+            }
+
             HStack(spacing: 12) {
                 Button(work.tail?.worker == worker.identity ? "Hide tail" : "Show tail") {
                     if work.tail?.worker == worker.identity {
@@ -252,6 +273,14 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
                 .disabled(work.loadingTail != nil || work.interruptingWorker != nil)
 
                 Spacer()
+
+                Button("Steer…") {
+                    steerAction = work.prepareSteer(worker)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!worker.canInterrupt || work.steeringWorker != nil || work.interruptingWorker != nil
+                          || work.interruptedWorker == worker.identity)
+                .accessibilityLabel("Steer worker")
 
                 if work.interruptedWorker == worker.identity {
                     Label("Interrupt sent", systemImage: "stop.circle")
@@ -297,8 +326,6 @@ struct HermesDelegatedWorkInlineView: View, Equatable {
     }
 }
 
-/// A durable, non-user-authored timeline row. The compact card is driven only
-/// by typed display metadata; the sheet preserves the host's report verbatim.
 struct HermesDelegationCompletionCard: View {
     let completion: HermesDelegationCompletion
     @State private var showingResults = false
@@ -431,8 +458,6 @@ struct HermesDelegationResultsSheet: View {
                     if completion.report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ContentUnavailableView {
                             Label("No report", systemImage: "doc.text")
-                        } description: {
-                            Text("Hermes recorded this completion without a result body.")
                         }
                         .frame(maxWidth: .infinity)
                     } else {

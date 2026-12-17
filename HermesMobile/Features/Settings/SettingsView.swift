@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Settings' index (#1252): the configured servers, then one row per page. The Hermex pages
-/// apply on this iPhone to every server; a server's own settings live on its page. Nothing
-/// here waits on the network, so the index opens instantly.
 struct SettingsView: View {
     @Bindable var authManager: AuthManager
     let server: URL
@@ -20,7 +17,6 @@ struct SettingsView: View {
 
     @AppStorage(AppTheme.storageKey) private var appThemeRawValue = AppTheme.system.rawValue
     @State private var isPresentingAddServer = false
-    /// Read from the Keychain on each appear, so it follows a change made on the page.
     @State private var isPushOn = false
 
     var body: some View {
@@ -78,7 +74,12 @@ struct SettingsView: View {
                     SettingsNotificationsPage(server: server)
                 } label: {
                     LabeledContent {
-                        Text(isPushOn ? String(localized: "Push on") : String(localized: "Push off"))
+                        HStack(spacing: 8) {
+                            Text(isPushOn ? String(localized: "Push on") : String(localized: "Push off"))
+                            if HermexPushUpdateOffers.shared.offer(for: server) != nil {
+                                PendingUpdateBadge()
+                            }
+                        }
                     } label: {
                         SettingsLabel(title: String(localized: "Notifications"), systemImage: "bell.badge")
                     }
@@ -91,8 +92,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text(verbatim: "Hermex")
-            } appFooter: {
-                Text("Applies on this iPhone to every server.")
             }
 
             Section {
@@ -127,8 +126,18 @@ struct SettingsView: View {
     }
 }
 
-/// A server on the index: avatar, name, then its kind and host, or where it moved (B3, #1218).
-/// The active server carries a checkmark.
+private struct PendingUpdateBadge: View {
+    @ScaledMetric(relativeTo: .body) private var size = 8
+
+    var body: some View {
+        Circle()
+            .fill(.red)
+            .frame(width: size, height: size)
+            .accessibilityElement()
+            .accessibilityLabel("Plugin update available")
+    }
+}
+
 private struct SettingsServerRow: View {
     let account: ServerAccount
     let isActive: Bool
@@ -150,7 +159,6 @@ private struct SettingsServerRow: View {
         )
     }
 
-    /// The kind is a product name, so it stays untranslated.
     private var detail: String {
         if let movedTo { return String(localized: "Moved to \(movedTo)") }
         return (account.kind == .hermes ? "Hermes" : "webui") + " · " + hostFallback

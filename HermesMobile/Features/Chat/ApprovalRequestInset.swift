@@ -1,15 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// What an approval card shows. A webui server's approval always offers all four
-/// choices; a Hermes session's offers only the ones its host computed (#1011).
 struct ApprovalRequestContent: Equatable {
     let description: String?
     let command: String?
     let scopeLine: AttributedString?
     let pendingCount: Int
-    /// In the host's order: `once` first, `deny` last.
     let choices: [ApprovalChoice]
+    var target: BotApprovalRequest.Target? = nil
+    var risk: String? = nil
 }
 
 extension ApprovalPromptState {
@@ -20,23 +19,94 @@ extension ApprovalPromptState {
 }
 
 extension BotApprovalRequest {
-    /// This approval in a Hermes session's card, one of `pendingCount` open approvals.
     func requestContent(pendingCount: Int) -> ApprovalRequestContent {
         ApprovalRequestContent(description: consequence, command: command, scopeLine: scopeLine,
                                pendingCount: max(pendingCount, 1),
-                               choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) })
+                               choices: choices.compactMap { ApprovalChoice(rawValue: $0.rawValue) },
+                               target: target, risk: risk)
     }
 }
 
-/// A pending approval pinned above the composer, in the clarification's slot (#1584), so
-/// the transcript stays readable while the agent waits. The warning-accented bar is the
-/// permanent footprint: its height feeds the transcript's bottom inset. The expanded card
-/// rises over it through the bar's clip window, scrolls once it is taller than the space
-/// above the composer, and falls back to the bar when not even a line of it fits. A new
-/// approval arrives expanded; ChatView gives each one its own identity.
+extension BotApprovalRequest.Target {
+    var title: String {
+        switch self {
+        case .folder: return String(localized: "Folder access")
+        case .site: return String(localized: "Website access")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .folder: return "folder.fill"
+        case .site: return "globe"
+        }
+    }
+
+    var alwaysTitle: String {
+        switch self {
+        case .folder: return String(localized: "Always allow this folder?")
+        case .site: return String(localized: "Always allow this site?")
+        }
+    }
+
+    static let alwaysConsequence = String(localized: "Hermes won’t ask again for it in any chat on this profile.")
+
+    static func choiceTitle(_ choice: ApprovalChoice) -> String? {
+        switch choice {
+        case .once: return String(localized: "Allow")
+        case .always: return String(localized: "Always allow…")
+        case .session, .deny: return nil
+        }
+    }
+}
+
+struct ApprovalTargetDetails: View {
+    let target: BotApprovalRequest.Target
+    let risk: String?
+    let offersOnce: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var targetLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            targetLayout {
+                Text(verbatim: target.name)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if case .folder(_, let access?) = target {
+                    Label(access == .readWrite ? String(localized: "Read and write") : String(localized: "Read only"),
+                          systemImage: access == .readWrite ? "pencil" : "eye")
+                        .font(AppFont.footnote(weight: .semibold))
+                        .foregroundStyle(.appSecondary)
+                        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                }
+            }
+            .pendingRequestBlockSurface()
+            if let risk {
+                Text(verbatim: risk)
+                    .font(AppFont.subheadline())
+                    .foregroundStyle(.appPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if offersOnce {
+                Text("Allow lasts until the sandbox is switched off.")
+                    .font(AppFont.caption())
+                    .foregroundStyle(.appSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 struct ApprovalRequestInset: View {
     let content: ApprovalRequestContent
-    /// Height between the chat's top safe edge and this inset's bottom edge.
     let maximumExpandedHeight: CGFloat
     let isResponding: Bool
     let isStopping: Bool
@@ -47,7 +117,6 @@ struct ApprovalRequestInset: View {
     let onSkipAll: () -> Void
     let onStop: () -> Void
     let onDismissKeyboard: () -> Void
-    /// The bar's height, the only part of this view that takes layout space.
     let onFootprintChange: (CGFloat) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,7 +135,6 @@ struct ApprovalRequestInset: View {
             onStop: onStop,
             kind: .approval(pendingCount: content.pendingCount)
         )
-        // Hidden under the card, so its tinted edge never shows around the card's corners.
         .opacity(isExpanded ? 0 : 1)
         .accessibilityHidden(isExpanded)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -89,17 +157,14 @@ struct ApprovalRequestInset: View {
         .onAppear(perform: announceRequest)
     }
 
-    /// One line of what is being approved: the command's first line, else its description.
     static func barSummary(for content: ApprovalRequestContent) -> String {
-        [content.command, content.description]
+        [content.target?.name, content.command, content.description]
             .map { ClarificationRequestBar.summary(for: $0 ?? "") }
             .first { !$0.isEmpty } ?? ""
     }
 
-    /// Room for at least the card's header and a line of it.
     private var canFit: Bool { maximumExpandedHeight >= minimumCardHeight }
 
-    /// The card, scrolling once it is taller than the space left. Hidden until measured.
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: ChatComposerMetrics.cardCornerRadius, style: .continuous)
         return ScrollView {
@@ -133,7 +198,6 @@ struct ApprovalRequestInset: View {
         }
     }
 
-    /// The card no longer takes over the screen, so VoiceOver hears that one arrived.
     private func announceRequest() {
         guard UIAccessibility.isVoiceOverRunning else { return }
         let announcement = String(localized: "Approval needed: \(Self.barSummary(for: content))")
@@ -141,8 +205,6 @@ struct ApprovalRequestInset: View {
     }
 }
 
-/// An approval's card: what will run, what each choice covers, the offered choices as
-/// one-tap buttons, and Skip all. `ApprovalRequestInset` gives it its place and surface.
 struct ApprovalRequestCard: View {
     let content: ApprovalRequestContent
     let isResponding: Bool
@@ -150,10 +212,10 @@ struct ApprovalRequestCard: View {
     let onChoice: (ApprovalChoice) -> Void
     let onSkipAll: () -> Void
     var summary: ApprovalSummaryPresentation? = nil
-    /// The header's collapse control; nil leaves it out.
     var onCollapse: (() -> Void)? = nil
     @AppStorage(ApprovalSummaries.enabledKey) private var explainsApprovals = ApprovalSummaries.enabledByDefault
     @ScaledMetric(relativeTo: .body) private var collapseButtonSize: CGFloat = 28
+    @State private var confirmingAlways = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -168,18 +230,12 @@ struct ApprovalRequestCard: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.yellow)
+            Image(systemName: content.target?.systemImage ?? "exclamationmark.triangle.fill")
+                .foregroundStyle(content.target == nil ? .yellow : .orange)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Approval required")
-                    .font(AppFont.headline())
-
-                Text("Pending approvals: \(content.pendingCount)")
-                    .font(AppFont.caption())
-                    .foregroundStyle(.appSecondary)
-            }
+            Text(content.target?.title ?? String(localized: "Approval required"))
+                .font(AppFont.headline())
 
             Spacer(minLength: 8)
 
@@ -200,27 +256,10 @@ struct ApprovalRequestCard: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let description = nonEmpty(content.description) {
-                Text(description)
-                    .font(AppFont.subheadline())
-                    .foregroundStyle(.appPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let command = nonEmpty(content.command) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(command)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                // Raised, since the card itself now sits on the surface color.
-                .background(Color(uiColor: .appRaised), in: RoundedRectangle(cornerRadius: 8))
-            }
-
-            if explainsApprovals, let summary {
-                ApprovalSummaryLine(presentation: summary)
+            if let target = content.target {
+                ApprovalTargetDetails(target: target, risk: content.risk, offersOnce: content.choices.contains(.once))
+            } else {
+                commandDetails
             }
 
             if let scope = content.scopeLine {
@@ -245,6 +284,30 @@ struct ApprovalRequestCard: View {
         }
     }
 
+    @ViewBuilder private var commandDetails: some View {
+        if let description = nonEmpty(content.description) {
+            Text(description)
+                .font(AppFont.subheadline())
+                .foregroundStyle(.appPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let command = nonEmpty(content.command) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(command)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Color(uiColor: .appRaised), in: RoundedRectangle(cornerRadius: 8))
+        }
+
+        if explainsApprovals, let summary {
+            ApprovalSummaryLine(presentation: summary)
+        }
+    }
+
     private var actions: some View {
         VStack(spacing: 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -255,19 +318,25 @@ struct ApprovalRequestCard: View {
                 }
             }
 
-            Button {
-                onSkipAll()
-            } label: {
-                Label("Skip all this session", systemImage: "bolt.slash")
-                    .frame(maxWidth: .infinity)
+            if content.target == nil {
+                Button {
+                    onSkipAll()
+                } label: {
+                    Label("Skip all this session", systemImage: "bolt.slash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.chatDecision(.secondary))
+                .disabled(isResponding)
             }
-            .buttonStyle(.chatDecision(.secondary))
-            .disabled(isResponding)
+        }
+        .confirmationDialog(content.target?.alwaysTitle ?? "", isPresented: $confirmingAlways, titleVisibility: .visible) {
+            Button("Always allow") { onChoice(.always) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(BotApprovalRequest.Target.alwaysConsequence)
         }
     }
 
-    /// Two per row in the offered order, so all four read as the familiar 2×2 and a withheld
-    /// choice never moves Allow once or Deny out of reach.
     private var rows: [[ApprovalChoice]] {
         stride(from: 0, to: content.choices.count, by: 2).map {
             Array(content.choices[$0..<min($0 + 2, content.choices.count)])
@@ -276,21 +345,22 @@ struct ApprovalRequestCard: View {
 
     private func approvalButton(_ choice: ApprovalChoice) -> some View {
         Button(role: choice == .deny ? .destructive : nil) {
-            onChoice(choice)
+            if content.target != nil, choice == .always { confirmingAlways = true } else { onChoice(choice) }
         } label: {
-            Label(Self.title(for: choice), systemImage: Self.symbol(for: choice))
+            Label(title(for: choice), systemImage: Self.symbol(for: choice))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.chatDecision(Self.emphasis(for: choice)))
         .disabled(isResponding)
     }
 
-    private static func title(for choice: ApprovalChoice) -> LocalizedStringKey {
+    private func title(for choice: ApprovalChoice) -> String {
+        if content.target != nil, let title = BotApprovalRequest.Target.choiceTitle(choice) { return title }
         switch choice {
-        case .once: return "Allow once"
-        case .session: return "Allow session"
-        case .always: return "Always allow"
-        case .deny: return "Deny"
+        case .once: return String(localized: "Allow once")
+        case .session: return String(localized: "Allow session")
+        case .always: return String(localized: "Always allow")
+        case .deny: return String(localized: "Deny")
         }
     }
 

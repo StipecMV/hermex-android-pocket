@@ -10,7 +10,6 @@ import SwiftUI
     @State private var showsExpressions = false
     @State private var showsDescribe = false
     @State private var imageError: String?
-    /// What the face should do about the last edit; see `BotCreateView`.
     @State private var cue: BotFaceCue?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -54,8 +53,6 @@ import SwiftUI
         .task { if editor.state == .idle { await editor.load() } }
         .onDisappear { editor.close() }
         .onChange(of: scenePhase) {
-            // Control Center and banners (`.inactive`) keep the connection (#902); only an
-            // editor without one reloads, and never over unsaved edits.
             if scenePhase == .background {
                 editor.suspend()
             } else if scenePhase == .active, !editor.holdsConnection,
@@ -102,7 +99,6 @@ import SwiftUI
                 sectionLabel("Appearance")
                 characterCard
 
-                sectionLabel("Description")
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Description").font(AppFont.caption()).foregroundStyle(.appSecondary)
@@ -118,8 +114,7 @@ import SwiftUI
                     }
                     .padding(16)
                 }
-                Text("Saving replaces this Profile’s complete instructions.")
-                    .font(AppFont.caption2()).foregroundStyle(.appTertiary).padding(.horizontal, 12).padding(.top, 7)
+                .padding(.top, 16)
 
                 sectionLabel("Model")
                 card { navigationRow(String(localized: "Default Model"), subtitle: editor.draft.model?.providerID,
@@ -185,7 +180,6 @@ import SwiftUI
         .padding(.top, 26).padding(.bottom, 12)
     }
 
-    /// The Contacts-style badge on the hero avatar: the one place a photo is chosen or removed.
     private var photoMenu: some View {
         Menu {
             Button { showsPhotoPicker = true } label: { Label("Choose Photo", systemImage: "photo.on.rectangle") }

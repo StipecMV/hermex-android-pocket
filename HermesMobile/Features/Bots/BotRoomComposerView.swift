@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// The Bot editor and mention panel, with only the controls rooms support.
 struct BotRoomComposerView: View {
     @Bindable var reader: BotRoomReader
-    var threadID: String? = nil
     let roster: [BotProfile]
     let avatars: [String: UIImage]
     @Environment(\.colorScheme) private var colorScheme
@@ -21,32 +19,34 @@ struct BotRoomComposerView: View {
     var body: some View {
         AdaptiveGlassContainer(spacing: 6) {
             VStack(spacing: 8) {
-                if focused, reader.mayEditDraft(in: threadID),
-                   let trigger = BotMentionTrigger.detect(in: reader.draft(in: threadID), selection: selection.range) {
+                if focused, reader.mayEditDraft,
+                   let trigger = BotMentionTrigger.detect(in: reader.draft, selection: selection.range) {
                     let completions = BotRoomMentions.completions(room: reader.room, query: trigger.query)
                     if !completions.isEmpty {
                         BotMentionAutocompleteView(completions: completions, avatars: avatars, room: reader.room, roster: roster) { item in
-                            let result = trigger.applying(tag: item.tag, to: reader.draft(in: threadID))
-                            reader.setDraft(result.draft, in: threadID)
+                            let result = trigger.applying(tag: item.tag, to: reader.draft)
+                            reader.draft = result.draft
                             selection = selection.moved(to: result.selection)
                             ChatHaptics.autocompleteAccepted(isEnabled: isHapticsEnabled)
                         }
                         .layoutPriority(-1)
                     }
                 }
+                if let reply = reader.reply {
+                    BotRoomReplyChip(reply: reply, canCancel: reader.mayEditDraft) { reader.cancelReply() }
+                }
                 HStack(spacing: 4) {
                     ComposerTextInputView(
-                        text: Binding(get: { reader.draft(in: threadID) }, set: { reader.setDraft($0, in: threadID) }), selection: $selection, isFocused: $focused,
+                        text: $reader.draft, selection: $selection, isFocused: $focused,
                         inputHeight: $inputHeight, measuredHeight: $measuredHeight,
-                        isDisabled: !reader.mayEditDraft(in: threadID), isCollapsed: !focused,
-                        // Send only: a room has no send choices, and its Stop halts every bot in it.
-                        keyboardCommands: ComposerKeyboardCommands(send: reader.maySend(in: threadID)
+                        isDisabled: !reader.mayEditDraft, isCollapsed: !focused,
+                        keyboardCommands: ComposerKeyboardCommands(send: reader.maySend
                             ? .init(title: String(localized: "Send Message"), perform: send) : nil),
                         verticalPadding: 12, chipSkills: [], chipFilePaths: [], quotes: [],
                         onPasteFileProviders: { _ in }, onPasteFileURLs: { _ in },
                         onPasteImageProviders: { _ in }, onPasteImages: { _ in },
                         onTapChip: { _ in }, onTapQuote: { _ in }, onRemoveQuote: { _ in },
-                        placeholder: threadID == nil ? String(localized: "Message \(reader.room.name)") : String(localized: "Reply in thread"), acceptsAttachments: false
+                        placeholder: String(localized: "Message \(reader.room.name)"), acceptsAttachments: false
                     )
                     actionButton
                 }
@@ -55,11 +55,15 @@ struct BotRoomComposerView: View {
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
+        .onChange(of: reader.replyRequest) {
+            selection = selection.moved(to: NSRange(location: (reader.draft as NSString).length, length: 0))
+            focused = true
+        }
     }
 
     private var actionButton: some View {
         let stop = reader.showsStop
-        let enabled = stop ? reader.mayStop : reader.maySend(in: threadID)
+        let enabled = stop ? reader.mayStop : reader.maySend
         let appearance = ChatComposerActionAppearance(isStop: stop, isDisabled: !enabled,
             colorScheme: colorScheme, tintsPrimaryActions: tintsPrimaryActions,
             tint: PrimaryActionTintSettings.colors(accentHex: accentHex, serverHex: themeHex))
@@ -83,11 +87,39 @@ struct BotRoomComposerView: View {
         .accessibilityLabel(stop ? Text("Stop every bot in this room") : Text("Send"))
     }
 
-    private func send() { Task { await reader.send(threadID: threadID) } }
+    private func send() { Task { await reader.send() } }
 }
 
-/// Room handles are server routing keys. Friendly names only help searching;
-/// unlike a bot's chat, room sends must never append an identification annotation.
+private struct BotRoomReplyChip: View {
+    let reply: BotRoomReader.Reply
+    let canCancel: Bool
+    let onCancel: () -> Void
+    @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 12
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Capsule().fill(.tint).frame(width: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Replying to \(reply.name)").font(AppFont.footnote(weight: .semibold))
+                Text(reply.quote).font(AppFont.footnote()).foregroundStyle(.appSecondary)
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(action: onCancel) {
+                Image(systemName: "xmark").font(.system(size: glyphSize, weight: .semibold))
+                    .frame(width: 28, height: 28).chatMinimumHitTarget(in: Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.appSecondary).disabled(!canCancel)
+            .accessibilityLabel(Text("Cancel reply"))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 8)
+        .chatTimelineAccessorySurface(fallbackMaterial: .regularMaterial, cornerRadius: 14)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 enum BotRoomMentions {
     static func completions(room: BotGroupRoom, query: String) -> [BotMentions.Completion] {
         let members = room.members.compactMap { member -> BotMentions.Completion? in
@@ -109,8 +141,6 @@ enum BotRoomMentions {
 struct BotRoomActionCard: View {
     let reader: BotRoomReader
     let action: BotRoomAction
-    /// The action whose Discard is being confirmed, kept apart from `action`: the room's cards are
-    /// keyed by position, so a poll can hand this card another task while the sheet is open.
     @State private var confirmingDiscard: BotRoomAction?
     var body: some View {
         if let approval = action.approval {
@@ -127,7 +157,6 @@ struct BotRoomActionCard: View {
                 if action.isRetry {
                     Button("Retry") { Task { await reader.act(action) } }.disabled(!reader.mayAct(action))
                 } else if action.isDiscard {
-                    // A canonical host lost this task's reply in a restart (#1605); discarding is permanent.
                     Text("Hermes restarted while this bot was replying, so its reply is lost.")
                         .font(AppFont.callout())
                     Button("Discard", role: .destructive) { confirmingDiscard = action }
@@ -137,8 +166,6 @@ struct BotRoomActionCard: View {
                             titleVisibility: .visible, presenting: confirmingDiscard) { confirmed in
                             Button("Discard", role: .destructive) { Task { await reader.act(confirmed) } }
                             Button("Cancel", role: .cancel) {}
-                        } message: { _ in
-                            Text("The bot won’t finish it, and it isn’t retried. The group carries on.")
                         }
                 } else {
                     Label("Needs attention. Answer the request in Hermes Desktop on this same connection.", systemImage: "desktopcomputer")
@@ -155,27 +182,16 @@ struct BotRoomActionCard: View {
     }
 }
 
-/// The one thing worth a pill above a room's composer, highest priority first. A
-/// request outranks an error because it has somewhere to go; an error outranks
-/// recovery because the user can read it. `ChatView` borrows `.updateSignIn` (#942).
 enum BotComposerPill: Equatable {
-    /// A blocking request with a card in the transcript to jump to.
     case request(String)
-    /// A blocking request the phone cannot show; the line is the whole message.
     case notice(String)
     case error(String)
     case reconnect
-    /// Reconnect's slot after the host refused the saved password: reconnecting
-    /// would only send it again, so the button opens the sign-in form instead.
     case updateSignIn
     case retrySend
 
     var errorText: String? { if case .error(let text) = self { return text }; return nil }
 
-    /// Rooms' host exposes no turn start time, so routine working/connecting states
-    /// stay quiet; requests and recovery remain reachable. `needsSignIn` holds Update
-    /// sign-in in place even while a background leaves the room idle, because the room
-    /// never signs in again with a rejected password.
     static func room(link: BotRoomReader.Link, blocked: Bool, hasActions: Bool,
                      mayRetry: Bool, needsSignIn: Bool = false, errorText: String?) -> BotComposerPill? {
         if let errorText { return .error(errorText) }
@@ -190,8 +206,6 @@ enum BotComposerPill: Equatable {
     }
 }
 
-/// One centered capsule with material and no motion of its own. Request, Reconnect,
-/// Update sign-in and Retry send are buttons; an error is tappable to dismiss.
 struct BotComposerPillView: View {
     let pill: BotComposerPill
     var onReconnect: () -> Void = {}

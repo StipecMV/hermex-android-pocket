@@ -1,5 +1,7 @@
 # Parity report — F0–F9 against the pinned `v2.2.0` tag
 
+> Historical snapshot: F0–F9 closed against `v2.2.0`. The parity target is now `v2.5.0` (slice #496); the open port wave is tracked in epic #495 (slices #496–#507).
+
 **Snapshot, not a release statement.** Data as of **2026-12-02**, read from
 `docs/porting/upstream-ledger.tsv` at `master` = `89c4dc9`, while **F8 and F9 are still open**.
 The numbers below are recomputed from the ledger by `scripts/parity_report.py`; nothing here is

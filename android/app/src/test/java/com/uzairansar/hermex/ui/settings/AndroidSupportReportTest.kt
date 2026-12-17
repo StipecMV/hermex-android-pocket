@@ -58,7 +58,7 @@ class AndroidSupportReportTest {
         val text = report(server(ServerKind.Dashboard, "0.21.1")).text
         assertEquals("Hermes", text.lines()[5].removePrefix("Server kind: "))
         assertEquals("0.21.1", text.lines()[6].removePrefix("Server release: "))
-        assertTrue(text.lines().any { it == "Tested Hermes release: 0.21.1" })
+        assertTrue(text.lines().any { it == "Tested Hermes release: 1.0.0" })
     }
 
     @Test

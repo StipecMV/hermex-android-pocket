@@ -19,7 +19,7 @@ no shared code with iOS.
 | `docs/porting/android-notes.md` | Android-only knowledge (SSE/WS, Doze, cookies, notifications) |
 | `PORTING.md` | ledger conventions, statuses, commit format |
 | `PHASES.md` | F0–F9 phase status |
-| `UPSTREAM_PARITY_TAG` | pinned iOS tag for parity (`v2.2.0`) |
+| `UPSTREAM_PARITY_TAG` | pinned iOS tag for parity (`v2.5.0`) |
 
 ## Build & test
 

@@ -1,20 +1,18 @@
 import Foundation
 import Observation
 
-/// The Skills list on one server: a webui server's skills, or one Profile's on a Hermes host
-/// (#1069), whichever `client` reads.
 @MainActor
 @Observable
 final class SkillsViewModel {
     private(set) var skills: [SkillSummary] = []
-    /// True from the start: the screen loads as it appears, and until then "none" would be a guess
-    /// that drew the empty state for a frame before the spinner.
     private(set) var isLoading = true
     private(set) var errorMessage: String?
     private(set) var lastError: Error?
     private(set) var togglingSkillNames: Set<String> = []
-    /// Why the last toggle failed, such as a Hermes host's refusal, until it is dismissed.
     private(set) var toggleErrorMessage: String?
+
+    private var readsSent = 0
+    private var newestReadShown = 0
 
     let client: any SkillsDataClient
 
@@ -28,13 +26,33 @@ final class SkillsViewModel {
         lastError = nil
         defer { isLoading = false }
 
+        let read = beginRead()
         do {
-            let response = try await client.skills()
-            skills = response.skills ?? []
+            show(try await client.skills(), from: read)
         } catch {
+            guard read > newestReadShown else { return }
             lastError = error
             errorMessage = error.localizedDescription
         }
+    }
+
+    func refresh() async {
+        let read = beginRead()
+        guard let response = try? await client.skills(), show(response, from: read) else { return }
+        errorMessage = nil
+    }
+
+    private func beginRead() -> Int {
+        readsSent += 1
+        return readsSent
+    }
+
+    @discardableResult
+    private func show(_ response: SkillsResponse, from read: Int) -> Bool {
+        guard read > newestReadShown else { return false }
+        newestReadShown = read
+        skills = response.skills ?? []
+        return true
     }
 
     var groupedSkills: [(category: String, skills: [SkillSummary])] {
@@ -65,10 +83,12 @@ final class SkillsViewModel {
         lastError = nil
         toggleErrorMessage = nil
         updateSkill(named: name, disabled: !enabled)
+        newestReadShown = readsSent
         defer { togglingSkillNames.remove(name) }
 
         do {
             _ = try await client.toggleSkill(name: name, enabled: enabled)
+            newestReadShown = readsSent
             await load()
         } catch {
             updateSkill(named: name, disabled: enabled)

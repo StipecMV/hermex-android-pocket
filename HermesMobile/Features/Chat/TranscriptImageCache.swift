@@ -1,40 +1,28 @@
+import AVFoundation
 import UIKit
 
-/// The process-wide cache of transcript thumbnails: attached images
-/// (`MessageBubbleView`) and images the agent links in replies
-/// (`TranscriptMediaView`), in webui chats, archived sessions and Hermes
-/// sessions. Bot transcripts render `MessageBubbleView` text-only and never
-/// reach it.
-///
-/// Bounded to 48 MB of decoded pixels and 150 images, and emptied on a memory
-/// warning; an evicted image reloads the next time its row appears. Keys carry
-/// the server and session namespace, so entries survive a server switch
-/// without ever showing under another server. Concurrent requests for one key
-/// share a single load, and every image is decoded off the main thread and
-/// capped at 512 px before it is stored.
+typealias TranscriptMediaImageLoader = (TranscriptMediaReference) async throws -> Data?
+
 actor TranscriptImageCache {
-    static let shared = TranscriptImageCache()
+    static let shared = TranscriptImageCache(retryDelays: [.milliseconds(500), .seconds(2), .seconds(5)])
 
     private let storage: NSCache<NSString, UIImage>
-    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var inFlight: [String: Flight] = [:]
     private let notificationCenter: NotificationCenter
     private let memoryWarningObserver: NSObjectProtocol
+    private let retryDelays: [Duration]
 
-    /// A fresh instance that applies the limits to `storage`; the app uses
-    /// `shared`. Tests pass their own center, so a posted memory warning
-    /// reaches only their cache, and may pass storage that records what the
-    /// cache stores.
     init(
         notificationCenter: NotificationCenter = .default,
-        storage: NSCache<NSString, UIImage> = NSCache()
+        storage: NSCache<NSString, UIImage> = NSCache(),
+        retryDelays: [Duration] = []
     ) {
+        self.retryDelays = retryDelays
         storage.totalCostLimit = 48 * 1024 * 1024
         storage.countLimit = 150
         self.storage = storage
-        // NSCache is thread-safe, which lets the observer clear it on the posting thread.
         nonisolated(unsafe) let observedStorage = storage
         self.notificationCenter = notificationCenter
-        // Loads in flight still finish and may land in the emptied cache.
         memoryWarningObserver = notificationCenter.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil,
@@ -48,26 +36,35 @@ actor TranscriptImageCache {
         notificationCenter.removeObserver(memoryWarningObserver)
     }
 
-    /// The thumbnail for `key`, calling `load` for its bytes only when the
-    /// image is neither cached nor already loading. Returns `nil` when there
-    /// are no bytes or UIKit can't read them; a failure isn't cached, so the
-    /// next request tries again.
-    func image(forKey key: String, load: @escaping () async -> Data?) async -> UIImage? {
+    func image(
+        forKey key: String,
+        generation: Int? = nil,
+        retries: Bool = true,
+        load: @escaping () async throws -> Data?
+    ) async -> UIImage? {
         if let cached = storage.object(forKey: key as NSString) {
             return cached
         }
-        if let task = inFlight[key] {
-            return await task.value
+        let flightKey = generation.map { "\(key)|generation:\($0)" } ?? key
+        let task: Task<UIImage?, Never>
+        if let flight = inFlight[flightKey] {
+            task = flight.task
+        } else {
+            let delays = retries ? retryDelays : []
+            task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let data = await Self.load(load, retryDelays: delays), !Task.isCancelled else { return nil }
+                return Self.thumbnail(from: data)
+            }
+            inFlight[flightKey] = Flight(task: task)
         }
-
-        // Detached so neither the load nor the decode runs on this actor.
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard let data = await load() else { return nil }
-            return Self.thumbnail(from: data)
+        let waiter = UUID()
+        inFlight[flightKey]?.waiters.insert(waiter)
+        let image = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { await self.leave(flightKey, waiter: waiter, task: task) }
         }
-        inFlight[key] = task
-        let image = await task.value
-        inFlight[key] = nil
+        if inFlight[flightKey]?.task == task { inFlight[flightKey] = nil }
 
         if let image {
             storage.setObject(image, forKey: key as NSString, cost: Self.decodedByteCount(of: image))
@@ -75,12 +72,51 @@ actor TranscriptImageCache {
         return image
     }
 
-    /// Decodes `data` into a display-ready image aspect-fit within 512 px on
-    /// its long edge, or `nil` when UIKit can't read or shrink it. A small image
-    /// UIKit can't pre-decode (some 16-bit, CMYK, or P3 files on device) comes
-    /// back undecoded rather than as nothing. The data is usually already
-    /// downsampled; this also caps the full-size bytes a loader falls back to
-    /// when downsampling fails. Synchronous: call it off the main thread.
+    private func leave(_ flightKey: String, waiter: UUID, task: Task<UIImage?, Never>) {
+        guard inFlight[flightKey]?.task == task else { return }
+        inFlight[flightKey]?.waiters.remove(waiter)
+        guard inFlight[flightKey]?.waiters.isEmpty == true else { return }
+        inFlight[flightKey] = nil
+        task.cancel()
+    }
+
+    private struct Flight {
+        let task: Task<UIImage?, Never>
+        var waiters: Set<UUID> = []
+    }
+
+    private nonisolated static func load(
+        _ load: () async throws -> Data?,
+        retryDelays: [Duration]
+    ) async -> Data? {
+        var delays = retryDelays[...]
+        while true {
+            do {
+                return try await load()
+            } catch {
+                guard isTransientLoadFailure(error), let delay = delays.popFirst() else { return nil }
+                do { try await Task.sleep(for: delay * Double.random(in: 0.75...1.25)) } catch { return nil }
+            }
+        }
+    }
+
+    nonisolated static func isTransientLoadFailure(_ error: Error) -> Bool {
+        switch error {
+        case is CancellationError:
+            return false
+        case APIError.http(let statusCode, _):
+            return (500..<600).contains(statusCode)
+        case APIError.network(let underlying):
+            return isTransientLoadFailure(underlying)
+        case let urlError as URLError:
+            return ChatStreamCoordinator.isTransientReconnectFailure(urlError)
+        case is BotFailure:
+            return BotConnectionAdvice.isRetryable(error)
+        default:
+            return false
+        }
+    }
+
     nonisolated static func thumbnail(from data: Data) -> UIImage? {
         guard let image = UIImage(data: data) else { return nil }
         let maxPixelSize = CGFloat(ImagePreviewDownsampler.attachmentMaxPixelSize)
@@ -99,11 +135,52 @@ actor TranscriptImageCache {
         return image.preparingThumbnail(of: size)
     }
 
-    /// The memory a decoded image holds; its cost in the cache.
     private nonisolated static func decodedByteCount(of image: UIImage) -> Int {
         if let cgImage = image.cgImage {
             return cgImage.bytesPerRow * cgImage.height
         }
         return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+    }
+}
+
+enum TranscriptVideoPoster {
+    static let frameTime = CMTime(value: 1, timescale: 2)
+    static let maximumPixelSize = CGSize(
+        width: ImagePreviewDownsampler.attachmentMaxPixelSize,
+        height: ImagePreviewDownsampler.attachmentMaxPixelSize
+    )
+    static let maximumDownloadBytes = BotArtifactBuffer.maximumBytes
+
+    static func cacheKey(forMediaKey mediaKey: String) -> String {
+        "poster|\(mediaKey)"
+    }
+
+    static func posterData(fromVideoData data: Data, fileExtension: String) async -> Data? {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("transcript-poster-\(UUID().uuidString).\(fileExtension)")
+        do {
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        return await posterData(fromVideoFileAt: url)
+    }
+
+    static func posterData(fromVideoFileAt url: URL) async -> Data? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = maximumPixelSize
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let frame = try? await generator.image(at: frameTime) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+        }
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        if let frame = try? await generator.image(at: .zero) {
+            return UIImage(cgImage: frame.image).jpegData(compressionQuality: 0.8)
+        }
+        return nil
     }
 }

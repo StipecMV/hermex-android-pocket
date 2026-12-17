@@ -1,7 +1,7 @@
 # PORTING — Hermex Pocket
 
 Ledger of upstream iOS commits for the parity target pinned in
-[`UPSTREAM_PARITY_TAG`](UPSTREAM_PARITY_TAG) (`v2.2.0`).
+[`UPSTREAM_PARITY_TAG`](UPSTREAM_PARITY_TAG) (`v2.5.0`).
 
 - **Upstream:** `uzairansaruzi/hermex` (SwiftUI, iPhone/iPad/Mac/Watch)
 - **Port source:** `Hungbocluaqua/hermex-android-port-hermes` (Kotlin/Compose)

@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Task Detail: what the task is, when it runs next, how it is configured, and
-/// — the part the list cannot answer — what it has actually been doing.
 struct TaskDetailView: View {
     let server: URL
     let onAPIError: (Error) -> Void
@@ -11,11 +9,9 @@ struct TaskDetailView: View {
     @State private var isPresentingEditTask = false
     @State private var isConfirmingDelete = false
     @State private var isConfirmingRunNow = false
-    /// A Hermes host's Run Now, which follows the run until the host's outcome (#1041).
-    /// Leaving the screen cancels it, which stops the reads and leaves the run to the host.
+    @State private var isConfirmingStop = false
     @State private var runNowTask: Task<Void, Never>?
-    /// Sheet identity lives here so the sheet is always tied to the run that was
-    /// tapped; the view model only fetches its text.
+    @State private var stopTask: Task<Void, Never>?
     @State private var selectedRun: CronRunHistoryItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -23,17 +19,21 @@ struct TaskDetailView: View {
     init(
         job: CronJob,
         runningElapsed: Double?,
+        tracksLiveRuns: Bool = false,
         server: URL,
         client: (any CronDataClient)? = nil,
+        readList: (@MainActor () async throws -> CronJobList?)? = nil,
         onAPIError: @escaping (Error) -> Void,
         onMutation: @escaping (CronJobListMutation) -> Void = { _ in }
     ) {
         self.server = server
         self.onAPIError = onAPIError
         self.onMutation = onMutation
-        _viewModel = State(initialValue: TaskDetailViewModel(
-            job: job, runningElapsed: runningElapsed, server: server, client: client
-        ))
+        let viewModel = TaskDetailViewModel(
+            job: job, runningElapsed: runningElapsed, tracksLiveRuns: tracksLiveRuns, server: server, client: client
+        )
+        viewModel.readList = readList
+        _viewModel = State(initialValue: viewModel)
     }
 
     private var features: CronFeatures { viewModel.client.cronFeatures }
@@ -48,7 +48,10 @@ struct TaskDetailView: View {
                     canSeeFullOutput: viewModel.latestRun != nil,
                     showsRunNow: features.offersRunNow(for: viewModel.job),
                     runNowState: viewModel.runNowState,
+                    showsStop: viewModel.offersStop,
+                    isStopping: viewModel.isStopping,
                     runNow: requestRunNow,
+                    stop: { isConfirmingStop = true },
                     togglePauseResume: { Task { await togglePauseResume() } },
                     seeFullOutput: {
                         if let latest = viewModel.latestRun { open(latest) }
@@ -83,7 +86,6 @@ struct TaskDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await loadDetail() }
         .toolbar { toolbarContent }
-        // A failed save leaves its message for the sheet; it goes with the sheet.
         .sheet(isPresented: $isPresentingEditTask, onDismiss: viewModel.clearActionError) {
             CronJobEditorSheet(
                 title: String(localized: "Edit Task"),
@@ -94,7 +96,8 @@ struct TaskDetailView: View {
                 errorMessage: viewModel.actionErrorMessage,
                 deliveryOptions: viewModel.deliveryOptions,
                 client: viewModel.client,
-                locksProfile: features.isProfileScoped
+                locksProfile: features.isProfileScoped,
+                offersMissedRuns: viewModel.offersMissedRuns
             ) { draft in
                 let didUpdate = await viewModel.update(from: draft)
                 handleActionResult(didUpdate)
@@ -124,16 +127,22 @@ struct TaskDetailView: View {
         } message: {
             Text("This also resumes the Task.")
         }
+        .alert("Stop this run?", isPresented: $isConfirmingStop) {
+            Button("Stop", role: .destructive, action: startStop)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The Task keeps its schedule.")
+        }
         .task {
             await loadDetail()
         }
         .onDisappear {
             runNowTask?.cancel()
             runNowTask = nil
+            stopTask?.cancel()
+            stopTask = nil
         }
     }
-
-    // MARK: - Cards
 
     @ViewBuilder
     private var actionStatusSection: some View {
@@ -148,6 +157,10 @@ struct TaskDetailView: View {
             Text(actionErrorMessage)
                 .font(AppFont.footnote())
                 .foregroundStyle(.red)
+        } else if let actionNotice = viewModel.actionNotice {
+            Text(actionNotice)
+                .font(AppFont.footnote())
+                .foregroundStyle(.appSecondary)
         }
     }
 
@@ -163,12 +176,6 @@ struct TaskDetailView: View {
         }
     }
 
-    /// The last run's text, inline.
-    ///
-    /// Shown when the last run failed — a failure is the one case where the
-    /// output is the point of the screen — and also when this server has no
-    /// history endpoint, so an older server keeps the only view of its output
-    /// it ever had.
     @ViewBuilder
     private var latestOutputCard: some View {
         if viewModel.job.hasFailedRun || viewModel.isHistoryUnavailable,
@@ -185,19 +192,12 @@ struct TaskDetailView: View {
         }
     }
 
-    /// Everything the list row deliberately stopped showing.
-    ///
-    /// Laid out as a grid so the label column takes the width of its widest
-    /// label. A fixed column has to guess, and guesses low: "Notifications"
-    /// wrapped onto three lines against the 64pt the old rows used.
     private var configurationCard: some View {
         let fields = TaskConfigurationField.fields(for: viewModel.job)
 
         return SectionCard(title: String(localized: "Configuration")) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
-                    // At accessibility sizes two columns leave no room for
-                    // either, so the label sits above its value instead.
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(fields) { field in
                             VStack(alignment: .leading, spacing: 1) {
@@ -262,7 +262,15 @@ struct TaskDetailView: View {
             .disabled(viewModel.isLoading)
 
             Menu {
-                if features.offersRunNow(for: viewModel.job) {
+                if viewModel.offersStop {
+                    Button {
+                        isConfirmingStop = true
+                    } label: {
+                        Label(viewModel.isStopping ? String(localized: "Stopping…") : String(localized: "Stop"),
+                              systemImage: "stop.fill")
+                    }
+                    .disabled(isActionDisabled || viewModel.isStopping)
+                } else if features.offersRunNow(for: viewModel.job) {
                     Button(action: requestRunNow) {
                         Label("Run Now", systemImage: "play.fill")
                     }
@@ -299,13 +307,9 @@ struct TaskDetailView: View {
         }
     }
 
-    // MARK: - State
-
     private var isActionDisabled: Bool {
         viewModel.isMutating || viewModel.job.jobId == nil
     }
-
-    // MARK: - Actions
 
     private func open(_ run: CronRunHistoryItem) {
         selectedRun = run
@@ -318,13 +322,11 @@ struct TaskDetailView: View {
         if let lastError = viewModel.lastError {
             onAPIError(lastError)
         }
-        // A Hermes host's detail re-reads its job, which the list then shows too (#1040).
         if let mutation = viewModel.lastMutation {
             onMutation(mutation)
         }
     }
 
-    /// Runs the Task, asking first when that also resumes it (a paused Task on a Hermes host).
     private func requestRunNow() {
         if features.runNowResumes(viewModel.job) {
             isConfirmingRunNow = true
@@ -343,6 +345,16 @@ struct TaskDetailView: View {
         }
         if features.runNowWaitsForRun {
             runNowTask = run
+        }
+    }
+
+    private func startStop() {
+        guard stopTask == nil else { return }
+        stopTask = Task {
+            let didStop = await viewModel.stop()
+            guard !Task.isCancelled else { return }
+            stopTask = nil
+            handleActionResult(didStop)
         }
     }
 
