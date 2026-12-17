@@ -138,6 +138,15 @@
                 <data android:host="bot-widget" />
                 <data android:host="usage" />
             </intent-filter>
+            <!-- Browser sign-in loopback bounce (`HermesBrowserSignIn.CallbackBounce`): the 302
+                 from the loopback listener to hermexsignin://done brings Hermex back to the
+                 foreground after the Custom Tab finished the host's native_pkce login. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hermexsignin" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
