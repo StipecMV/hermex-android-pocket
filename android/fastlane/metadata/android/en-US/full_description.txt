@@ -1,5 +1,42 @@
-Hermex is a native Android client for a self-hosted Hermes WebUI server. It brings sessions, streaming chat, approvals, attachments, voice transcription, workspace browsing, git controls, scheduled tasks, skills, memory, and settings into a mobile interface built with Kotlin and Jetpack Compose.
+Hermex Pocket is a native Android client for a Hermes WebUI server you host yourself. It is
+built with Kotlin and Jetpack Compose, talks to the server you configure, and needs no server
+changes.
 
-The app connects to servers you control and uses Android encrypted storage for server entries, custom headers, and cookies. It supports multiple servers, share intake, document uploads, status notifications, home-screen shortcuts, and a quick-action widget.
+WHAT YOU GET
 
-This Android port keeps the existing Hermes server contract intact. It does not use a WebView shell and does not require server changes.
+Sessions — search, pin, archive, rename, move between projects, branch and delete; browse an
+offline copy of the session list when the network is gone.
+
+Chat — streaming responses over Server-Sent Events and the Hermes host socket, with approval
+and clarification prompts you can answer from the phone, tool and reasoning visibility, stop
+and steer mid-run, queueing, retry, undo and context compression.
+
+Bots — a Bots inbox with bot avatars and profile identity, tool and work-progress cards, and
+approvals, questions and credential prompts answered inline.
+
+Kanban — boards and cards with status columns, card detail with comments and history, card
+create and edit, workflow moves, bulk actions, board management, a dispatcher sheet and live
+updates with offline reconciliation.
+
+Workspace and Git — a session-scoped file browser with text, image and binary previews, plus
+status, diff, stage, commit, fetch, pull, push and branch actions behind an optional toggle.
+
+Panels — scheduled tasks, skills, memory, usage insights and default model/profile settings.
+
+Input — document and photo attachment, share-sheet intake for text and files, voice-note
+recording with server transcription, and dictation.
+
+PRIVACY
+
+No analytics, no advertising, no tracking SDK, no hosted account. Server entries, custom
+headers and authentication cookies are stored in Android Keystore-backed encrypted storage.
+Chat content and uploads go only to the server you configure. Remote push notifications are
+optional: they go from your server through the push relay you point it at and Firebase Cloud
+Messaging, with previews sealed on the host; the relay stores device routes, never chat
+content. Without push the app still shows a local status notification for a running response.
+
+REQUIREMENTS
+
+Android 8.0 (API 26) or newer, and a Hermes WebUI server you can reach over HTTPS (a
+Tailscale address or a reverse proxy both work). Sign-in uses the server's own password if it
+sets one. Hermex Pocket is an independent native client, not a WebView wrapper.

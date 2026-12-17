@@ -75,7 +75,9 @@ PRIVACY
 No analytics, no advertising, no tracking SDK, no hosted account. Server entries, custom
 headers and authentication cookies are stored in Android Keystore-backed encrypted storage.
 Chat content and uploads go only to the server you configure. Remote push notifications are
-not part of this release; the app can show a local status notification for a running response.
+optional: they go from your server through the push relay you point it at and Firebase Cloud
+Messaging, with previews sealed on the host; the relay stores device routes, never chat
+content. Without push the app still shows a local status notification for a running response.
 
 REQUIREMENTS
 
@@ -84,7 +86,7 @@ Tailscale address or a reverse proxy both work). Sign-in uses the server's own p
 sets one. Hermex Pocket is an independent native client, not a WebView wrapper.
 ```
 
-2066 characters, counted with newlines — inside the 4000 limit. Play renders no markdown in
+2246 characters, counted with newlines — inside the 4000 limit. Play renders no markdown in
 this field, so the headings are plain uppercase lines.
 
 ## What's new / changelog (limit 500)
@@ -93,15 +95,10 @@ Cumulative for this version — regenerate at the release commit from
 [`changelog-2.2.0.md`](changelog-2.2.0.md) and keep it under 500 characters:
 
 ```text
-First store build of Hermex Pocket. Chat runs on the Hermes host socket with approval,
-clarification and tool cards; bots gain avatars, profiles and a tested-version pin; Kanban
-boards, cards, bulk actions and the dispatcher are in; sessions list/open over the host and
-continue CLI or messaging sessions; drafts keep attachments and settings; shared files stream
-instead of buffering; one shared model picker across composer and settings. No remote push in
-this release.
+First store build of Hermex Pocket. Chat on the host socket with approvals, clarification and tool cards, quote-to-composer, inline HTML reports and settled-turn folding; browser sign-in; bots inbox with group rooms and a Connect form; Kanban boards and dispatcher; workspace search, source viewer and This Branch Git review; scheduled jobs with run history; widgets; optional push through your own relay with sealed previews.
 ```
 
-471 characters — inside the 500 limit. Re-check the count when the text is copied into
+426 characters — inside the 500 limit (re-counted 2026-12-16 for `changelogs/57.txt`). — inside the 500 limit. Re-check the count when the text is copied into
 `changelogs/<versionCode>.txt` for the real version code.
 
 ## F-Droid recipe fields

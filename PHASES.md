@@ -13,8 +13,9 @@ History lives in git log and merged PRs; this file is the current state only.
 | F5 | Bots | done — released android-v1.1.16 |
 | F6 | Sessions / settings / workspace / kanban | done — released android-v1.1.16 |
 | F7 | Push notifications (client + relay + FCM) | done — released android-v1.1.17–v1.1.19; host prep 1.1.20. Open: #113 hardware E2E, #275 live relay device registration |
-| F8 | Platform adaptations + remaining parity (epics #157/#160–#163/#223–#225/#266) | in progress — see PLAN.md |
-| F9 | Hardening & release 2.2.0 | in progress — see PLAN.md; final smoke #406, checklist #62 |
+| F8 | Platform adaptations + remaining parity (epics #157/#160–#163/#223–#225/#266) | done — all epics closed (#157 remote Screen, #160 chat, #161 sessions, #162 settings, #163 push, #224/#225/#266 bots); #370 App Lock in the 2.2.0 cut |
+| Parity reference (0.1) | option (a): the vendored `HermesMobile/` tree was re-vendored to `UPSTREAM_PARITY_TAG` = `v2.2.0` via #181; both parity gates compare against v2.2.0 (recorded 2026-12-16, issue #396) | done |
+| F9 | Hardening & release 2.2.0 | in progress — release cut 2.2.0 (vc57) under way; checklist #62, verdict sweep #406 |
 | — | Branch cleanup (only `master` remains) + Screen focus owner #307 (PR #417) | done — released android-v1.1.21 |
 | — | Roster rooms #399 (PR #418) + scheduler stall #400 (PR #419) + section order #224 (PR #420) + neutral errors #411 (PR #422) | done — released android-v1.1.22 |
 | — | Chat porty: #403 (PR #423) + #413 (PR #424) + #402 (PR #425) + #408 (PR #426) + #404 (PR #427) + #414 (PR #428) + #415 (PR #429) | done — released android-v1.1.23 |
