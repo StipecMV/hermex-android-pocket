@@ -2554,3 +2554,17 @@ hermex-screen update offer and restart prompt persistence after hand-back. Rebas
 **Test.** `TaskStopAndRunOutcomeTest`, `TaskRecentRunsTest`, `KanbanWorkflowControllerTest`, `HermexPluginUpdateTest`,
 `ScreenPluginStateTest` (+ existing wording/expression tests). Full suite 2840 / 0 failures; lint + androidTest compile
 + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F10: git/delegated/bot-rooms group — PR from Git menu, steer a delegated worker, Group Bot Rooms flat timeline, recap/markdown fixes (issue #504)
+
+Ports upstream v2.5.0 #1873, #1871, #1870, #1865/#1868, #1864. Create Pull Request from the Git menu via
+`POST /api/git/review/create-pr` (`GitShipInfo`/`ghReady`/detached state, eligibility, confirmation, already-exists
+recovery); steer a delegated worker via `subagent.steer` with attach-serial guard and "Steer sent" badge; Group Bot
+Rooms as one flat timeline with inline Reply (`@handle` insertion, single draft, thread continuation); recap file
+errors + resolved-path/row anchoring; inline code spans in reasoning headings. Endpoint-parity baseline: 143 iOS / 136
+Android paths.
+
+**Test.** `GitCreatePullRequestTest`, `BotRoomReplyTest`, `HermesDelegatedWorkTest`, `TurnFileChangeAggregatorTest`,
+`GitBranchReviewPolicyTest`, `GitViewModelPullRequestTest`, `ReasoningSummaryFormatterTest`, `ToolCallGroupSummaryTest`,
+`BotGroupRoomTest`, `HermesCallsTest`. Full suite 2854 / 0 failures; lint + androidTest compile + parity/parity_test/
+catalog (3 580 keys / 18 locales)/literals/UI copy/keys green.
