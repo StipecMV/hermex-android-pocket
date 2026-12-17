@@ -1324,6 +1324,12 @@ data class PersistedToolCall(
 data class ToolCallGroup(
     val afterMessageIndex: Int,
     val tools: List<ToolCall>,
+    /** Stable card id (iOS `ToolCallGroup.id`, #1877); local groups key by their anchor. */
+    val id: String = "tools-$afterMessageIndex",
+    /** The transcript message this card follows (iOS `anchorMessageID`, #1877). */
+    val anchorMessageID: String? = null,
+    /** The round the card happened in, shared with [ReasoningGroup.activityOrder] (#1877). */
+    val activityOrder: Int? = null,
 )
 
 object ToolCallGroupResolver {

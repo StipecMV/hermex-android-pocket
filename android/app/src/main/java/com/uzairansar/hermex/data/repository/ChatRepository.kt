@@ -23,6 +23,7 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ReasoningResponse
 import com.uzairansar.hermex.core.model.SessionDetail
 import com.uzairansar.hermex.core.model.SessionMutationResponse
+import com.uzairansar.hermex.core.model.SessionRowResponse
 import com.uzairansar.hermex.core.model.SessionStatusResponse
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.model.SkillSummary
@@ -406,6 +407,16 @@ class ChatRepository(
      */
     suspend fun searchHostSessions(query: String, profile: String): List<HermesSessionSearchResult> =
         client.hermesSearchSessions(query, profile, scheduled = false)
+
+    /**
+     * One stored session row on the Hermes host by its exact key (iOS `wire.sessionRow`,
+     * `HermesSessionLookup.swift:105`, `/resume <id>` #1798). Null when the host has no such row
+     * or answers one whose id is not the requested key.
+     */
+    suspend fun hostSessionRow(profile: String, key: String): SessionRowResponse? {
+        val row = client.sessionRow(profile, key) ?: return null
+        return row.takeIf { it.id == key }
+    }
 
     suspend fun sessionYolo(sessionId: String) = client.sessionYolo(sessionId)
     suspend fun setSessionYolo(sessionId: String, enabled: Boolean) = client.setSessionYolo(sessionId, enabled)
