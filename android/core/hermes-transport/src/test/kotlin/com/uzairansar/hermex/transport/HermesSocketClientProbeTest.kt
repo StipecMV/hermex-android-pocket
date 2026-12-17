@@ -115,8 +115,11 @@ class HermesSocketClientProbeTest {
         }
 
         assertEquals(HermesProbeOutcome.ALIVE, socket.probe(deadlineMillis = 2_000))
-        assertEquals(1, outbound.count { it.contains("\"method\":\"gateway.ping\"") })
-        assertEquals(HermesProbePolicy.probeFrame(), outbound.last())
+        // The socket announces client.capabilities right after gateway.ready on its own writer
+        // thread, so the probe ping need not be the *last* frame on the wire; compare the pings.
+        val pings = outbound.filter { it.contains("\"method\":\"gateway.ping\"") }
+        assertEquals(1, pings.size)
+        assertEquals(HermesProbePolicy.probeFrame(), pings.single())
         assertTrue(socket.state is HermesTransportState.Ready)
         assertTrue("a live socket must not report a failure", recorder.failures.isEmpty())
     }
