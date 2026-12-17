@@ -46,4 +46,10 @@ class ComposerReturnKeyPolicyTest {
         assertEquals(ComposerReturnKeyAction.PassThrough, action(isReturnKey = false))
         assertEquals(ComposerReturnKeyAction.PassThrough, action(isReturnKey = false, canSend = false))
     }
+
+    @Test
+    fun theOnScreenKeyboardShowsSendOnlyWhenReturnSendsIsOn() {
+        assertEquals(ComposerImeAction.Send, ComposerReturnKeyPolicy.imeAction(returnSends = true))
+        assertEquals(ComposerImeAction.Default, ComposerReturnKeyPolicy.imeAction(returnSends = false))
+    }
 }

@@ -25,6 +25,8 @@ data class ComposerPreferences(
     val dismissKeyboardAfterSend: Boolean = false,
     /** Settings' "Send with Return" for a hardware keyboard. */
     val returnSends: Boolean = false,
+    /** Settings' "Prompt Cache Timer" (iOS `showsPromptCacheTimerKey`, #1919), off by default. */
+    val showsPromptCacheTimer: Boolean = false,
     /** Settings' "Position after response completes". */
     val completionPosition: CompletionPosition = CompletionPosition.Latest,
 )

@@ -403,6 +403,8 @@ fun HermexSelectorPill(
     lineLimit: Int = 1,
     glassed: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    trailingDescription: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val view = LocalView.current
     val hapticsEnabled = LocalHermexHapticsEnabled.current
@@ -414,7 +416,9 @@ fun HermexSelectorPill(
             max = maxWidth ?: Dp.Unspecified,
         )
         .defaultMinSize(minWidth = 0.dp, minHeight = 0.dp)
-        .semantics { contentDescription = label }
+        .semantics {
+            contentDescription = if (trailingDescription.isNullOrBlank()) label else "$label, $trailingDescription"
+        }
         .clip(shape)
     val styledModifier = if (glassed) {
         baseModifier.hermexGlass(
@@ -458,6 +462,10 @@ fun HermexSelectorPill(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
         )
+        if (trailing != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
+            trailing()
+        }
         androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
         Image(
             painter = painterResource(R.drawable.ic_hermex_chevron_down),

@@ -67,7 +67,15 @@ internal data class ListenPlaybackUiState(
 internal object ServerTtsPolicy {
     const val MaximumCharacters = 5_000
 
-    fun shouldUseServer(text: String): Boolean = text.isNotBlank() && text.length <= MaximumCharacters
+    /** iOS `ServerTTSPolicy.maximumHermesTextLength`: a Hermes host's TTS takes at most 4,000. */
+    const val MaximumHermesCharacters = 4_000
+
+    /** iOS `ServerTTSPolicy.shouldUseServerTTS(for:onHermes:)`, `ChatViewModel.swift:8704`. */
+    fun shouldUseServer(text: String, onHermes: Boolean = false): Boolean {
+        if (text.isBlank()) return false
+        val limit = if (onHermes) MaximumHermesCharacters else MaximumCharacters
+        return text.length <= limit
+    }
 }
 
 /**
@@ -111,7 +119,9 @@ internal class ListenPlaybackController(context: Context) {
     private var mediaFile: File? = null
     private var textToSpeech: TextToSpeech? = null
     private var isTextToSpeechReady = false
-    private var localUtteranceId: String? = null
+    /** The spoken chunks of the current on-device reply; only the last ends playback (#1820). */
+    private var localUtteranceIds: Set<String> = emptySet()
+    private var localFinalUtteranceId: String? = null
     private var generation = 0L
 
     private val mediaSession = MediaSession(appContext, "Hermex Listen").apply {
@@ -159,11 +169,11 @@ internal class ListenPlaybackController(context: Context) {
 
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
-                    finishLocalUtterance(utteranceId)
+                    finishLocalUtterance(utteranceId, failed = true)
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    finishLocalUtterance(utteranceId)
+                    finishLocalUtterance(utteranceId, failed = true)
                 }
             },
         )
@@ -286,18 +296,33 @@ internal class ListenPlaybackController(context: Context) {
             stop()
             return false
         }
-        val utteranceId = "hermex-listen-$requestGeneration"
-        localUtteranceId = utteranceId
+        // iOS #1820: the whole reply is read on-device, never cut at a chunk boundary. Android's
+        // TextToSpeech limits one `speak` call to `getMaxSpeechInputLength()` (4,000) characters,
+        // so a longer reply is queued as chunks and only the last chunk ends playback.
+        val maximumInput = runCatching { TextToSpeech.getMaxSpeechInputLength() }
+            .getOrDefault(OnDeviceSpeechPolicy.DefaultMaximumChunkLength)
+            .coerceAtLeast(1)
+        val chunks = OnDeviceSpeechPolicy.chunks(text, maximumInput)
+        if (chunks.isEmpty()) {
+            stop()
+            return false
+        }
+        val utteranceIds = chunks.indices.map { index -> "hermex-listen-$requestGeneration-$index" }
+        localUtteranceIds = utteranceIds.toSet()
+        localFinalUtteranceId = utteranceIds.last()
         _state.value = _state.value.copy(
             phase = ListenPlaybackPhase.Playing,
             hasSeekableAudio = false,
             elapsedMillis = 0,
             durationMillis = 0,
         )
-        val result = textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result != TextToSpeech.SUCCESS) {
-            stop()
-            return false
+        for ((index, chunk) in chunks.withIndex()) {
+            val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val result = textToSpeech?.speak(chunk, queueMode, null, utteranceIds[index])
+            if (result != TextToSpeech.SUCCESS) {
+                stop()
+                return false
+            }
         }
         return true
     }
@@ -376,7 +401,8 @@ internal class ListenPlaybackController(context: Context) {
 
     private fun stopInternal(clearActiveMessage: Boolean) {
         textToSpeech?.stop()
-        localUtteranceId = null
+        localUtteranceIds = emptySet()
+        localFinalUtteranceId = null
         releaseServerAudio()
         audioManager.abandonAudioFocusRequest(audioFocusRequest)
         clearSystemPlayback()
@@ -401,10 +427,19 @@ internal class ListenPlaybackController(context: Context) {
         mediaFile = null
     }
 
-    private fun finishLocalUtterance(utteranceId: String?) {
-        if (utteranceId == null || utteranceId != localUtteranceId) return
+    /**
+     * One on-device chunk finished. Only the last chunk of the reply ends playback (iOS #1820:
+     * earlier boundaries keep delivering audio); an error on any chunk stops what is left.
+     */
+    private fun finishLocalUtterance(utteranceId: String?, failed: Boolean = false) {
+        if (utteranceId == null || utteranceId !in localUtteranceIds) return
+        if (!failed && utteranceId != localFinalUtteranceId) return
         mainHandler.post {
-            if (utteranceId == localUtteranceId) stop()
+            if (failed && utteranceId in localUtteranceIds) {
+                stop()
+            } else if (utteranceId == localFinalUtteranceId) {
+                stop()
+            }
         }
     }
 

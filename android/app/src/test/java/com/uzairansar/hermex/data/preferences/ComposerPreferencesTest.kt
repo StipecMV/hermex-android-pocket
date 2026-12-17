@@ -12,17 +12,25 @@ class ComposerPreferencesTest {
 
         assertFalse(preferences.dismissKeyboardAfterSend)
         assertFalse(preferences.returnSends)
+        assertFalse(preferences.showsPromptCacheTimer)
     }
 
     @Test
-    fun composerPreferencesKeepTheTwoTogglesIndependent() {
+    fun composerPreferencesKeepTheTogglesIndependent() {
         val dismissOnly = ComposerPreferences(dismissKeyboardAfterSend = true)
         assertTrue(dismissOnly.dismissKeyboardAfterSend)
         assertFalse(dismissOnly.returnSends)
+        assertFalse(dismissOnly.showsPromptCacheTimer)
 
         val returnOnly = ComposerPreferences(returnSends = true)
         assertFalse(returnOnly.dismissKeyboardAfterSend)
         assertTrue(returnOnly.returnSends)
+        assertFalse(returnOnly.showsPromptCacheTimer)
+
+        val cacheTimerOnly = ComposerPreferences(showsPromptCacheTimer = true)
+        assertFalse(cacheTimerOnly.dismissKeyboardAfterSend)
+        assertFalse(cacheTimerOnly.returnSends)
+        assertTrue(cacheTimerOnly.showsPromptCacheTimer)
     }
 
     @Test

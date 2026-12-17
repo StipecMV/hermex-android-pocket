@@ -53,6 +53,21 @@ data class LostTurn(
 }
 
 /**
+ * A chat whose queue Stop held (iOS `ChatQueuePause`, `ChatTranscriptView.swift:934-937`,
+ * #1909): the transcript shows a "Paused / Resume" row above the still-listed queued prompts.
+ * Tapping Resume sends `prompt.resume_queue`; the row goes once the host reports
+ * `queue_held: false`.
+ */
+data class QueuePause(val isResuming: Boolean) {
+    /** The row's id in the transcript (iOS `ChatQueuePause.rowID`). */
+    val id: String get() = ROW_ID
+
+    companion object {
+        const val ROW_ID = "hermes-queue-pause"
+    }
+}
+
+/**
  * When a plain-text Send waits for the reconnect instead of being refused (iOS
  * `ChatViewModel.offersWaitingSend` / `ChatComposerAccess.holdsSendOffline`): a chat showing its
  * offline cache, idle, with no files staged and nothing already waiting. Every other Send is held

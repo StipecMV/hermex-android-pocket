@@ -6,6 +6,7 @@ import com.uzairansar.hermex.ui.bots.BotCredentialRequest
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotServerRequest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,30 @@ class StopConfirmationTest {
             queuedPrompts = listOf(QueuedPrompt(admissionId = "a1", text = "next")),
         )
         assertTrue(state.stopNeedsConfirmation)
+        assertTrue(state.stopDiscardsQueuedPrompts)
+    }
+
+    @Test
+    fun aHostThatHoldsTheQueueStopsWithoutDiscardingTheQueuedPrompt() {
+        val state = ChatUiState(
+            isHostSessionCanonical = true,
+            queuedPrompts = listOf(QueuedPrompt(admissionId = "a1", text = "next")),
+            queueHold = false,
+        )
+        assertFalse(state.stopDiscardsQueuedPrompts)
+        assertFalse(state.stopNeedsConfirmation)
+    }
+
+    @Test
+    fun aHeldQueueShowsThePausedRowWithResume() {
+        val state = ChatUiState(isHostSessionCanonical = true, queueHold = true)
+        assertEquals(QueuePause(isResuming = false), state.queuePause)
+        assertTrue(state.queueHeld)
+        assertEquals(QueuePause.ROW_ID, state.queuePause?.id)
+
+        val resuming = state.copy(isResumingQueue = true)
+        assertEquals(QueuePause(isResuming = true), resuming.queuePause)
+        assertEquals(null, state.copy(queueHold = false).queuePause)
     }
 
     @Test

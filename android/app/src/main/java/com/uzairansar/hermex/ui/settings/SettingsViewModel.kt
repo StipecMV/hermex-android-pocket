@@ -695,6 +695,23 @@ class SettingsViewModel(
         }
     }
 
+    /** Settings' Prompt Cache Timer (iOS `SessionChatPreferences.showsPromptCacheTimerKey`, #1919). */
+    fun setShowsPromptCacheTimer(enabled: Boolean) {
+        viewModelScope.launch {
+            runSuspendCatching { localSettingsRepository.setShowsPromptCacheTimer(enabled) }
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            composerPreferences = it.composerPreferences.copy(showsPromptCacheTimer = enabled),
+                            notice = "Composer updated.",
+                            error = null,
+                        )
+                    }
+                }
+                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update composer preferences.") } }
+        }
+    }
+
     fun setShowClaudeCodeSessions(enabled: Boolean) {
         val repository = panelsRepository ?: return
         val serverId = activeServerId ?: return
