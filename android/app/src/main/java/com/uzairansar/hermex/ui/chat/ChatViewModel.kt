@@ -46,6 +46,7 @@ import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.ChatSessionSnapshot
 import com.uzairansar.hermex.data.preferences.AppAppearanceStore
+import com.uzairansar.hermex.data.preferences.SessionDraftIndex
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.ResultState
@@ -228,7 +229,13 @@ internal data class PersistedChatPendingState(
     val btwTask: BtwTaskState? = null,
     val importedSharedDraftCreatedAtEpochMillis: Long? = null,
     val importedSharedDraftRemainder: List<SharedAttachment> = emptyList(),
-)
+) {
+    /** Whether this pending state has anything the Draft filter should show for the chat. */
+    val hasUnsentDraft: Boolean
+        get() = draft.isNotBlank() || quotes.isNotEmpty() || pendingAttachments.isNotEmpty() ||
+            pendingLocalUploads.isNotEmpty() || draftAttachments.isNotEmpty() || queuedDrafts.isNotEmpty() ||
+            waitingSend != null
+}
 
 @Serializable
 internal data class PendingLocalAttachmentUpload(
@@ -247,7 +254,9 @@ internal interface ChatPendingStatePersisting {
 }
 
 internal class ChatPendingStateStore(context: Context, key: String) : ChatPendingStatePersisting {
-    private val preferences = context.getSharedPreferences("hermex_chat_pending_state", Context.MODE_PRIVATE)
+    private val context = context.applicationContext
+    private val preferences = this.context.getSharedPreferences("hermex_chat_pending_state", Context.MODE_PRIVATE)
+    private val key = key
     private val preferenceKey = MessageDigest.getInstance("SHA-256")
         .digest(key.toByteArray(Charsets.UTF_8))
         .joinToString("") { byte -> "%02x".format(byte) }
@@ -269,11 +278,13 @@ internal class ChatPendingStateStore(context: Context, key: String) : ChatPendin
         } else {
             editor.apply()
         }
+        SessionDraftIndex.record(context, key, state.hasUnsentDraft)
     }
 
     @Synchronized
     override fun clear() {
         preferences.edit().remove(preferenceKey).apply()
+        SessionDraftIndex.record(context, key, false)
     }
 }
 

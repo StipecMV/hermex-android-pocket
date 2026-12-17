@@ -3,7 +3,9 @@ package com.uzairansar.hermex.ui.sessions
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionListUiStateTest {
@@ -266,5 +268,148 @@ class SessionListUiStateTest {
         assertNull(state.searchExcerpt(session, searchQuery = "different"))
         assertNull(state.copy(remoteContentSearchExcerpts = emptyMap()).searchExcerpt(session, "needle"))
         assertNull(state.copy(searchQuery = "", remoteSearchQuery = null).searchExcerpt(session, ""))
+    }
+
+    @Test
+    fun workingFilterShowsAttentionStatesAndSubagentBackgroundWork() {
+        val sessions = listOf(
+            SessionSummary(sessionId = "approval", title = "Approval", lastMessageAt = 40.0),
+            SessionSummary(
+                sessionId = "subagent",
+                title = "Subagent",
+                lastMessageAt = 30.0,
+                hermes = SessionSummary.Hermes(lineageRoot = "subagent-root"),
+            ),
+            SessionSummary(sessionId = "streaming", title = "Streaming", lastMessageAt = 20.0, isStreaming = true),
+            SessionSummary(sessionId = "idle", title = "Idle", lastMessageAt = 10.0),
+        )
+        val state = SessionListUiState(
+            sessions = sessions,
+            attentionStates = mapOf("approval" to SessionRowAttentionState.Approval),
+            hermesBackgroundWork = setOf("subagent-root"),
+            statusFilter = HermesSessionStatusFilter.Working,
+        )
+
+        assertEquals(
+            listOf("approval", "subagent", "streaming"),
+            state.visibleSessions.map { it.sessionId },
+        )
+        assertEquals(SessionRowAttentionState.Approval, state.attentionStateFor(sessions[0]))
+        assertEquals(SessionRowAttentionState.Working, state.attentionStateFor(sessions[1]))
+    }
+
+    @Test
+    fun backgroundWorkIsClearedOnACachedListAndApprovalBeatsIt() {
+        val session = SessionSummary(
+            sessionId = "subagent",
+            hermes = SessionSummary.Hermes(lineageRoot = "root"),
+        )
+        val state = SessionListUiState(
+            sessions = listOf(session),
+            hermesBackgroundWork = setOf("subagent"),
+            attentionStates = mapOf("subagent" to SessionRowAttentionState.Approval),
+        )
+
+        assertEquals(SessionRowAttentionState.Approval, state.attentionStateFor(session))
+        assertNull(state.copy(attentionStates = emptyMap(), isViewingCachedData = true).attentionStateFor(session))
+    }
+
+    @Test
+    fun unreadFilterUsesHostMarkAndPhoneOverride() {
+        val unread = SessionSummary(
+            sessionId = "host-unread",
+            lastMessageAt = 20.0,
+            hermes = SessionSummary.Hermes(lineageRoot = "host-unread", unread = true),
+        )
+        val read = SessionSummary(
+            sessionId = "host-read",
+            lastMessageAt = 10.0,
+            hermes = SessionSummary.Hermes(lineageRoot = "host-read", unread = false),
+        )
+        val state = SessionListUiState(
+            sessions = listOf(unread, read),
+            statusFilter = HermesSessionStatusFilter.Unread,
+        )
+
+        assertEquals(listOf("host-unread"), state.visibleSessions.map { it.sessionId })
+        assertTrue(state.isUnread(unread))
+        assertTrue(state.canToggleUnread(unread))
+        assertFalse(state.isUnread(read))
+
+        val markedRead = state.copy(hermesUnreadOverrides = mapOf("host-unread" to false))
+        assertTrue(markedRead.visibleSessions.isEmpty())
+        val markedUnread = state.copy(hermesUnreadOverrides = mapOf("host-read" to true))
+        assertEquals(listOf("host-unread", "host-read"), markedUnread.visibleSessions.map { it.sessionId })
+        assertFalse(state.copy(isViewingCachedData = true).canToggleUnread(unread))
+    }
+
+    @Test
+    fun draftFilterMatchesTheRowsKeyAndLineageRoot() {
+        val withDraft = SessionSummary(
+            sessionId = "tip-a",
+            lastMessageAt = 20.0,
+            hermes = SessionSummary.Hermes(lineageRoot = "root-a"),
+        )
+        val withoutDraft = SessionSummary(
+            sessionId = "tip-b",
+            lastMessageAt = 10.0,
+            hermes = SessionSummary.Hermes(lineageRoot = "root-b"),
+        )
+        val state = SessionListUiState(
+            sessions = listOf(withDraft, withoutDraft),
+            draftKeys = setOf("root-a"),
+            statusFilter = HermesSessionStatusFilter.Draft,
+        )
+
+        assertEquals(listOf("tip-a"), state.visibleSessions.map { it.sessionId })
+        assertEquals(
+            listOf("tip-b"),
+            state.copy(draftKeys = setOf("tip-b")).visibleSessions.map { it.sessionId },
+        )
+    }
+
+    @Test
+    fun unreadRowsInScopeCoverTheSelectedLaneAndToggleableRowsOnly() {
+        val projectUnread = SessionSummary(
+            sessionId = "project-unread",
+            projectId = "p1",
+            hermes = SessionSummary.Hermes(lineageRoot = "project-unread", unread = true),
+        )
+        val projectRead = SessionSummary(
+            sessionId = "project-read",
+            projectId = "p1",
+            hermes = SessionSummary.Hermes(lineageRoot = "project-read", unread = false),
+        )
+        val otherUnread = SessionSummary(
+            sessionId = "other-unread",
+            projectId = "p2",
+            hermes = SessionSummary.Hermes(lineageRoot = "other-unread", unread = true),
+        )
+        val botUnread = SessionSummary(
+            sessionId = "bot",
+            projectId = "p1",
+            hermes = SessionSummary.Hermes(lineageRoot = "bot", unread = true, isBotChat = true),
+        )
+        val state = SessionListUiState(
+            sessions = listOf(projectUnread, projectRead, otherUnread, botUnread),
+            selectedProjectId = "p1",
+        )
+
+        assertEquals(
+            listOf("project-unread"),
+            state.unreadRowsInScope("p1").map { it.sessionId },
+        )
+        assertFalse(state.canToggleUnread(botUnread))
+        assertEquals(
+            listOf("project-unread", "other-unread"),
+            state.unreadRowsInScope(null).map { it.sessionId },
+        )
+    }
+
+    @Test
+    fun refreshWhileConnectingKeepsAnInFlightLoadThatAlreadyHasRows() {
+        assertTrue(SessionRefreshGate.keepInFlightLoad(isLoading = true, hasRows = true))
+        assertFalse(SessionRefreshGate.keepInFlightLoad(isLoading = true, hasRows = false))
+        assertFalse(SessionRefreshGate.keepInFlightLoad(isLoading = false, hasRows = true))
     }
 }

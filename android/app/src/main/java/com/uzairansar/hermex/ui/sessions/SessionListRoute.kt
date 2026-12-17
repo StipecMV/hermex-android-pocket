@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.widget.Toast
 import android.graphics.Color as AndroidColor
 import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
@@ -103,7 +104,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.AppContainer
@@ -160,6 +164,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
+import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.widget.BotWidgetDestination
@@ -216,6 +221,8 @@ fun SessionListRoute(
                     botRooms = container.botRooms(loggedIn.server),
                     projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
+                    sessionRoster = container.sessionRoster(loggedIn.server),
+                    draftLookup = container.sessionDraftIndex,
                 ) as T
             }
 
@@ -231,6 +238,8 @@ fun SessionListRoute(
                     botRooms = container.botRooms(loggedIn.server),
                     projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
+                    sessionRoster = container.sessionRoster(loggedIn.server),
+                    draftLookup = container.sessionDraftIndex,
                 ) as T
             }
         },
@@ -467,6 +476,19 @@ fun SessionListRoute(
     LaunchedEffect(viewModel) {
         viewModel.refreshAllOnVisible()
     }
+    // The host's socket announces session and project changes (#1885, iOS
+    // `followsHermesChanges`): follow them while the list is in front, and refresh once on
+    // return to the foreground since events were missed while it was away.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val hostChangeFeed = remember(loggedIn.server) { container.hermesChangeFeed(loggedIn.server) }
+    LaunchedEffect(hostChangeFeed, lifecycleOwner) {
+        val feed = hostChangeFeed ?: return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            feed.changes(setOf("sessions.changed", "projects.changed")).collect { event ->
+                viewModel.onHermesHostChange(event)
+            }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -480,6 +502,10 @@ fun SessionListRoute(
                         .onFailure { error ->
                             viewModel.reportActionError(error.message ?: "Could not share session export.")
                         }
+                }
+                is SessionListEvent.MarkAllReadDone -> {
+                    val message = latestContext.localizedPluralString("Marked %lld chats as read", event.count)
+                    Toast.makeText(latestContext.applicationContext, message, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -755,6 +781,15 @@ fun SessionListRoute(
                 item {
                     StatusStack(state = state)
                 }
+                if (state.isHermesHost && !state.showArchived) {
+                    item(key = "session_status_filters") {
+                        HermesStatusFilterBar(
+                            state = state,
+                            onSelectFilter = viewModel::selectStatusFilter,
+                            onMarkAllRead = viewModel::markAllRead,
+                        )
+                    }
+                }
                 if (state.isLoading && state.sessions.isEmpty()) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(top = 30.dp), contentAlignment = Alignment.Center) {
@@ -825,7 +860,7 @@ fun SessionListRoute(
                     val ordinarySessions = if (state.showArchived) state.visibleSessions else scheduledGroups.ordinary
                     if (ordinarySessions.isEmpty()) {
                         if (!showsScheduledDisclosure || scheduledGroups.scheduled.isEmpty()) {
-                            item { EmptySessionsRow() }
+                            item { EmptySessionsRow(state) }
                         }
                     } else {
                         itemsIndexed(
@@ -839,6 +874,7 @@ fun SessionListRoute(
                         item(key = "load_more_sessions") {
                             LoadMoreRow(
                                 enabled = !state.isLoadingMoreSessions,
+                                autoLoad = state.statusFilter == HermesSessionStatusFilter.All,
                                 onLoadMore = viewModel::loadMoreSessions,
                             )
                         }
@@ -1119,10 +1155,12 @@ private fun ScheduledSessionsViewAllRow(onClick: () -> Unit) {
 private fun LoadMoreRow(
     enabled: Boolean,
     onLoadMore: () -> Unit,
+    autoLoad: Boolean = true,
 ) {
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-    LaunchedEffect(Unit) {
-        if (enabled) currentOnLoadMore()
+    // A status filter never fetches on its own; the row stays, and a tap loads (iOS #1767).
+    LaunchedEffect(autoLoad) {
+        if (autoLoad && enabled) currentOnLoadMore()
     }
     Row(
         modifier = Modifier
@@ -2222,8 +2260,65 @@ private fun StatusLine(text: String, color: Color) {
     Text(text, color = color, style = MaterialTheme.typography.bodySmall)
 }
 
+/**
+ * The Filter bar (#1767, iOS `HermesStatusFilterSection`): one status at a time, picking it
+ * again goes back to All, and Mark All as Read names the unread chats in the Profile and lane
+ * shown before the tap and is off while nothing in scope can be marked or a Mark All writes.
+ */
 @Composable
-private fun EmptySessionsRow() {
+private fun HermesStatusFilterBar(
+    state: SessionListUiState,
+    onSelectFilter: (HermesSessionStatusFilter) -> Unit,
+    onMarkAllRead: () -> Unit,
+) {
+    val unread = state.unreadRowsInScope(state.selectedProjectId)
+    val canMarkAll = unread.isNotEmpty() && !state.isMarkingAllRead
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .testTag("session_status_filters")
+            .padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HermesSessionStatusFilter.choices.forEach { filter ->
+            FilterChip(
+                selected = state.statusFilter == filter,
+                onClick = { onSelectFilter(filter) },
+                label = { Text(localizedString(filter.titleKey)) },
+                modifier = Modifier.testTag("session_filter_${filter.name.lowercase()}"),
+            )
+        }
+        TextButton(
+            onClick = onMarkAllRead,
+            enabled = canMarkAll,
+            modifier = Modifier.testTag("mark_all_read"),
+        ) {
+            Text(localizedPluralString("Mark %lld Chats as Read", unread.size))
+        }
+    }
+}
+
+@Composable
+private fun EmptySessionsRow(state: SessionListUiState? = null) {
+    val searchIsActive = state?.searchQuery?.trim()?.isNotEmpty() == true
+    val title = when {
+        state == null -> localizedString("No sessions match this view.")
+        searchIsActive -> localizedString("No matching sessions")
+        state.statusFilter == HermesSessionStatusFilter.Working -> localizedString("No working chats")
+        state.statusFilter == HermesSessionStatusFilter.Unread -> localizedString("No unread chats")
+        state.statusFilter == HermesSessionStatusFilter.Draft -> localizedString("No drafts")
+        state.selectedProjectId != null -> localizedString("No sessions in this project")
+        else -> localizedString("No sessions yet")
+    }
+    val description = when {
+        state == null -> localizedString("Create a new chat or clear search filters.")
+        searchIsActive -> localizedString("Try another search or project filter.")
+        state.statusFilter != HermesSessionStatusFilter.All ->
+            localizedString("Only chats already loaded are filtered.")
+        else -> null
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2232,13 +2327,15 @@ private fun EmptySessionsRow() {
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(localizedString("No sessions match this view."), style = MaterialTheme.typography.titleMedium)
-        Text(
-            localizedString("Create a new chat or clear search filters."),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (description != null) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 

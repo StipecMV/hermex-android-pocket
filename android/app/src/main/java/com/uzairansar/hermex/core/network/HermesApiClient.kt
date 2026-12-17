@@ -371,6 +371,14 @@ class HermesApiClient(
     suspend fun setHostSessionPinned(profile: String, key: String, pinned: Boolean) =
         patchHostSession(key, buildJsonObject { put("pinned", pinned); put("profile", profile) })
 
+    /**
+     * Marks one stored session read or unread on the host, `PATCH /api/sessions/{key}` with
+     * `{"unread": …, "profile": …}` (iOS `HermesREST.updateSession(.unread)`, #1767). The host's
+     * read mark is what Desktop agrees with, so Mark All as Read and a single toggle use it.
+     */
+    suspend fun setHostSessionUnread(profile: String, key: String, unread: Boolean) =
+        patchHostSession(key, buildJsonObject { put("unread", unread); put("profile", profile) })
+
     /** The one write route both field writes take; its reply body is the host's, unread. */
     private suspend fun patchHostSession(key: String, payload: JsonObject) {
         val request = requestBuilder(Endpoint.SessionPatch(key))

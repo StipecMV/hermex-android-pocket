@@ -21,11 +21,14 @@ import com.uzairansar.hermex.core.model.SessionMutationResponse
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
+import com.uzairansar.hermex.data.preferences.SessionDraftLookup
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
+import com.uzairansar.hermex.data.repository.HermesRosterResult
+import com.uzairansar.hermex.data.repository.HermesSessionRoster
 import com.uzairansar.hermex.data.repository.hermesNewSessionFolder
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.ResultState
@@ -105,6 +108,33 @@ data class ScheduledSessionGroups(
     }
 }
 
+/**
+ * What a Hermes list's rows are narrowed to by what they need from the user (#1767, iOS
+ * `HermesSessionStatusFilter`). One at a time, not saved: view state like the lane, reset when
+ * another Profile is picked. It filters the rows loaded so far and never fetches more.
+ */
+enum class HermesSessionStatusFilter(val titleKey: String) {
+    All("All"),
+    Working("Working"),
+    Unread("Unread"),
+    Draft("Draft"),
+    ;
+
+    companion object {
+        /** The statuses the Filter menu offers; `All` is picking one again. */
+        val choices: List<HermesSessionStatusFilter> = listOf(Working, Unread, Draft)
+    }
+}
+
+/**
+ * Whether a pull-to-refresh should leave an in-flight load in charge (#1719, iOS
+ * `hermesConnectingWire`): while the list is connecting and already holds rows, the open that
+ * is connecting reads right after it completes, so a second read would only race it.
+ */
+object SessionRefreshGate {
+    fun keepInFlightLoad(isLoading: Boolean, hasRows: Boolean): Boolean = isLoading && hasRows
+}
+
 enum class SessionOpenDestination {
     Chat,
     VoiceChat,
@@ -122,6 +152,8 @@ internal sealed interface SessionListEvent {
         val startingFolder: String? = null,
     ) : SessionListEvent
     data class ExportReady(val file: SessionExportFile) : SessionListEvent
+    /** Mark All as Read confirmed this many chats on the host (#1767). */
+    data class MarkAllReadDone(val count: Int) : SessionListEvent
 }
 
 data class SessionArchiveUndo(
@@ -156,6 +188,21 @@ data class SessionListUiState(
     val seenWatermarks: Map<String, Double> = emptyMap(),
     /** Session id → what its run is doing right now, probed only for streaming rows. */
     val attentionStates: Map<String, SessionRowAttentionState> = emptyMap(),
+    /**
+     * Stored session ids the host's last `subagent.roster` lists with live children or
+     * background processes (#1766, iOS `hermesBackgroundWork`), loaded or not, so a row Load
+     * more brings in later still reads Working. Kept apart from [attentionStates] so it never
+     * keeps the busy re-read alive.
+     */
+    val hermesBackgroundWork: Set<String> = emptySet(),
+    /** The status the Hermes rows are narrowed to (#1767); [HermesSessionStatusFilter.All] narrows nothing. */
+    val statusFilter: HermesSessionStatusFilter = HermesSessionStatusFilter.All,
+    /** Session ids with an unsent local draft, read while Draft is picked (#1767). */
+    val draftKeys: Set<String> = emptySet(),
+    /** Session id → the read mark this phone wrote ahead of the host's reply (#1767). */
+    val hermesUnreadOverrides: Map<String, Boolean> = emptyMap(),
+    /** True while Mark All as Read has writes out; another tap starts nothing. */
+    val isMarkingAllRead: Boolean = false,
     /** The archive confirmed a moment ago, with its undo window still open. */
     val archiveUndo: SessionArchiveUndo? = null,
     val isSearchingRemoteSessions: Boolean = false,
@@ -230,6 +277,7 @@ data class SessionListUiState(
             val localMatches = sessions
                 .filter { it.passesDisplayFilters() }
                 .filter { selectedProjectId?.let { projectId -> it.projectId == projectId } ?: true }
+                .filter { it.matchesStatus() }
                 .filter { query.isEmpty() || it.searchableText.contains(query) }
                 .sortedForSessionList()
 
@@ -280,6 +328,7 @@ data class SessionListUiState(
             val row = loaded[result.stableId] ?: result
             if (!row.passesDisplayFilters()) return@mapNotNull null
             if (selectedProjectId?.let { projectId -> row.projectId != projectId } == true) return@mapNotNull null
+            if (!row.matchesStatus()) return@mapNotNull null
             if (!seen.add(row.stableId)) null else row
         }
     }
@@ -304,12 +353,55 @@ data class SessionListUiState(
             )
         }
 
+    /**
+     * Whether [session] is in the status the Hermes list is narrowed to (#1767, iOS
+     * `matches`): Working is any live state, Approval and Input included; a draft matches the
+     * row's own id or lineage root against the phone-local draft index.
+     */
+    private fun SessionSummary.matchesStatus(): Boolean = when (statusFilter) {
+        HermesSessionStatusFilter.All -> true
+        HermesSessionStatusFilter.Working -> attentionStateFor(this) != null
+        HermesSessionStatusFilter.Unread -> isUnread(this)
+        HermesSessionStatusFilter.Draft -> {
+            val keys = listOfNotNull(
+                sessionId?.takeIf { it.isNotBlank() },
+                hermes?.lineageRoot?.takeIf { it.isNotBlank() },
+            )
+            keys.any(draftKeys::contains)
+        }
+    }
+
     /** Whether this row's chat moved past what the device last showed (iOS `isUnread`). */
-    fun isUnread(session: SessionSummary): Boolean = SessionSeen.isUnread(session, seenWatermarks)
+    fun isUnread(session: SessionSummary): Boolean {
+        val hermes = session.hermes
+        if (hermes != null) {
+            val key = session.sessionId?.takeIf { it.isNotBlank() }
+            val override = key?.let(hermesUnreadOverrides::get)
+            return override ?: hermes.unread
+        }
+        return SessionSeen.isUnread(session, seenWatermarks)
+    }
 
     /** Whether this row can carry a read/unread mark at all (iOS `canToggleUnread`). */
-    fun canToggleUnread(session: SessionSummary): Boolean =
-        !isViewingCachedData && SessionSeen.canToggle(session)
+    fun canToggleUnread(session: SessionSummary): Boolean {
+        val hermes = session.hermes
+        if (hermes != null) {
+            return !isViewingCachedData && !hermes.isBotChat && session.sessionId?.isNotBlank() == true
+        }
+        return !isViewingCachedData && SessionSeen.canToggle(session)
+    }
+
+    /**
+     * The unread rows Mark All as Read covers: the listed Profile in the selected lane, as
+     * the list shows them. Search and the status filter don't change it, and a row whose mark
+     * isn't this list's to write is left out (iOS `unreadRowsInScope`).
+     */
+    fun unreadRowsInScope(selectedProjectId: String?): List<SessionSummary> = sessions.filter { session ->
+        session.passesDisplayFilters() &&
+            (selectedProjectId == null || session.projectId == selectedProjectId) &&
+            isUnread(session) &&
+            canToggleUnread(session)
+    }
 
     /**
      * The excerpt to show under a row, paired with the query that produced it (iOS
@@ -340,8 +432,16 @@ data class SessionListUiState(
      * the session alone can say. Cached rows report nothing, so an offline list never claims
      * the agent is still working.
      */
-    fun attentionStateFor(session: SessionSummary): SessionRowAttentionState? =
-        session.sessionId?.let(attentionStates::get) ?: session.selfResolvedAttentionState(isViewingCachedData)
+    fun attentionStateFor(session: SessionSummary): SessionRowAttentionState? {
+        session.sessionId?.let(attentionStates::get)?.let { return it }
+        if (!isViewingCachedData && hermesBackgroundWork.isNotEmpty()) {
+            val sessionId = session.sessionId?.takeIf { it.isNotBlank() }
+            val working = (sessionId != null && sessionId in hermesBackgroundWork) ||
+                session.hermes?.lineageRoot?.let(hermesBackgroundWork::contains) == true
+            if (working) return SessionRowAttentionState.Working
+        }
+        return session.selfResolvedAttentionState(isViewingCachedData)
+    }
 
     /** Whether the row is one of the two states the "Needs you" section lifts. */
     fun isWaitingOnUser(session: SessionSummary): Boolean =
@@ -450,6 +550,10 @@ class SessionListViewModel(
      * False for an unclassified record, which keeps the webui path it has always taken.
      */
     private val isHermesHost: Boolean = false,
+    /** The host's `subagent.roster` read (#1766); null on a host with no `/api/ws` gateway. */
+    private val sessionRoster: HermesSessionRoster? = null,
+    /** The phone-local draft index the Draft filter reads (#1767). */
+    private val draftLookup: SessionDraftLookup? = null,
 ) : ViewModel() {
     private val eventChannel = Channel<SessionListEvent>(Channel.BUFFERED)
     internal val events = eventChannel.receiveAsFlow()
@@ -495,6 +599,12 @@ class SessionListViewModel(
     private var hasEnteredComposition = false
     /** Serializes attention probe passes, so a load and a poll tick never overlap. */
     private val attentionProbeMutex = Mutex()
+    /** Bumped by each `subagent.roster` read and by each clear, so only the newest applies. */
+    private var hermesRosterSerial = 0L
+    private var hermesRosterJob: Job? = null
+    private var hermesReadsRoster = true
+    /** When each optimistic host read mark settles: past this list serial the host wins. */
+    private val hermesUnreadSettledAt = mutableMapOf<String, Long>()
 
     init {
         viewModelScope.launch {
@@ -564,6 +674,13 @@ class SessionListViewModel(
     }
 
     fun refresh(clearNotice: Boolean = true) {
+        // Pulling to refresh while the list is still connecting leaves the read in flight and
+        // the rows it already shows alone (iOS #1719, `SessionListViewModel.swift:1769`).
+        if (SessionRefreshGate.keepInFlightLoad(_state.value.isLoading, _state.value.sessions.isNotEmpty()) &&
+            refreshJob?.isActive == true
+        ) {
+            return
+        }
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val snapshot = _state.value
@@ -591,6 +708,7 @@ class SessionListViewModel(
                                 sessions = cached.sessions.asHostRows(),
                                 archivedCount = cached.archivedCount,
                                 isViewingCachedData = false,
+                                hermesBackgroundWork = emptySet(),
                             )
                         }
                     }
@@ -673,6 +791,7 @@ class SessionListViewModel(
         val serial = hermesReadSerial
         val profile = resolveHermesListProfile()
         if (profile == null) {
+            clearHermesBackgroundWork()
             if (_state.value.showArchived == requestedArchivedMode) {
                 _state.update {
                     it.copy(
@@ -731,6 +850,8 @@ class SessionListViewModel(
                 returnedFromIds = returnedFromIds,
             )
             refreshAttentionStates()
+            startHermesRosterRead(profiles)
+            if (_state.value.statusFilter == HermesSessionStatusFilter.Draft) refreshDraftKeys()
             scheduleRemoteSearch(
                 query = _state.value.searchQuery.normalizedSearchQuery(),
                 delayMillis = 0L,
@@ -739,6 +860,7 @@ class SessionListViewModel(
             throw error
         } catch (error: Throwable) {
             if (serial != hermesReadSerial) return
+            clearHermesBackgroundWork()
             val shouldRevertCachedPreview = cachedPreview?.let { preview -> _state.value.sessions == preview.sessions } == true
             _state.update {
                 it.copy(
@@ -894,6 +1016,10 @@ class SessionListViewModel(
         hermesPages = pages
         if (!archivedMode) hermesScheduledPages = scheduledPages
         val rows = hermesRows(pages) + if (archivedMode) emptyList() else hermesRows(scheduledPages)
+        val settled = hermesUnreadSettledAt.filterValues { it <= hermesReadSerial }.keys
+        if (settled.isNotEmpty()) {
+            settled.forEach(hermesUnreadSettledAt::remove)
+        }
         _state.update { state ->
             state.copy(
                 sessions = rows,
@@ -903,6 +1029,7 @@ class SessionListViewModel(
                 archivedCount = if (archivedMode) pages.totalCount else state.archivedCount,
                 isViewingCachedData = false,
                 error = null,
+                hermesUnreadOverrides = if (settled.isEmpty()) state.hermesUnreadOverrides else state.hermesUnreadOverrides - settled,
             )
         }
     }
@@ -1006,6 +1133,149 @@ class SessionListViewModel(
      */
     private suspend inline fun <T> pendingProbe(read: suspend () -> T): T? =
         runSuspendCatching { read() }.getOrNull()
+
+    /**
+     * Replaces any roster read in flight with one `subagent.roster` per listed Profile, all at
+     * once (#1766, iOS `startHermesRosterRead`). Only a list read starts it, never the busy
+     * re-read or a timer.
+     */
+    private fun startHermesRosterRead(profiles: List<String>) {
+        val source = sessionRoster
+        hermesRosterJob?.cancel()
+        hermesRosterJob = null
+        if (source == null || !hermesReadsRoster || !isHermesHost || profiles.isEmpty()) {
+            setHermesBackgroundWork(emptySet())
+            return
+        }
+        hermesRosterSerial += 1
+        val serial = hermesRosterSerial
+        hermesRosterJob = viewModelScope.launch {
+            val ids = mutableSetOf<String>()
+            var allFailed = false
+            for (profile in profiles) {
+                when (val result = runSuspendCatching { source.read(profile) }.getOrNull()) {
+                    is HermesRosterResult.Ready -> ids += result.workingSessionIds
+                    HermesRosterResult.Unsupported -> {
+                        hermesReadsRoster = false
+                        return@launch
+                    }
+                    HermesRosterResult.Failed, null -> {
+                        allFailed = true
+                        break
+                    }
+                }
+            }
+            if (serial != hermesRosterSerial) return@launch
+            hermesRosterJob = null
+            setHermesBackgroundWork(if (allFailed) emptySet() else ids)
+        }
+    }
+
+    /** Drops the roster's marks and any read still out, which would describe another Profile. */
+    private fun clearHermesBackgroundWork() {
+        hermesRosterJob?.cancel()
+        hermesRosterJob = null
+        hermesRosterSerial += 1
+        setHermesBackgroundWork(emptySet())
+    }
+
+    private fun setHermesBackgroundWork(ids: Set<String>) {
+        _state.update { state ->
+            if (state.hermesBackgroundWork == ids) state else state.copy(hermesBackgroundWork = ids)
+        }
+    }
+
+    /**
+     * Picks one status filter, or goes back to All when the picked one is already active
+     * (#1767, iOS `pickStatus`). The Draft choice re-reads the local draft index.
+     */
+    fun selectStatusFilter(filter: HermesSessionStatusFilter) {
+        val next = if (_state.value.statusFilter == filter) HermesSessionStatusFilter.All else filter
+        _state.update { it.copy(statusFilter = next) }
+        if (next == HermesSessionStatusFilter.Draft) refreshDraftKeys()
+    }
+
+    /** Re-reads which sessions have an unsent local draft while Draft is picked. */
+    fun refreshDraftKeys() {
+        val lookup = draftLookup ?: return
+        val keys = lookup.draftSessionIds(serverId)
+        _state.update { state -> if (state.draftKeys == keys) state else state.copy(draftKeys = keys) }
+    }
+
+    /**
+     * Marks each unread row of the list's scope read on the host through the same write as a
+     * single row's Mark as Read, four at a time, and reports how many the host took (#1767,
+     * iOS `markAllHermesRead`). A refused write shows its row unread again.
+     */
+    fun markAllRead() {
+        if (_state.value.isMarkingAllRead) return
+        val rows = _state.value.unreadRowsInScope(_state.value.selectedProjectId)
+            .filter { it.hermes != null && it.sessionId?.isNotBlank() == true }
+        if (rows.isEmpty()) return
+        _state.update { it.copy(isMarkingAllRead = true) }
+        viewModelScope.launch {
+            var confirmed = 0
+            try {
+                for (chunk in rows.chunked(4)) {
+                    val results = coroutineScope {
+                        chunk.map { row -> async { writeHermesUnread(row, false) } }.awaitAll()
+                    }
+                    confirmed += results.count { it }
+                }
+            } finally {
+                _state.update { it.copy(isMarkingAllRead = false) }
+            }
+            if (confirmed > 0) eventChannel.send(SessionListEvent.MarkAllReadDone(confirmed))
+        }
+    }
+
+    /**
+     * One host read/unread write, optimistically shown ahead of the host's reply (#1767, iOS
+     * `setHermesUnread`). A refused write drops the override, so the host's mark shows again.
+     * Nothing while cached: the socket may be up before the host's rows are in.
+     */
+    private suspend fun writeHermesUnread(session: SessionSummary, unread: Boolean): Boolean {
+        if (_state.value.isViewingCachedData) return false
+        val key = session.sessionId?.takeIf { it.isNotBlank() } ?: return false
+        val profile = session.profile?.takeIf { it.isNotBlank() }
+            ?: _state.value.activeProfileName?.takeIf { it.isNotBlank() }
+            ?: return false
+        _state.update { state ->
+            state.copy(hermesUnreadOverrides = state.hermesUnreadOverrides + (key to unread))
+        }
+        return runSuspendCatching {
+            repository.setHermesSessionUnread(profile, key, unread)
+        }.fold(
+            onSuccess = {
+                hermesUnreadSettledAt[key] = hermesReadSerial + 1
+                true
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                _state.update { state ->
+                    if (state.hermesUnreadOverrides[key] == unread) {
+                        state.copy(hermesUnreadOverrides = state.hermesUnreadOverrides - key)
+                    } else {
+                        state
+                    }
+                }
+                false
+            },
+        )
+    }
+
+    /**
+     * The list's host socket announced a change (#1885): `sessions.changed` reloads the rows
+     * quietly, `projects.changed` re-reads the lanes when one Profile is shown. Events from a
+     * feed for another server never reach this ViewModel.
+     */
+    fun onHermesHostChange(eventType: String) {
+        if (!isHermesHost) return
+        when (eventType) {
+            "sessions.changed" -> refresh(clearNotice = false)
+            "projects.changed" -> if (!_state.value.showsAllProfiles) refreshProjectLanes()
+        }
+    }
 
     fun refreshAllOnVisible() {
         if (hasEnteredComposition) {
@@ -1271,6 +1541,8 @@ class SessionListViewModel(
                     val error = response.error
                     if (error == null) {
                         remoteSearchJob?.cancel()
+                        clearHermesBackgroundWork()
+                        hermesUnreadSettledAt.clear()
                         _state.update {
                             it.copy(
                                 sessions = emptyList(),
@@ -1284,6 +1556,9 @@ class SessionListViewModel(
                                 remoteContentSearchExcerpts = emptyMap(),
                                 isSearchingRemoteSessions = false,
                                 searchError = null,
+                                statusFilter = HermesSessionStatusFilter.All,
+                                draftKeys = emptySet(),
+                                hermesUnreadOverrides = emptyMap(),
                                 notice = "Profile set to ${profile.displayName?.takeIf { name -> name.isNotBlank() } ?: profileName}.",
                             )
                         }
@@ -1534,6 +1809,11 @@ class SessionListViewModel(
      */
     fun toggleUnread(session: SessionSummary) {
         if (!_state.value.canToggleUnread(session)) return
+        if (session.hermes != null) {
+            val unread = !_state.value.isUnread(session)
+            viewModelScope.launch { writeHermesUnread(session, unread) }
+            return
+        }
         val seen = SessionSeen.toggle(session, _state.value.seenWatermarks)
         if (seen == _state.value.seenWatermarks) return
         _state.update { it.copy(seenWatermarks = seen) }
@@ -1546,6 +1826,10 @@ class SessionListViewModel(
      * when the list reloads on return.
      */
     fun beginViewing(session: SessionSummary) {
+        if (session.hermes != null) {
+            viewModelScope.launch { writeHermesUnread(session, false) }
+            return
+        }
         viewingSessionId = session.sessionId?.takeIf { it.isNotBlank() }
         val seen = SessionSeen.markSeen(session, _state.value.seenWatermarks)
         if (seen == _state.value.seenWatermarks) return

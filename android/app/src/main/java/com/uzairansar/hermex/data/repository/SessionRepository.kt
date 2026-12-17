@@ -117,6 +117,13 @@ class SessionRepository(
         scheduled: Boolean = false,
     ): HermesSessionPage = client.hermesSessionPage(profile, offset, archived = archived, scheduled = scheduled)
 
+    /**
+     * Writes one Hermes session's host read mark (iOS `wire.updateSession(.unread)`, #1767):
+     * Mark as Read/Unread and Mark All as Read go through the same host row Desktop reads.
+     */
+    suspend fun setHermesSessionUnread(profile: String, key: String, unread: Boolean) =
+        client.setHostSessionUnread(profile, key, unread)
+
     suspend fun loadProjects(): List<ProjectSummary> = client.projects().projects.orEmpty()
     suspend fun createProject(name: String, color: String?): ProjectMutationResponse = client.createProject(name, color)
     suspend fun renameProject(projectId: String, name: String, color: String?): ProjectMutationResponse =

@@ -21,6 +21,7 @@ import com.uzairansar.hermex.data.diagnostics.AndroidDiagnosticsLog
 import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
 import com.uzairansar.hermex.data.move.ProductionMoveToHermesEnvironment
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
+import com.uzairansar.hermex.data.preferences.SessionDraftIndex
 import com.uzairansar.hermex.data.security.AndroidAppLockAuthenticator
 import com.uzairansar.hermex.data.security.AppLock
 import androidx.fragment.app.FragmentActivity
@@ -58,8 +59,12 @@ import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
+import com.uzairansar.hermex.data.transport.HermesSocketChangeFeed
+import com.uzairansar.hermex.data.transport.HermesSocketSessionRoster
 import com.uzairansar.hermex.data.transport.HermesSocketProjectLanes
+import com.uzairansar.hermex.data.repository.HermesChangeFeed
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
+import com.uzairansar.hermex.data.repository.HermesSessionRoster
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
@@ -241,6 +246,8 @@ class AppContainer(private val application: Application) {
         )
     }
     val sharedDraftStore = SharedDraftStore(application)
+    /** Phone-local index of sessions with an unsent draft, for the Draft filter (#1767). */
+    val sessionDraftIndex = SessionDraftIndex(application)
 
     /** Each foreground counts today and sends the week that just ended, once (iOS `UsageReports.appBecameActive`). */
     fun onAppBecameActive() {
@@ -551,6 +558,31 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketProjectLanes(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The session list's `subagent.roster` read (#1766): which chats still run delegated
+     * children or background processes. Null on a host with no `/api/ws` gateway.
+     */
+    fun sessionRoster(baseUrl: HttpUrl): HermesSessionRoster? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketSessionRoster(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The host's change events (#1885, iOS `HermesChangeFeed`): Tasks, Skills and the session
+     * list's projects follow `cron.changed`, `skills.changed`, `projects.changed` and
+     * `sessions.changed`. Null on a host with no `/api/ws` gateway.
+     */
+    fun hermesChangeFeed(baseUrl: HttpUrl): HermesChangeFeed? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketChangeFeed(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }

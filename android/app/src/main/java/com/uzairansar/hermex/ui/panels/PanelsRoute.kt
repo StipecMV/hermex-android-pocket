@@ -78,11 +78,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.core.model.CronJob
 import com.uzairansar.hermex.core.model.CronOutputResponse
@@ -98,6 +101,7 @@ import com.uzairansar.hermex.core.model.MemoryResponse
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.model.SkillContentResponse
 import com.uzairansar.hermex.core.model.SkillSummary
+import com.uzairansar.hermex.data.repository.HermesChangeFeed
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.ui.chat.MarkdownText
 import com.uzairansar.hermex.ui.chat.markdownPlainTextChunksForLargeContent
@@ -138,6 +142,7 @@ fun PanelsRoute(
     initialSection: String? = null,
     onBack: () -> Unit,
     serverUrl: String? = null,
+    changeFeed: HermesChangeFeed? = null,
 ) {
     val widgetContext = LocalContext.current.applicationContext
     val providerLimitsLoader = remember(panelsRepository, serverUrl) {
@@ -189,6 +194,20 @@ fun PanelsRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.refresh()
+    }
+    // The host's socket announces task and skill changes (#1885, iOS `followsHermesChanges`):
+    // refresh those lists quietly while the screen is in front, and once on return.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(changeFeed, lifecycleOwner, viewModel) {
+        val feed = changeFeed ?: return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            feed.changes(setOf("cron.changed", "skills.changed")).collect { event ->
+                when (event) {
+                    "cron.changed" -> viewModel.refreshTasksQuietly()
+                    "skills.changed" -> viewModel.refreshSkillsQuietly()
+                }
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

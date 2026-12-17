@@ -236,6 +236,9 @@ class PanelsViewModel(
     private var skillFileJob: Job? = null
     private var providerLimitsJob: Job? = null
     private var providerLimitsGeneration: Long = 0
+    /** Latest-read guards for quiet host-change refreshes (#1885); older replies are dropped. */
+    private var tasksReadGeneration: Long = 0
+    private var skillsReadGeneration: Long = 0
 
     init {
         refresh()
@@ -281,9 +284,10 @@ class PanelsViewModel(
                         }
                     }
                     launch {
+                        val tasksRead = ++tasksReadGeneration
                         try {
                             val crons = repository.crons()
-                            if (refreshGeneration != generation) return@launch
+                            if (refreshGeneration != generation || tasksRead != tasksReadGeneration) return@launch
                             _state.update { state ->
                                 val sorted = crons.sortedForTasks(state.runningCrons)
                                 val currentDetailId = state.selectedCronDetail?.stableId
@@ -336,9 +340,10 @@ class PanelsViewModel(
                         }
                     }
                     launch {
+                        val skillsRead = ++skillsReadGeneration
                         try {
                             val skills = repository.skills()
-                            if (refreshGeneration != generation) return@launch
+                            if (refreshGeneration != generation || skillsRead != skillsReadGeneration) return@launch
                             _state.update { it.copy(skills = skills, refreshErrors = it.refreshErrors - "Skills") }
                         } catch (error: CancellationException) {
                             throw error
@@ -426,6 +431,47 @@ class PanelsViewModel(
                     _state.update { it.copy(isLoadingProviderLimits = false) }
                 }
             }
+        }
+    }
+
+    /**
+     * Quiet Tasks refresh on the host's `cron.changed` (#1885, iOS `TasksViewModel.refresh`):
+     * never shows the panels spinner or clears rows, keeps the list on a failed read, and only
+     * the newest read applies.
+     */
+    fun refreshTasksQuietly() {
+        val read = ++tasksReadGeneration
+        viewModelScope.launch {
+            runSuspendCatching { repository.crons() }
+                .onSuccess { crons ->
+                    if (read != tasksReadGeneration) return@onSuccess
+                    _state.update { state ->
+                        val sorted = crons.sortedForTasks(state.runningCrons)
+                        val currentDetailId = state.selectedCronDetail?.stableId
+                        state.copy(
+                            crons = sorted,
+                            selectedCronDetail = currentDetailId?.let { id ->
+                                sorted.firstOrNull { it.stableId == id }
+                            },
+                            refreshErrors = state.refreshErrors - "Tasks",
+                        )
+                    }
+                }
+        }
+    }
+
+    /**
+     * Quiet Skills refresh on the host's `skills.changed` (#1885, iOS
+     * `SkillsViewModel.refresh`): no spinner, keeps rows on failure, newest read wins.
+     */
+    fun refreshSkillsQuietly() {
+        val read = ++skillsReadGeneration
+        viewModelScope.launch {
+            runSuspendCatching { repository.skills() }
+                .onSuccess { skills ->
+                    if (read != skillsReadGeneration) return@onSuccess
+                    _state.update { it.copy(skills = skills, refreshErrors = it.refreshErrors - "Skills") }
+                }
         }
     }
 
