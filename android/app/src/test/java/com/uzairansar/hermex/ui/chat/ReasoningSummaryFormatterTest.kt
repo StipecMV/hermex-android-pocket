@@ -35,6 +35,18 @@ class ReasoningSummaryFormatterTest {
     }
 
     @Test
+    fun latestThoughtKeepsInlineCodeStarsInsideAHeading() {
+        assertEquals(
+            "Inspecting **kwargs handling",
+            ReasoningSummaryFormatter.latestThought("**Inspecting `**kwargs` handling**"),
+        )
+        assertEquals(
+            "Inspecting **kwargs handling",
+            ReasoningSummaryFormatter.latestThought("**Inspecting ```**kwargs``` handling**"),
+        )
+    }
+
+    @Test
     fun latestThoughtFallsBackToFirstSentenceOfNewestParagraph() {
         val text = "old paragraph\n\nNewest sentence here. A second one."
         assertEquals("Newest sentence here.", ReasoningSummaryFormatter.latestThought(text))

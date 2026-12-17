@@ -109,12 +109,40 @@ class ToolCallGroupSummaryTest {
                     ),
                     isError = false,
                 ),
+                call(
+                    "patch",
+                    preview = ("Found 400 matches for old_string. Matches:\n" + "  L1: foo\n".repeat(400)).take(4_000),
+                    args = mapOf(
+                        "path" to JsonPrimitive("F.swift"),
+                        "old_string" to JsonPrimitive("foo"),
+                        "new_string" to JsonPrimitive("bar"),
+                    ),
+                    isError = false,
+                ),
+                call(
+                    "patch",
+                    preview = "old_string and new_string required",
+                    args = mapOf("path" to JsonPrimitive("G.swift")),
+                    isError = false,
+                ),
+                call(
+                    "patch",
+                    preview = "Unknown mode: x",
+                    args = mapOf("path" to JsonPrimitive("H.swift"), "mode" to JsonPrimitive("x")),
+                    isError = false,
+                ),
+                call(
+                    "mcp__filesystem__edit_file",
+                    preview = "Error: ENOENT: no such file",
+                    args = mapOf("path" to JsonPrimitive("/tmp/I.md")),
+                    isError = false,
+                ),
             ),
             incomplete = setOf(unfinished),
         )
 
         assertEquals(emptyList<ToolCallGroupSummary.Part>(), summary.parts)
-        assertEquals(7, summary.otherActionCount)
+        assertEquals(11, summary.otherActionCount)
         assertEquals(1, summary.failedCount)
     }
 

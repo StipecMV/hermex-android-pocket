@@ -96,6 +96,7 @@ KANBAN_HELPER_MOUNT = "/api/kanban"
 #: leaves the other inline literals unread rather than widening the gate.
 INLINE_REST_LITERALS: dict[str, str] = {
     "api/chat/image-upload": "HermesREST.swift `.uploadImage`, a canonical send's photos (#1644/#404)",
+    "api/git/review/create-pr": "HermesREST.swift `.gitCreatePullRequest`, creating a PR from the Git menu (#1873)",
 }
 
 

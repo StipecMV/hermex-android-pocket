@@ -75,6 +75,21 @@ class GitBranchReviewPolicyTest {
     }
 
     @Test
+    fun rowPathAnchorsPathsAndRefusesAnUnmatchedSymlinkFolder() {
+        assertEquals(
+            "App.swift",
+            GitRowPathPolicy.rowPath("/tmp/app/App.swift", folder = "/private/tmp/app", root = "/private/tmp/app"),
+        )
+        assertEquals(
+            "Sources/Model.swift",
+            GitRowPathPolicy.rowPath("/repo/Sources/Model.swift", folder = "/repo", root = "/repo"),
+        )
+        assertNull(
+            GitRowPathPolicy.rowPath("App.swift", folder = "/Users/me/current", root = "/Users/me/projects/app"),
+        )
+    }
+
+    @Test
     fun branchDiffMapsTextBinaryAndTooLargeLikeIos() {
         val patch = "@@ -1,1 +1,1 @@\n-old\n+new\n"
         val mapped = GitBranchReviewPolicy.diff(patch, "a.kt")

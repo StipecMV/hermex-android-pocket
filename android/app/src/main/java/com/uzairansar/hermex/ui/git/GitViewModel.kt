@@ -11,8 +11,10 @@ import com.uzairansar.hermex.core.model.GitDiffResponse
 import com.uzairansar.hermex.core.model.GitFileChange
 import com.uzairansar.hermex.core.model.GitMutationResponse
 import com.uzairansar.hermex.core.model.GitPullRequest
+import com.uzairansar.hermex.core.model.GitShipInfo
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.runSuspendCatching
+import com.uzairansar.hermex.data.repository.GitActionException
 import com.uzairansar.hermex.data.repository.GitRepository
 import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.setBoundedString
@@ -33,9 +35,11 @@ data class GitBranchOption(
     val ahead: Int? = null,
     val behind: Int? = null,
     val isCurrent: Boolean = false,
+    val isDefault: Boolean? = null,
 ) {
     val displayName: String = name.removePrefix("refs/heads/")
 }
+
 
 data class GitCheckoutSelection(
     val ref: String,
@@ -76,6 +80,12 @@ data class GitUiState(
     val pullRequest: GitPullRequest? = null,
     /** The branch [pullRequest] was read on; a switch drops the link at once (iOS parity). */
     val pullRequestBranch: String? = null,
+    /** Whether the host's `gh` is ready on [pullRequestBranch] (#1873). */
+    val ghReady: Boolean = false,
+    /** The checked-out HEAD is detached, so no pull request can be created (#1873). */
+    val detached: Boolean = false,
+    /** Confirmation dialog for Create Pull Request (#1873). */
+    val showCreatePullRequestConfirm: Boolean = false,
     /** Per-file folds and viewed marks for the open review (iOS `ReviewDiffProgress`). */
     val collapsedFileIds: Set<String> = emptySet(),
     val viewedFileIds: Set<String> = emptySet(),
@@ -94,6 +104,20 @@ data class GitUiState(
     /** The current branch's pull request; nil when read on another branch (iOS `pullRequest`). */
     val visiblePullRequest: GitPullRequest?
         get() = if (pullRequestBranch != null && pullRequestBranch == branch) pullRequest else null
+
+    /**
+     * Whether the Git screen offers Create Pull Request (#1873, iOS
+     * `GitWorkspaceViewModel.canCreatePullRequest`): GitHub is ready, the branch has no PR,
+     * it is attached, and it is a local branch that is not the default branch.
+     */
+    val canCreatePullRequest: Boolean
+        get() {
+            val current = branch ?: return false
+            if (pullRequestBranch != current) return false
+            if (!ghReady || pullRequest != null || detached) return false
+            val local = branches.firstOrNull { it.mode == "local" && it.name == current } ?: return false
+            return local.isDefault == false
+        }
 
     /** Whether the sheet offers This Branch: a Hermes repository, since webui has no branch range. */
     val showsScopePicker: Boolean
@@ -196,6 +220,7 @@ class GitViewModel(
                             diff = null,
                             isLoading = false,
                             hasRepository = status.isGit == true,
+                            detached = status.detached == true || branches?.branches?.detached == true,
                             error = status.error ?: if (clearError) null else previous.error,
                         )
                     }
@@ -395,11 +420,17 @@ class GitViewModel(
         pullRequestJob = viewModelScope.launch {
             val root = runSuspendCatching { repository.info(sessionId) }.getOrNull()
                 ?.repo?.trim()?.takeIf { it.isNotEmpty() }
-            val pullRequest = if (root == null) null else repository.pullRequest(root)
+            val shipInfo = if (root == null) GitShipInfo.Unavailable else repository.shipInfo(root)
             if (generation != pullRequestGeneration) return@launch
             pullRequestJob = null
             pullRequestFreshUntilMs = nowMs() + PULL_REQUEST_FRESHNESS_MS
-            _state.update { it.copy(pullRequest = pullRequest, pullRequestBranch = branch) }
+            _state.update {
+                it.copy(
+                    pullRequest = shipInfo.pullRequest,
+                    ghReady = shipInfo.ghReady,
+                    pullRequestBranch = branch,
+                )
+            }
         }
     }
 
@@ -650,6 +681,75 @@ class GitViewModel(
                 if (unstage.error != null) return@mutate unstage
             }
             repository.discard(sessionId, paths, deleteUntracked)
+        }
+    }
+
+    /** Opens the Create Pull Request confirmation when the menu entry is offered (#1873). */
+    fun requestCreatePullRequest() {
+        val current = _state.value
+        if (!current.canCreatePullRequest || current.isMutating) return
+        _state.update { it.copy(showCreatePullRequestConfirm = true, error = null) }
+    }
+
+    fun dismissCreatePullRequestConfirm() {
+        _state.update { it.copy(showCreatePullRequestConfirm = false) }
+    }
+
+    /**
+     * Creates the branch's GitHub pull request after confirmation (#1873, iOS
+     * `GitWorkspaceViewModel.createPullRequest`): the expected branch is the one the dialog
+     * named, the fresh PR replaces the stored ship-info at once, and failure leaves the
+     * generic message instead of the host's path.
+     */
+    fun confirmCreatePullRequest() {
+        val snapshot = _state.value
+        val branch = snapshot.branch ?: return
+        _state.update { it.copy(showCreatePullRequestConfirm = false) }
+        if (!snapshot.canCreatePullRequest || snapshot.isMutating) return
+        if (!beginMutation()) return
+        _state.update { it.copy(notice = "Creating pull request...") }
+        viewModelScope.launch {
+            runSuspendCatching {
+                val root = repository.repositoryRoot(sessionId)
+                    ?: throw GitActionException(GitRepository.PULL_REQUEST_FAILED_MESSAGE)
+                repository.createPullRequest(root, expectedBranch = branch)
+            }.onSuccess { pullRequest ->
+                if (pullRequest == null) {
+                    _state.update {
+                        it.copy(
+                            isMutating = false,
+                            notice = null,
+                            error = GitRepository.PULL_REQUEST_FAILED_MESSAGE,
+                        )
+                    }
+                    refreshPullRequest(force = true)
+                    return@onSuccess
+                }
+                pullRequestJob?.cancel()
+                pullRequestJob = null
+                pullRequestGeneration++
+                pullRequestFreshUntilMs = nowMs() + PULL_REQUEST_FRESHNESS_MS
+                _state.update {
+                    it.copy(
+                        isMutating = false,
+                        pullRequest = pullRequest,
+                        pullRequestBranch = branch,
+                        ghReady = true,
+                        notice = "Pull request open",
+                        error = null,
+                    )
+                }
+                refresh(clearNotice = false, clearError = true)
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        isMutating = false,
+                        notice = null,
+                        error = error.friendlyGitMessage(GitRepository.PULL_REQUEST_FAILED_MESSAGE),
+                    )
+                }
+                refreshPullRequest(force = true)
+            }
         }
     }
 
@@ -982,6 +1082,7 @@ private fun GitBranchRef.toOption(mode: String, current: String?): GitBranchOpti
         ahead = ahead,
         behind = behind,
         isCurrent = branchName == current || branchName.substringAfterLast('/') == current,
+        isDefault = isDefault,
     )
 }
 
@@ -990,6 +1091,7 @@ private fun Throwable.isDirtyWorktree(): Boolean =
         message?.contains("dirty_worktree", ignoreCase = true) == true
 
 private fun Throwable.friendlyGitMessage(fallback: String): String {
+    if (this is GitActionException) return message ?: fallback
     val body = (this as? ApiError.Http)?.body.orEmpty()
     if (body.contains("destructive_git_disabled", ignoreCase = true)) {
         return "Writes disabled on server. Enable HERMES_WEBUI_WORKSPACE_GIT_DESTRUCTIVE=1 on the server to use this."

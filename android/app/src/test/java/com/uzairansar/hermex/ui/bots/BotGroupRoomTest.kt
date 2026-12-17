@@ -282,41 +282,19 @@ class BotGroupRoomTest {
         assertNull("a message is not a system row", text("""{"seq":1,"kind":"message.user"}"""))
     }
 
-    /* ----------------------------------------------------------------- threads */
+    /* ----------------------------------------------------------------- reply */
 
     @Test
-    fun threadsAreGroupedByThreadAndSortedByTheirNewestRow() {
-        val rows = listOf(
-            (3 to "thread-a"),
-            (1 to "thread-b"),
-            (9 to "thread-a"),
-            (5 to "thread-b"),
-        ).map { (seq, thread) ->
-            BotRoomEvent.fromJson(json("""{"seq":$seq,"kind":"message.member","payload":{"thread_id":"$thread"}}"""))!!
-        }
+    fun aMessagesReplyQuoteIsItsFirstNonEmptyLine() {
+        fun quote(event: String) = BotRoomEvent.fromJson(json(event))?.replyQuote
 
-        val threads = BotRoomThread.group(rows, hasEarlier = false)
-
-        assertEquals(listOf("thread-a", "thread-b"), threads.map { it.id })
-        assertEquals(listOf(3, 9), threads.first().events.map { it.seq })
-        assertEquals(9, threads.first().latest.seq)
-    }
-
-    @Test
-    fun aThreadWithoutAWholeHistoryHasNoRoot() {
-        fun thread(events: List<BotRoomEvent>, partial: Boolean) = BotRoomThread("t", events, partial)
-        val user = BotRoomEvent.fromJson(json("""{"seq":1,"kind":"message.user"}"""))!!
-        val member = BotRoomEvent.fromJson(json("""{"seq":2,"kind":"message.member"}"""))!!
-
-        assertEquals(user, thread(listOf(user, member), partial = false).root)
-        assertNull(thread(listOf(user, member), partial = true).root)
-        assertEquals(1, thread(listOf(user, member), partial = false).replyCount)
-        assertEquals(2, thread(listOf(user, member), partial = true).replyCount)
         assertEquals(
-            "no opening message means every message is a reply",
-            2,
-            thread(listOf(member, member), partial = false).replyCount,
+            "Ship the flat timeline",
+            quote("""{"seq":1,"kind":"message.member","payload":{"text":"\n  Ship the flat timeline  \nsecond line"}}"""),
         )
+        assertNull(quote("""{"seq":1,"kind":"message.member","payload":{"text":"  \n\t"}}"""))
+        assertNull(quote("""{"seq":1,"kind":"message.user"}"""))
+        assertNull(quote("""{"seq":1,"kind":"room.renamed","payload":{"text":"ignored"}}"""))
     }
 
     /* --------------------------------------------------------------------- log */

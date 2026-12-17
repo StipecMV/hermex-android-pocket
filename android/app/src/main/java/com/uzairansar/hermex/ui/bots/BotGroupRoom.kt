@@ -170,6 +170,17 @@ data class BotRoomEvent(
 
     val isMessage: Boolean get() = kind == KIND_MESSAGE_USER || kind == KIND_MESSAGE_MEMBER
 
+    /** The message's first non-empty line, for the "Replying to" chip (iOS `replyQuote`, #1870). */
+    val replyQuote: String?
+        get() {
+            if (!isMessage) return null
+            val raw = (payload["text"] as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.contentOrNull
+                ?: return null
+            return raw.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        }
+
     /** The rows the transcript draws; other kinds still advance the cursor (`:105-107`). */
     val visible: Boolean get() = kind in VISIBLE_KINDS
 
@@ -242,43 +253,6 @@ data class BotRoomEvent(
 
 /** A localized-ready system sentence: an English catalogue key plus its one `%@` argument. */
 data class BotRoomSystemText(val template: String, val argument: String? = null)
-
-/**
- * A loaded projection, not a claim about the server's complete thread history
- * (`BotRoomThread`, `BotGroupRoom.swift:126-147`).
- */
-data class BotRoomThread(
-    val id: String,
-    val events: List<BotRoomEvent>,
-    val historyIsPartial: Boolean,
-) {
-    val messages: List<BotRoomEvent> get() = events.filter { it.isMessage }
-
-    /** The opening user message, only when the history is whole and starts with one. */
-    val root: BotRoomEvent?
-        get() = if (historyIsPartial) {
-            null
-        } else {
-            messages.firstOrNull()?.takeIf { it.kind == BotRoomEvent.KIND_MESSAGE_USER }
-        }
-
-    val replyCount: Int get() = messages.size - if (root == null) 0 else 1
-
-    val latest: BotRoomEvent get() = events.last()
-
-    companion object {
-        /** Threads newest first, keyed by `payload.thread_id` (`:139-146`). */
-        fun group(events: List<BotRoomEvent>, hasEarlier: Boolean): List<BotRoomThread> {
-            val groups = LinkedHashMap<String, MutableList<BotRoomEvent>>()
-            for (event in events) {
-                val id = event.threadId ?: continue
-                groups.getOrPut(id) { mutableListOf() }.add(event)
-            }
-            return groups.map { (id, rows) -> BotRoomThread(id, rows, hasEarlier) }
-                .sortedByDescending { it.latest.seq }
-        }
-    }
-}
 
 /**
  * The pure replay seam (`BotRoomLog`, `BotGroupRoom.swift:149-185`). Invisible events still

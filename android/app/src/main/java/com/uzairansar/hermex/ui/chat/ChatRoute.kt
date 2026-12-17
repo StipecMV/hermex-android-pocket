@@ -410,17 +410,28 @@ fun ChatRoute(
         state.completedToolCallGroups,
         gitState.files,
         gitState.hasRepository,
+        gitState.repositoryRoot,
+        state.sessionWorkspacePath,
         state.isStreaming,
     ) {
         if (!gitState.hasRepository || state.isStreaming) {
             TurnFileChangeSummary()
         } else {
+            val root = gitState.repositoryRoot
+            val folder = state.sessionWorkspacePath?.takeIf { it.isNotBlank() } ?: root
             TurnFileChangeAggregator.summarize(
                 toolCalls = TurnFileChangeAggregator.latestTurnToolCalls(
                     messages = state.messages,
                     completedGroups = state.completedToolCallGroups,
                 ),
                 statusFiles = gitState.files,
+                rowPath = { path ->
+                    if (root != null && folder != null) {
+                        com.uzairansar.hermex.ui.git.GitRowPathPolicy.rowPath(path, folder, root)
+                    } else {
+                        path
+                    }
+                },
             )
         }
     }
@@ -2209,6 +2220,8 @@ fun ChatRoute(
             onShowTail = viewModel::loadDelegatedWorkerTail,
             onHideTail = viewModel::hideDelegatedWorkerTail,
             onInterrupt = viewModel::interruptDelegatedWorker,
+            onPrepareSteer = viewModel::prepareSteerDelegatedWorker,
+            onSteer = viewModel::steerDelegatedWorker,
         )
     }
 

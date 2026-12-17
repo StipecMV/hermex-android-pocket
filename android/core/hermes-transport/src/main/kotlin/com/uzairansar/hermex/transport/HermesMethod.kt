@@ -74,6 +74,8 @@ object HermesMethod {
     const val SubagentRoster = "subagent.roster"
     const val SubagentTail = "subagent.tail"
     const val SubagentInterrupt = "subagent.interrupt"
+    /** Steer one active delegated worker mid-flight (iOS #1871). */
+    const val SubagentSteer = "subagent.steer"
 
     const val PromptSubmit = "prompt.submit"
     const val PromptCancel = "prompt.cancel"

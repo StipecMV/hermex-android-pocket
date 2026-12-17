@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.*
+import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.ui.git.GitBranchReviewPolicy
 import kotlinx.coroutines.CancellationException
@@ -71,19 +72,79 @@ class GitRepository(private val client: HermesApiClient) {
     }
 
     /**
-     * The checked-out branch's pull request (#1391) for [repositoryRoot], read via ship-info.
-     * Mirrors iOS `try?`: a failed, timed-out or unreachable read (e.g. a webui host without the
-     * ship-info route) shows no link, so every failure degrades to null.
+     * The checked-out branch's pull request and `gh` readiness (#1391/#1873) for
+     * [repositoryRoot], read via ship-info. Mirrors iOS `try?` at the view model: every failure
+     * degrades to [GitShipInfo.Unavailable].
      */
-    suspend fun pullRequest(repositoryRoot: String): GitPullRequest? {
+    suspend fun shipInfo(repositoryRoot: String): GitShipInfo {
         val root = repositoryRoot.trim()
-        if (root.isEmpty()) return null
+        if (root.isEmpty()) return GitShipInfo.Unavailable
         return try {
-            gitPullRequest(client.gitShipInfo(root).pr)
+            val response = client.gitShipInfo(root)
+            GitShipInfo(
+                ghReady = response.ghReady == true,
+                pullRequest = gitPullRequest(response.pr),
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            GitShipInfo.Unavailable
+        }
+    }
+
+    /**
+     * Creates a pull request from the repository's checked-out branch (#1873), mirroring iOS
+     * `HermesGitClient.createPullRequest(expectedBranch:)`: refuses a detached HEAD or a branch
+     * the host switched away from, treats `already exists` by re-reading ship-info, validates
+     * the created URL as a web link, and never echoes a host path in its error.
+     */
+    suspend fun createPullRequest(
+        repositoryRoot: String,
+        expectedBranch: String? = null,
+    ): GitPullRequest? {
+        val root = repositoryRoot.trim()
+        if (root.isEmpty()) throw GitActionException(PULL_REQUEST_FAILED_MESSAGE)
+        val status = try {
+            client.gitHostStatus(root)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            throw GitActionException(PULL_REQUEST_FAILED_MESSAGE)
+        }
+        if (status.detached == true) throw GitActionException(DETACHED_HEAD_MESSAGE)
+        if (expectedBranch != null && status.branch != expectedBranch) {
+            throw GitActionException(PULL_REQUEST_FAILED_MESSAGE)
+        }
+        val createdUrl: String?
+        try {
+            createdUrl = client.gitCreatePullRequest(root).url
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val detail = ((error as? ApiError.Http)?.body ?: error.message).orEmpty()
+            if (detail.contains("already exists", ignoreCase = true)) {
+                return shipInfo(root).pullRequest ?: throw GitActionException(PULL_REQUEST_FAILED_MESSAGE)
+            }
+            throw GitActionException(PULL_REQUEST_FAILED_MESSAGE)
+        }
+        val fallback = gitOpenPullRequest(createdUrl)
+        val read = try {
+            shipInfo(root).pullRequest
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             null
         }
+        if (read != null && (fallback == null || read.number == fallback.number)) return read
+        return fallback
+    }
+
+    companion object {
+        const val PULL_REQUEST_FAILED_MESSAGE =
+            "GitHub did not open the pull request. Check the branch on the host."
+        const val DETACHED_HEAD_MESSAGE = "Cannot push from a detached HEAD"
     }
 }
+
+/** A git action's catalogue-key message (iOS `HermesGitRefusal`, #1873). */
+class GitActionException(message: String) : Exception(message)

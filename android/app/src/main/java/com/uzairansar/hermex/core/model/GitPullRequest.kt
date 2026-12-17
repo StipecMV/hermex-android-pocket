@@ -22,6 +22,38 @@ enum class GitPullRequestState {
 }
 
 /**
+ * The host's `gh` readiness and checked-out branch PR (#1873), mirroring iOS `GitShipInfo`
+ * (`Models/GitWorkspace.swift`).
+ */
+data class GitShipInfo(
+    val ghReady: Boolean = false,
+    val pullRequest: GitPullRequest? = null,
+) {
+    companion object {
+        val Unavailable = GitShipInfo()
+    }
+}
+
+/**
+ * The create-pr answer's `url` as a PR link: a positive trailing PR number on a web page,
+ * with state Open. Mirrors iOS `HermesGitClient.openPullRequest(at:)` (#1873).
+ */
+fun gitOpenPullRequest(rawUrl: String?): GitPullRequest? {
+    val url = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val uri = try {
+        URI(url)
+    } catch (_: Exception) {
+        return null
+    }
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    if (uri.host.isNullOrEmpty()) return null
+    val number = uri.path.orEmpty().trimEnd('/').substringAfterLast('/').toIntOrNull()
+        ?.takeIf { it > 0 } ?: return null
+    return GitPullRequest(number = number, url = url, state = GitPullRequestState.OPEN)
+}
+
+/**
  * `pr` as a link, only with a positive number and a web page; a state `gh` adds later is nil.
  * Mirrors iOS `HermesGitClient.pullRequest(_:)` + `InAppBrowserPolicy.opensInApp`
  * (`Features/Chat/InAppBrowserPolicy.swift:8-11`): http/https scheme and non-empty host.

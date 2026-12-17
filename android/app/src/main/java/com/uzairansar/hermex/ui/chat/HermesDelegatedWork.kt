@@ -96,6 +96,8 @@ enum class HermesDelegatedWorkAvailability { Unknown, Supported, Unsupported }
 /** The live delegated-work state of one Hermes chat (iOS `HermesDelegatedWork`'s properties). */
 data class HermesDelegatedWorkState(
     val availability: HermesDelegatedWorkAvailability = HermesDelegatedWorkAvailability.Unknown,
+    /** Bumped on every attach/disconnect so an open steer/interrupt dialog closes (#1871). */
+    val attachSerial: Int = 0,
     val workers: List<HermesDelegatedWorker> = emptyList(),
     val omittedWorkerCount: Int = 0,
     val isRefreshing: Boolean = false,
@@ -103,6 +105,8 @@ data class HermesDelegatedWorkState(
     val tail: HermesDelegatedTail? = null,
     val interruptingWorker: HermesDelegatedWorker.Identity? = null,
     val interruptedWorker: HermesDelegatedWorker.Identity? = null,
+    val steeringWorker: HermesDelegatedWorker.Identity? = null,
+    val steeredWorker: HermesDelegatedWorker.Identity? = null,
     val errorMessage: String? = null,
 ) {
     /** Every live worker, the omitted included. */
@@ -132,6 +136,13 @@ internal class HermesDelegatedWork(
         val worker: HermesDelegatedWorker.Identity,
     )
 
+    /** A steer prepared on one attach; it never dispatches after a reconnect (#1871). */
+    data class SteerAction(
+        val context: Context,
+        val worker: HermesDelegatedWorker.Identity,
+        val serial: Int = 0,
+    )
+
     private class CallFailure(
         val reply: HostCallReply,
         val unsupported: Boolean = false,
@@ -145,6 +156,7 @@ internal class HermesDelegatedWork(
     private var tailRequestId = 0L
     private var eventRefreshTask: Job? = null
     private var eventRefreshPending = false
+    private var attachSerial = 0
 
     suspend fun connect(next: Context) {
         disconnect()
@@ -154,12 +166,13 @@ internal class HermesDelegatedWork(
 
     fun disconnect() {
         context = null
+        attachSerial += 1
         listRequestId += 1
         tailRequestId += 1
         eventRefreshTask?.cancel()
         eventRefreshTask = null
         eventRefreshPending = false
-        _state.value = HermesDelegatedWorkState()
+        _state.value = HermesDelegatedWorkState(attachSerial = attachSerial)
     }
 
     suspend fun refresh() {
@@ -316,6 +329,62 @@ internal class HermesDelegatedWork(
         }
     }
 
+    fun prepareSteer(worker: HermesDelegatedWorker): SteerAction? {
+        val owner = context ?: return null
+        val current = _state.value
+        if (!worker.canInterrupt) return null
+        if (current.steeringWorker != null || current.interruptingWorker != null) return null
+        if (current.interruptedWorker == worker.identity) return null
+        if (current(worker.identity) == null) return null
+        return SteerAction(context = owner, worker = worker.identity, serial = attachSerial)
+    }
+
+    /**
+     * Sends one mid-flight instruction to an active worker (iOS `HermesDelegatedWork.steer`,
+     * #1871). A `queued` reply marks the worker steered; `rejected` or any other answer
+     * reports the host's refusal without claiming success.
+     */
+    suspend fun steer(action: SteerAction, text: String): Boolean {
+        val trimmed = text.trim()
+        val identity = action.worker
+        val currentState = _state.value
+        if (!owns(action.context) || action.serial != attachSerial) return false
+        if (trimmed.isEmpty() || currentState.steeringWorker != null) return false
+        if (current(identity) == null) {
+            _state.update { it.copy(errorMessage = NO_LONGER_ACTIVE_MESSAGE) }
+            return false
+        }
+        _state.update { it.copy(steeringWorker = identity, steeredWorker = null, errorMessage = null) }
+        val reply = callSafely(
+            HermesMethod.SubagentSteer,
+            HermesCalls.subagentSteer(action.context.runtime, identity.subagentId, trimmed),
+        )
+        if (!owns(action.context) || action.serial != attachSerial) return false
+        if (_state.value.steeringWorker != identity) return false
+        if (reply !is HostCallReply.Replied) {
+            _state.update { it.copy(steeringWorker = null, errorMessage = messageFor(reply)) }
+            return false
+        }
+        val result = reply.result
+        val subagentId = result["subagent_id"].textValue()
+        val status = result["status"].textValue()
+        _state.update { it.copy(steeringWorker = null) }
+        return when (if (subagentId == identity.subagentId) status else null) {
+            "queued" -> {
+                _state.update { it.copy(steeredWorker = identity) }
+                true
+            }
+            "rejected" -> {
+                _state.update { it.copy(errorMessage = STEERING_REJECTED_MESSAGE) }
+                false
+            }
+            else -> {
+                _state.update { it.copy(errorMessage = TRANSPORT_MESSAGE) }
+                false
+            }
+        }
+    }
+
     private suspend fun fetchWorkers(owner: Context): List<HermesDelegatedWorker> {
         if (!owns(owner)) throw CallFailure(HostCallReply.Uncertain, unsupported = true)
         val reply = callSafely(HermesMethod.SubagentList, HermesCalls.subagentList(owner.runtime))
@@ -344,6 +413,8 @@ internal class HermesDelegatedWork(
                 tail = current.tail?.takeIf { it.worker in identities },
                 loadingTail = current.loadingTail?.takeIf { it in identities },
                 interruptedWorker = current.interruptedWorker?.takeIf { it in identities },
+                steeringWorker = current.steeringWorker?.takeIf { it in identities },
+                steeredWorker = current.steeredWorker?.takeIf { it in identities },
             )
         }
     }
@@ -383,6 +454,7 @@ internal class HermesDelegatedWork(
         const val UNSUPPORTED_MESSAGE = "This Hermes host does not support delegated-work inspection."
         const val TRANSPORT_MESSAGE = "The result is unknown. Reconnect and refresh before acting again."
         const val NO_LONGER_ACTIVE_MESSAGE = "This worker is no longer active."
+        const val STEERING_REJECTED_MESSAGE = "This worker is no longer taking steering."
         const val FALLBACK_MESSAGE = "Delegated work could not be refreshed."
         const val CONNECTION_LOST_MESSAGE =
             "Connection lost. The bot may still be working. Reconnect to check its current conversation."

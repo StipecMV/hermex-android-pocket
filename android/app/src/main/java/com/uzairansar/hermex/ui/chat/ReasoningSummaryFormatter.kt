@@ -54,14 +54,32 @@ object ReasoningSummaryFormatter {
         return restart?.let { tail.substring(it) } ?: tail
     }
 
-    /** The text of a line that opens with a closed `**…**` span. */
+    /**
+     * The text of a line that opens with a closed `**…**` span. Matched backtick code spans
+     * are skipped before the closing `**` is looked for, so inline code such as
+     * ``**Inspecting `**kwargs` handling**`` keeps its stars (iOS #1864).
+     */
     private fun boldHeading(line: String): String? {
         val trimmed = line.trimStart()
         if (!trimmed.startsWith("**")) return null
         val content = trimmed.substring(2)
-        val close = content.indexOf("**")
-        if (close <= 0) return null
-        return content.substring(0, close)
+        val chars = content.toCharArray()
+        var index = 0
+        while (index + 1 < chars.size) {
+            when {
+                chars[index] == '`' -> {
+                    var runEnd = index
+                    while (runEnd < chars.size && chars[runEnd] == '`') runEnd++
+                    val runLength = runEnd - index
+                    val close = closingBackticks(chars, runEnd, runLength, chars.size)
+                    index = close?.plus(runLength) ?: runEnd
+                }
+                chars[index] == '*' && chars[index + 1] == '*' ->
+                    return if (index > 0) content.substring(0, index) else null
+                else -> index++
+            }
+        }
+        return null
     }
 
     /** The index just past the first sentence terminator (`.` `!` `?` only before whitespace). */

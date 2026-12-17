@@ -52,6 +52,16 @@ class HermesDelegatedWorkTest {
         )
         assertEquals(pair, HermesCalls.subagentTail("runtime", "worker"))
         assertEquals(pair, HermesCalls.subagentInterrupt("runtime", "worker"))
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "session_id" to JsonPrimitive("runtime"),
+                    "subagent_id" to JsonPrimitive("worker"),
+                    "text" to JsonPrimitive("Use tabs"),
+                ),
+            ),
+            HermesCalls.subagentSteer("runtime", "worker", "  Use tabs\n"),
+        )
     }
 
     @Test
@@ -343,6 +353,136 @@ class HermesDelegatedWorkTest {
         )
         assertEquals(HermesDelegatedWorkAvailability.Supported, work.state.value.availability)
         assertNull(work.state.value.interruptingWorker)
+    }
+
+    @Test
+    fun steerSendsTheTrimmedTextToTheWorkerOnce() = runTest {
+        val caller = FakeCaller()
+        val dispatched = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        caller.handler = { method, _ ->
+            when (method) {
+                HermesMethod.SubagentList -> HostCallReply.Replied(
+                    buildJsonObject { put("subagents", JsonArray(listOf(worker(id = "child", startedAt = 1.0)))) },
+                )
+                HermesMethod.SubagentSteer -> {
+                    dispatched.complete(Unit)
+                    release.await()
+                    HostCallReply.Replied(
+                        buildJsonObject {
+                            put("status", "queued")
+                            put("subagent_id", "child")
+                            put("text", "Use tabs")
+                        },
+                    )
+                }
+                else -> HostCallReply.Refused(code = -32601)
+            }
+        }
+        val work = HermesDelegatedWork(caller::call, backgroundScope)
+        work.connect(context())
+        val action = work.prepareSteer(work.state.value.workers.first())!!
+        val first = backgroundScope.launch { work.steer(action, "  Use tabs\n") }
+        dispatched.await()
+
+        val second = work.steer(action, "Use tabs")
+        release.complete(Unit)
+        first.join()
+
+        assertTrue(first.isCompleted)
+        assertFalse(second)
+        val steers = caller.calls.filter { it.method == HermesMethod.SubagentSteer }
+        assertEquals(1, steers.size)
+        assertEquals(JsonPrimitive("runtime"), steers.first().params["session_id"])
+        assertEquals(JsonPrimitive("child"), steers.first().params["subagent_id"])
+        assertEquals(JsonPrimitive("Use tabs"), steers.first().params["text"])
+        assertEquals("child", work.state.value.steeredWorker?.subagentId)
+    }
+
+    @Test
+    fun rejectedSteerNeverShowsSent() = runTest {
+        val caller = FakeCaller()
+        caller.handler = { method, _ ->
+            when (method) {
+                HermesMethod.SubagentList -> HostCallReply.Replied(
+                    buildJsonObject { put("subagents", JsonArray(listOf(worker(id = "child", startedAt = 1.0)))) },
+                )
+                HermesMethod.SubagentSteer -> HostCallReply.Replied(
+                    buildJsonObject {
+                        put("status", "rejected")
+                        put("subagent_id", "child")
+                        put("text", "Stop")
+                    },
+                )
+                else -> HostCallReply.Refused(code = -32601)
+            }
+        }
+        val work = HermesDelegatedWork(caller::call, backgroundScope)
+        work.connect(context())
+        val action = work.prepareSteer(work.state.value.workers.first())!!
+
+        val sent = work.steer(action, "Stop")
+
+        assertFalse(sent)
+        assertNull(work.state.value.steeredWorker)
+        assertNull(work.state.value.steeringWorker)
+        assertEquals("This worker is no longer taking steering.", work.state.value.errorMessage)
+    }
+
+    @Test
+    fun steerToAWorkerThatLeftTheRosterSendsNothing() = runTest {
+        val caller = FakeCaller()
+        var listCount = 0
+        caller.handler = { method, _ ->
+            when (method) {
+                HermesMethod.SubagentList -> {
+                    val rows = if (listCount == 0) listOf(worker(id = "child", startedAt = 1.0)) else emptyList()
+                    listCount += 1
+                    HostCallReply.Replied(buildJsonObject { put("subagents", JsonArray(rows)) })
+                }
+                else -> {
+                    assertTrue("No steer may be sent: $method", false)
+                    HostCallReply.Refused(code = -32601)
+                }
+            }
+        }
+        val work = HermesDelegatedWork(caller::call, backgroundScope)
+        work.connect(context())
+        val action = work.prepareSteer(work.state.value.workers.first())!!
+        work.refresh()
+
+        val sent = work.steer(action, "Left")
+
+        assertFalse(sent)
+        assertEquals(0, caller.calls.count { it.method == HermesMethod.SubagentSteer })
+        assertEquals("This worker is no longer active.", work.state.value.errorMessage)
+    }
+
+    @Test
+    fun steerPreparedBeforeReattachDoesNotDispatchAfterReattach() = runTest {
+        val caller = FakeCaller()
+        caller.handler = { method, _ ->
+            when (method) {
+                HermesMethod.SubagentList -> HostCallReply.Replied(
+                    buildJsonObject { put("subagents", JsonArray(listOf(worker(id = "child", startedAt = 1.0)))) },
+                )
+                else -> {
+                    assertTrue("No steer may be sent: $method", false)
+                    HostCallReply.Refused(code = -32601)
+                }
+            }
+        }
+        val work = HermesDelegatedWork(caller::call, backgroundScope)
+        work.connect(context())
+        val action = work.prepareSteer(work.state.value.workers.first())!!
+        work.connect(context())
+
+        val sent = work.steer(action, "Wrong attach")
+
+        assertFalse(sent)
+        assertEquals(0, caller.calls.count { it.method == HermesMethod.SubagentSteer })
+        assertNull(work.state.value.steeringWorker)
+        assertNull(work.state.value.errorMessage)
     }
 
     @Test

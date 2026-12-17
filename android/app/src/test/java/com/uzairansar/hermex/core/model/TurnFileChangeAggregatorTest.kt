@@ -106,6 +106,34 @@ class TurnFileChangeAggregatorTest {
     }
 
     @Test
+    fun prefersResolvedPathAndSkipsPathsTheRepositoryCannotAnchor() {
+        val summary = TurnFileChangeAggregator.summarize(
+            toolCalls = listOf(
+                ToolCall(name = "write_file", args = mapOf("path" to JsonPrimitive("App.swift"))),
+                ToolCall(
+                    name = "patch",
+                    preview = """{"success": true, "resolved_path": "/repo/Sources/Model.swift"}""",
+                    args = mapOf("path" to JsonPrimitive("Model.swift")),
+                ),
+            ),
+            statusFiles = listOf(
+                GitFileChange(path = "App.swift", status = "modified", additions = 9, deletions = 9),
+                GitFileChange(path = "Sources/Model.swift", status = "modified", additions = 2, deletions = 0),
+            ),
+            rowPath = { path ->
+                when {
+                    path.startsWith("/repo/") -> path.removePrefix("/repo/")
+                    else -> null
+                }
+            },
+        )
+
+        assertEquals(listOf("Sources/Model.swift"), summary.changes.map { it.path })
+        assertEquals(listOf("Sources/Model.swift"), summary.diffFiles.map { it.path })
+        assertEquals(2, summary.totalAdditions)
+    }
+
+    @Test
     fun latestTurnToolCallsUsesAssistantGroupsAfterLastUserMessage() {
         val messages = listOf(
             ChatMessage(role = "user", content = "first"),

@@ -2832,6 +2832,7 @@ data class GitBranchRef(
     val upstream: String? = null,
     val ahead: Int? = null,
     val behind: Int? = null,
+    val isDefault: Boolean? = null,
 )
 
 @Serializable
@@ -2910,9 +2911,10 @@ data class GitCommitMessageResponse(
     val error: String? = null,
 )
 
-/** `GET /api/git/review/ship-info?path=` answer (#1391): the branch's PR as `gh` names it. */
+/** `GET /api/git/review/ship-info?path=` answer (#1391/#1873): gh readiness and the branch PR. */
 @Serializable
 data class GitShipInfoResponse(
+    val ghReady: Boolean? = null,
     val pr: GitPullRequestDto? = null,
 )
 
@@ -2921,6 +2923,13 @@ data class GitPullRequestDto(
     val number: Int? = null,
     val url: String? = null,
     val state: String? = null,
+)
+
+/** `POST /api/git/review/create-pr` answer (#1873): the new PR's URL, or an error field. */
+@Serializable
+data class GitCreatePullRequestResponse(
+    val url: String? = null,
+    val error: String? = null,
 )
 
 /**

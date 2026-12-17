@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.core.model
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -36,14 +37,27 @@ data class TurnFileChangeSummary(
 }
 
 object TurnFileChangeAggregator {
-    fun summarize(toolCalls: List<ToolCall>, statusFiles: List<GitFileChange>): TurnFileChangeSummary {
+    /**
+     * The turn's changed files, mirroring iOS `TurnFileChangeAggregator.summarize` (#1868):
+     * a single-path call prefers the host's `resolved_path` from its result, and [rowPath]
+     * may refuse a path that cannot be anchored inside the repository (null skips it).
+     */
+    fun summarize(
+        toolCalls: List<ToolCall>,
+        statusFiles: List<GitFileChange>,
+        rowPath: (String) -> String? = { it },
+    ): TurnFileChangeSummary {
         if (toolCalls.isEmpty()) return TurnFileChangeSummary()
 
         val orderedPaths = mutableListOf<String>()
         val actionByPath = linkedMapOf<String, TurnFileAction>()
         toolCalls.forEach { tool ->
-            candidates(tool).forEach { candidate ->
-                val path = normalize(candidate.path) ?: return@forEach
+            val found = candidates(tool)
+            val resolved = if (found.size == 1) resolvedPath(tool) else null
+            found.forEach { candidate ->
+                val trimmed = trimRawPath(resolved ?: candidate.path) ?: return@forEach
+                val anchored = rowPath(trimmed) ?: return@forEach
+                val path = normalize(anchored) ?: return@forEach
                 val existing = actionByPath[path]
                 if (existing == null) {
                     orderedPaths += path
@@ -88,15 +102,29 @@ object TurnFileChangeAggregator {
         messages.indexOfLast { it.role == "assistant" }.takeIf { it >= 0 }
 
     fun normalize(raw: String): String? {
-        var path = raw.trim()
-            .trim('`', '"', '\'', '<', '>', '(', ')', '[', ']', '{', '}')
-            .trim()
-        if (path.isBlank() || path.length > 240 || "://" in path) return null
+        var path = trimRawPath(raw) ?: return null
+        if (path.length > 240) return null
         if (path.startsWith("~/")) path = path.drop(2)
         while (path.startsWith("./")) path = path.drop(2)
         path = path.trim()
         if (path.isBlank() || isIgnored(path)) return null
         return path
+    }
+
+    private fun trimRawPath(raw: String): String? {
+        val path = raw.trim()
+            .trim('`', '"', '\'', '<', '>', '(', ')', '[', ']', '{', '}')
+            .trim()
+        if (path.isEmpty() || "://" in path) return null
+        return path
+    }
+
+    private fun resolvedPath(tool: ToolCall): String? {
+        val preview = tool.preview ?: return null
+        val result = runCatching {
+            Json.parseToJsonElement(preview) as? JsonObject
+        }.getOrNull() ?: return null
+        return result["resolved_path"].stringOrNull()
     }
 
     private fun candidates(tool: ToolCall): List<PathCandidate> {

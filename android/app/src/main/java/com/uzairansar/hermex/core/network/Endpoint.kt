@@ -253,6 +253,11 @@ sealed class Endpoint(
         "/api/git/review/ship-info",
         listOf("path" to repository),
     )
+    /**
+     * Creates a GitHub pull request from the checked-out branch (#1873, iOS
+     * `HermesREST.gitCreatePullRequest`): `POST /api/git/review/create-pr` with `{path}`.
+     */
+    data object GitCreatePullRequest : Endpoint("/api/git/review/create-pr")
     data object Models : Endpoint("/api/models")
     data object ModelsLive : Endpoint("/api/models/live")
     data object Commands : Endpoint("/api/commands")

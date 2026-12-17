@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.git
 import com.uzairansar.hermex.MainDispatcherRule
 import com.uzairansar.hermex.core.model.GitPullRequestDto
 import com.uzairansar.hermex.core.model.GitPullRequestState
+import com.uzairansar.hermex.core.model.gitOpenPullRequest
 import com.uzairansar.hermex.core.model.gitPullRequest
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.data.repository.GitRepository
@@ -79,6 +80,17 @@ class GitPullRequestMapperTest {
         // http is accepted too, and schemes are case-insensitive (iOS lowercases).
         assertEquals(1, gitPullRequest(GitPullRequestDto(number = 1, url = "http://github.com/a"))?.number)
         assertEquals(1, gitPullRequest(GitPullRequestDto(number = 1, url = "HTTPS://github.com/a"))?.number)
+    }
+
+    @Test
+    fun createdUrlMapsToAnOpenPullRequestWithItsTrailingNumber() {
+        val pr = gitOpenPullRequest("https://github.com/o/r/pull/12")
+        assertEquals(12, pr?.number)
+        assertEquals("https://github.com/o/r/pull/12", pr?.url)
+        assertEquals(GitPullRequestState.OPEN, pr?.state)
+        assertNull(gitOpenPullRequest("https://github.com/o/r/pull/not-a-number"))
+        assertNull(gitOpenPullRequest("ftp://github.com/o/r/pull/12"))
+        assertNull(gitOpenPullRequest(null))
     }
 }
 

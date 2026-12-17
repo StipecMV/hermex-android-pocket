@@ -39,6 +39,8 @@ enum class ChatGitPhase(val title: String) {
 data class ChatGitUiState(
     val hasRepository: Boolean = false,
     val branch: String? = null,
+    /** The repository root `git-info` reports; anchors a turn recap's tool paths (#1868). */
+    val repositoryRoot: String? = null,
     val files: List<GitFileChange> = emptyList(),
     val changedCount: Int = 0,
     val totalAdditions: Int = 0,
@@ -90,10 +92,12 @@ class ChatGitViewModel(
                         // `GitWorkspaceViewModel.loadStatus` -> `ReviewProgressStore.prune`).
                         reviewProgressStore?.prune(status, reviewScope)
                     }
+                    val repositoryRoot = runSuspendCatching { repository.repositoryRoot(sessionId) }.getOrNull()
                     _state.update {
                         it.copy(
                             hasRepository = hasRepository,
                             branch = status.branch,
+                            repositoryRoot = repositoryRoot ?: it.repositoryRoot,
                             files = files,
                             changedCount = status.changedCount ?: files.size,
                             totalAdditions = status.totalAdditions ?: files.sumOf { file -> file.additions ?: 0 },
