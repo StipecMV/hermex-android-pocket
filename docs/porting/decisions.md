@@ -2568,3 +2568,17 @@ Android paths.
 `GitBranchReviewPolicyTest`, `GitViewModelPullRequestTest`, `ReasoningSummaryFormatterTest`, `ToolCallGroupSummaryTest`,
 `BotGroupRoomTest`, `HermesCallsTest`. Full suite 2854 / 0 failures; lint + androidTest compile + parity/parity_test/
 catalog (3 580 keys / 18 locales)/literals/UI copy/keys green.
+
+### F10: settings/usage-reports group — Hermes update Cancel/Force, no-provider warning, Webapp/dashboard usage reports, weekly send, New Chat taps (issue #505)
+
+Ports upstream v2.5.0 #1910, #1893, #1725, #1895, #1894. Hermes update shows the work it waits for, Cancel Update /
+Force Update (`HermesUpdateClient`, machine states Waiting/Cancelling/Cancelled, follow-until-settled loop, waiting
+card/notice/work sheet); `setup.status` RPC + `HermesHostSetup` drive the no-provider warning banner and Add API Key
+sheet on the list Profile; `HermesGatewayKind` recorded at sign-in feeds the usage report format 2 `gateway` field
+(Webapp vs dashboard) with preview row/footer and re-ask list; weekly rollover preserves any earlier week and sends
+it under its own week; widget New Chat/Voice links carry `source=control` and count as `HomeWidget`.
+
+**Test.** `HermesUpdateWaitTest`, `HermesUpdateWaitClientTest`, `HermesSocketHostSetupTest`, `UsageReportsTest`,
+`AuthRepositoryTest`, `BrowserAndOpenDashboardSignInTest`, `SessionListUiStateTest`, `ShortcutDestinationTest`.
+Full suite 2869 / 0 failures; core transport 198 / 0; lint + androidTest compile + parity/parity_test/catalog
+(3 580 keys / 18 locales)/literals/UI copy/keys green.
