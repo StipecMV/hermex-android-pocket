@@ -2491,3 +2491,21 @@ catalog on Android.
 **Test.** 24 new tests (`HermesHostNoticesTest`, `ChatCompactionPolicyTest`, `ChatPendingStateStoreTest`,
 `TranscriptActivityTest`, `ChatBehaviourWiringTest` + assertions). Full suite 2767 / 0 failures; lint + androidTest
 compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F10: Stop holds queued prompts + Resume, Prompt Cache Timer, dictation and Listen fixes (issue #500)
+
+Ports upstream v2.5.0 #1909, #1919, #1812, #1799, #1820. #1909: `queue_held` from attach snapshot/`session.info`; Stop
+sends `session.interrupt {hold_queue, fence}` (`HermesCalls.sessionInterrupt`), conditional dialog copy
+(`stopDiscardsQueuedPrompts`), paused-queue row + Resume → `prompt.resume_queue`, held queue treated as queued
+follow-up on send. #1919: `sessionChat.showsPromptCacheTimer` + Settings toggle, `prompt_cache_warm_until`/
+`cache_warm_until` parse, `PromptCacheClock`, model-pill badge + Prompt Cache row. #1812: `ComposerVoiceDraftUpdateSession`
+(first transcript lands after a draft change / into an empty draft; later edits end dictation). #1799: `returnSends`
+drives IME Send action. #1820: `ServerTTSPolicy` 4 000-char limit + on-device TTS chunking; final utterance ends
+playback. Deltas (row 75): dictation inserts at the draft end; numeric duration units, no new catalog keys; new
+flame/snowflake drawables; one stale key-baseline entry pruned. Rebase kept #498 hidden admissions in Stop and #499
+Fast in the `session.info` handler.
+
+**Test.** `PromptCachePolicyTest`, `ComposerVoiceDraftSessionTest`, `QueueHoldAndPromptCacheFlowTest`,
+`StopConfirmationTest`, `ComposerReturnKeyPolicyTest`, `ListenPlaybackPolicyTest`, `ComposerPreferencesTest`,
+`HermesCallsTest`. Full suite 2783 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/
+UI copy/keys green.
