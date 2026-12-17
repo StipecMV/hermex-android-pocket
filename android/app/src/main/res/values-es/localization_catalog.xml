@@ -3866,6 +3866,8 @@
     <string name="l10n_bfa710ae1583142c" formatted="false">"Solicitudes pendientes: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"Elige el host Hermes que debe recibir los chats de %@."</string>
     <string name="l10n_1116570f37c7a356" formatted="false">"Respuestas de tus bots de Hermes."</string>
+    <string name="l10n_cfc6b8268c4ecc29" formatted="false">"Requerir biometría"</string>
+    <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Requerir bloqueo de pantalla"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Restablecer datos seguros"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Respuesta"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Restaurar"</string>

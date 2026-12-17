@@ -299,6 +299,8 @@ fun ChatRoute(
     reviewProgressStore: ReviewProgressStore? = null,
     consumeSharedDraft: Boolean = false,
     autoStartVoice: Boolean = false,
+    /** True while the app lock covers the app, so dictation never starts or runs behind it. */
+    appLocked: Boolean = false,
     /**
      * The push session for the chat's server, from `AppContainer`. Null (the default) keeps
      * this route without push: the gate then reads an inert `Unavailable` session, so no
@@ -490,6 +492,9 @@ fun ChatRoute(
     }
     val hapticView = LocalView.current
     val hapticsEnabled = LocalHermexHapticsEnabled.current
+    val streamingPulseEnabled by remember(localSettingsRepository) {
+        localSettingsRepository?.streamingPulseEnabled ?: flowOf(false)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val latestResponseCompletionNotificationsEnabled by rememberUpdatedState(responseCompletionNotificationsEnabled)
     val latestShowResponseExcerpts by rememberUpdatedState(chatDisplaySettings.showsStatusNotificationResponseExcerpts)
     val recorder = remember(context) { VoiceNoteRecorder(context) }
@@ -702,7 +707,9 @@ fun ChatRoute(
         }
     }
     val requestVoiceDictation: () -> Unit = {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (appLocked) {
+            Unit
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             beginVoiceDictation()
         } else {
             pendingVoicePermissionAction = VoicePermissionAction.Dictation
@@ -1102,11 +1109,24 @@ fun ChatRoute(
             ?.let(viewModel::appendReviewCommentMarkdown)
     }
 
-    LaunchedEffect(autoStartVoice, autoVoiceConsumed) {
-        if (autoStartVoice && !autoVoiceConsumed) {
+    LaunchedEffect(autoStartVoice, autoVoiceConsumed, appLocked) {
+        if (autoStartVoice && !autoVoiceConsumed && !appLocked) {
             autoVoiceConsumed = true
             requestVoiceDictation()
         }
+    }
+
+    // The app lock's cover sits over an active chat, so dictation must not keep recording behind
+    // it (iOS `ChatComposerView` `.task(id: AppLock.shared.isLocked)` suspends voice input).
+    LaunchedEffect(appLocked) {
+        if (!appLocked) return@LaunchedEffect
+        if (isVoiceDictating) dictationController.cancel { isVoiceDictating = it }
+        if (dictationRecorder.isRecording) dictationRecorder.stop(delete = true)
+        dictationJob?.cancel()
+        dictationJob = null
+        isVoiceDictating = false
+        isVoiceDictationTranscribing = false
+        pendingVoicePermissionAction = null
     }
 
     LaunchedEffect(botTurnNotifications, viewModel) {
@@ -1212,6 +1232,26 @@ fun ChatRoute(
                 }
                 previousIsStreaming = isStreaming
                 previousCompletionTrigger = completionTrigger
+            }
+    }
+
+    LaunchedEffect(viewModel, hapticsEnabled, streamingPulseEnabled) {
+        var previousTrigger = viewModel.state.value.streamingPulseTrigger
+        viewModel.state
+            .map { it.streamingPulseTrigger }
+            .distinctUntilChanged()
+            .collect { trigger ->
+                if (
+                    StreamingPulsePolicy.shouldPulse(
+                        previousTrigger = previousTrigger,
+                        currentTrigger = trigger,
+                        hapticsEnabled = hapticsEnabled,
+                        streamingPulseEnabled = streamingPulseEnabled,
+                    )
+                ) {
+                    hapticView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                previousTrigger = trigger
             }
     }
 

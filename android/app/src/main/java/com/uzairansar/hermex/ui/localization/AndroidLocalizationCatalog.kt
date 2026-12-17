@@ -3448,6 +3448,8 @@ internal object AndroidLocalizationCatalog {
         "Pending prompts: %lld" to R.string.l10n_bfa710ae1583142c,
         "Pick the Hermes host that should take %@’s chats." to R.string.l10n_a3af28ff1f80b9f4,
         "Replies from your Hermes bots." to R.string.l10n_1116570f37c7a356,
+        "Require Biometrics" to R.string.l10n_cfc6b8268c4ecc29,
+        "Require Screen Lock" to R.string.l10n_c0c0d48b07c2ce14,
         "Reset secure data" to R.string.l10n_fdc37d196084ba7a,
         "Response" to R.string.l10n_6e617e4fc9da3de9,
         "Restore" to R.string.l10n_3cbe6d6b9a8d1596,

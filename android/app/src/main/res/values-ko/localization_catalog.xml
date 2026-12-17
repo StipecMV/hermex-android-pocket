@@ -3866,6 +3866,8 @@
     <string name="l10n_bfa710ae1583142c" formatted="false">"대기 중인 요청: %lld"</string>
     <string name="l10n_a3af28ff1f80b9f4" formatted="false">"%@의 채팅을 받을 Hermes 호스트를 선택하세요."</string>
     <string name="l10n_1116570f37c7a356" formatted="false">"Hermes 봇의 답장입니다."</string>
+    <string name="l10n_cfc6b8268c4ecc29" formatted="false">"생체 인증 필요"</string>
+    <string name="l10n_c0c0d48b07c2ce14" formatted="false">"화면 잠금 필요"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"?? ??? ???"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"응답"</string>
     <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"복원"</string>

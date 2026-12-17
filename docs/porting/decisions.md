@@ -2380,3 +2380,43 @@ verification without registering). Deltas (row 68): `HttpUrl` canonicalization d
 **Test.** `BotConnectionAddressTest`, `BotConnectionStoreTest`, `SavedHermesSignInsTest`, `BotConnectionSetupTest`,
 `OnboardingViewModelSavedSignInTest` (17 new). Full suite 2700 / 0 failures; lint + androidTest compile +
 parity/parity_test/catalog/literals/UI copy/keys green.
+
+### ADR: androidx.biometric for App Lock (issue #370)
+
+**Status.** Accepted — approved by the maintainer 2026-12-16 (androidx.biometric is a new third-party dependency and
+needed approval per AGENTS.android.md).
+
+**Context.** iOS `SettingsAppPages.swift:143-206` (v2.2.0) gates the app behind Face ID/Touch ID (App Lock) and runs a
+haptic streaming pulse; Android had neither. Android's platform answer to `LocalAuthentication` is `BiometricPrompt`.
+
+**Decision.** Add `androidx.biometric:biometric:1.1.0` (AndroidX, same vendor as the rest of the app):
+`BiometricPrompt` with `BIOMETRIC_STRONG or DEVICE_CREDENTIAL` on API 30+ and `setDeviceCredentialAllowed(true)` below,
+hosted by `MainActivity` (extended to `FragmentActivity`), isolated behind `AndroidAppLockAuthenticator` so the pure
+`AppLock` state machine stays JVM-testable.
+
+**Alternatives considered.** (1) `KeyguardManager.createConfirmDeviceCredentialIntent` — no biometric-specific prompt,
+no error classes; (2) raw `BiometricPrompt` platform API — API 28+ only with no compat shim for 26/27; (3) no
+biometric at all — diverges from iOS and leaves the lock to a plain confirm dialog.
+
+**Consequences.** One small AndroidX dependency; `MainActivity` becomes a `FragmentActivity`; the lock cover is a
+Compose overlay above the `NavHost`; the Settings copy uses Android's "Require Biometrics" / "Require Screen Lock"
+idiom (two supplemental catalog keys); the streaming pulse and the voice-dictation hold ship with the slice.
+
+### F8: App Lock (biometric) and streaming pulse (issue #370)
+
+iOS `SettingsAppPages.swift:143-206` (v2.2.0): App Lock is a settings toggle requiring biometric authentication to open
+the app, a lock screen cover when it returns from the background, a haptic streaming pulse while a reply streams
+(`appHaptics.streamingPulse.isEnabled`) and voice dictation held behind App Lock (`ChatComposerView`). The port adds
+`androidx.biometric:biometric:1.1.0` (ADR above), `data/security/AppLock.kt`,
+`data/security/AndroidAppLockAuthenticator.kt`, `ui/AppLockScreen.kt`, `ui/chat/StreamingPulsePolicy.kt` with
+`ChatViewModel`/`ChatRoute` wiring, the flags under the iOS keys (`appLockEnabled`,
+`appHaptics.streamingPulse.isEnabled`) in `LocalSettingsRepository`, the Settings rows in
+`SettingsRoute`/`SettingsViewModel`, lifecycle wiring in `HermexApplication`/`MainActivity`/`AppVisibilityTracker` and
+the `HermexApp` overlay, the `PushPresence` lock hook, and `UsageReports` reporting the real `app_lock` flag; two
+Android-idiom strings ("Require Biometrics"/"Require Screen Lock") added to the catalog (3 479 keys / 18 locales).
+Deltas are in `android-notes.md` row 69 (BiometricPrompt compat split at API 30, Android settings labels, async
+DataStore gate on `appLockState.isLoaded`, Compose overlay lock cover, `AppVisibilityTracker` lifecycle, 320 ms pulse
+throttle with per-connection re-arm and `CLOCK_TICK` haptic).
+
+**Test.** `AppLockTest` (11), `StreamingPulsePolicyTest` (2), `LocalSettingsKeysTest` (1) = 14 new. Full suite 2714 / 0
+failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green; `ci/preflight.py` 9/9.

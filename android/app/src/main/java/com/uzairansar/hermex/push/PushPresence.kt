@@ -8,8 +8,8 @@ package com.uzairansar.hermex.push
  * [suppressesBanner] when a payload arrives, so a reply to the conversation the user is
  * already reading does not also draw a banner. The class is Android-free: [locked] is the one
  * Android fact it needs — the app lock hiding the screen so its chat's banners still show
- * (iOS `AppLock.shared.isLocked`, #885); Android has no app lock yet (#370), so the default
- * never locks.
+ * (iOS `AppLock.shared.isLocked`, #885). Production binds it to the container's lock with
+ * [bindLock]; the default never locks.
  */
 class PushPresence(
     private val locked: () -> Boolean = { false },
@@ -30,10 +30,16 @@ class PushPresence(
     )
 
     private var entry: Pair<Any, Viewer>? = null
+    private var lockProvider: (() -> Boolean)? = null
+
+    /** Production binds the app-wide lock after the container exists (HermexApplication). */
+    fun bindLock(provider: () -> Boolean) {
+        lockProvider = provider
+    }
 
     /** None while the app lock hides the screen, so its chat's banners still show. */
     val viewer: Viewer?
-        get() = if (locked()) null else entry?.second
+        get() = if ((lockProvider ?: locked)()) null else entry?.second
 
     /** Records [viewer] as the conversation on screen, owned by [owner]. */
     fun enter(viewer: Viewer, owner: Any) {

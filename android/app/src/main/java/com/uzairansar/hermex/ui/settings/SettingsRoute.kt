@@ -95,6 +95,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.uzairansar.hermex.R
@@ -123,6 +124,9 @@ import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.data.secure.ServerAccount
+import com.uzairansar.hermex.data.security.AppLock
+import com.uzairansar.hermex.data.security.AppLockMethod
+import com.uzairansar.hermex.data.security.AppLockState
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
 import com.uzairansar.hermex.ui.shared.ProfilePickerSelection
@@ -192,6 +196,8 @@ fun SettingsRoute(
      * Returns false when the text could not be saved, so About can show the failure alert.
      */
     onTroubleshootWithHermes: (String) -> Boolean = { false },
+    /** The app-wide lock the Privacy toggle drives; the production caller passes `container.appLock`. */
+    appLock: AppLock? = null,
 ) {
     val activeServerKey = (authState as? AuthState.LoggedIn)?.server?.toString() ?: "disconnected"
     val viewModel: SettingsViewModel = viewModel(
@@ -199,7 +205,13 @@ fun SettingsRoute(
         factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
-                return SettingsViewModel(authRepository, localSettingsRepository, cacheMaintenanceRepository, panelsRepository) as T
+                return SettingsViewModel(
+                    authRepository,
+                    localSettingsRepository,
+                    cacheMaintenanceRepository,
+                    panelsRepository,
+                    appLock = appLock,
+                ) as T
             }
 
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -210,11 +222,15 @@ fun SettingsRoute(
                     cacheMaintenanceRepository,
                     panelsRepository,
                     extras.createSavedStateHandle(),
+                    appLock = appLock,
                 ) as T
             }
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val appLockStateFlow = remember(appLock) { appLock?.state ?: MutableStateFlow(AppLockState()) }
+    val appLockState by appLockStateFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(appLock) { appLock?.refreshCapability() }
     var handledStartWithAddServer by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(startWithAddServer) {
         if (startWithAddServer && !handledStartWithAddServer) {
@@ -302,7 +318,7 @@ fun SettingsRoute(
         }
     }
 
-    DisposableEffect(lifecycleOwner, context, viewModel, appIconManager, pushController) {
+    DisposableEffect(lifecycleOwner, context, viewModel, appIconManager, pushController, appLock) {
         fun refreshNotificationPermission() {
             viewModel.refreshResponseCompletionNotificationPermission(
                 canPostNotifications = canPostAndroidNotifications(context),
@@ -310,6 +326,8 @@ fun SettingsRoute(
             // The screen appearing or returning to the foreground is also when a journaled
             // preference write is retried (iOS `HermexPushProvisioner.reload()`).
             pushController.onResume()
+            // The screen lock or biometrics may have changed in Android Settings.
+            appLock?.refreshCapability()
         }
 
         fun refreshAppIcon() {
@@ -428,6 +446,16 @@ fun SettingsRoute(
                         value = state.hapticsEnabled,
                         onValueChange = viewModel::setHapticsEnabled,
                     )
+                    if (state.hapticsEnabled) {
+                        SettingsDivider()
+                        SettingsToggleRow(
+                            label = localizedString("Pulse While Streaming"),
+                            iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_waveform,
+                            value = state.streamingPulseEnabled,
+                            onValueChange = viewModel::setStreamingPulseEnabled,
+                        )
+                        SettingsFootnote(localizedString("A light tick as each reply streams in."))
+                    }
                     SettingsDivider()
                     SettingsToggleRow(
                         label = localizedString("Response Complete Alerts"),
@@ -495,6 +523,30 @@ fun SettingsRoute(
                         },
                     )
                     SettingsFootnote("On-device only keeps composer dictation audio off your Hermes server.")
+                }
+            }
+            if (appLock != null) {
+                item {
+                    SettingsSection(title = "Privacy") {
+                        SettingsToggleRow(
+                            label = localizedString(appLockTitleKey(appLockState.capability.method)),
+                            iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_lock,
+                            value = appLockState.isEnabled,
+                            // Without a screen lock it can still be turned off: nothing could
+                            // unlock it anyway (iOS `AppLockSection`).
+                            enabled = !appLockState.isAuthenticating &&
+                                (appLockState.capability.hasPasscode || appLockState.isEnabled),
+                            onValueChange = viewModel::setAppLockEnabled,
+                            switchTestTag = "settings_app_lock_toggle",
+                        )
+                        SettingsFootnote(
+                            if (appLockState.capability.hasPasscode) {
+                                localizedString("Notifications, Live Activities and sharing still show content.")
+                            } else {
+                                localizedString("Set a screen lock in Android Settings to use this.")
+                            },
+                        )
+                    }
                 }
             }
             item {
@@ -3147,8 +3199,14 @@ private fun openAndroidAppSettings(context: Context) {
     runCatching { context.startActivity(intent) }
 }
 
-/** The 12th LazyColumn item when signed in: Identity through Active Server come first. */
-private const val NOTIFICATIONS_SECTION_INDEX = 11
+/** What the Settings toggle calls the lock for the device's available method (iOS `AppLockSection`). */
+private fun appLockTitleKey(method: AppLockMethod): String = when (method) {
+    AppLockMethod.Biometric -> "Require Biometrics"
+    AppLockMethod.Passcode -> "Require Screen Lock"
+}
+
+/** The 13th LazyColumn item when signed in: Identity through Active Server come first. */
+private const val NOTIFICATIONS_SECTION_INDEX = 12
 
 private const val MOVE_TO_HERMES_SECTION = "Move to Hermes"
 

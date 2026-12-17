@@ -19,6 +19,10 @@ import com.uzairansar.hermex.data.diagnostics.AndroidDiagnosticsLog
 import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
 import com.uzairansar.hermex.data.move.ProductionMoveToHermesEnvironment
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
+import com.uzairansar.hermex.data.security.AndroidAppLockAuthenticator
+import com.uzairansar.hermex.data.security.AppLock
+import androidx.fragment.app.FragmentActivity
+import com.uzairansar.hermex.push.PushPresence
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotModelRepository
@@ -79,6 +83,7 @@ import com.uzairansar.hermex.ui.settings.currentAndroidAppInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -102,7 +107,16 @@ class HermexApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.usageReports.ensureInstallDate()
-        AppVisibilityTracker.register(this) { container.onAppBecameActive() }
+        AppVisibilityTracker.register(
+            application = this,
+            onForeground = {
+                container.onAppBecameActive()
+                container.appLock.sceneDidBecomeActive()
+            },
+            onInactive = { container.appLock.sceneWillResignActive() },
+            onBackground = { container.appLock.sceneDidEnterBackground() },
+        )
+        PushPresence.shared.bindLock { this.container.appLock.isLocked }
         installDiagnosticsLog()
         reportPushToken()
         pushScope.launch { container.localSettingsRepository.migrateLegacyThinkingAndToolCards() }
@@ -169,6 +183,33 @@ class AppContainer(private val application: Application) {
     val registry = ServerRegistry(secretStore)
     val secureStorageFailure: Throwable? = secretStoreResult.exceptionOrNull() ?: registry.loadFailure
     val localSettingsRepository = LocalSettingsRepository(application)
+    /** The app-wide lock (iOS `AppLock.shared`, #885); its persisted flag loads asynchronously. */
+    val appLockAuthenticator = AndroidAppLockAuthenticator(application)
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val appLock = AppLock(
+        authenticator = appLockAuthenticator,
+        scope = mainScope,
+        persistEnabled = { enabled ->
+            applicationScope.launch { localSettingsRepository.setAppLockEnabled(enabled) }
+        },
+    )
+
+    init {
+        mainScope.launch {
+            val enabled = runCatching { localSettingsRepository.appLockEnabled.first() }.getOrDefault(false)
+            appLock.loadEnabled(enabled)
+        }
+    }
+
+    /** The foreground activity that hosts `BiometricPrompt`; MainActivity sets and clears it. */
+    fun attachAppLockHost(activity: FragmentActivity) {
+        appLockAuthenticator.host = activity
+    }
+
+    fun detachAppLockHost(activity: FragmentActivity) {
+        if (appLockAuthenticator.host === activity) appLockAuthenticator.host = null
+    }
+
     private val usageReportSender by lazy { UsageReportSender() }
     /**
      * Device-wide usage reports (#373, iOS `UsageReports.shared`): one consent, one week's
@@ -182,7 +223,7 @@ class AppContainer(private val application: Application) {
                 val paired = pushStore?.all()?.keys.orEmpty()
                 UsageReport.Settings(
                     pushEnabled = servers.any { server -> server.id in paired || server.urlString in paired },
-                    appLock = false,
+                    appLock = appLock.isEnabled,
                 )
             },
             device = { AndroidUsageDevice.current(application) },

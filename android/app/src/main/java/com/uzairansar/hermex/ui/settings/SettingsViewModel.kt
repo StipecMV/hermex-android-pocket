@@ -46,6 +46,7 @@ import com.uzairansar.hermex.data.preferences.ThinkingAndToolCards
 import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.data.repository.PanelsRepository
+import com.uzairansar.hermex.data.security.AppLock
 import com.uzairansar.hermex.data.settings.HermesProfileServing
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.data.secure.ServerRegistrySnapshot
@@ -79,6 +80,8 @@ data class SettingsUiState(
     val themeMode: AppThemeMode = AppThemeMode.System,
     val tintPrimaryActionsWithThemeColor: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    /** Opt-in streaming pulse (iOS `AppHaptics.streamingPulseIsEnabledKey`), off by default. */
+    val streamingPulseEnabled: Boolean = false,
     val sessionIdentitySettings: SessionIdentitySettings = SessionIdentitySettings(),
     val headerLogoColorHex: String = "#FFD700",
     val streamingSendBehavior: StreamingSendBehavior = StreamingSendBehavior.Steer,
@@ -229,6 +232,8 @@ class SettingsViewModel(
     private val cacheMaintenanceRepository: CacheMaintenanceRepository?,
     private val panelsRepository: PanelsRepository?,
     private val savedStateHandle: SavedStateHandle? = null,
+    /** The app-wide lock the Privacy toggle drives; null in tests renders no lock toggle. */
+    private val appLock: AppLock? = null,
 ) : ViewModel() {
     private val initialServerSnapshot = authRepository.servers.value
     private val initialActiveAccount = initialServerSnapshot.servers.firstOrNull {
@@ -313,6 +318,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             localSettingsRepository.hapticsEnabled.collectLatest { enabled ->
                 _state.update { it.copy(hapticsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            localSettingsRepository.streamingPulseEnabled.collectLatest { enabled ->
+                _state.update { it.copy(streamingPulseEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -406,6 +416,22 @@ class SettingsViewModel(
             runSuspendCatching { localSettingsRepository.setHapticsEnabled(enabled) }
                 .onSuccess { _state.update { it.copy(hapticsEnabled = enabled, notice = "Interaction updated.", error = null) } }
                 .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update haptic feedback.") } }
+        }
+    }
+
+    fun setStreamingPulseEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            runSuspendCatching { localSettingsRepository.setStreamingPulseEnabled(enabled) }
+                .onSuccess { _state.update { it.copy(streamingPulseEnabled = enabled, notice = "Interaction updated.", error = null) } }
+                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update haptic feedback.") } }
+        }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        val lock = appLock ?: return
+        viewModelScope.launch {
+            runSuspendCatching { lock.setEnabled(enabled) }
+                .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not update the app lock.") } }
         }
     }
 
