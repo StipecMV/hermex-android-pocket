@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.workspace
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +14,18 @@ class WorkspaceFilePreviewPolicyTest {
         assertTrue(WorkspaceFilePreviewPolicy.isMarkdown("notes.mdown"))
         assertTrue(WorkspaceFilePreviewPolicy.isMarkdown("draft.mkd"))
         assertFalse(WorkspaceFilePreviewPolicy.isMarkdown("notes.txt"))
+    }
+
+    @Test
+    fun htmlFilesRenderAsAPageUnlessTruncatedOrOverTheLimit() {
+        assertTrue(WorkspaceFilePreviewPolicy.isHTML("report.html"))
+        assertTrue(WorkspaceFilePreviewPolicy.isHTML("/repo/Report.HTM"))
+        assertFalse(WorkspaceFilePreviewPolicy.isHTML("README.md"))
+        assertFalse(WorkspaceFilePreviewPolicy.isHTML("report.txt"))
+
+        assertEquals("<h1>Hi</h1>", WorkspaceFilePreviewPolicy.htmlPreviewPage("<h1>Hi</h1>", isTruncated = false))
+        assertNull(WorkspaceFilePreviewPolicy.htmlPreviewPage("<h1>Hi</h1>", isTruncated = true))
+        assertNull(WorkspaceFilePreviewPolicy.htmlPreviewPage(null, isTruncated = false))
     }
 
     @Test

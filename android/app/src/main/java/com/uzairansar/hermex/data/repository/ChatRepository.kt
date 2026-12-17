@@ -525,8 +525,12 @@ class ChatRepository(
         hostSession?.fileAttach(params) ?: FileAttachReply.Unavailable
 
     suspend fun transcribe(file: File): TranscribeResponse = client.transcribe(file)
-    suspend fun transcriptMediaData(sessionId: String, reference: TranscriptMediaReference): ByteArray =
-        client.transcriptMediaData(reference, sessionId)
+    suspend fun transcriptMediaData(
+        sessionId: String,
+        reference: TranscriptMediaReference,
+        allowsEmpty: Boolean = false,
+        maxBytes: Long = 20L * 1024L * 1024L,
+    ): ByteArray = client.transcriptMediaData(reference, sessionId, allowsEmpty, maxBytes)
 
     /** A Hermes reply's HTML report for its inline render (#1623), bounded at [maxBytes]. */
     suspend fun transcriptHTMLReportData(

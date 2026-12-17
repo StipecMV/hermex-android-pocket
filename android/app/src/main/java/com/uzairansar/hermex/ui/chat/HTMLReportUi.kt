@@ -673,8 +673,104 @@ internal fun TranscriptHTMLReportSheet(
     }
 }
 
+/** A report page in the report sheet's sandbox: it scrolls, follows the app's theme, and routes its links. */
 @Composable
-private fun rememberHTMLReportTheme(): HTMLReportTheme {
+internal fun HTMLReportSheetPage(
+    html: String?,
+    modifier: Modifier = Modifier,
+    onOpenUrl: ((String) -> Unit)? = null,
+) {
+    val theme = rememberHTMLReportTheme()
+    val uriHandler = LocalUriHandler.current
+    var didFail by remember(html) { mutableStateOf(false) }
+    val openUrl: (String) -> Unit = { url ->
+        if (onOpenUrl != null) onOpenUrl(url) else runCatching { uriHandler.openUri(url) }
+    }
+    if (html == null || didFail) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                localizedString("Couldn't Display This Report"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    } else {
+        HTMLReportWebView(
+            html = html,
+            theme = theme,
+            scrolls = true,
+            onFailure = { didFail = true },
+            onOpenUrl = openUrl,
+            modifier = modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** The report sheet's frame for a drawable code fence (iOS `DrawableFenceViewButton` sheet). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DrawableFenceSheet(
+    fence: DrawableFence,
+    source: String,
+    onDismiss: () -> Unit,
+) {
+    val page = remember(fence, source) { fence.page(source) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val title = when (fence) {
+        DrawableFence.Html -> localizedString("HTML")
+    }
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        shape = shape,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.94f)
+                .navigationBarsPadding(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 10.dp, end = 8.dp, bottom = 8.dp),
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 56.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
+                    Text(localizedString("Done"))
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                HTMLReportSheetPage(html = page, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberHTMLReportTheme(): HTMLReportTheme {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.5f
     val fontScale = LocalDensity.current.fontScale

@@ -118,6 +118,85 @@ class TranscriptMediaParserTest {
     }
 
     @Test
+    fun keepsSpacesInsideLocalPathUpToItsExtension() {
+        val segments = TranscriptMediaParser.segments(
+            "See MEDIA:/tmp/Delivery Notes.pdf for later, MEDIA:/tmp/a.png then " +
+                "MEDIA:/tmp/build see `example.txt`\nMEDIA:/tmp/build.log See [notes.txt](https://example.com/notes.txt)\n" +
+                "MEDIA:/tmp/Quarterly [final].pdf\nMEDIA:/tmp/q report.txtMEDIA:/tmp/c.txt",
+        )
+
+        assertEquals(
+            listOf(
+                TranscriptMediaSegment.Text("See "),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/Delivery Notes.pdf")),
+                TranscriptMediaSegment.Text(" for later, "),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/a.png")),
+                TranscriptMediaSegment.Text(" then "),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/build")),
+                TranscriptMediaSegment.Text(" see `example.txt`\n"),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/build.log")),
+                TranscriptMediaSegment.Text(" See [notes.txt](https://example.com/notes.txt)\n"),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/Quarterly [final].pdf")),
+                TranscriptMediaSegment.Text("\n"),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/q report.txt")),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/tmp/c.txt")),
+            ),
+            segments,
+        )
+    }
+
+    @Test
+    fun quotedMediaPathKeepsItsSpacesAndDropsTheQuotes() {
+        val segments = TranscriptMediaParser.segments("MEDIA:\"reports/quarterly report.txt\" is ready")
+
+        assertEquals(
+            listOf(
+                TranscriptMediaSegment.Media(TranscriptMediaReference("reports/quarterly report.txt")),
+                TranscriptMediaSegment.Text(" is ready"),
+            ),
+            segments,
+        )
+    }
+
+    @Test
+    fun previewDirectiveBecomesMediaLikeAMediaToken() {
+        val segments = TranscriptMediaParser.segments(
+            "Here it is:\n::preview{file=\"/work/widget.html\" height=\"480\"}\nand ::preview{FILE='charts/a b.htm'}",
+            workspaceRoot = "/work",
+        )
+
+        assertEquals(
+            listOf(
+                TranscriptMediaSegment.Text("Here it is:\n"),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/work/widget.html")),
+                TranscriptMediaSegment.Text("\nand "),
+                TranscriptMediaSegment.Media(TranscriptMediaReference("/work/charts/a b.htm")),
+            ),
+            segments,
+        )
+
+        val refs = TranscriptMediaParser.segments(
+            "MEDIA:/work/build ::preview{file=\"/work/widget.html\"}",
+        ).filterIsInstance<TranscriptMediaSegment.Media>().map { it.reference.rawReference }
+        assertEquals(listOf("/work/build", "/work/widget.html"), refs)
+    }
+
+    @Test
+    fun previewDirectiveStaysTextWhenUnquotedOrInCode() {
+        val markdown = "::preview{file=/work/a.html}\n`example ::preview{file=\"/work/a.html\"}`\n" +
+            "std::preview{file=\"/work/a.html\"}"
+
+        assertEquals(
+            listOf(TranscriptMediaSegment.Text(markdown)),
+            TranscriptMediaParser.segments(markdown, workspaceRoot = "/work"),
+        )
+        assertEquals(
+            listOf(TranscriptMediaSegment.Text("::preview{file=\"a.html\"}")),
+            TranscriptMediaParser.segments("::preview{file=\"a.html\"}"),
+        )
+    }
+
+    @Test
     fun parsesBareFileUrlsAtLineStartOrAfterWhitespace() {
         val segments = TranscriptMediaParser.segments(
             "file:///tmp/report.csv ready\nImage file:///tmp/chart.png.",

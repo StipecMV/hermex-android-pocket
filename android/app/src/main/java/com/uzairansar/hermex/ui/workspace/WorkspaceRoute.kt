@@ -73,6 +73,7 @@ import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
 import com.uzairansar.hermex.ui.chat.ComposerFilePathMatch
+import com.uzairansar.hermex.ui.chat.HTMLReportSheetPage
 import com.uzairansar.hermex.ui.chat.MarkdownText
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.theme.HermexCardShape
@@ -236,6 +237,7 @@ fun WorkspaceRoute(
                     textSizeBytes = state.preview?.size,
                     textLineCount = WorkspaceFilePreviewPolicy.lineCount(state.preview?.content),
                     language = state.preview?.language,
+                    isTruncated = state.preview?.isTruncated == true,
                     wrapsLines = wrapsLines,
                     onToggleWrap = toggleWrapLines,
                     binaryPreview = null,
@@ -262,6 +264,7 @@ fun WorkspaceRoute(
                     textSizeBytes = null,
                     textLineCount = null,
                     language = null,
+                    isTruncated = false,
                     wrapsLines = wrapsLines,
                     onToggleWrap = toggleWrapLines,
                     binaryPreview = state.binaryPreview,
@@ -635,6 +638,7 @@ private fun FilePreview(
     textSizeBytes: Long?,
     textLineCount: Int?,
     language: String?,
+    isTruncated: Boolean,
     wrapsLines: Boolean,
     onToggleWrap: () -> Unit,
     binaryPreview: BinaryPreview?,
@@ -648,6 +652,10 @@ private fun FilePreview(
     var isSavingImage by remember(binaryPreview?.path) { mutableStateOf(false) }
     var saveImageMessage by remember(binaryPreview?.path) { mutableStateOf<String?>(null) }
     val displayPath = title ?: binaryPreview?.path ?: "Preview"
+    val isHTMLFile = WorkspaceFilePreviewPolicy.isHTML(displayPath)
+    val isMarkdownFile = WorkspaceFilePreviewPolicy.isMarkdown(displayPath)
+    val isRenderedFile = isHTMLFile || isMarkdownFile
+    var showsSource by remember(displayPath) { mutableStateOf(false) }
     val copiedMessage = localizedString("Copied")
     val metadata = remember(content, textSizeBytes, textLineCount, binaryPreview) {
         previewMetadata(
@@ -722,12 +730,22 @@ private fun FilePreview(
                     enabled = !isLoading && (content != null || binaryPreview?.bytes != null),
                 )
                 if (content != null) {
-                    HermexPillButton(
-                        localizedString("Wrap Lines"),
-                        onToggleWrap,
-                        enabled = !isLoading,
-                        filled = wrapsLines,
-                    )
+                    if (isRenderedFile) {
+                        HermexPillButton(
+                            if (showsSource) localizedString("Preview") else localizedString("Source"),
+                            onClick = { showsSource = !showsSource },
+                            enabled = !isLoading,
+                            filled = showsSource,
+                        )
+                    }
+                    if (!isRenderedFile || showsSource) {
+                        HermexPillButton(
+                            localizedString("Wrap Lines"),
+                            onToggleWrap,
+                            enabled = !isLoading,
+                            filled = wrapsLines,
+                        )
+                    }
                     HermexPillButton(
                         localizedString("Copy"),
                         onClick = {
@@ -839,7 +857,23 @@ private fun FilePreview(
                 path = displayPath,
                 metadata = metadata,
             )
-        } else if (content != null && WorkspaceFilePreviewPolicy.isMarkdown(displayPath)) {
+        } else if (content != null && isHTMLFile && !showsSource) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hermexGlass(shape = HermexCardShape, castsShadow = false)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilePreviewHeader(displayPath, metadata)
+                HTMLReportSheetPage(
+                    html = WorkspaceFilePreviewPolicy.htmlPreviewPage(content, isTruncated),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+            }
+        } else if (content != null && isMarkdownFile && !showsSource) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

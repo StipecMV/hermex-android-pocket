@@ -59,6 +59,21 @@ object WorkspaceFilePreviewPolicy {
 
     fun isMarkdown(path: String?): Boolean = extension(path) in setOf("md", "markdown", "mdown", "mkd")
 
+    /** iOS `FilePreviewViewModel.isHTMLPath`: paths the preview renders as a web page. */
+    fun isHTML(path: String?): Boolean = extension(path) in setOf("html", "htm")
+
+    /**
+     * iOS `FilePreviewView.htmlContent`: the report sheet's page for a workspace HTML file, or
+     * null for a failure state when the text preview was truncated or the file is over the
+     * report sheet's 25 MiB sandbox limit.
+     */
+    fun htmlPreviewPage(content: String?, isTruncated: Boolean): String? {
+        val text = content ?: return null
+        if (isTruncated) return null
+        if (text.toByteArray(Charsets.UTF_8).size.toLong() > QUICK_LOOK_MAX_BYTES) return null
+        return text
+    }
+
     fun previewKind(path: String?): WorkspacePreviewKind {
         val extension = extension(path)
         if (extension in rasterImageExtensions) return WorkspacePreviewKind.Image

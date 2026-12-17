@@ -552,12 +552,25 @@ class HermesApiClient(
     suspend fun file(sessionId: String, path: String): FileResponse = get(Endpoint.File(sessionId, path))
     suspend fun rawFile(sessionId: String, path: String): ByteArray =
         data(Endpoint.RawFile(sessionId, path), "GET", maxResponseBytes = MAX_PREVIEW_RESPONSE_BYTES)
-    suspend fun media(sessionId: String, path: String): ByteArray =
-        data(Endpoint.Media(sessionId, path), "GET", maxResponseBytes = MAX_MEDIA_RESPONSE_BYTES)
-    suspend fun transcriptMediaData(reference: TranscriptMediaReference, sessionId: String): ByteArray =
+    suspend fun media(
+        sessionId: String,
+        path: String,
+        allowsEmpty: Boolean = false,
+        maxBytes: Long = MAX_MEDIA_RESPONSE_BYTES,
+    ): ByteArray =
+        requireNonEmptyMedia(
+            data(Endpoint.Media(sessionId, path), "GET", maxResponseBytes = maxBytes),
+            allowsEmpty,
+        )
+    suspend fun transcriptMediaData(
+        reference: TranscriptMediaReference,
+        sessionId: String,
+        allowsEmpty: Boolean = false,
+        maxBytes: Long = MAX_MEDIA_RESPONSE_BYTES,
+    ): ByteArray =
         when (val source = reference.source) {
-            is TranscriptMediaSource.LocalPath -> media(sessionId, source.path)
-            is TranscriptMediaSource.RemoteUrl -> remoteTranscriptMediaData(source.url)
+            is TranscriptMediaSource.LocalPath -> media(sessionId, source.path, allowsEmpty, maxBytes)
+            is TranscriptMediaSource.RemoteUrl -> remoteTranscriptMediaData(source.url, allowsEmpty, maxBytes)
         }
 
     /**
@@ -570,9 +583,12 @@ class HermesApiClient(
         reference: TranscriptMediaReference,
         sessionId: String,
         maxBytes: Long,
-    ): ByteArray = when (val source = reference.source) {
+    ) : ByteArray = when (val source = reference.source) {
         is TranscriptMediaSource.LocalPath ->
-            data(Endpoint.Media(sessionId, source.path), "GET", maxResponseBytes = maxBytes)
+            requireNonEmptyMedia(
+                data(Endpoint.Media(sessionId, source.path), "GET", maxResponseBytes = maxBytes),
+                allowsEmpty = false,
+            )
         is TranscriptMediaSource.RemoteUrl -> {
             val requestUrl = rebaseLoopbackMediaUrl(source.url, baseUrl)
             val request = Request.Builder()
@@ -580,10 +596,14 @@ class HermesApiClient(
                 .get()
                 .header("Accept", "*/*")
                 .build()
-            executeData(publicMediaClient.newCall(request), maxBytes)
+            requireNonEmptyMedia(executeData(publicMediaClient.newCall(request), maxBytes), allowsEmpty = false)
         }
     }
-    suspend fun remoteTranscriptMediaData(url: HttpUrl): ByteArray {
+    suspend fun remoteTranscriptMediaData(
+        url: HttpUrl,
+        allowsEmpty: Boolean = false,
+        maxBytes: Long = MAX_REMOTE_MEDIA_RESPONSE_BYTES,
+    ): ByteArray {
         val requestUrl = rebaseLoopbackMediaUrl(url, baseUrl)
         val request = Request.Builder()
             .url(requestUrl)
@@ -591,7 +611,16 @@ class HermesApiClient(
             .header("Accept", "*/*")
             .build()
         val callClient = if (requestUrl.isSameOriginAs(baseUrl)) client else publicMediaClient
-        return executeData(callClient.newCall(request), MAX_REMOTE_MEDIA_RESPONSE_BYTES)
+        return requireNonEmptyMedia(
+            executeData(callClient.newCall(request), maxBytes),
+            allowsEmpty,
+        )
+    }
+
+    /** An empty 200 is a real file only for a whole-file export; previews refuse it (#1118). */
+    private fun requireNonEmptyMedia(bytes: ByteArray, allowsEmpty: Boolean): ByteArray {
+        if (!allowsEmpty && bytes.isEmpty()) throw ApiError.InvalidResponse("The server returned an empty media file.")
+        return bytes
     }
     suspend fun models(): ModelCatalogResponse = get(Endpoint.Models)
     suspend fun modelsLive(): ModelsLiveResponse = get(Endpoint.ModelsLive)

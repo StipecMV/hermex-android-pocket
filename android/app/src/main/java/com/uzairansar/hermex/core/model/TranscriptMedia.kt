@@ -3,6 +3,7 @@ package com.uzairansar.hermex.core.model
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
+import java.util.Locale
 
 sealed interface TranscriptMediaSource {
     data class LocalPath(val path: String) : TranscriptMediaSource
@@ -69,6 +70,10 @@ data class TranscriptMediaReference(
 
     val fileExtension: String?
         get() = pathExtension.takeIf { it.isNotEmpty() }
+
+    /** The extension used to name a temporary poster file; `mp4` when the reference has none. */
+    val videoFileExtension: String
+        get() = pathExtension.ifEmpty { "mp4" }
 
     /**
      * An `.html` or `.htm` file, which a Hermes reply renders in place (#1623, iOS
@@ -176,7 +181,7 @@ sealed interface TranscriptMediaSegment {
 }
 
 object TranscriptMediaParser {
-    fun segments(markdown: String): List<TranscriptMediaSegment> {
+    fun segments(markdown: String, workspaceRoot: String? = null): List<TranscriptMediaSegment> {
         if (markdown.isEmpty()) return emptyList()
 
         val segments = mutableListOf<TranscriptMediaSegment>()
@@ -211,7 +216,7 @@ object TranscriptMediaParser {
                     fenceCharacter = marker.character
                     fenceLength = marker.length
                 } else {
-                    appendMediaSegments(line, segments)
+                    appendMediaSegments(line, segments, workspaceRoot)
                 }
             }
 
@@ -221,7 +226,11 @@ object TranscriptMediaParser {
         return segments
     }
 
-    private fun appendMediaSegments(line: String, segments: MutableList<TranscriptMediaSegment>) {
+    private fun appendMediaSegments(
+        line: String,
+        segments: MutableList<TranscriptMediaSegment>,
+        workspaceRoot: String?,
+    ) {
         var cursor = 0
         var textStart = 0
         val inlineCodeRanges = inlineCodeRanges(line)
@@ -245,18 +254,27 @@ object TranscriptMediaParser {
                 // A bare MEDIA: token inside inline code stays literal (iOS ac28f614 / #1546).
                 inlineCodeRanges.none { range -> cursor >= range.first && cursor < range.last }
             ) {
-                val range = referenceRange(
-                    line = line,
-                    markerStart = cursor,
-                    start = cursor + 6,
-                    syntax = ReferenceSyntax.MediaToken,
-                )
-                if (range != null) {
+                val token = mediaToken(line, markerStart = cursor, start = cursor + 6)
+                if (token != null) {
                     appendText(line.substring(textStart, cursor), segments)
                     segments += TranscriptMediaSegment.Media(
-                        TranscriptMediaReference(line.substring(range.first, range.last)),
+                        TranscriptMediaReference(line.substring(token.path.first, token.path.last)),
                     )
-                    cursor = range.last
+                    cursor = token.end
+                    textStart = cursor
+                    continue
+                }
+            }
+            if (
+                line.startsWith(PREVIEW_DIRECTIVE_MARKER, cursor) &&
+                isBareFileUrlStart(cursor, line) &&
+                inlineCodeRanges.none { range -> cursor >= range.first && cursor < range.last }
+            ) {
+                val directive = previewDirective(line, cursor, workspaceRoot)
+                if (directive != null) {
+                    appendText(line.substring(textStart, cursor), segments)
+                    segments += TranscriptMediaSegment.Media(TranscriptMediaReference(directive.path))
+                    cursor = directive.end
                     textStart = cursor
                     continue
                 }
@@ -288,6 +306,120 @@ object TranscriptMediaParser {
 
         appendText(line.substring(textStart), segments)
     }
+
+    private data class PreviewDirective(val path: String, val end: Int)
+
+    private fun previewDirective(line: String, start: Int, workspaceRoot: String?): PreviewDirective? {
+        val bodyStart = start + PREVIEW_DIRECTIVE_MARKER.length
+        if (bodyStart > line.length) return null
+        var close = -1
+        var index = bodyStart
+        while (index < line.length) {
+            val character = line[index]
+            if (character == '{' || character == '}' || character == '\n' || character == '\r') {
+                if (character == '}') close = index
+                break
+            }
+            index += 1
+        }
+        if (close < bodyStart) return null
+        val body = line.substring(bodyStart, close)
+        val match = PREVIEW_FILE_ATTRIBUTE.find(body) ?: return null
+        val file = match.groupValues[1].ifEmpty { match.groupValues[2] }
+        if (file.isEmpty()) return null
+        val path = if (isLocalPathAnchored(file)) {
+            file
+        } else {
+            FileReference.absoluteMediaPath(file, workspaceRoot, resolvesBarePaths = true) ?: return null
+        }
+        return PreviewDirective(path = path, end = close + 1)
+    }
+
+    private data class MediaToken(val path: IntRangeBounds, val end: Int)
+
+    private fun mediaToken(line: String, markerStart: Int, start: Int): MediaToken? {
+        quotedMediaToken(line, start)?.let { return it }
+        val bare = referenceRange(line, markerStart = markerStart, start = start, syntax = ReferenceSyntax.MediaToken)
+            ?: return null
+        val path = spacedLocalPath(line, bare) ?: bare
+        return MediaToken(path = path, end = path.last)
+    }
+
+    private fun quotedMediaToken(line: String, start: Int): MediaToken? {
+        if (start >= line.length || line[start] !in mediaPathQuotes) return null
+        val pathStart = start + 1
+        val close = line.indexOf(line[start], startIndex = pathStart)
+        if (close <= pathStart) return null
+        return MediaToken(path = IntRangeBounds(pathStart, close), end = close + 1)
+    }
+
+    private fun spacedLocalPath(line: String, bare: IntRangeBounds): IntRangeBounds? {
+        if (bare.last >= line.length) return null
+        if (!line[bare.last].isWhitespace()) return null
+        val barePath = line.substring(bare.first, bare.last)
+        if (!isLocalPathAnchored(barePath)) return null
+        if (hasDeliverableExtension(barePath)) return null
+
+        val rest = line.substring(bare.last)
+        val linkClose = rest.indexOf("](")
+        val linkLabel = if (linkClose >= 0) {
+            val before = rest.substring(0, linkClose)
+            val lastOpen = before.lastIndexOf('[')
+            bare.last + (if (lastOpen >= 0) lastOpen else linkClose)
+        } else {
+            null
+        }
+        val markers = listOf("MEDIA:", "`", "![", PREVIEW_DIRECTIVE_MARKER)
+        val limit = (markers.mapNotNull { marker ->
+            rest.indexOf(marker).takeIf { it >= 0 }?.let { bare.last + it }
+        } + listOfNotNull(linkLabel)).minOrNull() ?: line.length
+        var index = bare.last
+        while (index < limit) {
+            if (line[index] == '.' && !line[index - 1].isWhitespace()) {
+                val extensionStart = index + 1
+                var extensionEnd = extensionStart
+                while (extensionEnd < limit && isAsciiLetterOrDigit(line[extensionEnd])) {
+                    extensionEnd += 1
+                }
+                val extension = line.substring(extensionStart, extensionEnd).lowercase(Locale.ROOT)
+                if (
+                    extension in deliverableExtensions &&
+                    (extensionEnd == limit || endsSpacedPath(line, extensionEnd))
+                ) {
+                    return IntRangeBounds(bare.first, extensionEnd)
+                }
+            }
+            index += 1
+        }
+        return null
+    }
+
+    private fun endsSpacedPath(line: String, index: Int): Boolean {
+        if (index >= line.length) return true
+        val character = line[index]
+        if (character.isWhitespace() || character in spacedPathTerminators) return true
+        if (character !in trailingPunctuation) return false
+        val next = index + 1
+        return next == line.length || line[next].isWhitespace()
+    }
+
+    private fun hasDeliverableExtension(path: String): Boolean {
+        val dot = path.lastIndexOf('.')
+        if (dot < 0) return false
+        return path.substring(dot + 1).lowercase(Locale.ROOT) in deliverableExtensions
+    }
+
+    private fun isLocalPathAnchored(path: String): Boolean {
+        val isWindowsPath = path.firstOrNull()?.isLetter() == true &&
+            (path.drop(1).startsWith(":/") || path.drop(1).startsWith(":\\"))
+        return isWindowsPath || path.startsWith("/") || path.startsWith("~/")
+    }
+
+    private fun isMediaPathAnchored(path: String): Boolean =
+        isLocalPathAnchored(path) || path.startsWith("http://") || path.startsWith("https://")
+
+    private fun isAsciiLetterOrDigit(character: Char): Boolean =
+        character.code < 128 && character.isLetterOrDigit()
 
     private fun appendText(text: String, segments: MutableList<TranscriptMediaSegment>) {
         if (text.isEmpty()) return
@@ -363,15 +495,7 @@ object TranscriptMediaParser {
         if (!content.startsWith("MEDIA:")) return null
         val reference = content.removePrefix("MEDIA:")
         if (reference.isEmpty() || reference.any { it.isWhitespace() }) return null
-        val tail = reference.drop(1)
-        val isWindowsPath = reference.first().isLetter() &&
-            (tail.startsWith(":/") || tail.startsWith(":\\"))
-        val looksLikePath = isWindowsPath ||
-            reference.startsWith("/") ||
-            reference.startsWith("~/") ||
-            reference.startsWith("http://") ||
-            reference.startsWith("https://")
-        return reference.takeIf { looksLikePath }
+        return reference.takeIf { isMediaPathAnchored(it) }
     }
 
     private fun inlineCodeRanges(line: String): List<IntRangeBounds> {
@@ -439,7 +563,28 @@ object TranscriptMediaParser {
     private val trailingPunctuation = setOf('.', ',', ';', ':', '!', '?')
     private val fileUrlTerminators = setOf('<', '>', '"', '\'')
     private val emphasisDelimiters = listOf("***", "___", "**", "__", "*", "_")
+    private val mediaPathQuotes = setOf('"', '\'', '`')
+    private val spacedPathTerminators = setOf(
+        '`', '"', '\'', '*', '_', ',', ';', ':', ')', ']', '}', '[',
+        '\uFF08', '\uFF09', '\u3008', '\u3009', '\u300A', '\u300B', '\uFF1A', '\uFF0C',
+        '\u3002', '\uFF1B', '\uFF01', '\uFF1F', '\u3001',
+        '\u201C', '\u201D', '\u2018', '\u2019', '\u3010', '\u3011',
+    )
+    private val deliverableExtensions = setOf(
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "svg",
+        "mp4", "mov", "avi", "mkv", "webm", "3gp",
+        "mp3", "m2a", "wav", "ogg", "opus", "m4a", "flac",
+        "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "epub",
+        "xlsx", "xls", "ods", "csv", "tsv", "json", "xml", "yaml", "yml",
+        "kmz", "kml", "geojson", "gpx",
+        "pptx", "ppt", "odp", "key",
+        "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "apk", "ipa",
+        "html", "htm",
+    )
     private const val FILE_URL_MARKER = "file://"
+    private const val PREVIEW_DIRECTIVE_MARKER = "::preview{"
+    private val PREVIEW_FILE_ATTRIBUTE =
+        Regex("(?:^|\\s)file=(?:\"([^\"]+)\"|'([^']+)')", RegexOption.IGNORE_CASE)
 }
 
 private fun String.lastPathComponent(): String =

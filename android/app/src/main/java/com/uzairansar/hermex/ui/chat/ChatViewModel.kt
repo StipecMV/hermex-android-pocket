@@ -3864,8 +3864,47 @@ class ChatViewModel internal constructor(
     suspend fun synthesizeSpeech(text: String): ByteArray? =
         resultOrNullPreservingCancellation { repository.synthesizeSpeech(text) }
 
+    /**
+     * A transcript media thumbnail or poster (iOS `ChatViewModel.transcriptMediaThumbnail`,
+     * #1829/#1822). It throws on a failed read, so `TranscriptImageCache` can retry a transient
+     * one; a video reference is downloaded once at the poster cap and one frame is extracted.
+     */
+    suspend fun transcriptMediaThumbnail(reference: TranscriptMediaReference): ByteArray? {
+        if (reference.isVideoCandidate) {
+            val bytes = repository.transcriptMediaData(
+                sessionId,
+                reference,
+                allowsEmpty = false,
+                maxBytes = TranscriptVideoPoster.MAXIMUM_DOWNLOAD_BYTES,
+            )
+            return TranscriptVideoPoster.posterData(bytes, reference.videoFileExtension)
+        }
+        return repository.transcriptMediaData(sessionId, reference, allowsEmpty = false)
+    }
+
     suspend fun transcriptMediaThumbnailData(reference: TranscriptMediaReference): ByteArray? =
-        resultOrNullPreservingCancellation { repository.transcriptMediaData(sessionId, reference) }
+        resultOrNullPreservingCancellation { transcriptMediaThumbnail(reference) }
+
+    /**
+     * A whole-file read for Download/Save and Share (iOS `transcriptMediaData`, #1720): an
+     * empty file is real here, while [transcriptMediaThumbnail] keeps refusing it.
+     */
+    suspend fun transcriptMediaFileData(reference: TranscriptMediaReference): ByteArray? =
+        resultOrNullPreservingCancellation {
+            repository.transcriptMediaData(sessionId, reference, allowsEmpty = true)
+        }
+
+    /** The durable draft copy of a staged attachment, when it has one (#1889). */
+    fun pendingAttachmentDraftFileName(upload: UploadResponse): String? =
+        draftAttachments[DraftAttachmentRestorePolicy.attachmentKey(upload)]?.fileName
+
+    suspend fun pendingAttachmentDraftData(upload: UploadResponse): ByteArray? {
+        val fileName = pendingAttachmentDraftFileName(upload) ?: return null
+        val file = draftAttachmentStore?.file(fileName) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
+        }
+    }
 
     /** A Hermes host publishes the inline HTML report loader; a webui keeps its file card. */
     val canLoadHTMLReports: Boolean

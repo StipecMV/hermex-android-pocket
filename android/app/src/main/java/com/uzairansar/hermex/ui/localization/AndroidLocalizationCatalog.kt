@@ -3527,6 +3527,7 @@ internal object AndroidLocalizationCatalog {
         "Filters" to R.string.l10n_96e578211aa29531,
         "Finishing" to R.string.l10n_18a88df1eb35f85e,
         "Google Play" to R.string.l10n_da68b612ec36051d,
+        "HTML" to R.string.l10n_9f738ce8457f291b,
         "Hermes response complete" to R.string.l10n_4f56108f827cebaf,
         "Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device." to R.string.l10n_1ce5eec83a4626a6,
         "Hides the git button, the commit controls, and the file changes recap in chat." to R.string.l10n_d9b5bd39bf29908c,

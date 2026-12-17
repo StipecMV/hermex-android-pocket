@@ -6,6 +6,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.util.UUID
 
 /**
@@ -148,6 +150,33 @@ internal class ComposerDraftAttachmentStore(private val directory: File) {
             lastModifiedMillis: Long,
             nowMillis: Long,
         ): Boolean = name !in referenced && nowMillis - lastModifiedMillis >= ORPHAN_MAX_AGE_MILLIS
+    }
+}
+
+/**
+ * A staged local text file previewed from its draft copy (iOS `StagedPasteText`,
+ * `ChatAttachmentPreviewView.swift`, #1889): at most [EDITABLE_BYTES] bytes, backed off to a
+ * UTF-8 character boundary, with [isWhole] false when the file is longer. Bytes that are not
+ * UTF-8 prefix text yield null.
+ */
+internal data class StagedPasteText(
+    val text: String,
+    val totalBytes: Int,
+    val isWhole: Boolean,
+) {
+    companion object {
+        const val EDITABLE_BYTES: Int = 256_000
+
+        fun from(data: ByteArray): StagedPasteText? {
+            var end = minOf(data.size, EDITABLE_BYTES)
+            while (end > 0 && end < data.size && (data[end].toInt() and 0xC0) == 0x80) end -= 1
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val text = runCatching { decoder.decode(ByteBuffer.wrap(data, 0, end)).toString() }
+                .getOrNull() ?: return null
+            return StagedPasteText(text = text, totalBytes = data.size, isWhole = end == data.size)
+        }
     }
 }
 
