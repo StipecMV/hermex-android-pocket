@@ -174,6 +174,37 @@ import com.uzairansar.hermex.widget.BotWidgetServerTitle
 import com.uzairansar.hermex.widget.BotWidgetSnapshot
 import com.uzairansar.hermex.widget.BotWidgetSnapshotFile
 
+/**
+ * The session list ViewModel shared across the app's destinations so a chat can cover the
+ * list and poll for another chat that needs the user (#1874). Activity-scoped via the local
+ * [ViewModelStoreOwner], keyed by the active server.
+ */
+@Composable
+fun rememberSharedSessionListViewModel(
+    container: AppContainer,
+    loggedIn: AuthState.LoggedIn,
+): SessionListViewModel {
+    val factory = remember(container, loggedIn.server) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = SessionListViewModel(
+                repository = container.sessionRepository(loggedIn.server),
+                panelsRepository = container.panelsRepository(loggedIn.server),
+                localSettingsRepository = container.localSettingsRepository,
+                serverId = loggedIn.server.toString(),
+                botCanonicalSessions = container.botCanonicalSessions(loggedIn.server),
+                botRooms = container.botRooms(loggedIn.server),
+                projectLanes = container.projectLanes(loggedIn.server),
+                isHermesHost = container.isHermesHost(loggedIn.server),
+                sessionRoster = container.sessionRoster(loggedIn.server),
+                sessionActivity = container.sessionActivity(loggedIn.server),
+                draftLookup = container.sessionDraftIndex,
+            ) as T
+        }
+    }
+    return viewModel(key = "shared-sessions:${loggedIn.server}", factory = factory)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SessionListRoute(
@@ -201,13 +232,15 @@ fun SessionListRoute(
     onNeedsOnboarding: () -> Unit,
     /** Opens a group room (#225 S2): one room's screen over its own socket. */
     onOpenRoom: (String) -> Unit = {},
+    /** Activity-scoped list model shared with the chat's cross-chat banner (#1874). */
+    sharedViewModel: SessionListViewModel? = null,
 ) {
     val loggedIn = authState as? AuthState.LoggedIn
     if (loggedIn == null) {
         LaunchedEffect(Unit) { onNeedsOnboarding() }
         return
     }
-    val viewModel: SessionListViewModel = viewModel(
+    val viewModel: SessionListViewModel = sharedViewModel ?: viewModel(
         key = "sessions:${loggedIn.server}",
         factory = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -222,6 +255,7 @@ fun SessionListRoute(
                     projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                     sessionRoster = container.sessionRoster(loggedIn.server),
+                    sessionActivity = container.sessionActivity(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }
@@ -239,6 +273,7 @@ fun SessionListRoute(
                     projectLanes = container.projectLanes(loggedIn.server),
                     isHermesHost = container.isHermesHost(loggedIn.server),
                     sessionRoster = container.sessionRoster(loggedIn.server),
+                    sessionActivity = container.sessionActivity(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }

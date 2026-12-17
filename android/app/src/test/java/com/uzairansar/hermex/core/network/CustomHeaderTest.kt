@@ -151,6 +151,49 @@ class CustomHeaderTest {
         }
     }
 
+    /**
+     * #1787: the store changes while the first request is in flight (sign-out, server switch,
+     * edited headers). The redirect hop must strip the headers the original request actually
+     * sent, not look up whichever headers the store now holds.
+     */
+    @Test
+    fun aRedirectStripsTheSentHeadersAfterTheStoreIsReplaced() = runBlocking {
+        val server = MockWebServer()
+        val redirectedServer = MockWebServer()
+        try {
+            server.start()
+            redirectedServer.start()
+            redirectedServer.enqueue(json("""{"status":"ok"}"""))
+            var headers = listOf(CustomHeader("CF-Access-Client-Id", "id"))
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                    headers = listOf(CustomHeader("X-Other-Origin", "new"))
+                    return MockResponse.Builder()
+                        .code(307)
+                        .addHeader("Location", redirectedServer.url("/health").toString())
+                        .build()
+                }
+            }
+
+            val api = HermesApiClient(
+                baseUrl = server.url("/"),
+                client = OkHttpClient(),
+                customHeaders = { headers },
+            )
+
+            api.health()
+
+            val originalRequest = server.takeRequest()
+            val redirectedRequest = redirectedServer.takeRequest()
+            assertEquals("id", originalRequest.headers["CF-Access-Client-Id"])
+            assertNull(redirectedRequest.headers["CF-Access-Client-Id"])
+            assertNull(redirectedRequest.headers["X-Other-Origin"])
+        } finally {
+            server.close()
+            redirectedServer.close()
+        }
+    }
+
     private fun json(body: String): MockResponse =
         MockResponse.Builder()
             .code(200)

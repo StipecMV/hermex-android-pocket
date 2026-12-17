@@ -73,10 +73,11 @@ sealed interface BotPendingRequest {
  * `params` (iOS `BotServerRequest`, `BotPendingRequest.swift:39-73`).
  *
  * [pending] is the card the method raises, or null for a method this build does not know.
- * `connector` and `mcp` are a connection operation carried elsewhere, and a password-vault
- * prompt (`vault.*`) stays open on the host without a card here. A request with no card is
- * never answered — not even with an error — because a reply from the phone would pre-empt
- * the Hermes Desktop window that can answer it.
+ * `connector` and `mcp` are a connection operation carried elsewhere, and an unknown method
+ * stays open on the host without a card here. Password-vault prompts (`vault.*`) are
+ * credential cards (#1874). A request with no card is never answered — not even with an
+ * error — because a reply from the phone would pre-empt the Hermes Desktop window that can
+ * answer it.
  */
 data class BotServerRequest(
     /** The envelope id an answer is keyed by. */
@@ -147,21 +148,81 @@ data class BotApprovalRequest(
      * its tool in the key or the command instead.
      */
     val toolName: String?,
+    /** The sandbox folder or website this approval covers, when the host sent one (#1911). */
+    val target: Target? = null,
+    /** The host's risk sentence for a sandbox target; null for a command approval. */
+    val risk: String? = null,
 ) {
     /**
      * What Allow session and Always allow cover on this bot's Profile, or null when Allow
      * session isn't offered (a smart-denied prompt, or a room approval's once and deny)
-     * (iOS `BotApprovalRequest.scopeLine`, `BotPendingRequest.swift:104-112`).
+     * (iOS `BotApprovalRequest.scopeLine`, `BotPendingRequest.swift:104-112`). A sandbox
+     * target says nothing through the command-scope copy; its card states the target.
      */
     val scopeLine: ApprovalScope.Line?
-        get() = ApprovalScope.line(
-            keys = patternKeys,
-            description = consequence,
-            command = command,
-            toolName = toolName,
-            offersSession = choices.contains(Choice.Session),
-            offersAlways = choices.contains(Choice.Always),
-        )
+        get() = if (target != null) {
+            null
+        } else {
+            ApprovalScope.line(
+                keys = patternKeys,
+                description = consequence,
+                command = command,
+                toolName = toolName,
+                offersSession = choices.contains(Choice.Session),
+                offersAlways = choices.contains(Choice.Always),
+            )
+        }
+
+    /**
+     * The folder or website a sandbox approval names (iOS `BotApprovalRequest.Target`,
+     * `BotPendingRequest.swift:67-80`, #1911). Its name is drawn as the host sent it, never
+     * trimmed or rewritten; a blank path/host falls back to the command card.
+     */
+    sealed interface Target {
+        /** The host's access vocabulary for a folder. */
+        enum class FolderAccess(val wire: String) {
+            Read("read"),
+            ReadWrite("read_write"),
+            ;
+
+            companion object {
+                fun fromWire(value: String?): FolderAccess? =
+                    entries.firstOrNull { it.wire == value }
+            }
+        }
+
+        data class Folder(val path: String, val access: FolderAccess?) : Target
+        data class Site(override val name: String) : Target
+
+        val name: String
+            get() = when (this) {
+                is Folder -> path
+                is Site -> name
+            }
+
+        val title: String
+            get() = when (this) {
+                is Folder -> "Folder access"
+                is Site -> "Website access"
+            }
+
+        val alwaysTitle: String
+            get() = when (this) {
+                is Folder -> "Always allow this folder?"
+                is Site -> "Always allow this site?"
+            }
+
+        companion object {
+            const val ALWAYS_CONSEQUENCE = "Hermes won’t ask again for it in any chat on this profile."
+
+            /** Sandbox choices rename Allow once and Always allow (iOS `Target.choiceTitle`). */
+            fun choiceTitle(choice: Choice): String? = when (choice) {
+                Choice.Once -> "Allow"
+                Choice.Always -> "Always allow…"
+                Choice.Session, Choice.Deny -> null
+            }
+        }
+    }
 
     /** The host's wire vocabulary for `approval.respond`'s `choice`. */
     enum class Choice(val wire: String) {
@@ -187,8 +248,9 @@ data class BotApprovalRequest(
         fun fromJson(json: JsonElement?): BotApprovalRequest? {
             val payload = json as? JsonObject ?: return null
             val id = payload.text("request_id") ?: return null
+            val target = target(payload)
             val present = payload["choices"]
-            val choices = when {
+            val offered = when {
                 // A present `choices` is the host speaking, and nothing may be added to what
                 // it offered. If a newer host renames the lot so none of it parses, Deny is
                 // the only thing left that is safe to offer: rebuilding here would invent an
@@ -231,10 +293,32 @@ data class BotApprovalRequest(
                 command = payload.text("command"),
                 consequence = payload.text("description"),
                 workingDirectory = payload.text("cwd"),
-                choices = choices,
+                // The server adds `session` by itself when it omits choices, so a sandbox
+                // target never offers it (iOS `BotPendingRequest.swift:125`).
+                choices = if (target == null) offered else offered.filter { it != Choice.Session },
                 patternKeys = keys.ifEmpty { listOfNotNull(payload.text("pattern_key")) },
                 toolName = payload.text("tool_name"),
+                target = target,
+                risk = target?.let { payload.text("risk") },
             )
+        }
+
+        /** Decodes a sandbox approval's `kind`/`path`/`host`/`label`, tolerantly (#1911). */
+        internal fun target(payload: JsonObject): Target? = when (payload.text("kind")) {
+            "access" -> {
+                val path = payload.verbatimText("path") ?: return null
+                Target.Folder(
+                    path = path,
+                    access = Target.FolderAccess.fromWire(payload.text("access")),
+                )
+            }
+
+            "network" -> {
+                val host = payload.verbatimText("host") ?: return null
+                Target.Site(payload.verbatimText("label") ?: host)
+            }
+
+            else -> null
         }
     }
 }
@@ -373,17 +457,31 @@ data class BotCredentialRequest(
     val envVar: String?,
     /** `secret` only: the host's own words for what it wants. */
     val prompt: String?,
+    /** `vault.unlock_prompt` only: the password manager's display name. */
+    val displayName: String? = null,
+    /** `vault.save_login` only: the login's origin, drawn above the fields. */
+    val origin: String? = null,
+    /** `vault.save_login` / `vault.code`: the site the prompt is for. */
+    val site: String? = null,
+    /** `vault.code` only: the host's hint for where the code went. */
+    val hint: String? = null,
 ) {
     /** The server request's method, which is also the kind's wire name. */
     enum class Kind(val wire: String) {
         Sudo("sudo"),
         Secret("secret"),
+        VaultUnlock("vault.unlock_prompt"),
+        VaultSaveLogin("vault.save_login"),
+        VaultCode("vault.code"),
         ;
 
         val title: String
             get() = when (this) {
                 Sudo -> "Administrator password needed"
                 Secret -> "Secret needed"
+                VaultUnlock -> "Unlock password manager"
+                VaultSaveLogin -> "Save a login?"
+                VaultCode -> "Verification code"
             }
 
         /** What skipping costs, so declining is an informed choice too. */
@@ -391,6 +489,28 @@ data class BotCredentialRequest(
             get() = when (this) {
                 Sudo -> "Skip to let the command fail instead."
                 Secret -> "Skip to continue without it."
+                VaultUnlock -> "Skip to continue without unlocking it."
+                VaultSaveLogin -> "Skip to continue without saving a login."
+                VaultCode -> "Skip to continue without the code."
+            }
+
+        /** The field placeholder the card draws (iOS `fieldPrompt`). */
+        val fieldPrompt: String
+            get() = when (this) {
+                Sudo -> "Administrator password"
+                Secret -> "Secret value"
+                VaultUnlock -> "Master password"
+                VaultSaveLogin -> "Password"
+                VaultCode -> "Verification code"
+            }
+
+        /** The submit button's label (iOS `sendLabel`). */
+        val sendLabel: String
+            get() = when (this) {
+                Sudo, VaultUnlock -> "Send password"
+                Secret -> "Send secret"
+                VaultSaveLogin -> "Save login"
+                VaultCode -> "Send code"
             }
 
         companion object {
@@ -398,23 +518,36 @@ data class BotCredentialRequest(
         }
     }
 
+    /** The card's heading, naming the vault/site when the host sent one. */
+    val title: String
+        get() = when (kind) {
+            Kind.Sudo -> "Administrator password needed"
+            Kind.Secret -> "Secret needed"
+            Kind.VaultUnlock -> displayName?.let { "Unlock $it" } ?: "Unlock password manager"
+            Kind.VaultSaveLogin -> site?.let { "Save a login for $it?" } ?: "Save a login?"
+            Kind.VaultCode -> site?.let { "Verification code for $it" } ?: "Verification code"
+        }
+
     /** What the bot is asking for, preferring the host's wording when it sent any. */
-    val detail: String
+    val detail: String?
         get() = when (kind) {
             Kind.Sudo -> "A command on this Mac needs an administrator password to run."
             Kind.Secret -> prompt ?: "This bot needs a secret value to carry on."
+            Kind.VaultCode -> hint
+            Kind.VaultUnlock, Kind.VaultSaveLogin -> null
         }
 
     /**
      * Where the value ends up, stated before it is typed. `sudo` is used for the one
      * command and never written down; `secret` is saved on the host under [envVar].
-     * Neither is ever stored by Hermex.
+     * Neither is ever stored by Hermex. Vault prompts are answered on the host.
      */
-    val handling: String
+    val handling: String?
         get() = when (kind) {
             Kind.Sudo -> "Sent to this bot's Mac to run this command. Hermex never saves it."
             Kind.Secret -> envVar?.let { "Saved on this bot's Mac as $it. Hermex never saves it." }
                 ?: "Saved on this bot's Mac. Hermex never saves it."
+            Kind.VaultUnlock, Kind.VaultSaveLogin, Kind.VaultCode -> null
         }
 
     companion object {
@@ -429,7 +562,25 @@ data class BotCredentialRequest(
                 requestId = requestId,
                 envVar = params.text("env_var"),
                 prompt = params.text("prompt"),
+                displayName = params.text("display_name"),
+                origin = params.text("origin"),
+                site = params.text("site"),
+                hint = params.text("hint"),
             )
+        }
+
+        /**
+         * A Save Login answer: one JSON string `{"identifier","password"}` (iOS
+         * `saveLoginValue`). Null unless both fields are non-blank, because the host reads a
+         * login missing either as declined.
+         */
+        fun saveLoginValue(identifier: String, password: String): String? {
+            val trimmed = identifier.trim()
+            if (trimmed.isEmpty() || password.isEmpty()) return null
+            return buildJsonObject {
+                put("identifier", trimmed)
+                put("password", password)
+            }.toString()
         }
     }
 }
@@ -859,6 +1010,10 @@ data class BotRequestResolution(
 /** Read a trimmed, non-empty string without inventing one for a number or an object. */
 internal fun JsonObject.text(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+/** A string drawn verbatim, provided it is not blank after trimming (iOS `verbatim`). */
+internal fun JsonObject.verbatimText(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.trim().isNotEmpty() }
 
 /** Read a flag the way the host writes them, tolerant of a boolean sent as a string. */
 internal fun JsonObject.flag(key: String): Boolean? {

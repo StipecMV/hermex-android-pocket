@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.transport.HermesServerFrame
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -146,6 +147,111 @@ class BotPendingRequestTest {
         // A blank field is absent, not an empty string the card would draw.
         assertNull(approval("""{"request_id":"a","cwd":"   ","tool_name":""}""")?.workingDirectory)
         assertNull(approval("""{"request_id":"a","cwd":"   ","tool_name":""}""")?.toolName)
+    }
+
+    @Test
+    fun sandboxApprovalsNameTheirFolderOrSiteAndOfferNoSessionChoice() {
+        val all = """["once","session","always","deny"]"""
+        val folder = approval(
+            """{"request_id":"f","kind":"access","path":"~/Projects/my  app","access":"read_write",
+               "risk":"Can delete files.","choices":$all}""",
+        )
+        assertEquals(
+            BotApprovalRequest.Target.Folder("~/Projects/my  app", BotApprovalRequest.Target.FolderAccess.ReadWrite),
+            folder?.target,
+        )
+        assertEquals("Can delete files.", folder?.risk)
+        assertEquals(
+            listOf(BotApprovalRequest.Choice.Once, BotApprovalRequest.Choice.Always, BotApprovalRequest.Choice.Deny),
+            folder?.choices,
+        )
+        assertNull(folder?.scopeLine)
+
+        val site = approval(
+            """{"request_id":"s","kind":"network","host":"api.keenable.ai","label":" "}""",
+        )
+        assertEquals(BotApprovalRequest.Target.Site("api.keenable.ai"), site?.target)
+
+        val future = approval(
+            """{"request_id":"p","kind":"printer","command":"lp doc","risk":"x","choices":$all}""",
+        )
+        assertNull(future?.target)
+        assertNull(future?.risk)
+        assertEquals(
+            listOf(
+                BotApprovalRequest.Choice.Once,
+                BotApprovalRequest.Choice.Session,
+                BotApprovalRequest.Choice.Always,
+                BotApprovalRequest.Choice.Deny,
+            ),
+            future?.choices,
+        )
+        // A missing path/host or a blank one degrades to the command card.
+        assertNull(approval("""{"request_id":"a","kind":"access","path":"  "}""")?.target)
+        assertNull(approval("""{"request_id":"n","kind":"network","host":"  "}""")?.target)
+    }
+
+    @Test
+    fun vaultPromptsAreAnswerableCredentialsWithTheirParams() {
+        fun credential(method: String, params: String) = BotServerRequest.from(
+            HermesServerFrame.ServerRequest(
+                id = "srq-1",
+                method = method,
+                params = json("""{"session_id":"s-1",$params}"""),
+            ),
+        )?.pending as? BotPendingRequest.Credential
+
+        val unlock = credential(
+            "vault.unlock_prompt",
+            "\"backend\":\"onepassword\",\"display_name\":\"1Password\"",
+        )!!.credential
+        assertEquals(BotCredentialRequest.Kind.VaultUnlock, unlock.kind)
+        assertEquals("1Password", unlock.displayName)
+        assertEquals("Unlock 1Password", unlock.title)
+        assertNull(unlock.detail)
+        assertNull(unlock.handling)
+
+        val save = credential(
+            "vault.save_login",
+            "\"origin\":\"https://github.com\",\"site\":\"github.com\"",
+        )!!.credential
+        assertEquals(BotCredentialRequest.Kind.VaultSaveLogin, save.kind)
+        assertEquals("https://github.com", save.origin)
+        assertEquals("github.com", save.site)
+        assertEquals("Save a login for github.com?", save.title)
+
+        val code = credential("vault.code", "\"site\":\"github.com\",\"hint\":\"\"").let { it!!.credential }
+        assertEquals(BotCredentialRequest.Kind.VaultCode, code.kind)
+        assertEquals("Verification code for github.com", code.title)
+        assertNull(code.detail)
+
+        val hinted = (BotServerRequest.from(
+            HermesServerFrame.ServerRequest(
+                id = "srq-1",
+                method = "vault.code",
+                params = json("""{"session_id":"s-1","hint":"Check your authenticator app"}"""),
+            ),
+        )?.pending as BotPendingRequest.Credential).credential
+        assertEquals("Check your authenticator app", hinted.detail)
+        assertEquals("Verification code", hinted.title)
+
+        listOf(unlock, save, code).forEach { credential ->
+            assertEquals(true, BotPendingRequest.Credential(credential).isAnswerable)
+        }
+    }
+
+    @Test
+    fun aSaveLoginValueIsOneJsonStringThatNeedsBothFields() {
+        assertNull(BotCredentialRequest.saveLoginValue("", "hunter2"))
+        assertNull(BotCredentialRequest.saveLoginValue("  ", "hunter2"))
+        assertNull(BotCredentialRequest.saveLoginValue("tomsmith", ""))
+
+        val password = "Super \"Secret\" \\Password!"
+        val value = BotCredentialRequest.saveLoginValue(" tomsmith ", password)
+        assertNotNull(value)
+        val login = Json.parseToJsonElement(value!!).jsonObject
+        assertEquals("tomsmith", login["identifier"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
+        assertEquals(password, login["password"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
     }
 
     @Test

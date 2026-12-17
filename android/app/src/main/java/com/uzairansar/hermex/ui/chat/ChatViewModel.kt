@@ -1570,9 +1570,9 @@ class ChatViewModel internal constructor(
      * The request is this chat's only when its `session_id` names the attached session: a
      * request another session of the same socket raised is dropped silently, before any state
      * is touched (iOS `request.sessionID == engine.runtime`). A method this build has no card
-     * for — `connector`, `mcp`, a password vault — is dropped without a reply, as iOS keeps
-     * `pending` nil and never answers it: a write from the phone would pre-empt the Desktop
-     * window that can.
+     * for is dropped without a reply, as iOS keeps `pending` nil and never answers it: a write
+     * from the phone would pre-empt the Desktop window that can. Password-vault prompts
+     * (`vault.*`) are credential cards (#1874).
      */
     fun applyHostServerRequest(frame: HermesServerFrame.ServerRequest) {
         // `set_theme`'s theme requests are answered here instead of joining the card (#1727):
