@@ -1,9 +1,14 @@
 package com.uzairansar.hermex.ui.chat
 
+import com.uzairansar.hermex.core.model.ToolCall
+import com.uzairansar.hermex.core.model.ToolCallFunction
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesReplayWindow
+import com.uzairansar.hermex.ui.bots.text
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /** How a host turn ended, as `message.complete {status}` names it (iOS `Ending`). */
@@ -25,6 +30,12 @@ internal sealed interface HostTranscriptChange {
 
     /** `reasoning.delta` text for the thinking row. */
     data class Reasoning(val text: String) : HostTranscriptChange
+
+    /** `tool.start`: a running tool's card, keyed by the call id the host names (#1835). */
+    data class ToolStarted(val tool: ToolCall) : HostTranscriptChange
+
+    /** `tool.complete`: the call that finished, by its id when the host sent one (#1835). */
+    data class ToolCompleted(val id: String?, val name: String?) : HostTranscriptChange
 
     /**
      * `message.complete`: the turn is over, with the host's own reply when it sent one, and the
@@ -67,6 +78,8 @@ internal class HostTranscriptStream(
 
     private var admissionId: String? = null
     private var isTurnOpen = false
+    private val liveToolIds = mutableSetOf<String>()
+    private var localToolSerial = 0
 
     /** A new session, or a host that rebuilt its stream from zero: forget what was seen. */
     fun reset() {
@@ -74,6 +87,7 @@ internal class HostTranscriptStream(
         liveText = ""
         admissionId = null
         isTurnOpen = false
+        liveToolIds.clear()
     }
 
     fun apply(event: HermesEvent): List<HostTranscriptChange> {
@@ -121,7 +135,33 @@ internal class HostTranscriptStream(
                 if (!isTurnOpen) return emptyList()
                 isTurnOpen = false
                 admissionId = null
+                liveToolIds.clear()
                 changes += HostTranscriptChange.Settled(event.outcome(), event.text("text"), event.payload)
+            }
+
+            is HermesEvent.ToolEvent -> {
+                val id = event.payload.text("id")
+                    ?: event.payload.text("call_id")
+                    ?: event.payload.text("tool_call_id")
+                    ?: event.payload.text("tid")
+                if (event.completed) {
+                    changes += HostTranscriptChange.ToolCompleted(id = id, name = event.name)
+                } else {
+                    // A running tool card is keyed by the host's call id (#1835); a frame with
+                    // no id cannot update one later, so it stays a side frame.
+                    if (id == null) return emptyList()
+                    // A repeated `tool.start` for a call already running updates the same card
+                    // instead of adding a second one (#1835).
+                    if (liveToolIds.contains(id)) return emptyList()
+                    liveToolIds.add(id)
+                    val tool = ToolCall(
+                        id = id ?: "live-tool-${++localToolSerial}",
+                        type = "function",
+                        function = event.name?.let { ToolCallFunction(name = it) },
+                        name = event.name,
+                    )
+                    changes += HostTranscriptChange.ToolStarted(tool)
+                }
             }
 
             is HermesEvent.ErrorEvent -> {

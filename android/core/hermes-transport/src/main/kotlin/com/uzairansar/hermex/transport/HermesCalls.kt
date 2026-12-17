@@ -586,6 +586,29 @@ object HermesCalls {
         put("answer", answer)
     }
 
+    /**
+     * `config.set` for one session-scoped setting (iOS `HermesCall.configSet`,
+     * `HermesCall.swift:565-586`): model, reasoning and Fast. Fast's value is `fast` / `normal`.
+     */
+    fun configSet(
+        sessionId: String,
+        profile: String,
+        key: String,
+        value: String,
+    ): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("profile", profile)
+        put("scope", "session")
+        put("key", key)
+        put("value", value)
+    }
+
+    fun configSetReasoning(sessionId: String, profile: String, effort: String): JsonObject =
+        configSet(sessionId, profile, key = "reasoning", value = effort)
+
+    fun configSetFast(sessionId: String, profile: String, enabled: Boolean): JsonObject =
+        configSet(sessionId, profile, key = "fast", value = if (enabled) "fast" else "normal")
+
     private fun fenceWith(params: JsonObject, fence: HermesFence?): JsonObject {
         if (fence == null) return params
         return JsonObject(params + fence.params())

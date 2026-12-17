@@ -29,6 +29,7 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProfilesResponse
 import com.uzairansar.hermex.core.model.SessionStatusResponse
 import com.uzairansar.hermex.core.model.SkillSummary
+import com.uzairansar.hermex.core.model.ToolCall
 import com.uzairansar.hermex.core.model.ToolCallGroup
 import com.uzairansar.hermex.core.model.ToolCallGroupResolver
 import com.uzairansar.hermex.core.model.TranscriptMediaReference
@@ -46,7 +47,11 @@ import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.ChatSessionSnapshot
 import com.uzairansar.hermex.data.preferences.AppAppearanceStore
+import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
+import com.uzairansar.hermex.data.preferences.ModelPresetPersisting
+import com.uzairansar.hermex.data.preferences.ModelPresetPolicy
 import com.uzairansar.hermex.data.preferences.SessionDraftIndex
+import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.ResultState
@@ -59,6 +64,7 @@ import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
 import com.uzairansar.hermex.transport.HermesCalls
+import com.uzairansar.hermex.ui.bots.flag
 import com.uzairansar.hermex.ui.bots.text
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesFence
@@ -251,41 +257,210 @@ internal interface ChatPendingStatePersisting {
     fun save(state: PersistedChatPendingState, durable: Boolean = false)
 
     fun clear()
+
+    /** Adopts a legacy compression chain's tip draft when this root/middle chat opens (#1869). */
+    fun adoptLegacyDraft(tipSessionId: String): PersistedChatPendingState? = null
 }
 
-internal class ChatPendingStateStore(context: Context, key: String) : ChatPendingStatePersisting {
-    private val context = context.applicationContext
-    private val preferences = this.context.getSharedPreferences("hermex_chat_pending_state", Context.MODE_PRIVATE)
-    private val key = key
-    private val preferenceKey = MessageDigest.getInstance("SHA-256")
+/** The raw bytes behind one pending-state key; a test swaps it for a faulty backing store. */
+internal interface ChatPendingStateStorage {
+    fun read(): String?
+
+    fun write(value: String?): Boolean
+}
+
+internal fun pendingStateStorageKey(key: String): String =
+    MessageDigest.getInstance("SHA-256")
         .digest(key.toByteArray(Charsets.UTF_8))
         .joinToString("") { byte -> "%02x".format(byte) }
 
+internal class SharedPreferencesPendingStateStorage(
+    context: Context,
+    key: String,
+    preferencesName: String = "hermex_chat_pending_state",
+) : ChatPendingStateStorage {
+    private val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+    private val preferenceKey = pendingStateStorageKey(key)
+
+    override fun read(): String? = preferences.getString(preferenceKey, null)
+
+    /** Synchronous commit so a durable save can report a failed write. */
+    override fun write(value: String?): Boolean {
+        val editor = if (value == null) {
+            preferences.edit().remove(preferenceKey)
+        } else {
+            preferences.edit().putString(preferenceKey, value)
+        }
+        return editor.commit()
+    }
+}
+
+/**
+ * One chat's pending composer state (iOS `ChatDraftStore`, #1880).
+ *
+ * When the stored value exists but cannot be read or decoded, the store marks itself unloaded
+ * and blocks every write, clear and attachment deletion, so the unreadable record is never
+ * overwritten and lost. Edits made while unloaded are remembered and reconciled cleanly when a
+ * later load succeeds. A missing value still loads as empty.
+ */
+internal class ChatPendingStateStore(
+    private val storage: ChatPendingStateStorage,
+    private val legacyStorage: ((String) -> ChatPendingStateStorage)? = null,
+    private val draftIndexContext: Context? = null,
+    private val draftIndexKey: String? = null,
+) : ChatPendingStatePersisting {
+
+    constructor(
+        context: Context,
+        key: String,
+        legacyKeyForSession: ((String) -> String)? = null,
+    ) : this(
+        storage = SharedPreferencesPendingStateStorage(context, key),
+        legacyStorage = legacyKeyForSession?.let { provider ->
+            { tip -> SharedPreferencesPendingStateStorage(context, provider(tip)) }
+        },
+        draftIndexContext = context.applicationContext,
+        draftIndexKey = key,
+    )
+
+    /** Phone-local draft index (#1767): recorded whenever this store's draft presence changes. */
+    private fun recordDraft(present: Boolean) {
+        val context = draftIndexContext ?: return
+        val key = draftIndexKey ?: return
+        SessionDraftIndex.record(context, key, present)
+    }
+
+    private var isLoaded = false
+    private var isUnavailable = false
+    private var current = PersistedChatPendingState()
+
+    /** Edits made while the backing store could not be read (iOS `changesBeforeLoad`). */
+    private var pendingState: PersistedChatPendingState? = null
+    private var pendingClear = false
+
     @Synchronized
-    override fun load(): PersistedChatPendingState = preferences.getString(preferenceKey, null)
-        ?.let { runCatching { HermesJson.decodeFromString<PersistedChatPendingState>(it) }.getOrNull() }
-        ?: PersistedChatPendingState()
+    override fun load(): PersistedChatPendingState {
+        if (isUnavailable) {
+            // A later load may find the record readable again; until then keep the raw bytes.
+            val raw = storage.read() ?: return PersistedChatPendingState()
+            val decoded = runCatching { HermesJson.decodeFromString<PersistedChatPendingState>(raw) }.getOrNull()
+                ?: return PersistedChatPendingState()
+            isUnavailable = false
+            isLoaded = true
+            val reconciled = reconcile(decoded)
+            current = reconciled
+            if (reconciled != decoded) writeLoaded(reconciled)
+            return current
+        }
+        if (isLoaded) return current
+        val raw = storage.read()
+        if (raw == null) {
+            isLoaded = true
+            isUnavailable = false
+            val reconciled = reconcile(PersistedChatPendingState())
+            current = reconciled
+            if (pendingState != null || pendingClear) writeLoaded(reconciled)
+            return current
+        }
+        val decoded = runCatching { HermesJson.decodeFromString<PersistedChatPendingState>(raw) }.getOrNull()
+        if (decoded == null) {
+            // The record exists but cannot be read: never treat it as empty and overwrite it.
+            isUnavailable = true
+            isLoaded = false
+            return PersistedChatPendingState()
+        }
+        isLoaded = true
+        isUnavailable = false
+        val reconciled = reconcile(decoded)
+        current = reconciled
+        if (reconciled != decoded) writeLoaded(reconciled)
+        return current
+    }
 
     @Synchronized
     override fun save(state: PersistedChatPendingState, durable: Boolean) {
-        val editor = if (state == PersistedChatPendingState()) {
-            preferences.edit().remove(preferenceKey)
-        } else {
-            preferences.edit().putString(preferenceKey, HermesJson.encodeToString(state))
+        if (!isLoaded) {
+            // Blocked while unavailable; remembered so a later successful load reconciles it.
+            pendingState = state
+            pendingClear = state == PersistedChatPendingState()
+            if (!isUnavailable) {
+                // Missing storage: the first load will pick this up.
+            }
+            return
         }
-        if (durable) {
-            check(editor.commit()) { "Could not persist pending chat state." }
-        } else {
-            editor.apply()
+        current = state
+        if (!writeLoaded(state) && durable) {
+            check(false) { "Could not persist pending chat state." }
         }
-        SessionDraftIndex.record(context, key, state.hasUnsentDraft)
+        recordDraft(state.hasUnsentDraft)
     }
 
     @Synchronized
     override fun clear() {
-        preferences.edit().remove(preferenceKey).apply()
-        SessionDraftIndex.record(context, key, false)
+        recordDraft(false)
+        if (!isLoaded) {
+            pendingState = null
+            pendingClear = true
+            return
+        }
+        current = PersistedChatPendingState()
+        storage.write(null)
     }
+
+    @Synchronized
+    override fun adoptLegacyDraft(tipSessionId: String): PersistedChatPendingState? {
+        val legacy = legacyStorage?.invoke(tipSessionId) ?: return null
+        if (!isLoaded) load()
+        if (!isLoaded || isUnavailable) return null
+        if (current != PersistedChatPendingState()) return null
+        val raw = legacy.read() ?: return null
+        val decoded = runCatching { HermesJson.decodeFromString<PersistedChatPendingState>(raw) }.getOrNull()
+            ?: return null
+        if (decoded == PersistedChatPendingState()) return null
+        current = decoded
+        writeLoaded(decoded)
+        legacy.write(null)
+        return decoded
+    }
+
+    private fun reconcile(persisted: PersistedChatPendingState): PersistedChatPendingState {
+        val pending = pendingState
+        val reconciled = when {
+            pendingClear && pending == null -> PersistedChatPendingState()
+            pending != null -> mergePending(persisted, pending)
+            else -> persisted
+        }
+        pendingState = null
+        pendingClear = false
+        return reconciled
+    }
+
+    /** Keeps the persisted record's other fields while applying the user's edits made meanwhile. */
+    private fun mergePending(
+        persisted: PersistedChatPendingState,
+        pending: PersistedChatPendingState,
+    ): PersistedChatPendingState = pending.copy(
+        draft = pending.draft.ifEmpty { persisted.draft },
+        quotes = pending.quotes.ifEmpty { persisted.quotes },
+        cwd = pending.cwd ?: persisted.cwd,
+        pendingAttachments = (persisted.pendingAttachments + pending.pendingAttachments).distinctBy { it.path },
+        pendingLocalUploads = (persisted.pendingLocalUploads + pending.pendingLocalUploads).distinctBy { it.id },
+        draftAttachments = (persisted.draftAttachments + pending.draftAttachments)
+            .distinctBy { DraftAttachmentRestorePolicy.attachmentKey(it.upload) },
+        queuedDrafts = pending.queuedDrafts.ifEmpty { persisted.queuedDrafts },
+        waitingSend = pending.waitingSend ?: persisted.waitingSend,
+        backgroundTasks = persisted.backgroundTasks + pending.backgroundTasks,
+        btwTask = pending.btwTask ?: persisted.btwTask,
+        importedSharedDraftCreatedAtEpochMillis = pending.importedSharedDraftCreatedAtEpochMillis
+            ?: persisted.importedSharedDraftCreatedAtEpochMillis,
+        importedSharedDraftRemainder = pending.importedSharedDraftRemainder.ifEmpty { persisted.importedSharedDraftRemainder },
+    )
+
+    private fun writeLoaded(state: PersistedChatPendingState): Boolean =
+        storage.write(
+            if (state == PersistedChatPendingState()) null
+            else HermesJson.encodeToString(state),
+        )
 }
 
 internal fun draftAfterConsuming(current: String, consumed: String): String =
@@ -431,6 +606,10 @@ data class ChatUiState(
     val activeProfileName: String? = null,
     val isSingleProfileMode: Boolean = false,
     val selectedReasoning: String? = null,
+    /** The host's Fast mode while it reports one (iOS `BotChatControls.fast`, #1750). */
+    val selectedFast: Boolean? = null,
+    /** A model picked mid-run, applied at the turn's end (iOS `deferredPick`, #1770/#1775). */
+    val pendingModelPick: ModelSummary? = null,
     val selectedWorkspacePath: String? = null,
     val sessionModel: String? = null,
     val sessionModelProvider: String? = null,
@@ -502,6 +681,8 @@ data class ChatUiState(
     val isEditingMessage: Boolean = false,
     val isForkingMessage: Boolean = false,
     val isStreaming: Boolean = false,
+    /** The host is compacting context mid-run (iOS `isCompacting`, #1734). */
+    val isCompacting: Boolean = false,
     /**
      * Start of the active run in epoch millis (iOS `ChatStreamCoordinator.activeRunStartedAt`):
      * seeded from the latest user message's timestamp, else the moment the run was seen; null when
@@ -533,6 +714,14 @@ data class ChatUiState(
     val isViewingCachedData: Boolean = false,
     val liveReasoning: String = "",
     val liveToolActivity: String? = null,
+    /** The running turn's tools, keyed by call id (iOS `liveToolCalls`, #1835). */
+    val runningTools: List<ToolCall> = emptyList(),
+    /** Live thinking/tool spans in the order the rounds happened (iOS `liveActivitySegments`, #1877). */
+    val liveActivitySegments: List<LiveActivitySegment> = emptyList(),
+    /** The newest host notice above the composer (iOS `HermesHostNotices`, #1746). */
+    val hostNotice: HermesHostNotices.Notice? = null,
+    /** How many host notices wait behind [hostNotice]. */
+    val hostNoticeWaitingCount: Int = 0,
     /** The Hermes session's `/btw` side question (iOS `HermesChatSideTasks.btw`): a panel, not a row. */
     val btw: HermesBtw? = null,
     /**
@@ -765,6 +954,8 @@ class ChatViewModel internal constructor(
     private val appearanceStore: AppAppearanceStore? = null,
     /** Counts each completed turn for the weekly usage report (#373, iOS `RatingPromptState`). */
     private val usageReports: UsageReports? = null,
+    /** Remembered Thinking and Fast per model on this server (iOS `ModelPresetStore`, #1750). */
+    private val modelPresets: ModelPresetPersisting? = null,
     /** Injectable monotonic millis so tests can pin the streaming-pulse throttle window. */
     private val nowMillis: () -> Long = ::monotonicMillis,
 ) : ViewModel() {
@@ -784,6 +975,14 @@ class ChatViewModel internal constructor(
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()
     private val hostPrompts = HostPromptSlot()
+    /** The host's `notification.show`/`clear` notices (#1746); timers live on viewModelScope. */
+    private val hostNotices = HermesHostNotices { delayMillis, expire ->
+        val job = viewModelScope.launch {
+            delay(delayMillis)
+            expire()
+        }
+        NoticeExpiryHandle { job.cancel() }
+    }
     /** The Settings opt-in for approval summaries (iOS `ApprovalSummaries.enabledKey`). */
     private val explainApprovals = MutableStateFlow(false)
     private val btwPanel = HermesBtwPanel()
@@ -809,6 +1008,8 @@ class ChatViewModel internal constructor(
 
     /** True once a socket open was started, so the profile resolved later does not open twice. */
     private var hostSessionAttempted = false
+    /** The compression-chain tip whose draft was adopted for this chat (#1869). */
+    private var legacyDraftAdoptedFor: String? = null
 
     /**
      * True while this phone's own Stop is in flight. The host withdraws the prompt on
@@ -976,6 +1177,16 @@ class ChatViewModel internal constructor(
                 }
             }
         }
+        // A model picked while a response ran lands when the turn ends (#1770/#1775), then its
+        // remembered Thinking and Fast apply.
+        viewModelScope.launch {
+            _state.map { it.isStreaming }.distinctUntilChanged().collect { streaming ->
+                if (streaming) return@collect
+                val pending = _state.value.pendingModelPick ?: return@collect
+                _state.update { it.copy(pendingModelPick = null) }
+                applyModelSelection(pending, _state.value)
+            }
+        }
         // One summary request per host approval lifetime, only while the Settings switch is on
         // (iOS `ApprovalSummaries.show` / `ApprovalSummaryLine`). A changed approval, an
         // answer, a withdrawal, leaving, or turning the switch off cancels the last one.
@@ -1089,17 +1300,38 @@ class ChatViewModel internal constructor(
      * wired in #2.
      */
     fun applyHostEvent(event: HermesEvent) {
+        val type = event.typeName()
         hostTranscript.apply(event).forEach { change -> applyHostTranscriptChange(change) }
+        val compacting = ChatCompactionPolicy.next(_state.value.isCompacting, type, event.payload)
+        if (compacting != _state.value.isCompacting) {
+            _state.update { it.copy(isCompacting = compacting) }
+        }
         when (event) {
             is HermesEvent.TodoUpdated -> applyPlanPayload(event.payload)
             // The host's live state carries its `pending` admissions: the queued and lost rows
             // have no event of their own (#235, iOS `applyInfo`).
-            is HermesEvent.SessionInfo -> applyHostPending(event.payload["pending"])
+            is HermesEvent.SessionInfo -> {
+                applyHostPending(event.payload["pending"])
+                _state.update { current ->
+                    current.withHostFences(event.payload).let { next ->
+                        val fast = event.payload.flag("fast")
+                        if (fast == null) next else next.copy(selectedFast = fast)
+                    }
+                }
+            }
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
             is HermesEvent.Other -> when (event.type) {
                 "btw.complete" -> receiveBtwComplete(event.payload)
+                // A canonical model edit's payload carries the fences too: the execution
+                // generation a Thinking change moved is only in the payload (#1796).
+                "session.updated" -> _state.update { it.withHostFences(event.payload) }
+                // Host notices (#1746): never a transcript row, the error line or a turn.
+                "notification.show", "notification.clear" -> {
+                    hostNotices.receive(event.type, event.payload, live = true)
+                    publishHostNotices()
+                }
                 // Roster changes, coalesced into one list; a child's reasoning and text never list
                 // (iOS `HermesChatTurnCoordinator.swift:1461-1463`).
                 "subagent.spawn_requested", "subagent.start", "subagent.progress",
@@ -1109,6 +1341,39 @@ class ChatViewModel internal constructor(
             }
             else -> Unit
         }
+    }
+
+    /** The host event's wire type, matching `HermesChatTurnCoordinator.apply`'s switch (#1734). */
+    private fun HermesEvent.typeName(): String = when (this) {
+        is HermesEvent.MessageStart -> "message.start"
+        is HermesEvent.MessageDelta -> "message.delta"
+        is HermesEvent.MessageInterim -> "message.interim"
+        is HermesEvent.ReasoningDelta -> "reasoning.delta"
+        is HermesEvent.ToolEvent -> if (completed) "tool.complete" else "tool.start"
+        is HermesEvent.SessionTitle -> "session.title"
+        is HermesEvent.TodoUpdated -> "todo.updated"
+        is HermesEvent.SessionInfo -> "session.info"
+        is HermesEvent.MessageComplete -> "message.complete"
+        is HermesEvent.PromptRequest -> "approval.request"
+        is HermesEvent.PromptSettled -> "approval.settled"
+        is HermesEvent.RequestCancel -> "request.cancel"
+        is HermesEvent.ErrorEvent -> "error"
+        is HermesEvent.Other -> type
+    }
+
+    private fun publishHostNotices() {
+        val shown = hostNotices.shown
+        val waiting = hostNotices.waitingCount
+        _state.update { current ->
+            if (current.hostNotice == shown && current.hostNoticeWaitingCount == waiting) current
+            else current.copy(hostNotice = shown, hostNoticeWaitingCount = waiting)
+        }
+    }
+
+    /** Closes the newest host notice; the same text stays hidden until the host shows new text. */
+    fun dismissHostNotice() {
+        hostNotices.shown?.let { hostNotices.dismiss(it) }
+        publishHostNotices()
     }
 
     /**
@@ -1192,10 +1457,39 @@ class ChatViewModel internal constructor(
         planTurnMessageId = planTurnMessageId,
     )
 
+    private var foreignPromptRefreshJob: Job? = null
+
     /**
-     * The host withdrew the prompt on screen (`request.cancel`, iOS
-     * `HermesChatRequests.cancel(_:)`): the card leaves and the note takes its slot. A
-     * cancel this phone never showed changes nothing.
+     * Another client's turn opened on this chat (#1881): reads the session's newest saved rows
+     * once so its prompt bubble shows before the relayed reply streams in. Never duplicates a
+     * prompt this chat already shows.
+     */
+    private fun refreshForeignTurnPrompt() {
+        if (foreignPromptRefreshJob?.isActive == true) return
+        foreignPromptRefreshJob = viewModelScope.launch {
+            val result = resultOrNullPreservingCancellation { repository.loadSessionSnapshot(sessionId) } ?: return@launch
+            val snapshot = (result as? ResultState.Data)?.value ?: return@launch
+            val prompt = snapshot.messages.lastOrNull { it.role == "user" && it.displayText.isNotBlank() } ?: return@launch
+            _state.update { current ->
+                val alreadyShown = current.messages.any { message ->
+                    message.role == "user" && (
+                        (message.messageId != null && prompt.messageId != null && message.messageId == prompt.messageId) ||
+                            message.displayText.trim() == prompt.displayText.trim()
+                        )
+                }
+                if (alreadyShown) return@update current
+                val messages = current.messages.toMutableList()
+                val streamingIndex = messages.indexOfFirst { it.id == STREAMING_ASSISTANT_ID }
+                val insertAt = if (streamingIndex >= 0) streamingIndex else messages.size
+                messages.add(insertAt, prompt)
+                current.copy(messages = messages)
+            }
+        }
+    }
+
+    /** The host withdrew the prompt on screen (`request.cancel`, iOS
+     *  `HermesChatRequests.cancel(_:)`): the card leaves and the note takes its slot. A
+     *  cancel this phone never showed changes nothing.
      */
     private fun applyHostRequestCancel(event: HermesEvent.RequestCancel) {
         clearServerRequest(event)
@@ -1584,7 +1878,8 @@ class ChatViewModel internal constructor(
                 // The admission this turn runs (iOS `runningAdmission`): a canonical
                 // `prompt.submit` receipt naming it is the send's own, not a follow-up.
                 runningAdmission = change.admissionId
-                if (!_state.value.isStreaming) {
+                val wasStreaming = _state.value.isStreaming
+                if (!wasStreaming) {
                     notePlanTurnStart(
                         promptMessageId = _state.value.messages.lastOrNull { it.role == "user" }?.stableTranscriptId,
                         showsPrompt = _state.value.messages.any { it.role == "user" },
@@ -1643,6 +1938,8 @@ class ChatViewModel internal constructor(
                         isStreaming = true,
                         liveReasoning = "",
                         liveToolActivity = null,
+                        runningTools = emptyList(),
+                        liveActivitySegments = emptyList(),
                         notice = null,
                         error = null,
                         // A turn started: the last turn's outcome goes (iOS `turnDidStart`).
@@ -1651,6 +1948,14 @@ class ChatViewModel internal constructor(
                         retryPrompt = null,
                         retryRowId = null,
                     ).withPlanState()
+                }
+                // A turn another client started (`message.start` with no admission and no prompt
+                // of this phone's): read the newest saved rows once so its prompt shows in this
+                // open chat too, and the turn ends cleanly on `message.complete` (#1881).
+                if (change.admissionId == null && !wasStreaming &&
+                    _state.value.messages.none { message -> message.role == "user" && message.displayText.isNotBlank() }
+                ) {
+                    refreshForeignTurnPrompt()
                 }
             }
 
@@ -1665,7 +1970,48 @@ class ChatViewModel internal constructor(
                 upsertStreamingAssistant(change.text)
             }
 
-            is HostTranscriptChange.Reasoning -> _state.update { it.copy(liveReasoning = it.liveReasoning + change.text) }
+            is HostTranscriptChange.Reasoning -> _state.update { current ->
+                val start = current.liveReasoning.length
+                val next = current.liveReasoning + change.text
+                val segments = current.liveActivitySegments.toMutableList()
+                LiveActivitySegment.append(
+                    LiveActivitySegment.Kind.Reasoning,
+                    start until next.length,
+                    segments,
+                )
+                current.copy(liveReasoning = next, liveActivitySegments = segments)
+            }
+
+            is HostTranscriptChange.ToolStarted -> _state.update { current ->
+                if (current.runningTools.any { tool -> tool.id == change.tool.id }) return@update current
+                val start = current.runningTools.size
+                val running = current.runningTools + change.tool
+                val segments = current.liveActivitySegments.toMutableList()
+                LiveActivitySegment.append(
+                    LiveActivitySegment.Kind.Tools,
+                    start until running.size,
+                    segments,
+                )
+                current.copy(
+                    runningTools = running,
+                    liveActivitySegments = segments,
+                    liveToolActivity = change.tool.displayName,
+                )
+            }
+
+            is HostTranscriptChange.ToolCompleted -> _state.update { current ->
+                val running = if (change.id != null) {
+                    current.runningTools.filterNot { it.id == change.id }
+                } else if (change.name != null) {
+                    current.runningTools.filterNot { it.displayName == change.name }
+                } else {
+                    current.runningTools
+                }
+                current.copy(
+                    runningTools = running,
+                    liveToolActivity = running.lastOrNull()?.displayName,
+                )
+            }
 
             is HostTranscriptChange.Settled -> settleHostTurn(change)
 
@@ -1700,6 +2046,9 @@ class ChatViewModel internal constructor(
                 responseCompletionNeedsTranscriptRefresh = true,
                 liveReasoning = "",
                 liveToolActivity = null,
+                runningTools = emptyList(),
+                liveActivitySegments = emptyList(),
+                isCompacting = false,
                 notice = null,
                 // The outcome row carries a failed turn's error itself; the banner is the
                 // fallback for a failure the host did not describe.
@@ -2123,7 +2472,9 @@ class ChatViewModel internal constructor(
                 repository.hostSessionSnapshot.collect { snapshot ->
                     if (snapshot == null || snapshot.sessionId != sessionId) return@collect
                     _state.update {
-                        it.withRetainedFailure(snapshot.result).withHostFences(snapshot.result)
+                        it.withRetainedFailure(snapshot.result)
+                            .withHostFences(snapshot.result)
+                            .withInflightTurn(snapshot.result)
                     }
                 }
             },
@@ -2145,6 +2496,23 @@ class ChatViewModel internal constructor(
                     // iOS `conversationDidConnect` / `conversationWillDisconnect`: the roster is
                     // listed on every attach and dropped when the attach ends.
                     if (attached != null) {
+                        // A legacy compression chain's tip draft is adopted when a root or middle
+                        // link opens first (#1869, iOS `hermesChainTipDidResolve`).
+                        if (attached.sessionId != sessionId && legacyDraftAdoptedFor != attached.sessionId) {
+                            val adopted = pendingStateStore?.adoptLegacyDraft(attached.sessionId)
+                            if (adopted != null) {
+                                legacyDraftAdoptedFor = attached.sessionId
+                                _state.update { current ->
+                                    current.copy(
+                                        draft = current.draft.ifBlank { adopted.draft },
+                                        quotes = current.quotes.ifEmpty {
+                                            ComposerQuotePersistence.decode(adopted.quotes)
+                                        },
+                                        waitingSend = current.waitingSend ?: adopted.waitingSend,
+                                    )
+                                }
+                            }
+                        }
                         val next = HermesDelegatedWork.Context(
                             runtime = attached.sessionId,
                             generation = ++delegatedWorkGeneration,
@@ -2152,6 +2520,8 @@ class ChatViewModel internal constructor(
                         viewModelScope.launch { delegatedWork.connect(next) }
                     } else {
                         delegatedWork.disconnect()
+                        hostNotices.removeAll()
+                        publishHostNotices()
                     }
                 }
             },
@@ -2291,9 +2661,23 @@ class ChatViewModel internal constructor(
             return
         }
         if (snapshot.isStreaming) {
-            _state.update { it.copy(error = "Wait for the current response to finish before changing models.") }
+            // iOS defers a pick made while a response runs to the turn's end (#1770/#1775); the
+            // remembered Thinking/Fast are applied once the host runs it.
+            _state.update {
+                it.copy(
+                    selectedModel = model,
+                    pendingExplicitModelPick = true,
+                    pendingModelPick = model,
+                    error = null,
+                    notice = null,
+                )
+            }
             return
         }
+        applyModelSelection(model, snapshot)
+    }
+
+    private fun applyModelSelection(model: ModelSummary, snapshot: ChatUiState) {
         val isExplicitPick = !model.matchesModelIdentity(snapshot.sessionModel, snapshot.sessionModelProvider)
         val previousModel = snapshot.selectedModel
         val previousPendingExplicit = snapshot.pendingExplicitModelPick
@@ -2330,23 +2714,111 @@ class ChatViewModel internal constructor(
                         sessionWorkspacePath = config?.workspace ?: it.sessionWorkspacePath,
                         selectedWorkspacePath = config?.workspace ?: it.selectedWorkspacePath,
                         pendingExplicitModelPick = isExplicitPick,
+                        pendingModelPick = null,
                         isRunningSessionAction = false,
                         notice = "Model set to ${resolvedModel.label ?: resolvedModel.name ?: resolvedModel.id}.",
                     )
                 }
                 refreshReasoningForModel(resolvedModel)
+                applyModelPreset(resolvedModel)
             }.onFailure { error ->
                 if (error is CancellationException || generation != modelSwitchGeneration) return@onFailure
                 _state.update {
                     it.copy(
                         selectedModel = previousModel,
                         pendingExplicitModelPick = previousPendingExplicit,
+                        pendingModelPick = null,
                         sessionModel = previousSessionModel,
                         sessionModelProvider = previousSessionModelProvider,
                         isRunningSessionAction = false,
                         error = error.message ?: "Could not switch models.",
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Sends the Thinking level and then Fast remembered for [model] (#1750/#1771), after the host
+     * accepted the pick: a value equal to the current one, a level the model's ladder lacks, and
+     * Fast on a model that hides it are skipped (iOS `HermesChatSettings.applyPreset`).
+     */
+    private fun applyModelPreset(model: ModelSummary) {
+        val store = modelPresets ?: return
+        val key = model.favoriteKeyOrNull() ?: return
+        val preset = store.preset(repository.serverUrl, key) ?: return
+        val current = _state.value
+        val plan = ModelPresetPolicy.plan(
+            preset = preset,
+            currentEffort = current.selectedReasoning,
+            currentFast = current.selectedFast,
+            effortLevels = current.reasoningOptions,
+            showsEffort = current.showsReasoningControl,
+            showsFast = current.selectedFast != null,
+        )
+        if (plan.effort == null && plan.fast == null) return
+        viewModelScope.launch {
+            var fast = plan.fast
+            if (plan.effort != null) {
+                val resolvedSessionId = ReasoningSessionPolicy.normalized(sessionId)
+                if (resolvedSessionId != null) {
+                    runSuspendCatching {
+                        repository.setReasoning(plan.effort, resolvedSessionId, model)
+                    }.onSuccess {
+                        _state.update { it.copy(selectedReasoning = plan.effort) }
+                        recordEffortPreset(key, plan.effort)
+                    }.onFailure {
+                        fast = null
+                    }
+                }
+            }
+            if (fast != null) selectFast(fast)
+        }
+    }
+
+    private fun recordEffortPreset(model: ModelFavoriteKey?, effort: String) {
+        val store = modelPresets ?: return
+        val key = model ?: return
+        if (key != _state.value.selectedModel?.favoriteKeyOrNull()) return
+        store.recordEffort(repository.serverUrl, key, effort)
+    }
+
+    private fun recordFastPreset(model: ModelFavoriteKey?, fast: Boolean) {
+        val store = modelPresets ?: return
+        val key = model ?: return
+        if (key != _state.value.selectedModel?.favoriteKeyOrNull()) return
+        store.recordFast(repository.serverUrl, key, fast)
+    }
+
+    /**
+     * Sends Fast for this session over the host socket (`config.set {key: "fast"}`, iOS
+     * `BotChatControls.apply(.fast)`, #1750) and remembers it for the live model.
+     */
+    fun selectFast(enabled: Boolean) {
+        val current = _state.value
+        if (current.selectedFast == enabled) return
+        val runtime = current.hostSessionId ?: return
+        val profile = current.hostSessionProfile ?: current.selectedProfile?.name ?: current.sessionProfile ?: return
+        val modelKey = current.selectedModel?.favoriteKeyOrNull()
+        viewModelScope.launch {
+            runSuspendCatching {
+                repository.callHostSocket(
+                    HermesMethod.ConfigSet,
+                    HermesCalls.configSetFast(runtime, profile, enabled),
+                )
+            }.onSuccess { reply ->
+                val result = (reply as? HostCallReply.Replied)?.result
+                val key = result?.text("key")
+                val value = result?.text("value")
+                val expected = if (enabled) "fast" else "normal"
+                if (result == null || (key != null && key != "fast") || (value != null && value != expected)) {
+                    _state.update { it.copy(error = "Could not switch Fast mode.") }
+                    return@onSuccess
+                }
+                _state.update { it.copy(selectedFast = enabled, error = null) }
+                recordFastPreset(modelKey, enabled)
+            }.onFailure { error ->
+                _state.update { it.copy(error = error.message ?: "Could not switch Fast mode.") }
             }
         }
     }
@@ -2531,6 +3003,7 @@ class ChatViewModel internal constructor(
         }
         val generation = ++reasoningSwitchGeneration
         reasoningSwitchJob?.cancel()
+        val liveModel = snapshot.selectedModel?.favoriteKeyOrNull()
         _state.update {
             it.copy(
                 draft = consumedDraft?.let { consumed -> draftAfterConsuming(it.draft, consumed) } ?: it.draft,
@@ -2544,6 +3017,7 @@ class ChatViewModel internal constructor(
             try {
                 repository.setReasoning(effort, resolvedSessionId, snapshot.selectedModel)
                 if (generation != reasoningSwitchGeneration) return@launch
+                recordEffortPreset(liveModel, effort)
                 _state.update { it.copy(isRunningSessionAction = false, notice = "Reasoning set to $effort.") }
             } catch (error: CancellationException) {
                 throw error
@@ -4925,6 +5399,16 @@ class ChatViewModel internal constructor(
             return
         }
         viewModelScope.launch {
+            // iOS `resumeHermesSession(named:)` (#1798): an exact session ID wins before any title.
+            val byID = resultOrNullPreservingCancellation { repository.hostSessionRow(profile, name) }
+            if (byID != null && byID.id == name) {
+                if (name == sessionId) {
+                    _state.update { it.copy(error = null, notice = null) }
+                } else {
+                    _state.update { it.copy(openSessionId = name, error = null, notice = null) }
+                }
+                return@launch
+            }
             val results = resultOrNullPreservingCancellation { repository.searchHostSessions(name, profile) }.orEmpty()
             val titled = results.filter { it.title?.equals(name, ignoreCase = true) == true }
             val match = titled.singleOrNull()?.rowId
@@ -7235,7 +7719,7 @@ private fun File.isInside(directory: File): Boolean {
             `/retry` - Retry the last turn.
             `/status` - Show local session status.
             `/sessions` - Show this Profile's sessions.
-            `/resume <name>` - Open a session by its title.
+            `/resume <id|name>` - Open a session by its ID or title.
             `/yolo` - Skip approvals in this chat, or ask again.
         """.trimIndent()
     }

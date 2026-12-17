@@ -196,6 +196,7 @@ import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
+import com.uzairansar.hermex.data.preferences.SharedPreferencesModelPresetStore
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
 import com.uzairansar.hermex.data.preferences.displayModelTitle
@@ -324,6 +325,9 @@ fun ChatRoute(
                 ChatPendingStateStore(
                     context.applicationContext,
                     ChatPendingStateKeys.forSession(serverId, sessionId, cwd = startingFolder),
+                    legacyKeyForSession = { tip ->
+                        ChatPendingStateKeys.forSession(serverId, tip, sessionIsNamed = true)
+                    },
                 ),
                 draftAttachmentStore = ComposerDraftAttachmentStore(
                     File(context.applicationContext.filesDir, ComposerDraftAttachmentStore.DIRECTORY_NAME),
@@ -336,6 +340,7 @@ fun ChatRoute(
                 startingFolder = startingFolder,
                 appearanceStore = localSettingsRepository,
                 usageReports = usageReports,
+                modelPresets = SharedPreferencesModelPresetStore(context.applicationContext),
             ) as T
         }
     })
@@ -1602,25 +1607,70 @@ fun ChatRoute(
                             }
                         }
                     }
-                    if (chatDisplaySettings.showThinkingAndToolCards && state.liveReasoning.isNotBlank()) {
-                        item("live-reasoning") {
-                            ReasoningAccessoryCard(
-                                text = state.liveReasoning,
-                                isLive = true,
-                                startsExpanded = chatDisplaySettings.thinkingCardsStartExpanded,
-                            )
+                    if (state.isStreaming && state.isCompacting) {
+                        item("compacting-context") {
+                            CompactingContextRow(startedAtMillis = state.activeRunStartedAtMillis)
                         }
                     }
-                    state.liveToolActivity
-                        ?.takeIf { chatDisplaySettings.showThinkingAndToolCards && it.isNotBlank() }
-                        ?.let { toolActivity ->
-                            item("live-tool-activity") {
-                                LiveToolActivityCard(
-                                    activity = toolActivity,
-                                    startsExpanded = chatDisplaySettings.toolCardsStartExpanded,
+                    if (chatDisplaySettings.showThinkingAndToolCards && state.liveActivitySegments.isNotEmpty()) {
+                        val lastReasoningIndex = state.liveActivitySegments.indexOfLast {
+                            it.kind == LiveActivitySegment.Kind.Reasoning
+                        }
+                        state.liveActivitySegments.forEachIndexed { segmentIndex, segment ->
+                            item("live-activity-${segment.id}") {
+                                when (segment.kind) {
+                                    LiveActivitySegment.Kind.Reasoning -> {
+                                        val text = state.liveReasoning.substring(
+                                            segment.range.first.coerceIn(0, state.liveReasoning.length),
+                                            (segment.range.last + 1).coerceIn(0, state.liveReasoning.length),
+                                        )
+                                        if (text.isNotBlank()) {
+                                            ReasoningAccessoryCard(
+                                                text = text,
+                                                isLive = segmentIndex == lastReasoningIndex,
+                                                startsExpanded = chatDisplaySettings.thinkingCardsStartExpanded,
+                                            )
+                                        }
+                                    }
+                                    LiveActivitySegment.Kind.Tools -> {
+                                        val tools = state.runningTools.filterIndexed { index, _ ->
+                                            index in segment.range
+                                        }
+                                        if (tools.isNotEmpty()) {
+                                            CompletedToolActivityCard(
+                                                group = ToolCallGroup(
+                                                    afterMessageIndex = 0,
+                                                    tools = tools,
+                                                    id = segment.id,
+                                                ),
+                                                startsExpanded = chatDisplaySettings.toolCardsStartExpanded,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (chatDisplaySettings.showThinkingAndToolCards && state.liveReasoning.isNotBlank()) {
+                            item("live-reasoning") {
+                                ReasoningAccessoryCard(
+                                    text = state.liveReasoning,
+                                    isLive = true,
+                                    startsExpanded = chatDisplaySettings.thinkingCardsStartExpanded,
                                 )
                             }
                         }
+                        state.liveToolActivity
+                            ?.takeIf { chatDisplaySettings.showThinkingAndToolCards && it.isNotBlank() }
+                            ?.let { toolActivity ->
+                                item("live-tool-activity") {
+                                    LiveToolActivityCard(
+                                        activity = toolActivity,
+                                        startsExpanded = chatDisplaySettings.toolCardsStartExpanded,
+                                    )
+                                }
+                            }
+                    }
                     if (showsDelegatedWork) {
                         item("delegated-work") {
                             HermesDelegatedWorkInline(
@@ -1767,8 +1817,19 @@ fun ChatRoute(
                                 },
                             )
                         }
+                        state.hostNotice?.let { notice ->
+                        HostNoticeRow(
+                        notice = notice,
+                        waitingCount = state.hostNoticeWaitingCount,
+                        onDismiss = viewModel::dismissHostNotice,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 6.dp)
+                            .fillMaxWidth(),
+                        )
+                        }
                         state.btw?.let { btw ->
-                            val requestTakesSlot = state.pendingServerRequest != null ||
+                        val requestTakesSlot = state.pendingServerRequest != null ||
                                 state.pendingApproval != null ||
                                 state.pendingClarification != null
                             HermesBtwSlot(
@@ -1824,6 +1885,7 @@ fun ChatRoute(
                             onOpenModelPicker = { showsModelPicker = true },
                             onOpenProfilePicker = { showsProfilePicker = true },
                             onOpenReasoningPicker = { showsReasoningPicker = true },
+                            onSelectFast = viewModel::selectFast,
                             onOpenWorkspacePicker = { showsWorkspacePicker = true },
                             onLoadWorkspaceSuggestions = viewModel::loadWorkspaceSuggestions,
                             onSearchFilePaths = viewModel::searchFilePaths,
@@ -1858,6 +1920,7 @@ fun ChatRoute(
                 isScrolledNearBottom = isTranscriptNearBottomNow,
                 activeRunStartedAtMillis = state.activeRunStartedAtMillis,
                 isWaitingForUser = state.pendingServerRequest != null,
+                isCompacting = state.isCompacting,
             )
             if (activeRunStatus != null) {
                 ChatActiveRunStatusPill(
@@ -2065,6 +2128,7 @@ fun ChatRoute(
                 isScrolledNearBottom = false,
                 activeRunStartedAtMillis = null,
                 isWaitingForUser = state.pendingServerRequest != null,
+                isCompacting = state.isCompacting,
             )
             HermesBtwFullScreen(
                 btw = btw,
@@ -3187,6 +3251,7 @@ private fun ComposerSurface(
     onOpenModelPicker: () -> Unit,
     onOpenProfilePicker: () -> Unit,
     onOpenReasoningPicker: () -> Unit,
+    onSelectFast: (Boolean) -> Unit,
     onOpenWorkspacePicker: () -> Unit,
     onLoadWorkspaceSuggestions: (String) -> Unit,
     onSearchFilePaths: (String) -> Unit,
@@ -3502,7 +3567,7 @@ private fun ComposerSurface(
                     label = state.selectedModel?.label ?: state.selectedModel?.name ?: state.selectedModel?.id ?: "Model",
                     onClick = onOpenModelPicker,
                     enabled = (state.selectedModel != null || state.modelOptions.isNotEmpty()) &&
-                        !state.isStreaming && !state.isViewingCachedData && !state.isRunningSessionAction,
+                        !state.isViewingCachedData && !state.isRunningSessionAction,
                     modifier = Modifier.weight(1f),
                     glassed = false,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
@@ -3517,6 +3582,16 @@ private fun ComposerSurface(
                         maxWidth = 100.dp,
                         glassed = false,
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 10.dp),
+                    )
+                }
+                state.selectedFast?.let { fast ->
+                    val fastLabel = if (fast) localizedString("Fast") else localizedString("Normal")
+                    HermexSelectorPill(
+                        label = fastLabel,
+                        onClick = { onSelectFast(!fast) },
+                        enabled = !state.isViewingCachedData && !state.isRunningSessionAction && state.hostAttached,
+                        glassed = false,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                     )
                 }
                 ComposerInlineIconButton(
@@ -6763,6 +6838,141 @@ private fun LiveToolActivityCard(
     }
 }
 
+/**
+ * The transcript's compacting note while the host compacts context (iOS `ChatWorkingRowView`,
+ * #1734): same tail slot as the run counter, saying "Compacting context · 1m 3s".
+ */
+@Composable
+private fun CompactingContextRow(startedAtMillis: Long?) {
+    val startedAt = startedAtMillis ?: return
+    var nowMillis by remember(startedAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val elapsed = ChatWorkingElapsedFormatter.label(startedAtMillis = startedAt, nowMillis = nowMillis)
+    val text = localizedString(ChatWorkingRowLabel.compactingKey, elapsed)
+    val accessibility = localizedString(
+        ChatWorkingRowLabel.compactingAccessibilityKey,
+        ChatWorkingElapsedFormatter.spokenLabel(startedAtMillis = startedAt, nowMillis = nowMillis),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp)
+            .clearAndSetSemantics { contentDescription = accessibility },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondary),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * The newest host notice above the composer (iOS `HostNoticeRow`, #1746): a level marker, the
+ * host's text as sent (a notice with `detail` shows two lines and opens the full detail on tap;
+ * one without shows up to six lines) and a close button.
+ */
+@Composable
+private fun HostNoticeRow(
+    notice: HermesHostNotices.Notice,
+    waitingCount: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showsDetail by remember(notice.id, notice.text) { mutableStateOf(false) }
+    val levelLabel = when (notice.level) {
+        HermesHostNotices.Notice.Level.Info -> localizedString("Notice: %@", notice.text)
+        HermesHostNotices.Notice.Level.Warning -> localizedString("Warning: %@", notice.text)
+        HermesHostNotices.Notice.Level.Error -> localizedString("Error: %@", notice.text)
+        HermesHostNotices.Notice.Level.Success -> localizedString("Success: %@", notice.text)
+    }
+    val waitingLabel = if (waitingCount > 0) localizedPluralString("%lld more", waitingCount) else ""
+    val markerColor = when (notice.level) {
+        HermesHostNotices.Notice.Level.Info -> MaterialTheme.colorScheme.onSurfaceVariant
+        HermesHostNotices.Notice.Level.Warning -> Color(0xFFF59E0B)
+        HermesHostNotices.Notice.Level.Error -> MaterialTheme.colorScheme.error
+        HermesHostNotices.Notice.Level.Success -> Color(0xFF22C55E)
+    }
+    Column(
+        modifier = modifier
+            .hermexGlass(
+                shape = RoundedCornerShape(12.dp),
+                castsShadow = false,
+                surfaceLevel = HermexSurfaceLevel.Raised,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { contentDescription = levelLabel },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(markerColor),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notice.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (notice.detail != null) 2 else 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (notice.detail != null) {
+                        Modifier.clickable { showsDetail = true }
+                    } else {
+                        Modifier
+                    },
+                )
+                if (waitingCount > 0) {
+                    Text(
+                        text = waitingLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HermexIconButton(
+                label = localizedString("Dismiss"),
+                symbol = "×",
+                onClick = onDismiss,
+            )
+        }
+    }
+    if (showsDetail) {
+        AlertDialog(
+            onDismissRequest = { showsDetail = false },
+            title = { Text(text = notice.text) },
+            text = { Text(text = notice.detail.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = { showsDetail = false }) {
+                    Text(localizedString("OK"))
+                }
+            },
+        )
+    }
+}
+
 @Composable
 private fun AssistantTypingIndicator() {
     val typingDescription = localizedString("Hermex is preparing a response")
@@ -9005,18 +9215,21 @@ internal fun ChatActiveRunStatusPill(
     val elapsed = startedAtMillis?.let {
         ChatWorkingElapsedFormatter.label(startedAtMillis = it, nowMillis = nowMillis)
     }
-    val label = if (elapsed != null) {
-        localizedString("Hermes is working · %@", elapsed)
-    } else {
-        localizedString(presentation.kind.labelKey)
+    val label = when {
+        elapsed != null && presentation.isCompacting -> localizedString(ChatWorkingRowLabel.compactingKey, elapsed)
+        elapsed != null -> localizedString("Hermes is working · %@", elapsed)
+        else -> localizedString(presentation.kind.labelKey)
     }
-    val accessibility = if (elapsed != null && startedAtMillis != null) {
-        localizedString(
+    val accessibility = when {
+        presentation.isCompacting && startedAtMillis != null -> localizedString(
+            ChatWorkingRowLabel.compactingAccessibilityKey,
+            ChatWorkingElapsedFormatter.spokenLabel(startedAtMillis = startedAtMillis, nowMillis = nowMillis),
+        )
+        elapsed != null && startedAtMillis != null -> localizedString(
             "Hermes has been working for %@",
             ChatWorkingElapsedFormatter.spokenLabel(startedAtMillis = startedAtMillis, nowMillis = nowMillis),
         )
-    } else {
-        localizedString(presentation.kind.accessibilityKey)
+        else -> localizedString(presentation.kind.accessibilityKey)
     }
     Row(
         modifier = modifier

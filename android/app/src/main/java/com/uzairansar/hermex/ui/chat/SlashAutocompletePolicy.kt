@@ -401,7 +401,7 @@ object SlashAutocompletePolicy {
         BuiltInCommand("background", "Run a parallel task", "prompt"),
         BuiltInCommand("bg", "Alias for /background", "prompt"),
         BuiltInCommand("sessions", "Show this Profile\u2019s sessions"),
-        BuiltInCommand("resume", "Open a session by its title", "name"),
+        BuiltInCommand("resume", "Open a session by its ID or title", "name"),
         BuiltInCommand("yolo", "Skip approvals in this chat, or ask again"),
     )
 }

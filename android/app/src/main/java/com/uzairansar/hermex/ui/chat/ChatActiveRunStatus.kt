@@ -31,6 +31,8 @@ internal enum class ChatActiveRunStatusKind(val labelKey: String, val accessibil
 internal data class ChatActiveRunStatusPresentation(
     val kind: ChatActiveRunStatusKind,
     val startedAtMillis: Long? = null,
+    /** The host is compacting the session's context (#1734); only an active run keeps it. */
+    val isCompacting: Boolean = false,
 )
 
 internal object ChatActiveRunStatusPolicy {
@@ -52,6 +54,7 @@ internal object ChatActiveRunStatusPolicy {
         isScrolledNearBottom: Boolean,
         activeRunStartedAtMillis: Long?,
         isWaitingForUser: Boolean = false,
+        isCompacting: Boolean = false,
     ): ChatActiveRunStatusPresentation? {
         if (isScrolledNearBottom) return null
 
@@ -76,7 +79,11 @@ internal object ChatActiveRunStatusPolicy {
         }
 
         if (!hasActiveStream) return null
-        return ChatActiveRunStatusPresentation(ChatActiveRunStatusKind.Active, activeRunStartedAtMillis)
+        return ChatActiveRunStatusPresentation(
+            ChatActiveRunStatusKind.Active,
+            activeRunStartedAtMillis,
+            isCompacting = isCompacting,
+        )
     }
 }
 
