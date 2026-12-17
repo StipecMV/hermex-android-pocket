@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Server-URL's, aangepaste headers en cookies worden opgeslagen in versleutelde Android-opslag."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Sessieacties"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Stel een schermvergrendeling in via de Android-instellingen om dit te gebruiken."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Ingesteld op de host, voor elk gekoppeld apparaat."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Delen"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Antwoordfragmenten tonen"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Toont %1$lld van %2$lld modellen."</string>

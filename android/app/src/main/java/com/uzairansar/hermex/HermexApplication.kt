@@ -85,6 +85,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
+import com.uzairansar.hermex.push.AndroidUpdateOfferStore
+import com.uzairansar.hermex.push.HermesPushUpdateController
+import com.uzairansar.hermex.push.HermexPushUpdateOffers
 import com.uzairansar.hermex.push.PushActivityRegistrar
 import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
@@ -314,6 +317,7 @@ class AppContainer(private val application: Application) {
             val serverKey = serverUrl.toHttpUrlOrNull()?.let(ServerRegistry::normalizedId) ?: serverUrl
             BotScreenSettings.remove(BotScreenSettings.preferences(application), serverKey)
             screenHolds.removeAll(serverKey)
+            runCatching { pushUpdateOffers.clear(serverKey) }
             BotWidgetPublisher(
                 file = BotWidgetSnapshotFile(application.filesDir),
                 reloadWidget = { BotWidgetProvider.requestUpdate(application) },
@@ -808,6 +812,30 @@ class AppContainer(private val application: Application) {
      * resurrect pairing keys another instance already deleted (ADR-18).
      */
     private val pushStore: PushPairingStore? = runCatching { PushPairingStore(secretStore) }.getOrNull()
+
+    /** Per-server dismissal of a hermex-push update card (#1807). */
+    private val pushUpdateOffers: HermexPushUpdateOffers by lazy {
+        HermexPushUpdateOffers(AndroidUpdateOfferStore(application))
+    }
+
+    /**
+     * One server's hermex-push update surface (#1807/#1850): reads the host's loaded and
+     * installed plugin versions and GitHub's manifest on the shared hourly slot.
+     */
+    fun pushUpdateController(serverKey: String): HermesPushUpdateController? {
+        val baseUrl = serverKey.toHttpUrlOrNull() ?: return null
+        return HermesPushUpdateController(
+            serverKey = serverKey,
+            host = HttpPushHostPreparing(
+                baseUrl = baseUrl,
+                client = okHttpClient,
+                customHeaders = { registry.customHeaders(ServerRegistry.normalizedId(baseUrl)) },
+            ),
+            offers = pushUpdateOffers,
+            latestRelease = HermesPushUpdateController.latestRelease(),
+            isPaired = { pushStore?.pairing(serverKey)?.registeredToken != null },
+        )
+    }
 
     /**
      * The session the connection screen drives for [serverKey] (#123): the registrar over the

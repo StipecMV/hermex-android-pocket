@@ -9,6 +9,7 @@ import com.uzairansar.hermex.core.model.KanbanCardDetailEnvelope
 import com.uzairansar.hermex.core.model.KanbanWorkerLog
 import com.uzairansar.hermex.core.model.KanbanAddCommentResponse
 import com.uzairansar.hermex.core.model.KanbanCardMutationEnvelope
+import com.uzairansar.hermex.core.model.KanbanWorkerStopResult
 import com.uzairansar.hermex.core.model.KanbanCreateCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanEditCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanDependencyMutationEnvelope
@@ -79,6 +80,14 @@ interface KanbanBrowseDataSource {
 
     suspend fun unblockCard(cardId: String, board: String): KanbanCardMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card workflow is unavailable.")
+
+    /** Hermes-only: reclaim a stuck running Card (iOS `reclaimKanbanCard`). */
+    suspend fun reclaimKanbanCard(cardId: String, board: String): KanbanWorkerStopResult =
+        throw UnsupportedOperationException("Kanban Card stop is unavailable.")
+
+    /** Hermes-only: terminate one open run (iOS `terminateKanbanRun`). */
+    suspend fun terminateKanbanRun(runId: Int, board: String): KanbanWorkerStopResult =
+        throw UnsupportedOperationException("Kanban run stop is unavailable.")
 
     suspend fun addDependency(board: String, body: KanbanDependencyRequestBody): KanbanDependencyMutationEnvelope =
         throw UnsupportedOperationException("Kanban Card workflow is unavailable.")
@@ -211,6 +220,12 @@ class KanbanRepository(
                 if (envelope.card?.status?.trim() != "ready") throw KanbanContractViolation.MissingCardStatus
             }
         }
+
+    override suspend fun reclaimKanbanCard(cardId: String, board: String): KanbanWorkerStopResult =
+        client.reclaimKanbanCard(cardId, board)
+
+    override suspend fun terminateKanbanRun(runId: Int, board: String): KanbanWorkerStopResult =
+        client.terminateKanbanRun(runId, board)
 
     override suspend fun addDependency(
         board: String,

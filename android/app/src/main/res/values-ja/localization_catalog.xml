@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"サーバーURL、カスタムヘッダー、CookieはAndroidの暗号化ストレージに保存されます。"</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"セッションの操作"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"これを使うには、Androidの設定で画面ロックを設定してください。"</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"ホストで設定され、ペアリングされたすべてのデバイスに適用されます。"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"共有"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"応答の抜粋を表示"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"%1$lld / %2$lld 件のモデルを表示しています。"</string>

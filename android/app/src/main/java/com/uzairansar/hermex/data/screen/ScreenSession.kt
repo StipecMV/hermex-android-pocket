@@ -1,11 +1,13 @@
 package com.uzairansar.hermex.data.screen
 
 import com.uzairansar.hermex.core.network.ApiError
+import com.uzairansar.hermex.push.PushPluginVersion
 import com.uzairansar.hermex.transport.HermesCalls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -144,6 +146,7 @@ internal class ScreenSession(
         val pluginRecheck: Duration = 1.seconds,
         /** How often an open host stream re-reads whether its screen is locked. */
         val lockPoll: Duration = 20.seconds,
+        val latestRelease: suspend () -> HermexScreenRelease? = { ScreenPlugin.latestRelease.latest() },
     )
 
     /** The picture the canvas draws; kept outside the flows so frames never invalidate Compose. */
@@ -168,6 +171,7 @@ internal class ScreenSession(
     private val hostLockedFlow = MutableStateFlow(false)
     private val canUnlockHostFlow = MutableStateFlow(false)
     private val askingStillThereFlow = MutableStateFlow(false)
+    private val pluginUpdateFlow = MutableStateFlow<HermexScreenRelease?>(null)
 
     val phase: StateFlow<Phase> = phaseFlow.asStateFlow()
     val control: StateFlow<Control> = controlFlow.asStateFlow()
@@ -176,6 +180,7 @@ internal class ScreenSession(
     val isHostLocked: StateFlow<Boolean> = hostLockedFlow.asStateFlow()
     val canUnlockHost: StateFlow<Boolean> = canUnlockHostFlow.asStateFlow()
     val isAskingStillThere: StateFlow<Boolean> = askingStillThereFlow.asStateFlow()
+    val pluginUpdate: StateFlow<HermexScreenRelease?> = pluginUpdateFlow.asStateFlow()
 
     private val latchedModifiersFlow = MutableStateFlow<Set<ScreenKey>>(emptySet())
     val latchedModifiers: StateFlow<Set<ScreenKey>> = latchedModifiersFlow.asStateFlow()
@@ -203,6 +208,8 @@ internal class ScreenSession(
     /** The stream's handshake is done. */
     private var isStreamReady = false
     private var lockWatch: Job? = null
+    private var updateCheck: Job? = null
+    private var restartAfterHandBack: Int? = null
     private var idleTimer: Job? = null
     /** Newer than the saved hold's while this view is open; null until it has seen the hold. */
     private var lastInput: Long? = null
@@ -253,6 +260,7 @@ internal class ScreenSession(
      */
     fun leave() {
         stopStream()
+        updateCheck?.cancel()
         idleTimer?.cancel()
         val hold = hold
         if (hold == null) {
@@ -393,13 +401,16 @@ internal class ScreenSession(
             delay(options.pluginRecheck)
             state = calls.pluginState()
         }
+        val loaded = if (state == ScreenPlugin.State.Live) runCatching { calls.pluginVersion() }.getOrNull() else null
         if (owner != generation) throw CancellationException()
         if (state != ScreenPlugin.State.Live) settleBlockedControl(stock.lease)
+        offerUpdate(loaded, owner)
         when (state) {
             ScreenPlugin.State.Live -> Unit
             ScreenPlugin.State.NotInstalled -> throw ScreenStreamEnd(Phase.PluginNotInstalled)
-            // S4 asks hermex-push for `POST /restart`; until then the state offers none.
-            ScreenPlugin.State.NotMounted -> throw ScreenStreamEnd(Phase.PluginNeedsRestart(canRestart = false))
+            ScreenPlugin.State.NotMounted -> throw ScreenStreamEnd(
+                Phase.PluginNeedsRestart(canRestart = runCatching { calls.restartCanRestart() }.getOrDefault(false)),
+            )
             ScreenPlugin.State.FailedToLoad -> throw ScreenStreamEnd(Phase.PluginFailed)
         }
         val status = calls.status(ScreenSource.HostDesktop)
@@ -446,6 +457,43 @@ internal class ScreenSession(
                 status.host?.let { apply(it) }
             }
         }
+    }
+
+    private fun offerUpdate(loaded: PushPluginVersion?, owner: Int) {
+        updateCheck?.cancel()
+        val existing = pluginUpdateFlow.value
+        if (existing != null && loaded?.let { existing.version > it } != true) pluginUpdateFlow.value = null
+        if (loaded == null) return
+        val latest = options.latestRelease
+        updateCheck = scope.launch {
+            val release = latest()
+            if (!isActive || owner != generation) return@launch
+            val offer = release?.takeIf { it.version > loaded }
+            val installed = if (offer == null) null else runCatching { calls.installedPluginVersion() }.getOrNull()
+            if (!isActive || owner != generation) return@launch
+            if (installed != null && installed > loaded) {
+                pluginUpdateFlow.value = null
+                awaitRestart(owner)
+                return@launch
+            }
+            if (pluginUpdateFlow.value != offer) pluginUpdateFlow.value = offer
+        }
+    }
+
+    private suspend fun awaitRestart(owner: Int) {
+        if (controlFlow.value != Control.Bot || hold != null) {
+            restartAfterHandBack = owner
+            return
+        }
+        val canRestart = runCatching { calls.restartCanRestart() }.getOrDefault(false)
+        val status = runCatching { calls.status(ScreenSource.HostDesktop) }.getOrNull()
+        if (status?.lease?.holder == ScreenLease.Holder.Human || owner != generation) return
+        if (controlFlow.value != Control.Bot || hold != null) {
+            restartAfterHandBack = owner
+            return
+        }
+        stopStream()
+        setPhase(Phase.PluginNeedsRestart(canRestart))
     }
 
     /** Spends a ticket on [source]'s stream, and reads frames until it ends. */
@@ -703,6 +751,44 @@ internal class ScreenSession(
         }
     }
 
+    /** Installs hermex-screen at the latest release commit, else the pinned one (#1853). */
+    fun installPlugin() {
+        val latest = options.latestRelease
+        runPluginAction {
+            val commit = latest()?.commit ?: ScreenPlugin.PINNED_COMMIT
+            if (!calls.installPlugin(commit)) throw unsupported()
+        }
+    }
+
+    /** Updates hermex-screen to the offered release, ending on the restart prompt (#1853/#1855). */
+    fun updatePlugin() {
+        val release = pluginUpdateFlow.value ?: return
+        runPluginActionReturning {
+            handBackBeforeChangingPlugin()
+            val loaded = runCatching { calls.pluginVersion() }.getOrNull()
+            if (loaded == null || release.version <= loaded) {
+                pluginUpdateFlow.value = null
+                return@runPluginActionReturning null
+            }
+            val installed = runCatching { calls.installedPluginVersion() }.getOrNull()
+            if (installed == null || installed <= loaded) {
+                if (!calls.installPlugin(release.commit)) throw unsupported()
+            }
+            pluginUpdateFlow.value = null
+            Phase.PluginNeedsRestart(canRestart = runCatching { calls.restartCanRestart() }.getOrDefault(false))
+        }
+    }
+
+    private suspend fun handBackBeforeChangingPlugin() {
+        val hold = hold
+        if (hold != null) {
+            val lease = calls.release(hold.source, hold.viewerIds)
+            if (hold.holder(lease) != null) throw unsupported()
+        }
+        if (calls.status(ScreenSource.HostDesktop).lease.holder == ScreenLease.Holder.Human) throw unsupported()
+        options.holds.save(null, options.serverKey, profile)
+    }
+
     /**
      * Whether the plugin can be offered for removal: known to be on the host, with nobody's
      * takeover on it, which removing it would leave stranded (`ScreenSession.swift:1024-1034`).
@@ -726,17 +812,28 @@ internal class ScreenSession(
             }
         }
 
+    /** iOS v2.5.0 `canManagePlugin`: removal or update, with nobody's takeover on it. */
+    val canManagePlugin: Boolean get() = canRemovePlugin
+
     /** iOS's `runPluginAction` (`ScreenSession.swift:854-871`): busy, act, then read the host again. */
     private fun runPluginAction(action: suspend () -> Unit) {
+        runPluginActionReturning {
+            action()
+            null
+        }
+    }
+
+    private fun runPluginActionReturning(action: suspend () -> Phase?) {
         stopStream()
+        updateCheck?.cancel()
         setPhase(Phase.PluginBusy)
         noticeFlow.value = null
         val owner = generation
         stream = scope.launch {
             try {
-                action()
+                val settled = action()
                 if (owner != generation) return@launch
-                open()
+                if (settled != null) setPhase(settled) else open()
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {
@@ -795,6 +892,7 @@ internal class ScreenSession(
             askingStillThereFlow.value = false
             latchedModifiersFlow.value = emptySet()
             setControl(if (lease.holder == ScreenLease.Holder.Human) Control.Other else Control.Bot)
+            maybeRestartAfterHandBack()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
@@ -803,6 +901,14 @@ internal class ScreenSession(
         } finally {
             isReleasing = false
         }
+    }
+
+    private fun maybeRestartAfterHandBack() {
+        val owner = generation
+        if (restartAfterHandBack != owner) return
+        restartAfterHandBack = null
+        updateCheck?.cancel()
+        updateCheck = scope.launch { awaitRestart(owner) }
     }
 
     private fun forgetHold(notice: Notice?, control: Control) {
@@ -1026,6 +1132,14 @@ internal interface ScreenHostCalls {
 
     /** `GET /capabilities`, classified (`ScreenSession.swift:665-672`). */
     suspend fun pluginState(): ScreenPlugin.State
+
+    suspend fun pluginVersion(): PushPluginVersion? = null
+
+    suspend fun installedPluginVersion(): PushPluginVersion? = null
+
+    suspend fun installPlugin(ref: String): Boolean = false
+
+    suspend fun restartCanRestart(): Boolean = false
 
     /** The platform's JPEG decoder for Tight rectangles. */
     fun jpegDecoder(): RfbJpegDecoder

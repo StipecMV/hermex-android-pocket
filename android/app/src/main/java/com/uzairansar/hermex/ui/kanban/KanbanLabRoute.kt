@@ -119,6 +119,7 @@ internal fun KanbanLabRoute(
     var editorCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorSessionId by rememberSaveable { mutableStateOf(0) }
     var pendingRunningAction by remember { mutableStateOf<KanbanPendingRunningAction?>(null) }
+    var pendingWorkerStop by remember { mutableStateOf<KanbanPendingRunningAction?>(null) }
     var pendingRunningBulkAction by remember { mutableStateOf<KanbanBulkAction?>(null) }
     var pendingCompletionCard by remember { mutableStateOf<KanbanCardSummary?>(null) }
     var confirmsBulkArchive by rememberSaveable { mutableStateOf(false) }
@@ -167,10 +168,14 @@ internal fun KanbanLabRoute(
                 is KanbanCardWorkflowAction.Complete ->
                     viewModel.completeCard(card, action.result, confirmingRunningExit)
                 KanbanCardWorkflowAction.Archive -> viewModel.archiveCard(card, confirmingRunningExit)
+                KanbanCardWorkflowAction.Reclaim -> viewModel.reclaimCard(card)
+                is KanbanCardWorkflowAction.TerminateRun -> viewModel.terminateRun(action.runId, card)
             }
         }
     val requestWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit = { card, action ->
-        if (action is KanbanCardWorkflowAction.Complete &&
+        if (action is KanbanCardWorkflowAction.Reclaim || action is KanbanCardWorkflowAction.TerminateRun) {
+            pendingWorkerStop = KanbanPendingRunningAction(card, action)
+        } else if (action is KanbanCardWorkflowAction.Complete &&
             action.result == null &&
             viewModel.completionNeedsResult(card)
         ) {
@@ -240,6 +245,7 @@ internal fun KanbanLabRoute(
             canUseWorkflow = state.canUseCardWorkflow && bulkState.phase == null && !boardState.blocksWrites,
             moveDestinations = viewModel::moveDestinations,
             canCompleteCard = viewModel::offersComplete,
+            canStopWorker = viewModel::canStopWorker,
             displayedCard = viewModel::displayedCard,
             displayedPrerequisites = viewModel::displayedPrerequisites,
             onLoadedCardDetail = viewModel::acknowledgeLoadedCardDetail,
@@ -289,6 +295,7 @@ internal fun KanbanLabRoute(
                     moveDestinations = viewModel::moveDestinations,
                     canMutateCard = viewModel::canMutateCard,
                     canCompleteCard = viewModel::offersComplete,
+                    canStopWorker = viewModel::canStopWorker,
                     onWorkflowAction = requestWorkflowAction,
                     onRetryMutation = retryMutation,
                     onCheckMutation = viewModel::checkUncertainMutation,
@@ -410,6 +417,36 @@ internal fun KanbanLabRoute(
             },
             dismissButton = {
                 TextButton(onClick = { pendingRunningAction = null }) { Text(localizedString("Cancel")) }
+            },
+        )
+    }
+
+    pendingWorkerStop?.let { pending ->
+        val isReclaim = pending.action is KanbanCardWorkflowAction.Reclaim
+        AlertDialog(
+            onDismissRequest = { pendingWorkerStop = null },
+            title = {
+                Text(
+                    if (isReclaim) localizedString("Reclaim this Card?") else localizedString("Stop this run?"),
+                )
+            },
+            text = { Text(localizedString("The worker stops. The Card may start again.")) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingWorkerStop = null
+                        performWorkflowAction(pending.card, pending.action, false)
+                    },
+                    modifier = Modifier.testTag("kanban_confirm_worker_stop"),
+                ) {
+                    Text(
+                        if (isReclaim) localizedString("Reclaim") else localizedString("Terminate Run"),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWorkerStop = null }) { Text(localizedString("Cancel")) }
             },
         )
     }
@@ -688,6 +725,7 @@ internal fun KanbanBoardContent(
     moveDestinations: (KanbanCardSummary) -> List<String> = { emptyList() },
     canMutateCard: (KanbanCardSummary) -> Boolean = { false },
     canCompleteCard: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
+    canStopWorker: (KanbanCardSummary) -> Boolean = { false },
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit = { _, _ -> },
     onRetryMutation: (KanbanCardSummary) -> Unit = {},
     onCheckMutation: (KanbanCardSummary) -> Unit = {},
@@ -813,6 +851,7 @@ internal fun KanbanBoardContent(
                     moveDestinations = moveDestinations,
                     canMutateCard = canMutateCard,
                     canCompleteCard = canCompleteCard,
+                    canStopWorker = canStopWorker,
                     onWorkflowAction = onWorkflowAction,
                     onRetryMutation = onRetryMutation,
                     onCheckMutation = onCheckMutation,
@@ -1023,6 +1062,7 @@ private fun KanbanCardList(
     moveDestinations: (KanbanCardSummary) -> List<String>,
     canMutateCard: (KanbanCardSummary) -> Boolean,
     canCompleteCard: (KanbanCardSummary) -> Boolean,
+    canStopWorker: (KanbanCardSummary) -> Boolean,
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
     onRetryMutation: (KanbanCardSummary) -> Unit,
     onCheckMutation: (KanbanCardSummary) -> Unit,
@@ -1057,6 +1097,7 @@ private fun KanbanCardList(
                     destinations = moveDestinations(card),
                     actionsEnabled = canMutateCard(card) && card.cardId !in workflowState.activeCardIds,
                     canCompleteCard = canCompleteCard,
+                    canStopWorker = canStopWorker,
                     onWorkflowAction = onWorkflowAction,
                     onRetryMutation = onRetryMutation,
                     onCheckMutation = onCheckMutation,
@@ -1077,6 +1118,7 @@ private fun KanbanCardRow(
     destinations: List<String>,
     actionsEnabled: Boolean,
     canCompleteCard: (KanbanCardSummary) -> Boolean,
+    canStopWorker: (KanbanCardSummary) -> Boolean,
     onWorkflowAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
     onRetryMutation: (KanbanCardSummary) -> Unit,
     onCheckMutation: (KanbanCardSummary) -> Unit,
@@ -1147,6 +1189,7 @@ private fun KanbanCardRow(
                     enabled = actionsEnabled,
                     onAction = onWorkflowAction,
                     canComplete = canCompleteCard,
+                    canStopWorker = canStopWorker(card),
                 )
             }
         }
@@ -1180,6 +1223,7 @@ internal fun KanbanCardActionsMenu(
     enabled: Boolean,
     onAction: (KanbanCardSummary, KanbanCardWorkflowAction) -> Unit,
     canComplete: (KanbanCardSummary) -> Boolean = { KanbanBackend.Webui.offersComplete(it.status) },
+    canStopWorker: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -1230,6 +1274,19 @@ internal fun KanbanCardActionsMenu(
                     modifier = Modifier.testTag("kanban_complete_${card.cardId}"),
                 )
             }
+            if (canStopWorker) {
+                val reclaimLabel = localizedString("Reclaim Card")
+                DropdownMenuItem(
+                    text = { Text(localizedString("Reclaim")) },
+                    onClick = {
+                        expanded = false
+                        onAction(card, KanbanCardWorkflowAction.Reclaim)
+                    },
+                    modifier = Modifier
+                        .testTag("kanban_reclaim_${card.cardId}")
+                        .semantics { contentDescription = reclaimLabel },
+                )
+            }
             if (card.status != "archived") {
                 DropdownMenuItem(
                     text = { Text(localizedString("Archive"), color = MaterialTheme.colorScheme.error) },
@@ -1271,7 +1328,7 @@ internal fun KanbanMutationStatus(
         }
         Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = color)
         when (mutation.phase) {
-            KanbanCardMutationPhase.Failed -> HermexPillButton(
+            KanbanCardMutationPhase.Failed -> if (mutation.kind.offersRetry) HermexPillButton(
                 localizedString("Try Again"),
                 { onRetry(card) },
                 modifier = Modifier.testTag("kanban_retry_${card.cardId}"),

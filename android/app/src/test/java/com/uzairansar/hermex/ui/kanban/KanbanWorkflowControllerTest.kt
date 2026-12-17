@@ -10,6 +10,7 @@ import com.uzairansar.hermex.core.model.KanbanDependencyLinks
 import com.uzairansar.hermex.core.model.KanbanDependencyMutationEnvelope
 import com.uzairansar.hermex.core.model.KanbanDependencyRequestBody
 import com.uzairansar.hermex.core.model.KanbanStats
+import com.uzairansar.hermex.core.model.KanbanWorkerStopResult
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.data.repository.KanbanBrowseFilters
@@ -274,6 +275,60 @@ class KanbanWorkflowControllerTest {
         )
     }
 
+    @Test
+    fun hermesReclaimAndTerminateStopWorkerWithoutRetry() = runTest {
+        val repository = FakeWorkflowDataSource().apply {
+            detailResults += Result.success(detail("CARD-1", "ready"))
+            detailResults += Result.success(detail("CARD-1", "review"))
+        }
+        val harness = harness(
+            repository,
+            cards = listOf(card("CARD-1", "running").copy(currentRunId = "42")),
+            backend = KanbanBackend.Hermes,
+        )
+        val running = card("CARD-1", "running").copy(currentRunId = "42")
+
+        assertTrue(harness.controller.canStopWorker(running))
+        assertFalse(harness.controller.canStopWorker(card("CARD-1", "ready")))
+        assertFalse(harness(repository, backend = KanbanBackend.Webui).controller.canStopWorker(running))
+
+        harness.controller.reclaimCard(running)
+        runCurrent()
+        assertEquals(listOf("CARD-1"), repository.reclaimCalls)
+        assertEquals(KanbanCardMutationPhase.Succeeded, harness.controller.mutationState("CARD-1")?.phase)
+
+        harness.snapshot = snapshot(listOf(card("CARD-1", "running").copy(currentRunId = "43")))
+        harness.controller.terminateRun(43, card("CARD-1", "running").copy(currentRunId = "43"))
+        runCurrent()
+        assertEquals(listOf(43), repository.terminateCalls)
+        assertEquals(KanbanCardMutationPhase.Succeeded, harness.controller.mutationState("CARD-1")?.phase)
+    }
+
+    @Test
+    fun aStoppedWorkerHasNoTryAgainAfterAFailedStop() = runTest {
+        val repository = FakeWorkflowDataSource().apply {
+            reclaimLoader = { throw ApiError.Http(409, "busy") }
+        }
+        val harness = harness(
+            repository,
+            cards = listOf(card("CARD-1", "running").copy(currentRunId = "42")),
+            backend = KanbanBackend.Hermes,
+        )
+        val running = card("CARD-1", "running").copy(currentRunId = "42")
+
+        harness.controller.reclaimCard(running)
+        runCurrent()
+
+        val mutation = harness.controller.mutationState("CARD-1")
+        assertNotNull(mutation)
+        assertEquals(KanbanCardMutationPhase.Failed, mutation!!.phase)
+        assertFalse(mutation.kind.offersRetry)
+
+        harness.controller.retryMutation(running)
+        runCurrent()
+        assertEquals(1, repository.reclaimCalls.size)
+    }
+
     private fun TestScope.harness(
         repository: FakeWorkflowDataSource,
         cards: List<KanbanCardSummary> = listOf(card("CARD-1", "todo")),
@@ -326,6 +381,10 @@ class KanbanWorkflowControllerTest {
         val statusResults = mutableListOf<Triple<String, String, String?>>()
         var detailCalls = 0
         var removeCalls = 0
+        var reclaimLoader: suspend (String) -> KanbanWorkerStopResult = { KanbanWorkerStopResult(ok = true) }
+        var terminateLoader: suspend (Int) -> KanbanWorkerStopResult = { KanbanWorkerStopResult(ok = true) }
+        val reclaimCalls = mutableListOf<String>()
+        val terminateCalls = mutableListOf<Int>()
 
         override suspend fun compatibilityHandshake() = error("unused")
         override suspend fun boardSnapshot(board: String, filters: KanbanBrowseFilters) = snapshot(emptyList())
@@ -352,6 +411,14 @@ class KanbanWorkflowControllerTest {
         override suspend fun unblockCard(cardId: String, board: String): KanbanCardMutationEnvelope {
             statusCalls += cardId to "ready"
             return unblockLoader(cardId)
+        }
+        override suspend fun reclaimKanbanCard(cardId: String, board: String): KanbanWorkerStopResult {
+            reclaimCalls += cardId
+            return reclaimLoader(cardId)
+        }
+        override suspend fun terminateKanbanRun(runId: Int, board: String): KanbanWorkerStopResult {
+            terminateCalls += runId
+            return terminateLoader(runId)
         }
         override suspend fun addDependency(
             board: String,

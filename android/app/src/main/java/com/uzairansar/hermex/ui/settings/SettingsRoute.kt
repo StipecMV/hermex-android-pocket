@@ -118,6 +118,10 @@ import com.uzairansar.hermex.data.repository.AuthRepository
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.repository.CacheMaintenanceRepository
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsController
+import com.uzairansar.hermex.push.HermesPushUpdateController
+import com.uzairansar.hermex.push.HermexPushPlugin
+import com.uzairansar.hermex.push.HermexPushPluginUpdate
+import com.uzairansar.hermex.push.HermexPushUpdateOffer
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsSection
 import com.uzairansar.hermex.ui.push.HermesPushPairingSession
 import com.uzairansar.hermex.data.diagnostics.DiagnosticsStore
@@ -178,6 +182,10 @@ fun SettingsRoute(
      * a container get the inert session, which explains itself instead of offering a run.
      */
     pushSessionFor: (String) -> HermesPushPairingSession = { HermesPushPairingSession.Unavailable() },
+    /** One server's hermex-push update checker (#1807); null in tests renders no callout. */
+    pushUpdateControllerFor: (String) -> HermesPushUpdateController? = { null },
+    /** Opens the hermex-push plugin's Tasks and Kanban settings (#1837). */
+    onOpenPushAutomation: () -> Unit = {},
     /** Opens the Add Server sheet on arrival (the home switcher's Add Server…, #377). */
     startWithAddServer: Boolean = false,
     /** Scrolls to the Notifications section on arrival (the chat's notification offer, #863). */
@@ -301,6 +309,23 @@ fun SettingsRoute(
     SideEffect { pushControllerHolder.value = pushController }
     val pushSnapshot = pushController.snapshot.collectAsStateWithLifecycle().value
     val pushState by pushController.state.collectAsStateWithLifecycle()
+    val pushUpdateController = remember(activeServerKey) { pushUpdateControllerFor(activeServerKey) }
+    val pushUpdateOfferFlow = remember(pushUpdateController) {
+        pushUpdateController?.offer ?: MutableStateFlow<HermexPushUpdateOffer?>(null)
+    }
+    val pushUpdateOffer by pushUpdateOfferFlow.collectAsStateWithLifecycle()
+    val pushUpdateBusy by (remember(pushUpdateController) {
+        pushUpdateController?.isUpdating ?: MutableStateFlow(false)
+    }).collectAsStateWithLifecycle()
+    var confirmsPushPluginUpdate by rememberSaveable { mutableStateOf(false) }
+    var hasAutoOfferedPushUpdate by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pushUpdateController) { pushUpdateController?.checkIfDue() }
+    LaunchedEffect(openNotifications, pushUpdateOffer) {
+        if (openNotifications && pushUpdateOffer != null && !hasAutoOfferedPushUpdate) {
+            hasAutoOfferedPushUpdate = true
+            confirmsPushPluginUpdate = true
+        }
+    }
     // The session owns the state (a registration or teardown can land while the screen is
     // open); the row follows it instead of assuming only this screen changes it.
     LaunchedEffect(pushState) { pushController.refresh() }
@@ -904,6 +929,14 @@ fun SettingsRoute(
                     // has one connection per server and no separate bot-connection screen
                     // (ADR-17), so the server it belongs to is the active one, here.
                     SettingsSection(title = "Notifications") {
+                        pushUpdateOffer?.let { offer ->
+                            PushPluginUpdateCallout(
+                                offer = offer,
+                                busy = pushUpdateBusy,
+                                onUpdate = { confirmsPushPluginUpdate = true },
+                            )
+                            SettingsDivider()
+                        }
                         HermesPushNotificationsSection(
                             snapshot = pushSnapshot,
                             onAction = { action -> pushController.onAction(action) },
@@ -912,6 +945,15 @@ fun SettingsRoute(
                                 pushController.onPreferenceChanged(preference, checked)
                             },
                         )
+                        if (pushSnapshot.preferences != null) {
+                            SettingsDivider()
+                            SettingsActionRow(
+                                label = localizedString("Tasks and Kanban"),
+                                value = "",
+                                onClick = onOpenPushAutomation,
+                            )
+                            SettingsFootnote(localizedString("Set on the host, for every paired device."))
+                        }
                     }
                 }
             }
@@ -1088,6 +1130,78 @@ fun SettingsRoute(
                 }
             },
         )
+    }
+    if (confirmsPushPluginUpdate) {
+        AlertDialog(
+            onDismissRequest = { confirmsPushPluginUpdate = false },
+            title = { Text(localizedString("Update the hermex-push plugin?")) },
+            text = {
+                Text(
+                    if (pushSnapshot.preferences != null) {
+                        localizedString("Your Hermes host downloads hermex-push again from GitHub and restarts its gateway, interrupting work running there. This device stays paired. To finish, you’ll likely need to restart Hermes on the host yourself.")
+                    } else {
+                        localizedString("Your Hermes host downloads hermex-push again from GitHub and restarts its gateway, interrupting work running there. To finish, you’ll likely need to restart Hermes on the host yourself.")
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmsPushPluginUpdate = false
+                        pushScope.launch { pushUpdateController?.updatePlugin() }
+                    },
+                    enabled = !pushUpdateBusy,
+                ) { Text(localizedString("Update plugin")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmsPushPluginUpdate = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+        )
+    }
+}
+
+/** The hermex-push update callout above the push row (#1807/#1850). */
+@Composable
+private fun PushPluginUpdateCallout(
+    offer: HermexPushUpdateOffer,
+    busy: Boolean,
+    onUpdate: () -> Unit,
+) {
+    val title = when (offer.kind) {
+        is HermexPushUpdateOffer.Kind.Restart -> localizedString("Restart Hermes to finish")
+        else -> localizedString("Plugin update available")
+    }
+    val minimum = HermexPushPlugin.minimumVersion.text
+    val message = when (val kind = offer.kind) {
+        is HermexPushUpdateOffer.Kind.Required -> kind.loaded?.let { loaded ->
+            localizedStringFormat(
+                "Your Hermes host has hermex-push %@ loaded. This version of Hermex needs %@ or newer.",
+                loaded.text,
+                minimum,
+            )
+        } ?: localizedStringFormat(
+            "Your Hermes host has an older hermex-push. This version of Hermex needs %@ or newer.",
+            minimum,
+        )
+        is HermexPushUpdateOffer.Kind.Newer -> localizedStringFormat(
+            "A newer hermex-push is available. Your Hermes host runs %@.",
+            kind.loaded.text,
+        )
+        HermexPushUpdateOffer.Kind.Restart -> localizedString("Hermes loads the new plugin when it restarts.")
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        if (offer.kind !is HermexPushUpdateOffer.Kind.Restart) {
+            TextButton(onClick = onUpdate, enabled = !busy) {
+                Text(localizedString("Update plugin…"))
+            }
+        }
     }
 }
 

@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"服务器 URL、自定义标头和 Cookie 会存储在 Android 加密存储空间中。"</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"会话操作"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"请在 Android 设置中设置屏幕锁以使用此功能。"</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"在主机上设置，适用于每台已配对的设备。"</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"分享"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"显示回复摘要"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"显示 %1$lld / %2$lld 个模型。"</string>

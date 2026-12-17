@@ -741,6 +741,8 @@ internal class KanbanLabViewModel(
 
     fun isMutatingCard(cardId: String?): Boolean = workflowController.isMutatingCard(cardId)
 
+    fun canStopWorker(card: KanbanCardSummary): Boolean = workflowController.canStopWorker(card)
+
     fun moveDestinations(card: KanbanCardSummary): List<String> =
         workflowController.moveDestinations(card, mutableState.value.configuration?.columns.orEmpty())
 
@@ -760,6 +762,10 @@ internal class KanbanLabViewModel(
         workflowController.blockCard(card, confirmingRunningExit = confirmingRunningExit)
 
     fun unblockCard(card: KanbanCardSummary) = workflowController.unblockCard(card)
+
+    fun reclaimCard(card: KanbanCardSummary) = workflowController.reclaimCard(card)
+
+    fun terminateRun(runId: Int, card: KanbanCardSummary) = workflowController.terminateRun(runId, card)
 
     fun addPrerequisite(prerequisiteId: String, card: KanbanCardSummary) =
         workflowController.addPrerequisite(prerequisiteId, card)

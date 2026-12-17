@@ -97,8 +97,10 @@ import com.uzairansar.hermex.data.screen.ScreenEnvironment
 import com.uzairansar.hermex.data.screen.ScreenKey
 import com.uzairansar.hermex.data.screen.ScreenSession
 import com.uzairansar.hermex.data.screen.ScreenSource
+import com.uzairansar.hermex.data.screen.HermexScreenRelease
 import com.uzairansar.hermex.data.screen.ScreenWheel
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
 import com.uzairansar.hermex.ui.theme.HermexSurfaceLevel
@@ -143,6 +145,7 @@ internal fun ScreenRoute(
     val canUnlockHost by viewModel.canUnlockHost.collectAsStateWithLifecycle()
     val isAskingStillThere by viewModel.isAskingStillThere.collectAsStateWithLifecycle()
     val latchedModifiers by viewModel.latchedModifiers.collectAsStateWithLifecycle()
+    val pluginUpdate by viewModel.pluginUpdate.collectAsStateWithLifecycle()
 
     val frames = viewModel.frames
     var picture by remember { mutableStateOf<RfbFrame?>(null) }
@@ -151,6 +154,9 @@ internal fun ScreenRoute(
     var isConfirmingForce by remember { mutableStateOf(false) }
     var isConfirmingStop by remember { mutableStateOf(false) }
     var isConfirmingRemove by remember { mutableStateOf(false) }
+    var isConfirmingUpdate by remember { mutableStateOf(false) }
+    val offersUpdate = viewModel.canManagePlugin && pluginUpdate != null
+    LaunchedEffect(offersUpdate) { if (!offersUpdate) isConfirmingUpdate = false }
 
     // The frames are kept outside the flows so a frame never invalidates the whole screen
     // (`ScreenSession.ScreenFrames`); this is the one place that turns a new one into state.
@@ -206,12 +212,14 @@ internal fun ScreenRoute(
             control = control,
             notice = notice,
             canRemovePlugin = viewModel.canRemovePlugin,
+            offersUpdate = offersUpdate,
             isTyping = isTyping,
             onToggleKeyboard = { isTyping = !isTyping },
             onClose = close,
             onHandBack = viewModel::handBack,
             onStop = { isConfirmingStop = true },
             onRemove = { isConfirmingRemove = true },
+            onUpdate = { isConfirmingUpdate = true },
         )
         val body = Modifier
             .fillMaxSize()
@@ -353,6 +361,35 @@ internal fun ScreenRoute(
             },
         )
     }
+
+    if (isConfirmingUpdate) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingUpdate = false },
+            title = {
+                Text(
+                    localizedStringFormat(
+                        "Update hermex-screen to %@?",
+                        pluginUpdate?.version?.text.orEmpty(),
+                    ),
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingUpdate = false }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingUpdate = false
+                        viewModel.updatePlugin()
+                    },
+                ) {
+                    Text(localizedString("Update"))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -363,12 +400,14 @@ private fun ScreenHeader(
     control: ScreenSession.Control,
     notice: ScreenSession.Notice?,
     canRemovePlugin: Boolean,
+    offersUpdate: Boolean = false,
     isTyping: Boolean,
     onToggleKeyboard: () -> Unit,
     onClose: () -> Unit,
     onHandBack: () -> Unit,
     onStop: () -> Unit,
     onRemove: () -> Unit,
+    onUpdate: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -433,14 +472,14 @@ private fun ScreenHeader(
                 )
             }
         } else if (control != ScreenSession.Control.Mine &&
-            (canRemovePlugin || (phase == ScreenSession.Phase.Live && source == ScreenSource.BotDesktop))
+            (canRemovePlugin || offersUpdate || (phase == ScreenSession.Phase.Live && source == ScreenSource.BotDesktop))
         ) {
             val showsRemove = source == ScreenSource.HostDesktop
             var menuExpanded by remember { mutableStateOf(false) }
             Box(Modifier.align(Alignment.CenterEnd)) {
                 HermexIconButton(
                     label = localizedString("More"),
-                    symbol = "\u22ef",
+                    symbol = if (offersUpdate) "\u22ef\u2022" else "\u22ef",
                     onClick = { menuExpanded = true },
                     tonalContainerColor = Color.Transparent,
                 )
@@ -448,6 +487,15 @@ private fun ScreenHeader(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    if (showsRemove && offersUpdate) {
+                        DropdownMenuItem(
+                            text = { Text(localizedString("Update plugin…")) },
+                            onClick = {
+                                menuExpanded = false
+                                onUpdate()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(

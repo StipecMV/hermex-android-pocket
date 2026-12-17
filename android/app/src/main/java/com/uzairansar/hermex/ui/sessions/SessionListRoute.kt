@@ -164,6 +164,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToLong
+import com.uzairansar.hermex.push.HermexPushUpdateOffer
+import com.uzairansar.hermex.push.HermexPushPlugin
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
@@ -227,6 +229,8 @@ fun SessionListRoute(
     onOpenPanel: (String) -> Unit = { onOpenPanels() },
     onOpenKanban: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** Opens Settings scrolled to Notifications (the push update card, #1807). */
+    onOpenNotificationSettings: () -> Unit = onOpenSettings,
     /** Opens the Add Server flow from the home avatar's server switcher (#377). */
     onAddServer: () -> Unit = onOpenSettings,
     onNeedsOnboarding: () -> Unit,
@@ -280,6 +284,13 @@ fun SessionListRoute(
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val serverKey = loggedIn.server.toString()
+    val pushUpdateController = remember(serverKey) { container.pushUpdateController(serverKey) }
+    val pushUpdateOfferFlow = remember(pushUpdateController) {
+        pushUpdateController?.offer ?: kotlinx.coroutines.flow.MutableStateFlow<HermexPushUpdateOffer?>(null)
+    }
+    val pushUpdateOffer by pushUpdateOfferFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(pushUpdateController) { pushUpdateController?.checkIfDue() }
     // A Bot widget's tap arrives as its `bot-widget` link: the digest already chose this server
     // (HermexApp), so open the bot the link names once the roster read has it (#1647/#405).
     var openedBotWidgetEntity by rememberSaveable { mutableStateOf<String?>(null) }
@@ -763,6 +774,17 @@ fun SessionListRoute(
                             showsBots = showsBots,
                             onShowsBotsChange = { showsBots = it },
                         )
+                    }
+                }
+                if (!state.showArchived && !searchExpanded) {
+                    pushUpdateOffer?.let { offer ->
+                        item(key = "push_update_card") {
+                            HermesPushUpdateCard(
+                                offer = offer,
+                                onOpen = onOpenNotificationSettings,
+                                onDismiss = { pushUpdateController?.dismiss() },
+                            )
+                        }
                     }
                 }
                 if (state.showArchived) {
@@ -2991,3 +3013,74 @@ private suspend fun shareSessionExport(context: Context, export: SessionExportFi
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(intent, "Export Session"))
     }
+
+
+/**
+ * The hermex-push update card at the top of the session list (#1807, iOS
+ * `HermexPushUpdateCard`). Its action opens Settings -> Notifications; the X dismisses
+ * this offer for this server until a different offer arrives.
+ */
+@Composable
+private fun HermesPushUpdateCard(
+    offer: HermexPushUpdateOffer,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val restart = offer.kind is HermexPushUpdateOffer.Kind.Restart
+    val title = if (restart) localizedString("Restart Hermes to finish") else localizedString("Plugin update available")
+    val minimum = HermexPushPlugin.minimumVersion.text
+    val message = when (val kind = offer.kind) {
+        is HermexPushUpdateOffer.Kind.Required -> kind.loaded?.let { loaded ->
+            localizedStringFormat(
+                "Your Hermes host has hermex-push %@ loaded. This version of Hermex needs %@ or newer.",
+                loaded.text,
+                minimum,
+            )
+        } ?: localizedStringFormat(
+            "Your Hermes host has an older hermex-push. This version of Hermex needs %@ or newer.",
+            minimum,
+        )
+        is HermexPushUpdateOffer.Kind.Newer -> localizedStringFormat(
+            "A newer hermex-push is available. Your Hermes host runs %@.",
+            kind.loaded.text,
+        )
+        HermexPushUpdateOffer.Kind.Restart -> localizedString("Hermes loads the new plugin when it restarts.")
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hermexGlass(shape = HermexCardShape, castsShadow = false)
+            .padding(16.dp)
+            .testTag("push_update_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            HermexIconButton(
+                label = localizedString("Not now"),
+                symbol = "×",
+                onClick = onDismiss,
+            )
+        }
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        HermexPillButton(
+            label = if (restart) localizedString("Open Notifications") else localizedString("Update plugin…"),
+            onClick = onOpen,
+            filled = true,
+        )
+        Text(
+            localizedString("Opens Notifications settings."),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}

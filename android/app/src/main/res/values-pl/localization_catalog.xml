@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"Adresy URL serwerów, niestandardowe nagłówki i pliki cookie są przechowywane w szyfrowanej pamięci Androida."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Akcje sesji"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Ustaw blokadę ekranu w Ustawieniach Android, aby z tego korzystać."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Ustawiane na hoście, dla każdego sparowanego urządzenia."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Udostępnij"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Pokaż fragmenty odpowiedzi"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Wyświetlono %1$lld z %2$lld modeli."</string>

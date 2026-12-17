@@ -90,4 +90,10 @@ interface PushHostPreparing {
 
     /** `POST api/gateway/restart`, so a newly installed or enabled plugin is loaded. */
     suspend fun restartGateway(): Int
+
+    /** `plugin_version` from `GET api/plugins/hermex-push/capabilities`, or null. */
+    suspend fun loadedPluginVersion(): PushPluginVersion? = null
+
+    /** The `plugin.yaml` version from the hub listing, or null. */
+    suspend fun installedPluginVersion(): PushPluginVersion? = null
 }

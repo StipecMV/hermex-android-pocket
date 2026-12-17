@@ -4002,6 +4002,7 @@
     <string name="l10n_ed2a7acac11f4394" formatted="false">"URL dei server, intestazioni personalizzate e cookie sono archiviati nella memoria crittografata di Android."</string>
     <string name="l10n_b086cae428f97c9e" formatted="false">"Azioni della sessione"</string>
     <string name="l10n_6871ae81e7ec682b" formatted="false">"Imposta un blocco schermo nelle Impostazioni di Android per usare questa opzione."</string>
+    <string name="l10n_e992c2801357a38a" formatted="false">"Impostato sull’host, per ogni dispositivo abbinato."</string>
     <string name="l10n_09ca55ca52d207f2" formatted="false">"Condividi"</string>
     <string name="l10n_12f98a70d6319400" formatted="false">"Mostra estratti della risposta"</string>
     <string name="l10n_63e6e4b8b280cae1" formatted="false">"Mostrati %1$lld di %2$lld modelli."</string>

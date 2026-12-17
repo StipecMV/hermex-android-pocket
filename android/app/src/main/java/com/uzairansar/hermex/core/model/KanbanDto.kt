@@ -394,7 +394,17 @@ data class KanbanDispatchRun(
         get() = endedAt ?: finishedAt
     val stableWorkerId: String?
         get() = workerPid ?: workerId
+
+    /** The run id while this run is still open (`finishedAt == nil` in iOS `openRunID`). */
+    val openRunId: Int?
+        get() = if (completedAt == null) stableRunId?.trim()?.toIntOrNull() else null
 }
+
+@Serializable
+data class KanbanWorkerStopResult(
+    @Serializable(with = LossyNullableBooleanSerializer::class)
+    val ok: Boolean? = null,
+)
 
 @Serializable
 data class KanbanWorkerLog(

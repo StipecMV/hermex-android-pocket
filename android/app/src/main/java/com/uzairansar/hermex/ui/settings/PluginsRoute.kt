@@ -1054,7 +1054,7 @@ private fun PluginInstallDialog(
 }
 
 @Composable
-private fun PluginDetailPage(
+internal fun PluginDetailPage(
     pluginKey: String,
     model: PluginsModel,
     profile: String,

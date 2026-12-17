@@ -3560,6 +3560,7 @@ internal object AndroidLocalizationCatalog {
         "Server URLs, custom headers, and cookies are stored in Android encrypted storage." to R.string.l10n_ed2a7acac11f4394,
         "Session actions" to R.string.l10n_b086cae428f97c9e,
         "Set a screen lock in Android Settings to use this." to R.string.l10n_6871ae81e7ec682b,
+        "Set on the host, for every paired device." to R.string.l10n_e992c2801357a38a,
         "Share" to R.string.l10n_09ca55ca52d207f2,
         "Show Response Excerpts" to R.string.l10n_12f98a70d6319400,
         "Showing %lld of %lld models." to R.string.l10n_63e6e4b8b280cae1,
