@@ -684,6 +684,32 @@ class HermesApiClient(
     suspend fun hermesUpdateStartBody(): String =
         requestPathText(HERMES_UPDATE_PATH, "POST", ByteArray(0).toRequestBody())
 
+    /** `POST api/hermes/update/cancel {action_id}` (#1910, iOS `HermesREST.updateCancel`). */
+    suspend fun hermesUpdateCancelBody(actionID: String?): String =
+        hermesUpdateJsonPost(
+            HERMES_UPDATE_CANCEL_PATH,
+            buildJsonObject {
+                if (actionID != null) put("action_id", actionID)
+            },
+        )
+
+    /** `POST api/hermes/update {escalate: true, action_id}` (#1910, iOS `HermesREST.updateForce`). */
+    suspend fun hermesUpdateForceBody(actionID: String?): String =
+        hermesUpdateJsonPost(
+            HERMES_UPDATE_PATH,
+            buildJsonObject {
+                put("escalate", true)
+                if (actionID != null) put("action_id", actionID)
+            },
+        )
+
+    private suspend fun hermesUpdateJsonPost(path: String, payload: JsonObject): String =
+        requestPathText(
+            path,
+            "POST",
+            json.encodeToString(JsonObject.serializer(), payload).toRequestBody(jsonMediaType),
+        )
+
     suspend fun hermesUpdateStatusBody(): String =
         requestPathText(HERMES_UPDATE_STATUS_PATH, "GET", null, listOf("lines" to "40"))
 
@@ -1360,6 +1386,7 @@ class HermesApiClient(
         /** The host update flow (#211): paths iOS builds in `HermesREST.swift`, not `Endpoints.swift`. */
         private const val HERMES_UPDATE_CHECK_PATH = "/api/hermes/update/check"
         private const val HERMES_UPDATE_PATH = "/api/hermes/update"
+        private const val HERMES_UPDATE_CANCEL_PATH = "/api/hermes/update/cancel"
         private const val HERMES_UPDATE_STATUS_PATH = "/api/actions/hermes-update/status"
         private const val HERMES_UPDATE_RECEIPT_PATH = "/api/hermes/update/receipt"
         private const val HERMES_HEALTH_PATH = "/api/health"

@@ -190,6 +190,7 @@ private fun UsageReportsSettingsContent(
 private fun UsageReportPreviewContent(
     usageReports: UsageReports,
     onBack: () -> Unit,
+    asking: Boolean = false,
 ) {
     val consent by usageReports.consent.collectAsStateWithLifecycle()
     val acceptedVersion = consent.acceptedVersion
@@ -206,7 +207,7 @@ private fun UsageReportPreviewContent(
     }
     // A return to the app may be in a new week, which the foreground send has just rolled over.
     LaunchedEffect(acceptedVersion, resumeGeneration) {
-        val preview = usageReports.preview()
+        val preview = usageReports.preview(asking = asking)
         coroutineContext.ensureActive()
         report = preview
     }
@@ -239,10 +240,13 @@ private fun UsageReportPreviewContent(
                         )
                     }
                 } else {
+                    val intro = if (asking) {
+                        localizedString("This week so far, in the newer format. Until you allow it, Hermex keeps sending the summary you already allowed.")
+                    } else {
+                        localizedString("This week so far, built by the same code that sends it. It goes to the developer the first time you open Hermex after the week ends (Monday, UTC).")
+                    }
                     Text(
-                        localizedString(
-                            "This week so far, built by the same code that sends it. It goes to the developer the first time you open Hermex after the week ends (Monday, UTC).",
-                        ),
+                        text = intro,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -285,7 +289,7 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
 
     UsageSection(
         title = localizedString("Servers"),
-        footer = localizedString("Kinds and release numbers only. A custom version string shows as other."),
+        footer = localizedString("Kinds, gateways and release numbers only. A custom version string shows as other."),
     ) {
         UsageValueRow(localizedString("Hermes"), report.servers.hermes.toString())
         UsageValueRow("webui", report.servers.webui.toString())
@@ -294,6 +298,16 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
                 if (server.kind == ServerKind.Dashboard) localizedString("Hermes version") else localizedString("webui version"),
                 server.version,
             )
+            server.gateway?.let { gateway ->
+                UsageValueRow(
+                    if (server.kind == ServerKind.Dashboard) {
+                        localizedString("Hermes gateway")
+                    } else {
+                        localizedString("webui gateway")
+                    },
+                    gateway.wireValue,
+                )
+            }
         }
     }
 

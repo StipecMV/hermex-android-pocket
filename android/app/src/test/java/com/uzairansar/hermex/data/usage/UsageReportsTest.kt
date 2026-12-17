@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.data.secure.ServerAccount
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
@@ -96,6 +97,7 @@ class UsageReportsTest {
         )
         assertEquals(UsageCardTally(shown = true), sample.tip)
         assertEquals(UsageCardTally(), sample.star)
+        assertEquals("Widgets and controls", UsageFeature.HomeWidget.titleKey)
     }
 
     @Test
@@ -194,14 +196,73 @@ class UsageReportsTest {
         assertNull(UsageReportConsent(declinedVersion = 1).question(1))
         assertNull(UsageReportConsent(acceptedVersion = 1).question(1))
         assertEquals(
-            UsageReportQuestion.MoreFields(emptyList()),
+            UsageReportQuestion.MoreFields(listOf("whether each Hermes server is a Webapp or a dashboard")),
             UsageReportConsent(acceptedVersion = 1).question(2),
         )
         assertEquals(
-            UsageReportQuestion.MoreFields(emptyList()),
+            UsageReportQuestion.MoreFields(listOf("whether each Hermes server is a Webapp or a dashboard")),
             UsageReportConsent(acceptedVersion = 1, declinedVersion = 1).question(2),
         )
+        assertEquals(
+            UsageReportQuestion.MoreFields(emptyList()),
+            UsageReportConsent(acceptedVersion = 2).question(3),
+        )
         assertNull(UsageReportConsent(acceptedVersion = 1, declinedVersion = 2).question(2))
+    }
+
+    @Test
+    fun onlyFormatTwoReportsEachServersGateway() {
+        servers = listOf(
+            server("https://webapp.example.org", ServerKind.Dashboard, "0.21.5").copy(
+                hermesGateway = com.uzairansar.hermex.data.secure.HermesGatewayKind.Webapp,
+            ),
+            server("https://webui.example.org", ServerKind.Webui, null).copy(
+                hermesGateway = com.uzairansar.hermex.data.secure.HermesGatewayKind.Webapp,
+            ),
+            server("https://dash.example.org", ServerKind.Dashboard, "0.21.5").copy(
+                hermesGateway = com.uzairansar.hermex.data.secure.HermesGatewayKind.Dashboard,
+            ),
+            server("https://new.example.org", ServerKind.Dashboard, "0.21.5"),
+        )
+        fun report(version: Int): UsageReport = UsageReport(
+            version = version,
+            tallies = UsageTallies(week = UsageWeekID.containing(now)),
+            firstReportOfMonth = true,
+            installDateMillis = now,
+            device = device,
+            servers = servers,
+            settings = UsageReport.Settings(pushEnabled = false, appLock = false),
+        )
+        assertEquals(
+            listOf(
+                UsageReport.Gateway.Webapp,
+                UsageReport.Gateway.Unknown,
+                UsageReport.Gateway.Dashboard,
+                UsageReport.Gateway.Unknown,
+            ),
+            report(2).servers.versions.map { it.gateway },
+        )
+        val formatTwo = report(2).toJsonObject()
+        val versions = formatTwo.getValue("servers").jsonObject.getValue("versions").jsonArray
+        assertEquals(
+            listOf("webapp", "unknown", "dashboard", "unknown"),
+            versions.map { it.jsonObject.getValue("gateway").jsonPrimitive.content },
+        )
+        val formatOne = report(1).toJsonObject()
+        val oneVersions = formatOne.getValue("servers").jsonObject.getValue("versions").jsonArray
+        assertTrue(oneVersions.all { !it.jsonObject.containsKey("gateway") })
+    }
+
+    @Test
+    fun onlyTheReaskPreviewShowsTheNewerFormat() = runBlocking {
+        val defaults = MemoryDefaults()
+        defaults.putInt("usageReports.acceptedVersion", 1)
+        val reports = makeReports(defaults)
+        val accepted = reports.preview(now)
+        val asking = reports.preview(now, asking = true)
+        assertEquals(1, accepted.v)
+        assertEquals(2, asking.v)
+        assertEquals(1, reports.consent.value.acceptedVersion)
     }
 
     @Test
@@ -297,14 +358,31 @@ class UsageReportsTest {
     }
 
     @Test
-    fun talliesTwoWeeksOldAreDiscarded() = runBlocking {
+    fun talliesTwoWeeksOldAreSentUnderTheirOwnWeekAfterAGap() = runBlocking {
         val defaults = MemoryDefaults()
         val sent = mutableListOf<ByteArray>()
         val reports = makeReports(defaults, send = { sent += it })
         reports.allow(now)
+        reports.record(UsageFeature.Tasks, now)
         reports.appBecameActive(now + 2 * week)
-        assertTrue(sent.isEmpty())
+        assertEquals(1, sent.size)
+        val body = Json.parseToJsonElement(String(sent.first(), Charsets.UTF_8)).jsonObject
+        assertEquals("2026-W46", body.getValue("week").jsonPrimitive.content)
         assertEquals(UsageWeekID.containing(now + 2 * week), reports.thisWeek?.week)
+    }
+
+    @Test
+    fun movingTheClockBackDoesNotResendAnOldWeek() = runBlocking {
+        val defaults = MemoryDefaults()
+        val sent = mutableListOf<ByteArray>()
+        val reports = makeReports(defaults, send = { sent += it })
+        reports.allow(now)
+        reports.record(UsageFeature.Tasks, now)
+        reports.appBecameActive(now + week)
+        assertEquals(1, sent.size)
+        reports.appBecameActive(now)
+        reports.appBecameActive(now + week)
+        assertEquals(1, sent.size)
     }
 
     @Test

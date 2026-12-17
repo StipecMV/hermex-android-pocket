@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uzairansar.hermex.core.model.HermesUpdateCheck
 import com.uzairansar.hermex.core.model.HermesUpdateStart
+import com.uzairansar.hermex.core.model.HermesUpdateWait
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesUpdateHost
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,9 @@ sealed interface HermesUpdateRun {
     data class Following(val machine: HermesUpdateMachine) : HermesUpdateRun
 }
 
+/** Which wait request the sheet is sending (#1910, iOS `HermesUpdateModel.WaitRequest`). */
+enum class HermesUpdateWaitRequest { Cancel, Force }
+
 data class HermesUpdateUiState(
     val check: HermesUpdateCheckState? = null,
     val isChecking: Boolean = false,
@@ -63,7 +67,17 @@ data class HermesUpdateUiState(
      * would compare equal to the one before it and the screen would miss the answer.
      */
     val runRevision: Long = 0,
-)
+    /** Whether this host's status carries `waiting_for_idle` (#1910, iOS `waitsForWork`). */
+    val waitsForWork: Boolean = false,
+    /** The Cancel or Force in flight on the waiting run, null when none. */
+    val waitRequest: HermesUpdateWaitRequest? = null,
+    /** Why the last Cancel or Force was refused; the sheet shows it in orange. */
+    val waitFailure: HermesUpdateText? = null,
+) {
+    /** The waiting run's work, when this run is paused for running work. */
+    val wait: HermesUpdateWait?
+        get() = ((run as? HermesUpdateRun.Following)?.machine?.state as? HermesUpdateMachine.State.Waiting)?.wait
+}
 
 /**
  * Settings' update standing for one Hermes server (#211): the host's update check, and an update
@@ -121,10 +135,16 @@ class HermesUpdateViewModel(
             } catch (_: Throwable) {
                 null
             }
-            if (status?.running == true && _state.value.run == null && job == null) {
-                setRun(HermesUpdateRun.Following(HermesUpdateMachine(status.receipt, status.pid, elapsed())))
-                follow(readFirst = false)
-                return@launch
+            if (status != null) {
+                _state.update { it.copy(waitsForWork = status.wait != null) }
+                if (status.running && _state.value.run == null && job == null) {
+                    val machine = HermesUpdateMachine(status.receipt, status.pid, elapsed())
+                    machine.handle(HermesUpdateMachine.Event.Status(status), elapsed())
+                    setRun(HermesUpdateRun.Following(machine))
+                    _state.update { it.copy(waitFailure = null) }
+                    follow(readFirst = false)
+                    return@launch
+                }
             }
             if (_state.value.run == null && job == null) refresh(force = false, client)
         }
@@ -141,6 +161,7 @@ class HermesUpdateViewModel(
                 is HermesUpdateMachine.State.Done,
                 is HermesUpdateMachine.State.Partial,
                 is HermesUpdateMachine.State.Failed,
+                HermesUpdateMachine.State.Cancelled,
                 -> true
                 else -> false
             }
@@ -174,9 +195,78 @@ class HermesUpdateViewModel(
             return
         }
         setRun(HermesUpdateRun.Starting, isWorking = true)
+        _state.update { it.copy(waitFailure = null) }
         val started = viewModelScope.launch(start = CoroutineStart.LAZY) { startAndWatch(client) }
         job = started
         started.start()
+    }
+
+    /** Cancel the waiting update (#1910): the host ends it, staying Cancelling until it says so. */
+    fun cancelUpdate() {
+        send(HermesUpdateWaitRequest.Cancel)
+    }
+
+    /** Force the waiting update to run now (#1910), after the sheet's confirmation. */
+    fun forceUpdate() {
+        send(HermesUpdateWaitRequest.Force)
+    }
+
+    private fun send(request: HermesUpdateWaitRequest) {
+        val snapshot = _state.value
+        if (snapshot.waitRequest != null) return
+        val wait = snapshot.wait ?: return
+        if (request == HermesUpdateWaitRequest.Cancel && !wait.canCancel) return
+        val client = host ?: return
+        _state.update { it.copy(waitRequest = request, waitFailure = null) }
+        viewModelScope.launch {
+            var accepted = false
+            var failure: HermesUpdateText? = null
+            try {
+                when (request) {
+                    HermesUpdateWaitRequest.Cancel -> {
+                        client.cancel(wait.actionID)
+                        accepted = true
+                    }
+                    HermesUpdateWaitRequest.Force -> {
+                        if (!client.force(wait.actionID)) {
+                            failure = HermesUpdateText("Hermes couldn’t force this update.")
+                        }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ApiError.Http) {
+                when {
+                    error.statusCode == 409 && request == HermesUpdateWaitRequest.Cancel ->
+                        failure = HermesUpdateText("Couldn’t cancel: the update has already started changing files.")
+                    // A refused Force (409) stays quiet: the update has already moved on.
+                    error.statusCode == 409 -> Unit
+                    else -> failure = waitFailureText(error)
+                }
+            } catch (error: Throwable) {
+                failure = waitFailureText(error)
+            }
+            sent(accepted = accepted, failure = failure, actionID = wait.actionID)
+        }
+    }
+
+    private fun sent(accepted: Boolean, failure: HermesUpdateText?, actionID: String?) {
+        val snapshot = _state.value
+        val following = snapshot.run as? HermesUpdateRun.Following
+        if (following == null || actionID == null || following.machine.actionID != actionID) {
+            _state.update { it.copy(waitRequest = null) }
+            return
+        }
+        val cleared = snapshot.copy(waitRequest = null, waitFailure = failure)
+        if (!accepted) {
+            _state.value = cleared
+            return
+        }
+        following.machine.cancelRequested()
+        _state.value = cleared.copy(
+            run = HermesUpdateRun.Following(following.machine),
+            runRevision = cleared.runRevision + 1,
+        )
     }
 
     /**
@@ -267,30 +357,43 @@ class HermesUpdateViewModel(
         started.start()
     }
 
-    /** Reads what the machine asks for until it settles, on the model's schedule. */
+    /** Reads what the machine asks for until it settles, on the model's schedule (#1910). */
     private suspend fun watch(client: HermesUpdateHost, readFirst: Boolean) {
-        // The machine's own limits end the wait; this bounds the schedule for a zero cadence too.
-        val watched = HermesUpdateMachine.CEILING + HermesUpdateMachine.SILENCE_LIMIT
-        val reads = (watched.inWholeMilliseconds / maxOf(cadence.inWholeMilliseconds, 1L)).toInt() + 1
-        var readNow = readFirst
-        for (index in 0 until reads) {
-            if (!readNow) delay(cadence)
-            readNow = false
+        var delayNow = if (readFirst) Duration.ZERO else cadence
+        while (true) {
             val machine = (_state.value.run as? HermesUpdateRun.Following)?.machine ?: break
             val read = machine.nextRead ?: break
+            if (delayNow > Duration.ZERO) delay(delayNow)
+            delayNow = cadence
             val event = readEvent(read, client) ?: break
-            machine.handle(event, elapsed())
-            _state.update { it.copy(run = HermesUpdateRun.Following(machine)) }
-            if (machine.isSettled) break
-        }
-        val finished = (_state.value.run as? HermesUpdateRun.Following)?.machine
-        if (finished != null && !finished.isSettled) {
-            finished.expire()
-            _state.update { it.copy(run = HermesUpdateRun.Following(finished)) }
+            val current = (_state.value.run as? HermesUpdateRun.Following)?.machine ?: continue
+            if (current !== machine) continue
+            var target = machine
+            if (event is HermesUpdateMachine.Event.Status) {
+                val followed = machine.actionID
+                val shown = event.status.wait?.actionID
+                if (followed != null && shown != null && shown != followed) {
+                    target = HermesUpdateMachine(
+                        baseline = event.status.receipt,
+                        pid = event.status.pid,
+                        at = elapsed(),
+                    )
+                    _state.update {
+                        it.copy(
+                            run = HermesUpdateRun.Following(target),
+                            waitFailure = null,
+                            runRevision = it.runRevision + 1,
+                        )
+                    }
+                }
+            }
+            target.handle(event, elapsed())
+            _state.update { it.copy(run = HermesUpdateRun.Following(target)) }
         }
         job = null
         _state.update { it.copy(isWorking = false) }
-        val done = (finished?.state as? HermesUpdateMachine.State.Done)
+        val finished = (_state.value.run as? HermesUpdateRun.Following)?.machine
+        val done = finished?.state as? HermesUpdateMachine.State.Done
         done?.version?.let { installed -> onUpdated?.invoke(installed) }
     }
 
@@ -322,4 +425,14 @@ class HermesUpdateViewModel(
         } else {
             HermesUpdateFailure.Detail(error.message)
         }
+
+    /** A failed wait request in the callout's catalog-key form, localized when drawn. */
+    private fun waitFailureText(error: Throwable): HermesUpdateText = when (val failure = failureFor(error)) {
+        is HermesUpdateFailure.Refused -> HermesUpdateText(
+            "This Hermes host refused the step (HTTP %lld). Check the host’s logs, then try again.",
+            listOf(failure.statusCode),
+        )
+        is HermesUpdateFailure.Detail -> failure.message?.let(::HermesUpdateText) ?: HermesUpdateText("Update failed")
+        HermesUpdateFailure.NotConnected -> HermesUpdateText("Connect to this Hermes host first.")
+    }
 }

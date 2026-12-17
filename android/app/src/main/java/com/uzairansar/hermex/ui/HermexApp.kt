@@ -184,6 +184,11 @@ fun HermexApp(
     LaunchedEffect(navController, shortcutIntents) {
         shortcutIntents.collect { intent ->
             try {
+                // A New Chat control's tap carries the marker (#1894); it counts as widget use
+                // even when the route cannot open yet, as iOS `ContentView.handleOpenURL` does.
+                if (ShortcutDestination.isFromControl(intent.data?.toString())) {
+                    container.usageReports.record(UsageFeature.HomeWidget)
+                }
                 val route = intent.hermexRoute()?.let { rawRoute ->
                     // A subagent's push names the child; the user follows the session that
                     // delegated to it (iOS `PushNotificationRouter.hermesDestination`

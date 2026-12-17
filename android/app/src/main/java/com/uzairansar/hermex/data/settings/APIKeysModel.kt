@@ -30,8 +30,11 @@ data class APIKeysState(
  * The API Keys screen's state-making (iOS `APIKeysModel`): the host's Profiles, the one shown, and
  * its `.env` keys. Every read goes to the host; nothing is kept past the screen.
  */
-class APIKeysModel(private val client: EnvironmentClient) {
-    private val _state = MutableStateFlow(APIKeysState())
+class APIKeysModel(
+    private val client: EnvironmentClient,
+    private val initialProfile: String? = null,
+) {
+    private val _state = MutableStateFlow(APIKeysState(profile = initialProfile))
     val state: StateFlow<APIKeysState> = _state
 
     /** Bumped by each read, so only the latest one applies after a Profile switch. */
@@ -57,9 +60,10 @@ class APIKeysModel(private val client: EnvironmentClient) {
         }
         if (serial != readSerial) return
         val current = _state.value
-        val stillThere = current.profile?.let { listed.names.contains(it) } == true
+        val wanted = current.profile ?: initialProfile
+        val stillThere = wanted?.let { listed.names.contains(it) } == true
         _state.value = if (stillThere) {
-            current.copy(profiles = listed.names)
+            current.copy(profiles = listed.names, profile = wanted)
         } else {
             current.copy(
                 profiles = listed.names,

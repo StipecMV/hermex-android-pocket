@@ -94,6 +94,11 @@ class BrowserAndOpenDashboardSignInTest {
             assertEquals("page-secret", proof.headers["X-Hermes-Session-Token"])
             assertNull(proof.headers["Authorization"])
 
+            // The signed-in status re-read decides the gateway (#1725): it carries the page token too.
+            val signedInStatus = server.takeRequest()
+            assertEquals("/api/status", signedInStatus.url.encodedPath)
+            assertEquals("page-secret", signedInStatus.headers["X-Hermes-Session-Token"])
+
             // Every later apiClient for this server gets the same token header.
             clientFactory(server.url("/")).profilesActive()
             val later = server.takeRequest()

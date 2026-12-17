@@ -62,11 +62,13 @@ import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketChangeFeed
 import com.uzairansar.hermex.data.transport.HermesSocketSessionRoster
 import com.uzairansar.hermex.data.transport.HermesSocketSessionActivity
+import com.uzairansar.hermex.data.transport.HermesSocketHostSetup
 import com.uzairansar.hermex.data.transport.HermesSocketProjectLanes
 import com.uzairansar.hermex.data.repository.HermesChangeFeed
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
 import com.uzairansar.hermex.data.repository.HermesSessionActivity
+import com.uzairansar.hermex.data.repository.HermesHostSetup
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
@@ -588,6 +590,18 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketSessionActivity(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The session list's `setup.status` read (#1893): whether the active Profile has a working
+     * model provider. Null on a host with no `/api/ws` gateway.
+     */
+    fun hostSetup(baseUrl: HttpUrl): HermesHostSetup? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketHostSetup(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }

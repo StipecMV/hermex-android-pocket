@@ -6,11 +6,17 @@ import com.uzairansar.hermex.core.model.HermesUpdateOutcome
 import com.uzairansar.hermex.core.model.HermesUpdateReceipt
 import com.uzairansar.hermex.core.model.HermesUpdateStart
 import com.uzairansar.hermex.core.model.HermesUpdateStatus
+import com.uzairansar.hermex.core.model.HermesUpdateWait
+import com.uzairansar.hermex.core.model.HermesUpdateWork
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlin.math.floor
 
 /**
  * Settings' update reads on one Hermes host (#211): the host's update check, `hermes update`
@@ -30,6 +36,12 @@ interface HermesUpdateHost {
      */
     suspend fun start(): HermesUpdateStart
 
+    /** `POST api/hermes/update/cancel`: cancels the waiting run named by [actionID]. */
+    suspend fun cancel(actionID: String?)
+
+    /** `POST api/hermes/update {escalate: true}`: forces the waiting run now; true when forced. */
+    suspend fun force(actionID: String?): Boolean
+
     /** The update action's status. A host without the action answers 404, thrown as [ApiError.Http]. */
     suspend fun status(): HermesUpdateStatus
 
@@ -47,6 +59,16 @@ class HermesUpdateClient(private val api: HermesApiClient) : HermesUpdateHost {
     override suspend fun check(force: Boolean): HermesUpdateCheck = decodeHermesUpdateCheck(api.hermesUpdateCheckBody(force))
 
     override suspend fun start(): HermesUpdateStart = decodeHermesUpdateStart(api.hermesUpdateStartBody())
+
+    override suspend fun cancel(actionID: String?) {
+        api.hermesUpdateCancelBody(actionID)
+    }
+
+    override suspend fun force(actionID: String?): Boolean {
+        val body = api.hermesUpdateForceBody(actionID)
+        val json = runCatching { HermesJson.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return false
+        return (json["forced"] as? JsonPrimitive)?.booleanOrNull == true
+    }
 
     override suspend fun status(): HermesUpdateStatus = decodeHermesUpdateStatus(api.hermesUpdateStatusBody())
 
@@ -102,6 +124,38 @@ internal fun decodeHermesUpdateStatus(body: String): HermesUpdateStatus {
         pid = json.pid,
         lines = json.lines.orEmpty().mapNotNull { element -> (element as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull },
         receipt = json.receipt?.toModel(),
+        wait = decodeHermesUpdateWait(json),
+    )
+}
+
+private fun decodeHermesUpdateWait(json: HermesUpdateStatusJson): HermesUpdateWait? {
+    val waiting = json.waitingForIdle ?: return null
+    return HermesUpdateWait(
+        actionID = json.actionID,
+        isWaiting = waiting,
+        secondsLeft = json.waitRemainingS,
+        canCancel = json.canCancel == true,
+        isCancelling = json.cancelling == true,
+        isCancelled = json.cancelled == true,
+        work = json.activeWork.orEmpty().mapNotNull(::decodeHermesUpdateWork),
+    )
+}
+
+private fun decodeHermesUpdateWork(element: JsonElement): HermesUpdateWork? {
+    val json = element as? JsonObject ?: return null
+    fun text(key: String): String? =
+        (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    fun flag(key: String): Boolean? = (json[key] as? JsonPrimitive)?.booleanOrNull
+    fun seconds(key: String): Int? =
+        (json[key] as? JsonPrimitive)?.doubleOrNull?.let { floor(it).toInt() }
+    return HermesUpdateWork(
+        kind = text("kind"),
+        title = text("title"),
+        sessionID = text("session_id"),
+        profile = text("profile"),
+        currentTool = text("current_tool"),
+        elapsedSeconds = seconds("elapsed_s"),
+        waitsForUser = flag("waiting_for_user") == true,
     )
 }
 
@@ -141,6 +195,13 @@ private data class HermesUpdateStatusJson(
     val pid: Int? = null,
     val lines: List<JsonElement>? = null,
     val receipt: HermesUpdateReceiptJson? = null,
+    @SerialName("action_id") val actionID: String? = null,
+    @SerialName("waiting_for_idle") val waitingForIdle: Boolean? = null,
+    @SerialName("wait_remaining_s") val waitRemainingS: Int? = null,
+    @SerialName("can_cancel") val canCancel: Boolean? = null,
+    val cancelling: Boolean? = null,
+    val cancelled: Boolean? = null,
+    @SerialName("active_work") val activeWork: List<JsonElement>? = null,
 )
 
 @Serializable

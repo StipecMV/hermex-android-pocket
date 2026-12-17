@@ -12,6 +12,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
 
+/**
+ * Which door a Hermes server's sign-in came through (#1725, iOS `HermesGatewayKind`): the
+ * dashboard, or a gateway's own Webapp. Recorded for the usage report only; routing reads the
+ * live connection.
+ */
+@Serializable
+enum class HermesGatewayKind {
+    @kotlinx.serialization.SerialName("dashboard")
+    Dashboard,
+
+    @kotlinx.serialization.SerialName("webapp")
+    Webapp,
+}
+
 @Serializable
 data class ServerAccount(
     val id: String,
@@ -33,6 +47,12 @@ data class ServerAccount(
      * unchanged and only a known, different release raises the untested note.
      */
     val serverVersion: String? = null,
+    /**
+     * What a Hermes server's last sign-in reached, written when the dashboard or its Webapp
+     * signs in (#1725). Null for webui servers and for a Hermes server not signed in since
+     * this was added.
+     */
+    val hermesGateway: HermesGatewayKind? = null,
     /**
      * The browser sign-in account of a dashboard signed in through its PKCE page (iOS
      * `BotConnection.oauth`, #708): provider, user id and the refresh token the host rotates.
@@ -89,6 +109,8 @@ class ServerRegistry(
         openDashboard: Boolean = false,
         /** The host relays its sessions (`session_relay` on `/api/status`, #1907); null keeps the stored value. */
         relaysSessions: Boolean? = null,
+        /** What the sign-in reached, dashboard or Webapp (#1725); null keeps the stored value. */
+        hermesGateway: HermesGatewayKind? = null,
     ): ServerAccount {
         ensureWritable()
         val id = normalizedId(url)
@@ -103,6 +125,7 @@ class ServerRegistry(
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() }
                     ?: existing.headerLogoColorHex,
                 serverVersion = reportedVersion ?: existing.serverVersion,
+                hermesGateway = hermesGateway ?: existing.hermesGateway,
                 kind = kind ?: existing.kind,
                 oauth = oauth ?: existing.oauth,
                 openDashboard = openDashboard || existing.openDashboard,
@@ -122,6 +145,7 @@ class ServerRegistry(
                 initials = initials?.trim()?.takeIf { it.isNotBlank() } ?: url.host.take(2).uppercase(),
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() } ?: "#FFD700",
                 serverVersion = reportedVersion,
+                hermesGateway = hermesGateway,
                 kind = kind,
                 oauth = oauth,
                 openDashboard = openDashboard,

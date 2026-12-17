@@ -412,4 +412,15 @@ class SessionListUiStateTest {
         assertFalse(SessionRefreshGate.keepInFlightLoad(isLoading = true, hasRows = false))
         assertFalse(SessionRefreshGate.keepInFlightLoad(isLoading = false, hasRows = true))
     }
+
+    @Test
+    fun providerMissingShowsOnlyForTheProfileTheHostNamed() {
+        assertTrue(
+            SessionListUiState(activeProfileName = "empty", providerMissingProfile = "empty").providerMissing,
+        )
+        assertFalse(
+            SessionListUiState(activeProfileName = "default", providerMissingProfile = "empty").providerMissing,
+        )
+        assertFalse(SessionListUiState(activeProfileName = "empty").providerMissing)
+    }
 }

@@ -53,6 +53,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -144,6 +146,8 @@ import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.theme.HermesHeaderLogo
+import com.uzairansar.hermex.data.settings.APIKeysModel
+import com.uzairansar.hermex.ui.settings.APIKeysRoute
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexColors
 import com.uzairansar.hermex.ui.theme.HermexGlassShape
@@ -200,6 +204,7 @@ fun rememberSharedSessionListViewModel(
                 isHermesHost = container.isHermesHost(loggedIn.server),
                 sessionRoster = container.sessionRoster(loggedIn.server),
                 sessionActivity = container.sessionActivity(loggedIn.server),
+                hostSetup = container.hostSetup(loggedIn.server),
                 draftLookup = container.sessionDraftIndex,
             ) as T
         }
@@ -260,6 +265,7 @@ fun SessionListRoute(
                     isHermesHost = container.isHermesHost(loggedIn.server),
                     sessionRoster = container.sessionRoster(loggedIn.server),
                     sessionActivity = container.sessionActivity(loggedIn.server),
+                hostSetup = container.hostSetup(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }
@@ -278,6 +284,7 @@ fun SessionListRoute(
                     isHermesHost = container.isHermesHost(loggedIn.server),
                     sessionRoster = container.sessionRoster(loggedIn.server),
                     sessionActivity = container.sessionActivity(loggedIn.server),
+                hostSetup = container.hostSetup(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }
@@ -349,6 +356,7 @@ fun SessionListRoute(
     var isCreatingProject by rememberSaveable { mutableStateOf(false) }
     var showsBots by rememberSaveable { mutableStateOf(false) }
     var showingBotConnection by rememberSaveable { mutableStateOf(false) }
+    var showingApiKeys by rememberSaveable { mutableStateOf(false) }
     // The bot whose persona the sheet edits, resolved to the roster row's identity at tap time
     // (iOS `BotProfileEditSelection` keeps the same pair: which bot, on which connection).
     var editingBotSeed by remember { mutableStateOf<BotProfileSeed?>(null) }
@@ -776,6 +784,11 @@ fun SessionListRoute(
                         )
                     }
                 }
+                if (!state.isViewingCachedData && state.providerMissing) {
+                    item(key = "provider_missing_banner") {
+                        ProviderMissingBanner(onAddAPIKey = { showingApiKeys = true })
+                    }
+                }
                 if (!state.showArchived && !searchExpanded) {
                     pushUpdateOffer?.let { offer ->
                         item(key = "push_update_card") {
@@ -965,6 +978,26 @@ fun SessionListRoute(
     }
 
     SessionDialogs(state, viewModel, onOpenChat)
+    if (showingApiKeys) {
+        val apiKeysModel = remember(loggedIn.server, state.activeProfileName) {
+            APIKeysModel(container.environmentClient(loggedIn.server), state.activeProfileName)
+        }
+        ModalBottomSheet(
+            onDismissRequest = {
+                showingApiKeys = false
+                viewModel.readHermesSetup()
+            },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            APIKeysRoute(
+                model = apiKeysModel,
+                onBack = {
+                    showingApiKeys = false
+                    viewModel.readHermesSetup()
+                },
+            )
+        }
+    }
     pendingShortcutAction?.let { action ->
         val isVoice = action == ShortcutDestination.NewVoiceSessionAction
         val isProfile = action == ShortcutDestination.NewProfileSessionAction
@@ -2288,6 +2321,43 @@ private fun ProjectColorSwatch(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun ProviderMissingBanner(onAddAPIKey: () -> Unit) {
+    val orange = Color(0xFFFF9500)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(orange.copy(alpha = 0.12f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("provider_missing_banner"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_hermex_lock),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            colorFilter = ColorFilter.tint(orange),
+        )
+        Text(
+            text = localizedString("No model provider yet. Add an API key so Hermes can answer."),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = orange,
+        )
+        TextButton(onClick = onAddAPIKey) {
+            Text(
+                text = localizedString("Add API Key"),
+                fontWeight = FontWeight.SemiBold,
+                color = orange,
+            )
+        }
     }
 }
 

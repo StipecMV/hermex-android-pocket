@@ -123,4 +123,32 @@ data class HermesUpdateStatus(
     /** The tail of the host's update log. */
     val lines: List<String>,
     val receipt: HermesUpdateReceipt?,
+    /** The host's wait for running work and its cancel state (#1910); null when the host doesn't say. */
+    val wait: HermesUpdateWait? = null,
+)
+
+/**
+ * What the host says about an update waiting for running work (#1910, iOS `HermesUpdateWait`).
+ * Present only when the status carries `waiting_for_idle`, which is how the app tells a host
+ * that pauses `hermes update` from one whose waiting turns stop.
+ */
+data class HermesUpdateWait(
+    val actionID: String?,
+    val isWaiting: Boolean = false,
+    val secondsLeft: Int? = null,
+    val canCancel: Boolean = false,
+    val isCancelling: Boolean = false,
+    val isCancelled: Boolean = false,
+    val work: List<HermesUpdateWork> = emptyList(),
+)
+
+/** One piece of work holding an update back (#1910, iOS `HermesUpdateWork`). */
+data class HermesUpdateWork(
+    val kind: String?,
+    val title: String?,
+    val sessionID: String?,
+    val profile: String?,
+    val currentTool: String?,
+    val elapsedSeconds: Int?,
+    val waitsForUser: Boolean = false,
 )

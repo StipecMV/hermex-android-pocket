@@ -3,6 +3,7 @@ package com.uzairansar.hermex.ui.settings
 import com.uzairansar.hermex.core.model.HermesUpdateOutcome
 import com.uzairansar.hermex.core.model.HermesUpdateReceipt
 import com.uzairansar.hermex.core.model.HermesUpdateStatus
+import com.uzairansar.hermex.core.model.HermesUpdateWait
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,6 +38,21 @@ class HermesUpdateMachine(
         /** The host is running the update and answering. */
         data object Applying : State {
             override val isSettled: Boolean = false
+        }
+
+        /** The host pauses the update until the work it names finishes (#1910). */
+        data class Waiting(val wait: HermesUpdateWait) : State {
+            override val isSettled: Boolean = false
+        }
+
+        /** The host took Cancel and is ending the update (#1910). */
+        data object Cancelling : State {
+            override val isSettled: Boolean = false
+        }
+
+        /** The host cancelled the update (#1910). */
+        data object Cancelled : State {
+            override val isSettled: Boolean = true
         }
 
         /** Hermes doesn't answer: the update is restarting the dashboard. */
@@ -99,6 +115,10 @@ class HermesUpdateMachine(
     var isRechecking: Boolean = false
         private set
 
+    /** The host action this run waits on (#1910); null until a status names it. */
+    var actionID: String? = null
+        private set
+
     /** This run's receipt once it reports success, while the dashboard comes back. */
     private var succeeded: HermesUpdateReceipt? = null
 
@@ -148,10 +168,10 @@ class HermesUpdateMachine(
         }
         when (event) {
             Event.Unreachable ->
-                state = if (SILENCE_LIMIT <= now - lastAnswer) {
-                    State.NeedsDashboardRestart(running = null)
-                } else {
-                    State.Recovering
+                if (SILENCE_LIMIT <= now - lastAnswer) {
+                    state = State.NeedsDashboardRestart(running = null)
+                } else if (state == State.Applying) {
+                    state = State.Recovering
                 }
             Event.StatusMissing -> {
                 answered(now)
@@ -160,8 +180,15 @@ class HermesUpdateMachine(
             is Event.Status -> {
                 answered(now)
                 lines = event.status.lines
+                actionID = actionID ?: event.status.wait?.actionID
+                val wait = event.status.wait
                 val receipt = event.status.receipt
-                if (receipt != null && isThisRun(receipt)) {
+                if (wait != null && wait.isCancelled) {
+                    state = State.Cancelled
+                } else if (wait != null && (wait.isCancelling || wait.isWaiting)) {
+                    state = if (wait.isCancelling) State.Cancelling else State.Waiting(wait)
+                    waitStarted = now
+                } else if (receipt != null && isThisRun(receipt)) {
                     finish(receipt, now)
                 } else if (!event.status.running) {
                     val code = event.status.exitCode
@@ -225,9 +252,17 @@ class HermesUpdateMachine(
         finishedAt = finishedAt?.plus(unwatched)
     }
 
+    /** Cancel asked of the waiting run (#1910): the state shows Cancelling until the host answers. */
+    fun cancelRequested() {
+        if (!state.isSettled) state = State.Cancelling
+    }
+
     private fun answered(now: Duration) {
         lastAnswer = now
-        if (state == State.Recovering) state = State.Applying
+        when (state) {
+            State.Recovering, is State.Waiting, State.Cancelling -> state = State.Applying
+            else -> Unit
+        }
     }
 
     /** Settles a receipt this run wrote. One still running is waited on. */
