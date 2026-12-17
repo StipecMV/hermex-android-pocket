@@ -107,6 +107,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -750,6 +751,20 @@ data class ChatUiState(
      * behind it wait until Discard.
      */
     val lostTurn: LostTurn? = null,
+    /**
+     * Whether the canonical host holds a Stop's queue (iOS `HermesChatTurnCoordinator.queueHold`,
+     * #1909): null until the host reports `queue_held` (a host that never sends it discards the
+     * queue on Stop as before), false while the queue runs normally, true while Stop holds it.
+     */
+    val queueHold: Boolean? = null,
+    /** A Resume is on its way; the paused row reads "Resuming…" and ignores a second tap. */
+    val isResumingQueue: Boolean = false,
+    /**
+     * When the prompt cache stays warm, epoch millis (iOS `ChatViewModel.promptCacheWarmUntil`,
+     * #1919): read from every `session.usage`, `message.complete`, `session.info` and attach
+     * snapshot that carries one. Null when the host reports no window.
+     */
+    val promptCacheWarmUntilMillis: Long? = null,
     /** The plan was revised in the turn the chat is showing (`HermesChatActivity.planTurn.turn == turn`). */
     val planTurnIsCurrentTurn: Boolean = false,
     /** The chat showed that turn's prompt itself, so its last user row is the plan's. */
@@ -914,6 +929,26 @@ data class ChatUiState(
     val isUploadingAttachment: Boolean
         get() = attachmentUploadsInFlight > 0
 
+    /** Whether this chat's host speaks the queue-hold protocol (`queue_held` seen). */
+    val holdsQueue: Boolean
+        get() = queueHold != null
+
+    /** Whether the host holds a Stop's queue (iOS `HermesChatTurnCoordinator.queueHeld`, #1909). */
+    val queueHeld: Boolean
+        get() = queueHold == true
+
+    /** The paused-queue row while the host holds it (iOS `ChatViewModel.queuePause`, #1909). */
+    val queuePause: QueuePause?
+        get() = if (isHostSessionCanonical && queueHeld) QueuePause(isResuming = isResumingQueue) else null
+
+    /**
+     * Whether a Stop would discard the chat's queued prompts (iOS
+     * `HermesChatTurnCoordinator.stopDiscardsQueuedPrompts`, #1909): a host that holds the queue
+     * keeps them on Stop, so the confirmation no longer promises they go.
+     */
+    val stopDiscardsQueuedPrompts: Boolean
+        get() = isHostSessionCanonical && queuedPrompts.isNotEmpty() && !holdsQueue
+
     /**
      * Stop asks first only when it would lose something: the host's queued prompt, or an open
      * request the stop would deny (iOS `ChatViewModel.stopNeedsConfirmation` →
@@ -922,7 +957,7 @@ data class ChatUiState(
      * no host turn, so neither asks.
      */
     val stopNeedsConfirmation: Boolean
-        get() = isHostSessionCanonical && (queuedPrompts.isNotEmpty() || stopWithdrawsAnswers)
+        get() = isHostSessionCanonical && (stopDiscardsQueuedPrompts || stopWithdrawsAnswers)
 
     /** A stop would withdraw something only this chat's user could still give (iOS
      * `HermesChatRequests.stopWithdrawsAnswers`, `HermesChatRequests.swift:115-120`). */
@@ -1308,10 +1343,12 @@ class ChatViewModel internal constructor(
         }
         when (event) {
             is HermesEvent.TodoUpdated -> applyPlanPayload(event.payload)
-            // The host's live state carries its `pending` admissions: the queued and lost rows
-            // have no event of their own (#235, iOS `applyInfo`).
+            // The host's live state carries its `pending` admissions and whether a Stop holds
+            // the queue (#235/#1909, iOS `applyInfo`), plus the prompt cache's deadline (#1919).
             is HermesEvent.SessionInfo -> {
                 applyHostPending(event.payload["pending"])
+                applyHostQueueHeld(event.payload)
+                applyPromptCache(event.payload)
                 _state.update { current ->
                     current.withHostFences(event.payload).let { next ->
                         val fast = event.payload.flag("fast")
@@ -1323,6 +1360,7 @@ class ChatViewModel internal constructor(
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
             is HermesEvent.Other -> when (event.type) {
+                "session.usage" -> applyPromptCache(event.payload)
                 "btw.complete" -> receiveBtwComplete(event.payload)
                 // A canonical model edit's payload carries the fences too: the execution
                 // generation a Thinking change moved is only in the payload (#1796).
@@ -2023,6 +2061,7 @@ class ChatViewModel internal constructor(
 
     private fun settleHostTurn(change: HostTranscriptChange.Settled) {
         flushPendingStreamingAssistant()
+        applyPromptCache(change.payload)
         val reply = change.text?.takeIf { it.isNotBlank() }
         val failed = change.outcome == HostTurnOutcome.Failed
         // A failed turn's text is its error unless the host marked it a partial reply.
@@ -2466,6 +2505,8 @@ class ChatViewModel internal constructor(
                     val projected = HermesCanonicalPrompts.projecting(snapshot, activeHostSessionId)
                     applyHostPending(projected["pending"])
                     applyOpenRequests(projected["open_requests"])
+                    applyQueueHoldSnapshot(projected["queue_held"])
+                    (projected["info"] as? JsonObject)?.let(::applyPromptCache)
                 }
             },
             viewModelScope.launch {
@@ -3946,6 +3987,65 @@ class ChatViewModel internal constructor(
     }
 
     /**
+     * `queue_held` on a live `session.info` (iOS `applyInfo`: `if let held = info["queue_held"].flag`):
+     * absent keeps what the chat knew, so a host that never sends it still discards on Stop.
+     */
+    private fun applyHostQueueHeld(frame: JsonObject) {
+        val held = (frame["queue_held"] as? JsonPrimitive)?.booleanOrNull ?: return
+        _state.update { if (it.queueHold == held) it else it.copy(queueHold = held) }
+    }
+
+    /**
+     * `queue_held` on an attach snapshot (iOS `reconcile`: `queueHold = snapshot["queue_held"].flag`,
+     * nil when absent), so a reattach reads the host's held queue again.
+     */
+    private fun applyQueueHoldSnapshot(element: kotlinx.serialization.json.JsonElement?) {
+        val held = (element as? JsonPrimitive)?.booleanOrNull
+        _state.update { if (it.queueHold == held) it else it.copy(queueHold = held) }
+    }
+
+    /**
+     * The prompt cache's deadline from one host frame (iOS `applyPromptCache`, #1919): a warm
+     * deadline sets it, a complete `usage` without one clears it, a frame without either keeps it.
+     */
+    private fun applyPromptCache(frame: JsonObject?) {
+        val report = PromptCachePolicy.read(frame) ?: return
+        val warmUntilMillis = when (report) {
+            is PromptCacheReport.WarmUntil -> report.warmUntilMillis
+            PromptCacheReport.Unknown -> null
+        }
+        _state.update {
+            if (it.promptCacheWarmUntilMillis == warmUntilMillis) it
+            else it.copy(promptCacheWarmUntilMillis = warmUntilMillis)
+        }
+    }
+
+    /**
+     * Resume on the paused-queue row (iOS `ChatViewModel.resumeQueue` → `HermesChatTurnCoordinator.resumeQueue`,
+     * #1909): `prompt.resume_queue` with the attached profile and runtime, once; the host's next
+     * `session.info` reports `queue_held: false` and the row goes.
+     */
+    fun resumeQueue() {
+        val state = _state.value
+        if (!state.queueHeld || state.isResumingQueue) return
+        val profile = state.hostSessionProfile ?: return
+        val runtime = state.hostSessionId ?: return
+        _state.update { it.copy(isResumingQueue = true) }
+        viewModelScope.launch {
+            try {
+                runSuspendCatching {
+                    repository.callHostSocket(
+                        HermesMethod.PromptResumeQueue,
+                        HermesCalls.promptResumeQueue(profile, runtime),
+                    )
+                }
+            } finally {
+                _state.update { it.copy(isResumingQueue = false) }
+            }
+        }
+    }
+
+    /**
      * Discard on a lost turn's row (iOS `discardLostTurn`, #1602, decision 4): acknowledge the
      * lost admission with its own generation, so the prompts queued behind it run. Sent once,
      * from the tap; the host's next `pending` retires the row. Never resends the lost prompt.
@@ -4939,7 +5039,12 @@ class ChatViewModel internal constructor(
                             ?.contentOrNull
                         val current = _state.value
                         val ownTurnStarted = admissionId != null && admissionId == runningAdmission
-                        val turnRunning = (current.activeStreamId != null && !ownTurnStarted) || current.lostTurn != null
+                        // iOS `submit` (#1909): a send behind a held queue is a follow-up even
+                        // while the interrupted turn's stream is gone.
+                        val heldBehind = current.queueHeld
+                        val turnRunning =
+                            ((current.activeStreamId != null || heldBehind) && !ownTurnStarted) ||
+                                current.lostTurn != null
                         when {
                             voiceStopped -> acceptedNoTurn = true
                             admissionId == null -> failureMessage = "The host did not admit this send."
@@ -5138,6 +5243,8 @@ class ChatViewModel internal constructor(
                             pendingClarificationCount = 0,
                             clarificationDraft = "",
                             isRespondingToPendingPrompt = false,
+                            queueHold = it.queueHold?.let { _ -> false },
+                            promptCacheWarmUntilMillis = null,
                             isStreaming = false,
                             activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                             activeStreamId = null,
@@ -5162,25 +5269,40 @@ class ChatViewModel internal constructor(
     }
 
     private suspend fun cancelActiveStream(drainQueue: Boolean = true): Boolean {
-        // A Stop withdraws this chat's queued canonical admissions with their chips (iOS
-        // `interrupt()`), so they never resurface on the next `pending` read.
+        // iOS `interrupt()` (#1909): a host that holds the queue keeps this chat's queued
+        // admissions when Stop sends `session.interrupt {hold_queue: true}`; a host that never
+        // reports `queue_held` still has them withdrawn with their chips, as before.
         if (_state.value.isHostSessionCanonical) {
-            val profile = _state.value.hostSessionProfile
-            val runtime = _state.value.hostSessionId
-            if (profile != null && runtime != null) {
-                for (admission in _state.value.queuedPrompts.map { it.admissionId } + hiddenQueuedAdmissions.toList()) {
-                    repository.sendOnHostSocket(
-                        HermesMethod.PromptCancel,
-                        HermesCalls.promptCancel(profile, runtime, admission),
-                    )
-                    hiddenQueuedAdmissions.remove(admission)
-                    queuedImages.remove(admission)
+            val state = _state.value
+            val profile = state.hostSessionProfile
+            val runtime = state.hostSessionId
+            if (!state.holdsQueue) {
+                if (profile != null && runtime != null) {
+                    for (admission in state.queuedPrompts.map { it.admissionId } + hiddenQueuedAdmissions.toList()) {
+                        repository.sendOnHostSocket(
+                            HermesMethod.PromptCancel,
+                            HermesCalls.promptCancel(profile, runtime, admission),
+                        )
+                        hiddenQueuedAdmissions.remove(admission)
+                        queuedImages.remove(admission)
+                    }
+                } else {
+                    state.queuedPrompts.forEach { queuedImages.remove(it.admissionId) }
                 }
-            } else {
-                _state.value.queuedPrompts.forEach { queuedImages.remove(it.admissionId) }
+                hiddenQueuedAdmissions.clear()
+                _state.update { it.copy(queuedPrompts = emptyList()) }
             }
-            hiddenQueuedAdmissions.clear()
-            _state.update { it.copy(queuedPrompts = emptyList()) }
+            if (runtime != null && state.isStreaming) {
+                val params = HermesCalls.sessionInterrupt(
+                    sessionId = runtime,
+                    fence = hostChatFence(),
+                    holdQueue = state.holdsQueue,
+                )
+                if (!repository.sendOnHostSocket(HermesMethod.SessionInterrupt, params)) {
+                    _state.update { it.copy(error = "The server could not stop the current response.") }
+                    return false
+                }
+            }
         }
         val streamId = _state.value.activeStreamId
         if (streamId == null && _state.value.isStreaming) {

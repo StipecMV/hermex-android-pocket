@@ -428,8 +428,19 @@ object HermesCalls {
             put("text", text)
         }, fence)
 
-    fun sessionInterrupt(sessionId: String, fence: HermesFence? = null): JsonObject =
-        fenceWith(buildJsonObject { put("session_id", sessionId) }, fence)
+    /**
+     * `session.interrupt`: stops the running turn. With [holdQueue] the host keeps the chat's
+     * queued admissions instead of discarding them, and answers `queue_held: true` until
+     * `prompt.resume_queue` releases them (iOS `HermesCall.sessionInterrupt(holdQueue:)`, #1909).
+     */
+    fun sessionInterrupt(sessionId: String, fence: HermesFence? = null, holdQueue: Boolean = false): JsonObject =
+        fenceWith(
+            buildJsonObject {
+                put("session_id", sessionId)
+                if (holdQueue) put("hold_queue", true)
+            },
+            fence,
+        )
 
     /**
      * `subagent.list` (iOS `HermesCall.subagentList`, `HermesCall.swift:295`, params at
@@ -499,6 +510,17 @@ object HermesCalls {
             put("profile", profile)
             put("session_id", sessionId)
             put("admission_id", admissionId)
+        }
+
+    /**
+     * `prompt.resume_queue`: releases the queue a Stop held (iOS `HermesCall.promptResumeQueue`,
+     * `HermesCall.swift:541-542`, #1909). The host runs the held admissions in order and later
+     * answers `session.info` with `queue_held: false`.
+     */
+    fun promptResumeQueue(profile: String, sessionId: String): JsonObject =
+        buildJsonObject {
+            put("profile", profile)
+            put("session_id", sessionId)
         }
 
     /**

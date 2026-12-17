@@ -67,6 +67,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -141,6 +143,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
@@ -617,7 +620,7 @@ fun ChatRoute(
     var isVoiceDictating by remember { mutableStateOf(false) }
     var isVoiceDictationTranscribing by remember { mutableStateOf(false) }
     var voiceDictationError by rememberSaveable { mutableStateOf<String?>(null) }
-    var voiceDictationBaseDraft by rememberSaveable { mutableStateOf("") }
+    val dictationDraftSession = remember { ComposerVoiceDraftUpdateSession() }
     lateinit var finishServerDictation: () -> Unit
     finishServerDictation = {
         if (!dictationRecorder.isRecording || isVoiceDictationTranscribing) {
@@ -637,7 +640,13 @@ fun ChatRoute(
                         require(response.error.isNullOrBlank() && transcript.isNotEmpty()) {
                             response.error ?: "The server did not return a transcript."
                         }
-                        viewModel.updateDraft(voiceDictationDraft(voiceDictationBaseDraft, transcript))
+                        // iOS #1812: the first host transcript lands even when the draft changed
+                        // while the user waited (or an empty draft reports a stale caret), so
+                        // the words are never dropped; later edits still end the dictation.
+                        dictationDraftSession.update(
+                            transcript = transcript,
+                            currentDraft = viewModel.state.value.draft,
+                        )?.let(viewModel::updateDraft)
                         voiceDictationError = null
                     } catch (error: CancellationException) {
                         throw error
@@ -659,7 +668,7 @@ fun ChatRoute(
             isVoiceDictating && dictationRecorder.isRecording -> finishServerDictation()
             isVoiceDictating -> dictationController.stop()
             else -> {
-                voiceDictationBaseDraft = state.draft
+                dictationDraftSession.begin(state.draft)
                 voiceDictationError = null
                 when (
                     DictationProviderPolicy.primaryProvider(
@@ -678,7 +687,10 @@ fun ChatRoute(
                     DictationProvider.OnDevice -> dictationController.start(
                         onDeviceOnly = true,
                         onText = { transcript, _ ->
-                            viewModel.updateDraft(voiceDictationDraft(voiceDictationBaseDraft, transcript))
+                            dictationDraftSession.update(
+                                transcript = transcript,
+                                currentDraft = viewModel.state.value.draft,
+                            )?.let(viewModel::updateDraft)
                         },
                         onListeningChanged = { isVoiceDictating = it },
                         onError = { voiceDictationError = it },
@@ -1055,7 +1067,7 @@ fun ChatRoute(
         } else {
             val requestGeneration = listenPlaybackController.beginLoading(messageId)
             speechJob = speechScope.launch {
-                val audio = if (ServerTtsPolicy.shouldUseServer(text)) {
+                val audio = if (ServerTtsPolicy.shouldUseServer(text, onHermes = state.isHostSessionCanonical)) {
                     viewModel.synthesizeSpeech(text)
                 } else {
                     null
@@ -1283,7 +1295,7 @@ fun ChatRoute(
                     errorMessage = state.error.orEmpty(),
                     onRetry = viewModel::load,
                 )
-            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome && !showsDelegatedWork) {
+            } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuePause == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome && !showsDelegatedWork) {
                 ChatTranscriptEmptyState()
             } else {
                 val transcriptTurnFolds = remember(
@@ -1705,6 +1717,13 @@ fun ChatRoute(
                             LostTurnRow(turn = turn, onDiscard = viewModel::discardLostTurn)
                         }
                     }
+                    // Stop held the host's queue (#1909): the paused row sits above the prompts
+                    // it still lists, and Resume releases them to the host.
+                    state.queuePause?.let { pause ->
+                        item(QueuePause.ROW_ID) {
+                            QueuePauseRow(pause = pause, onResume = viewModel::resumeQueue)
+                        }
+                    }
                     // The host's own queue, in the order it runs it (iOS `queuedPrompts`, #1602).
                     items(
                         items = state.queuedPrompts,
@@ -2110,6 +2129,7 @@ fun ChatRoute(
 
     if (showsStopConfirmation) {
         StopConfirmationDialog(
+            discardsQueuedPrompts = state.stopDiscardsQueuedPrompts,
             onDismiss = { showsStopConfirmation = false },
             onConfirm = {
                 showsStopConfirmation = false
@@ -3306,6 +3326,17 @@ private fun ComposerSurface(
         onStreamingSend()
         dismissComposerKeyboard()
     }
+    // Settings' Prompt Cache Timer (#1919): the model pill shows the cache countdown while the
+    // chat is not waiting for a stream, like iOS `composerPromptCache`.
+    val promptCacheWarmUntilMillis =
+        if (composerPreferences.showsPromptCacheTimer && !state.isStreaming) state.promptCacheWarmUntilMillis else null
+    val promptCacheState = rememberPromptCacheState(promptCacheWarmUntilMillis)
+    val promptCacheDescription = if (promptCacheState != null) promptCacheSpokenTimeLeft(promptCacheState) else null
+    val promptCacheTrailing: (@Composable () -> Unit)? = if (promptCacheState != null) {
+        { PromptCacheTimerLabel(state = promptCacheState) }
+    } else {
+        null
+    }
     // The send-choice card (iOS `ChatComposerSendButton.choices`, #345): mid-run a hold on the
     // send-while-responding pill opens it; picking a row sends this one message that way.
     var showsSendChoices by remember { mutableStateOf(false) }
@@ -3522,6 +3553,22 @@ private fun ComposerSurface(
                         }
                     }
                     .semantics { contentDescription = messageDescription },
+                // Settings' Send with Return on the on-screen keyboard (#1799, iOS
+                // `returnKeyType = .send` + `insertText`): `Send` turns the IME's Return key
+                // into the composer's Send; `Default` keeps it a newline key.
+                keyboardOptions = KeyboardOptions(
+                    imeAction = when (ComposerReturnKeyPolicy.imeAction(composerPreferences.returnSends)) {
+                        ComposerImeAction.Send -> ImeAction.Send
+                        ComposerImeAction.Default -> ImeAction.Default
+                    },
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (composerPreferences.returnSends) {
+                            if (canSend && !state.isStreaming) submitDraft()
+                        }
+                    },
+                ),
                 // iOS 3d8be3ab / #1425: the composer stays editable while the chat is offline,
                 // so a reply can be drafted before the connection returns. Sending stays gated.
                 enabled = true,
@@ -3571,6 +3618,8 @@ private fun ComposerSurface(
                     modifier = Modifier.weight(1f),
                     glassed = false,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                    trailingDescription = promptCacheDescription,
+                    trailing = promptCacheTrailing,
                 )
                 if (state.showsReasoningControl) {
                     HermexSelectorPill(
@@ -3953,13 +4002,19 @@ private fun ComposerSecondaryBar(
             )
         }
         contextSnapshot?.let {
-            ContextWindowIndicator(snapshot = it)
+            ContextWindowIndicator(
+                snapshot = it,
+                promptCacheWarmUntilMillis = state.promptCacheWarmUntilMillis,
+            )
         }
     }
 }
 
 @Composable
-private fun ContextWindowIndicator(snapshot: ContextWindowSnapshot) {
+private fun ContextWindowIndicator(
+    snapshot: ContextWindowSnapshot,
+    promptCacheWarmUntilMillis: Long? = null,
+) {
     val percentage = snapshot.percentage ?: return
     var showsDetails by remember { mutableStateOf(false) }
     val clamped = percentage.coerceIn(0.0, 1.0)
@@ -3999,6 +4054,7 @@ private fun ContextWindowIndicator(snapshot: ContextWindowSnapshot) {
     if (showsDetails) {
         ContextWindowDetailsSheet(
             snapshot = snapshot,
+            promptCacheWarmUntilMillis = promptCacheWarmUntilMillis,
             onDismiss = { showsDetails = false },
         )
     }
@@ -4008,9 +4064,12 @@ private fun ContextWindowIndicator(snapshot: ContextWindowSnapshot) {
 @Composable
 private fun ContextWindowDetailsSheet(
     snapshot: ContextWindowSnapshot,
+    promptCacheWarmUntilMillis: Long? = null,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val promptCacheClock = remember(promptCacheWarmUntilMillis) { promptCacheWarmUntilMillis?.let(::PromptCacheClock) }
+    val promptCacheState = rememberPromptCacheState(promptCacheWarmUntilMillis)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -4051,6 +4110,10 @@ private fun ContextWindowDetailsSheet(
             ContextWindowInfoRow("Output", snapshot.outputTokens.formatTokensOrUnavailable())
             ContextWindowInfoRow("Threshold", snapshot.thresholdTokens.formatTokensOrUnavailable())
             ContextWindowInfoRow("Cost", snapshot.estimatedCost.formatCostOrUnavailable())
+            if (promptCacheClock != null && promptCacheState != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PromptCacheSettingsRow(clock = promptCacheClock, state = promptCacheState)
+            }
         }
     }
 }
@@ -5236,13 +5299,22 @@ private fun DiscardLaterMessagesDialog(
 
 @Composable
 private fun StopConfirmationDialog(
+    discardsQueuedPrompts: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(localizedString("Stop this response?")) },
-        text = { Text(localizedString("Queued messages are discarded and the pending approval is denied.")) },
+        text = {
+            Text(
+                if (discardsQueuedPrompts) {
+                    localizedString("Queued messages are discarded and the pending approval is denied.")
+                } else {
+                    localizedString("The pending approval is denied.")
+                },
+            )
+        },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(localizedString("Cancel"))
@@ -7990,6 +8062,46 @@ private fun QueuedPromptRow(
                 symbol = "\u29c9",
                 onClick = { onCopy(text) },
                 modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Stop held the host's queue (iOS `ChatQueuePauseRow`, #1909): "Paused" beside Resume, which
+ * sends `prompt.resume_queue`. While the resume is in flight the button reads "Resuming…" and
+ * ignores another tap; the row goes when the host reports `queue_held: false`.
+ */
+@Composable
+private fun QueuePauseRow(
+    pause: QueuePause,
+    onResume: () -> Unit,
+) {
+    val resumeDescription = localizedString("Resume queued messages")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp)
+            .testTag(QueuePause.ROW_ID)
+            .semantics(mergeDescendants = true) { contentDescription = resumeDescription },
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = localizedString("Paused"),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = onResume,
+            enabled = !pause.isResuming,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = if (pause.isResuming) localizedString("Resuming…") else localizedString("Resume"),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }

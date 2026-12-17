@@ -510,7 +510,7 @@ fun SettingsRoute(
                         value = state.composerPreferences.returnSends,
                         onValueChange = viewModel::setReturnSends,
                     )
-                    SettingsFootnote(localizedString("On a hardware keyboard. Shift-Return adds a new line."))
+                    SettingsFootnote(localizedString("Shift-Return adds a new line on a hardware keyboard."))
                     SettingsDivider()
                     SettingsPickerRow(
                         label = localizedString("Dictation Provider"),
@@ -523,6 +523,13 @@ fun SettingsRoute(
                         },
                     )
                     SettingsFootnote("On-device only keeps composer dictation audio off your Hermes server.")
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        label = localizedString("Prompt Cache Timer"),
+                        iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_flame,
+                        value = state.composerPreferences.showsPromptCacheTimer,
+                        onValueChange = viewModel::setShowsPromptCacheTimer,
+                    )
                 }
             }
             if (appLock != null) {

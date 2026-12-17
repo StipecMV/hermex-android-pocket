@@ -125,6 +125,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         ComposerPreferences(
             dismissKeyboardAfterSend = preferences[DISMISS_KEYBOARD_AFTER_SEND] ?: false,
             returnSends = preferences[RETURN_SENDS] ?: false,
+            showsPromptCacheTimer = preferences[SHOWS_PROMPT_CACHE_TIMER] ?: false,
             completionPosition = CompletionPosition.fromStorageValue(preferences[COMPLETION_POSITION]),
         )
     }
@@ -346,6 +347,9 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
     suspend fun setDismissKeyboardAfterSend(enabled: Boolean) = setBoolean(DISMISS_KEYBOARD_AFTER_SEND, enabled)
 
     suspend fun setReturnSends(enabled: Boolean) = setBoolean(RETURN_SENDS, enabled)
+
+    /** Settings' Prompt Cache Timer (`showsPromptCacheTimerKey`, iOS #1919). */
+    suspend fun setShowsPromptCacheTimer(enabled: Boolean) = setBoolean(SHOWS_PROMPT_CACHE_TIMER, enabled)
 
     suspend fun setCompletionPosition(position: CompletionPosition) {
         dataStore.edit { preferences ->
@@ -662,6 +666,8 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         // iOS `SessionChatPreferences.dismissKeyboardKey` / `returnSendsKey`.
         val DISMISS_KEYBOARD_AFTER_SEND = booleanPreferencesKey("sessionChat.dismissKeyboardAfterSend")
         val RETURN_SENDS = booleanPreferencesKey("sessionChat.returnSends")
+        // iOS `SessionChatPreferences.showsPromptCacheTimerKey` (#1919).
+        val SHOWS_PROMPT_CACHE_TIMER = booleanPreferencesKey("sessionChat.showsPromptCacheTimer")
         val TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR = booleanPreferencesKey("appearance.tintsPrimaryActionsWithThemeColor")
         val HAPTICS_ENABLED = booleanPreferencesKey(LocalSettingsKeys.HAPTICS_ENABLED)
         val STREAMING_PULSE_ENABLED = booleanPreferencesKey(LocalSettingsKeys.STREAMING_PULSE_ENABLED)

@@ -87,6 +87,28 @@ class HermesCallsTest {
     }
 
     @Test
+    fun anInterruptCanHoldTheQueueForAResume() {
+        val params = HermesCalls.sessionInterrupt(
+            sessionId = "tip",
+            fence = HermesFence(profile = "default", generation = 2),
+            holdQueue = true,
+        ).toString()
+
+        assertTrue(params.contains("\"hold_queue\":true"))
+        assertTrue(params.contains("\"profile\":\"default\""))
+        assertTrue(params.contains("\"execution_generation\":2"))
+        assertFalse(HermesCalls.sessionInterrupt("tip").toString().contains("hold_queue"))
+    }
+
+    @Test
+    fun aResumeQueueNamesTheProfileAndSession() {
+        val params = HermesCalls.promptResumeQueue("default", "tip").toString()
+
+        assertEquals("""{"profile":"default","session_id":"tip"}""", params)
+        assertEquals("prompt.resume_queue", HermesMethod.PromptResumeQueue)
+    }
+
+    @Test
     fun aCanonicalApprovalAnswersByPromptId() {
         val canonical = HermesCalls.approvalRespond(
             sessionId = "s-1",
