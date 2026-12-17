@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"%@ gaf geen antwoord. Controleer of deze iPhone het op dit netwerk kan bereiken, of gebruik je tunneladres."</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"%@ gaf voor deze chats geen antwoord, of twee van zijn profielen bevatten ze. Deze verplaatsing kopieert ze niet; ‘Ontbrekende chats opnieuw kopiëren’ controleert ze later."</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"%@ gaf geen antwoord. Controleer of de server draait en of je bent ingelogd."</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"%@ gaat terug naar hoe het was bij dit checkpoint. De huidige inhoud wordt overschreven."</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"%@ heeft geen bewaarde Hermes-inloggegevens. Kies de host die de chats moet overnemen."</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"%@ logokleur in koptekst"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"%1$@ in / %2$@ uit"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"%1$@ is bijgewerkt op %2$@ en is nu actief."</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"%1$@ is bijgewerkt op %2$@. Het werkt volledig na een herstart."</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"%1$@ is bijgewerkt op %2$@. Nieuwe tools starten in nieuwe sessies."</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ is geen Hermes-dashboard. Controleer het pad."</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ is geen Hermes-dashboard. Gebruik het dashboardadres, niet de Hermes Web UI."</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ is geen geldige header: namen mogen geen spaties of dubbele punten bevatten en waarden moeten op één regel passen. Corrigeer of verwijder hem om verbinding te maken."</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"Nog %@"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"%1$@ heeft dit nodig op %2$@ voordat het kan draaien."</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"%@ heeft je nodig"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@ van %2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%1$@ van %2$@ tekens"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%1$@ van %2$@ tekens, %3$@ boven de limiet"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"%@ van waargenomen invoer"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%1$@ op %2$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"%@ opent nu op deze webapp."</string>
+    <string name="l10n_517de537d6582249" formatted="false">"%@ opent nu op deze host."</string>
     <string name="l10n_e641040d7f057372" formatted="false">"%@ per actieve dag"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@ procent"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"%@ weigerde de verbinding. Controleer de poort en of het Hermes-dashboard draait."</string>
@@ -465,6 +468,14 @@
     <string name="l10n_742513c394183897" formatted="false">"%lld te kopiëren"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"%lld te groot om te kopiëren"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld tools"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d tools"</item>
+        <item quantity="one">"%d tool"</item>
+        <item quantity="two">"%d tools"</item>
+        <item quantity="few">"%d tools"</item>
+        <item quantity="many">"%d tools"</item>
+        <item quantity="other">"%d tools"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld workers"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld workers voltooid"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30 dagen"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7 dagen"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90 dagen"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"&lt;1 min"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"Een Hermes-update op je server is niet voltooid. Controleer die, start Hermes WebUI opnieuw en probeer het dan nog eens."</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"Een bot heeft één chat, dus /%@ kan geen andere openen."</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"Een bot heeft één chat, dus /%@ kan geen nieuwe starten."</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"Een lichte tik terwijl elk antwoord streamt."</string>
     <string name="l10n_66e922af1be76636" formatted="false">"Er loopt al een verplaatsing vanaf %@. Hervat of rond die eerst af."</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"Er is een nieuwere versie van Hermes beschikbaar."</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"Er is een nieuwere hermex-push beschikbaar. Je Hermes-host draait %@."</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"Een piepkleine oranje kat met een moersleutel"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"Op dit adres is een webui-server opgeslagen."</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"Een wekelijks overzicht van welke versies en functies je gebruikt gaat naar de ontwikkelaar. Nooit berichttekst, serveradressen of bestandsnamen. Eén instelling voor deze iPhone en alle servers."</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"%d foto's toevoegen"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"1 foto toevoegen"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"API-sleutel toevoegen"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"Koptekst toevoegen"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"Sleutel toevoegen"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"Vereiste toevoegen"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"Toestaan"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"Sta toegang tot Foto's toe om afbeeldingen uit Hermex op te slaan."</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"Sta toegang tot Foto's toe om media uit Hermex op te slaan."</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"Sta toegang toe in Instellingen om hier je recente foto's te bekijken."</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"Sta cameratoegang toe in Instellingen om een foto voor deze chat te maken."</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"Toestaan geldt totdat de sandbox wordt uitgeschakeld."</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"Sta meldingen voor Hermex toe in de iOS-instellingen en schakel dit daarna opnieuw in."</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"Eenmalig toestaan"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"Schermtoegang toestaan"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"Ook meegenomen"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"Accepteert ook een catalogusnaam, hermes plugins install name of een hermes://plugin/install-link."</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"Altijd toestaan"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"Deze map altijd toestaan?"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"Deze site altijd toestaan?"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"Altijd toestaan…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"Gebruik altijd het donkere pictogram"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"Gebruik altijd het disco-pictogram"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"Gebruik altijd het donkere pictogram met kleurverloop"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"Cameratoegang staat uit"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"Camerabijlagekiezer"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"Annuleren"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"Update annuleren"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"Opname annuleren"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"Antwoord annuleren"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"Wachtend bericht annuleren"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"Geannuleerd"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"Annuleren…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"Kan niet pushen vanaf een losgekoppelde HEAD"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"Kan server niet bereiken"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"%@ is niet bereikbaar. Er is niets meer verzonden."</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"Stream controleren"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"Controleren welke al in %@ staan"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"Controleren…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"Checkpoints staan uit op deze Hermes-host."</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"Checkpoints, nieuwste eerst:"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"Bord kiezen"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"Kies bot"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"Kaart kiezen"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access: plak de Client ID en het Client Secret van je servicetoken als waarden. Laat beide leeg als Access uit staat."</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"Cloudflare kan je tunnel niet bereiken. Controleer of cloudflared en het dashboard op de host draaien."</string>
     <string name="l10n_adac69379a626c24" formatted="false">"Code"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"Koud"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"Kiezer voor actief profiel inklappen"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"Goedkeuring invouwen"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"Verduidelijking invouwen"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"Gecommit, maar de push is mislukt."</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"Committen..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"Community"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"Context wordt gecomprimeerd · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"Vergeleken met de basis van de branch"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"Vergelijkt de commit van vóór deze beurt met de huidige bestanden. Wijzigingen die al niet gecommit waren, zijn inbegrepen."</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"Voltooien"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"Kan de bijlagen niet uploaden. Je bericht en bijlagen staan er nog."</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"Kan gedeelde bestanden niet toevoegen"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"Kan media niet toevoegen"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"Annuleren lukt niet: de update is al begonnen met het wijzigen van bestanden."</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"Plug-inversie kon niet worden gecontroleerd"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"Het verloren antwoord kon niet worden verworpen. Probeer het opnieuw."</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"De relay was niet bereikbaar. Controleer de internetverbinding van deze iPhone en probeer het opnieuw."</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"Crash"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"Gecrasht"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"Aanmaken"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"Pull request maken"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"Pull request maken?"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"Klaar, niet-toegewezen kaart maken?"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"Maak de vertakking van de huidige HEAD en schakel ernaar over."</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"Map aanmaken als deze niet bestaat"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"Aangemaakt, met een opmerking"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"Maakt een nieuw, leeg project aan."</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"Een bord maken maakt het niet actief."</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"Pull request maken..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"Aanmaken…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"Tegoed"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"Cron-sessies"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"Omlaag"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"%@ downloaden"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"Downloaden mislukt"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"Concept"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"Concepten"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"Wordt afgerond"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"Druppel"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"Dupliceren"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"Bot dupliceren"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"Eerder"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"Eerdere berichten niet geladen"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"Bewerken"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"%@ bewerken"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"Kaart bewerken"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"Bestandspad ontbreekt."</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"Bestanden"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"Knop Bestanden"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"Bestanden die de agent sinds dit checkpoint heeft gewijzigd, gaan terug naar hoe ze waren. Je eigen wijzigingen blijven behouden. Als de nieuwste beurt deze wijzigingen heeft gemaakt, wordt die uit de chat verwijderd."</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"Ingevuld na het verplaatsen"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"Ingevuld vanuit de Hermes-verbinding van %@."</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"Vult gebruikersnaam, wachtwoord en headers in."</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"Afronden zonder de rest?"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"Klaar"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"Vroeg afgerond"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"Klaar voordat het kon stoppen"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"Stoppen wordt afgerond…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"Eerste rapport van de maand"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"Op deze telefoon oplossen"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"Focus: %@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"Voltooide beurten invouwen"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"Map"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"Maptoegang"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"Map van ‘%@’"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"Vervolgbericht in de wachtrij. Stoppen kan werk in de wachtrij annuleren."</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"Lettertype"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"Voor servers zonder push."</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"Voor deze iPhone en de geselecteerde server. ‘Open chat stil houden’ verbergt banners voor de chat op het scherm, behalve goedkeuringen, vragen en fouten. Voorvertoningen bevatten berichttekst; de meldingsinstellingen van je iPhone blijven gelden."</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"Update forceren"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"Update forceren…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"Update nu forceren?"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"Vanaf hier vertakken"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"Het gesprek vertakken"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"Vertakt van %@"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"Git-acties zijn niet beschikbaar voor deze werkruimte."</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"Git kon deze wijziging niet voltooien op je Hermes-host."</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"Git kon deze wijziging niet voltooien en de gestagede bestanden konden niet worden hersteld."</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"GitHub heeft de pull request niet geopend. Controleer de branch op de host."</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"Ga naar chat %lld"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"Doel"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"Doelbediening"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"Hermes heeft de aanmelding geaccepteerd, maar de liveverbinding is geweigerd. Staat er een proxy of tunnel vóór Hermes, zet dan WebSocket-ondersteuning aan en laat de header Sec-WebSocket-Protocol door."</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"Hermes-adres"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"Hermes kan de map %@ niet vinden, dus de sessie is niet verplaatst."</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"Hermes kan de map van deze sessie niet vinden op de host, dus de sessie is niet gestart. Controleer de map op de host en probeer het daarna opnieuw."</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"Hermes-verbinding"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"Hermes kon hermex-screen niet laden, en opnieuw starten lost dat niet op. Het dashboardlogboek op de host vermeldt waarom."</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"Hermes kon deze update niet forceren."</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"Hermes kon zijn gateway op de host niet bereiken, dus chats kunnen niet openen. Op de host vertelt hermes gateway status waarom."</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"Hermes kon de sessiegeschiedenis van dit profiel niet lezen. Voer hermes doctor uit op de host en probeer het opnieuw."</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"Hermes kon dit checkpoint niet herstellen."</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"Hermes heeft /%@ niet geaccepteerd."</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"Hermes heeft dit bericht niet geaccepteerd. Je concept staat er nog."</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"Hermes heeft deze tussenvraag niet geaccepteerd."</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"Hermes kwam niet terug"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"Hermes zei niet wat er misging. Het updatelogboek op de host bevat de details."</string>
     <string name="l10n_34af20096602f89d" formatted="false">"Hermes accepteert %1$@ niet als adres. Stel op de host dashboard.public_url in op %2$@ en start het dashboard daarna opnieuw."</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"Hermes-gateway"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes werkt al %@"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"Hermes heeft sinds de herstart niet geantwoord. Als het gestopt is, start `hermes dashboard` op je host en controleer het daarna opnieuw."</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"Hermes stuitte op een interne fout tijdens deze beurt"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"Hermes-host"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"Hermes is terug en Hermex heeft opnieuw verbinding gemaakt."</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermes controleert de antwoordstream"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"Hermes comprimeert de context, werkt al %@"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"Hermes installeert %lld commits op je host."</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Hermes installeert %d commits op je host."</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermes werkt aan het antwoord"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermes is bezig · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"Hermes laadt de nieuwe plug-in bij het herstarten."</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"Hermes gaat terug naar een oudere release en herstart zodra lopend werk klaar is."</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"Hermes gaat terug naar een oudere release. Lopende beurten op deze host stoppen en Hermes start opnieuw. Hermex maakt opnieuw verbinding zodra het terug is."</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"Hermes moet deze sessie eerst op de host coördineren voordat ze hier kan worden geopend. Open de sessie in Hermes Desktop."</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"Hermes op deze server verliest de toegang tot dit %1$@-account voor het profiel %2$@."</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"Hermes leest Authorization: Bearer als zijn eigen aanmelding en weigert het. Verwijder deze header om verbinding te maken."</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"Hermes heeft deze voltooiing zonder resultaat vastgelegd."</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"Hermes heeft deze naam geweigerd. Mogelijk bestaat hij al op de host."</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"Hermes weigerde deze sessie te openen (%@). Controleer Hermes op de host en probeer het daarna opnieuw."</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"Hermes is opnieuw gestart voordat dit antwoord klaar was. Berichten die erna in de wachtrij staan, wachten tot je het verwerpt."</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"Hermes is opnieuw gestart terwijl deze bot antwoordde, dus het antwoord is verloren."</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"Hermes herstart zodra lopend werk klaar is. Dit kan niet ongedaan worden gemaakt."</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"Hermes slaat dit op als het resultaat van de kaart."</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"Hermes-sessie"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"Hermes is een nieuwe botchat begonnen. Het eerdere gesprek staat onder een nieuwe naam bij Sessies."</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"Hermes is bijgewerkt op je server. Start Hermes WebUI daar opnieuw en probeer het dan nog eens."</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"Hermes werkt vanaf nu in %@, ook voor het antwoord dat nu loopt. Bestanden worden niet verplaatst."</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"Hermes werkt vanaf nu in %@. Bestanden worden niet verplaatst."</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"Hermes vraagt er in geen enkele chat van dit profiel meer om."</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"De beveiligingsscan van Hermes heeft deze update als zorgwekkend gemarkeerd. Er verandert niets, tenzij je toch bijwerkt."</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"De beveiligingsscan van Hermes heeft vastgesteld dat deze update gevaarlijk is, dus hij kan niet worden toegepast."</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"Hermex kan je waarschuwen wanneer een antwoord klaar is of mislukt terwijl de app op de achtergrond staat. Je kunt dit wijzigen in Instellingen → Meldingen."</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"Hermex kan dit niet lezen als repository of plug-innaam."</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"Hermex kan /%@ nog niet uitvoeren in een Hermes-chat (#702)."</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"Hermex kan een gearchiveerd bord niet in de app herstellen."</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"Hermex kan dit niet vanaf de telefoon oplossen. De agent op %@ kan het uitleggen en opdrachten voorstellen die jij op de host uitvoert. Hermex vraagt hem geen geheimen te lezen en de gateway niet opnieuw te starten. Controleer daarna opnieuw."</string>
     <string name="l10n_764cf68094b91144" formatted="false">"Hermex kan niet vergrendelen"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"Verbergt de toegevoegde bestandspadregel in uw verzonden berichten. Bijlagen verschijnen nog steeds als voorbeelden en de server ontvangt de paden nog steeds."</string>
     <string name="l10n_159877b358b715e3" formatted="false">"Verbergt het Git-menu, de branchkiezer en de commitknoppen."</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"Hoog"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"Widget op beginscherm"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"Standaard van host"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"Hoe de denkregeling eruitziet in Modelinstellingen."</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"Hoe deze bot moet werken (optioneel)"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"Houd hem verbonden terwijl je Hermex gebruikt."</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"Op %@ houden"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"Houdt de bot"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"Je eigen wijzigingen zijn behouden: %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"Sleutel"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"Sleutel geconfigureerd"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"Sleutels in het .env-bestand van dit profiel. Sleutels die de host uit zijn omgeving of een aanmelding haalt, werken nog steeds maar staan hier niet."</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"Alleen soorten en versienummers. Een aangepaste versietekst wordt weergegeven als ‘other’."</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"Alleen soorten, gateways en versienummers. Een aangepaste versietekst wordt weergegeven als ‘other’."</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"Bekende problemen"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"Taal"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"Laatste"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"Laatst bekend: %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"Laatste uitvoering mislukt"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"Laatste uitvoering mislukt. %@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"Laatste run gestopt"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"Laatste run gestopt: %@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"Laatste uitvoering · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"Later"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"Later vandaag"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"Koppelingsvoorbeeld"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"Koppelingsvoorbeeld voor %@"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"Gekoppelde bestanden"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"Toon, vergelijk of herstel de bestandscheckpoints van de agent"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"Weergegeven"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"Luisteren"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"Aan het luisteren..."</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"Live-uitvoer is niet meer beschikbaar voor deze worker."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Live-updates vertraagd"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Live-updates gestopt"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Meer laden %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"Nog %lld laden"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Eerdere laden"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"Oudere berichten laden"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"Laad oudere berichten voordat u dit antwoord opnieuw genereert."</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"Geladen"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"Geladen antwoorden: %lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"Laden"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"Kanban laden"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"Analyses laden..."</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"Profielen laden..."</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"Projecten laden..."</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"Providers laden…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"Recente foto's laden"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"Uitvoeringen laden..."</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"Sessies laden"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"Vaardigheid laden..."</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"Maakt dit de actieve server. Sessies, chats en instellingen worden hiervoor opnieuw geladen."</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"Dit bord actief maken wijzigt de gedeelde serverstatus voor andere Hermes-clients."</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"Beheren"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"Toegang beheren"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"Servers beheren"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"Werkruimtes beheren"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"Beheerd door een andere Hermes"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"Handmatig"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"Handmatig instellen"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"%lld chats als gelezen markeren"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d chats als gelezen markeren"</item>
+        <item quantity="one">"%d chat als gelezen markeren"</item>
+        <item quantity="two">"%d chats als gelezen markeren"</item>
+        <item quantity="few">"%d chats als gelezen markeren"</item>
+        <item quantity="many">"%d chats als gelezen markeren"</item>
+        <item quantity="other">"%d chats als gelezen markeren"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"Markeren als gereed"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"Markeren als gelezen"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"Markeren als ongelezen"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"Markeren als niet bekeken"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"Markeren als bekeken"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"%lld chats als gelezen gemarkeerd"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d chats als gelezen gemarkeerd"</item>
+        <item quantity="one">"%d chat als gelezen gemarkeerd"</item>
+        <item quantity="two">"%d chats als gelezen gemarkeerd"</item>
+        <item quantity="few">"%d chats als gelezen gemarkeerd"</item>
+        <item quantity="many">"%d chats als gelezen gemarkeerd"</item>
+        <item quantity="other">"%d chats als gelezen gemarkeerd"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"Hoofdwachtwoord"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"Overeenkomst: %@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"Komt overeen met de weergave van het apparaat"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"Middernacht"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"Min."</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"Minimaal"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"Gemist"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"Gemiste runs"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"Taak-id ontbreekt."</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"Model"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"De modelbevestiging is geweigerd. Je selectie is nog niet opgeslagen."</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"Nieuwer dan de nieuwste release"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"Volgende"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"Volgende chat"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"Het volgende bericht verwerkt de hele prompt opnieuw"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"Volgende uitvoering · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"Volgende beurt: %@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"Nee"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"Nog geen bots. Tik op Nieuwe chat om er een te maken."</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"Geen catalogusmodellen"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"Geen wijzigingen"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"Geen wijzigingen sinds dit checkpoint."</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"Geen opdrachten of vaardigheden komen overeen met \"%@\""</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"Er kon geen commitbericht worden gegenereerd."</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"Geen gecommitte wijzigingen ten opzichte van de basis van de branch."</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"Geen concepten"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"Geen sleutel"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"Geen sleutels in de .env van %@"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"Nog geen limieten"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"Geen overeenkomende sessies"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"Er is geen microfooninvoer beschikbaar. Controleer de microfooninstellingen van de simulator of het apparaat."</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"Er is nog geen model ingesteld voor deze bot. Kies er een via Bewerken of in Hermes Desktop voordat je chat."</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"Nog geen modelprovider. Voeg een API-sleutel toe zodat Hermes kan antwoorden."</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"Nog geen notities."</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"Deze uitvoering heeft geen uitvoer."</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"Nog geen uitvoer."</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"Er zijn geen persoonlijkheden geconfigureerd op de server."</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"Er zijn geen foto's beschikbaar."</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"Nog geen profiel."</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"Geen profielen"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"Geen profielen beschikbaar"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"Nee, bedankt"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"Geen tokengebruik beschikbaar"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"Geen hulpmiddelen"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"Geen ongelezen chats"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"Geen actieve chats"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"Niemand heeft dit gecontroleerd. Hermes downloadt deze code en voert die uit op je host, met dezelfde toegang als Hermes. Het installeert de nieuwste commit, geen vastgezette."</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"Geen"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"Normaal"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"Nu niet"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"Reageert niet"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"Niet gepland"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"Niet geselecteerd"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"Niet verzonden na 10 minuten offline. Je bericht staat weer in het invoerveld."</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"Niet verzonden: Hermes is een nieuwe botchat begonnen."</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"Niet ingesteld"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"Er is niets toegevoegd. Verwijderen wist deze bewaarde gedeelde inhoud uit Hermex."</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"Er is niets gewijzigd."</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"Er is niets verstuurd. Verwijder wist deze tekst uit Hermex."</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"Melding: %@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"Meldingen"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"Meldingen voor Hermex staan uit"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"Meldingen voor Hermex staan uit in iOS-instellingen."</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"Oude links, Opdrachten en meldingen voor verplaatste chats blijven openen in %@."</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"Aan"</string>
     <string name="l10n_548e3239439a7460" formatted="false">"Op een Hermes-host wijzigt /reasoning %@ de weergave-instellingen voor elke client, dus Hermex verstuurt het niet."</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"Op een hardwaretoetsenbord. Shift-Return voegt een nieuwe regel toe."</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"Zet op deze computer in de privacyinstellingen CuaDriver aan onder:"</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"Op deze iPhone · Alle servers"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"Aan · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"Een van de geselecteerde foto's is te groot om bij te voegen."</string>
     <string name="l10n_db4ab04666991840" formatted="false">"Alleen de mijne"</string>
     <string name="l10n_db21418b19544341" formatted="false">"Alleen assistentberichten kunnen opnieuw worden gegenereerd."</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"Alleen al geladen chats worden gefilterd."</string>
     <string name="l10n_df93990af46f926a" formatted="false">"Alleen de essentiële vaardigheden van de host. Voeg er later meer toe in de instellingen van de bot."</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"Alleen gebruikersberichten kunnen worden bewerkt."</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"Opent Hermex in een nieuwe, lege chat."</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"Open Hermex om te vernieuwen"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"Volgende openen"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"Meldingen openen"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"Scherm openen"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"Instellingen openen"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"Open Gebruik in Hermex"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"Open Gebruik in Hermex om ze hier te tonen."</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"Een sessie openen op titel"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"Een sessie openen op ID of titel"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"Bijlage %@ openen"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"Factureringspagina openen"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"Open eerst de botchat van elke bot in Desktop. Start geen tweede backend die dezelfde profielopslag gebruikt."</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"Open om het antwoord te lezen"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"Open om te verbinden"</string>
     <string name="l10n_db267715807770c1" formatted="false">"Opent Hermex"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"Opent de instellingen voor Meldingen."</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"Opent Instellingen. Houd ingedrukt om van server te wisselen."</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"Opent de chat van een bot."</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"Opent een nieuwe chat met de microfoon aan."</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"Opent een nieuwe chat met je ondersteuningsgegevens, die je controleert voordat je verstuurt."</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"Opent een nieuwe chat."</string>
     <string name="l10n_12277122082c8aca" formatted="false">"Opent in je browser. Hermes merkt het wanneer je klaar bent."</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"Opent serverdetails om te wisselen, bewerken of verwijderen."</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"Opent de Tailscale-pagina in de App Store."</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"Persoonlijkheid voor **%1$@** ingesteld op **%2$@**."</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"Persoonlijkheid ingesteld op **%@**."</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"Foto"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"Fototoegang staat uit"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"Foto van %@"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"Foto's"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"Foto's kan afbeeldingen en video's bewaren. Exporteer audio in plaats daarvan naar Bestanden."</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"Foto's kon deze afbeelding niet bewaren."</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"Projecten"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"Doorgeschoven"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"Prompt"</string>
+    <string name="l10n_7130971472887369" formatted="false">"Promptcache"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"Promptcache-timer"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"Promptcache koud"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"Promptcache, nog %@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"Prompt is vereist."</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"Trots"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"Provider"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"Wijzigingen op afstand intrekken?"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"Pull request #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"Trek compleet"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"Pull request geopend"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"Pull gebruikt alleen fast forward en zal geen merge commit creëren."</string>
     <string name="l10n_a16658562d69b965" formatted="false">"Trekken..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"Pulseren tijdens streamen"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"Reageer met %@"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"Gelezen"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"Chats van %@ lezen"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"Lezen en schrijven"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"Alleen lezen"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"Lees dit voordat je het deelt. Het bevat geen serveradres, namen of inloggegevens."</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"Alleen-lezen"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"Bestanden lezen"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"Recent"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"Recente dagelijkse tokens"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"Recente uitvoer"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"Recente foto's"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"Terughalen"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"Kaart terughalen"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"Deze kaart terughalen?"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"Teruggehaald"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"Aanbevolen"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"Opnieuw verbinden"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"Deze verbinding verwijderen uit Hermex?"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"Deze iPhone van de relay verwijderen"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"Deze server verwijderen?"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"Verwijder ‘%@’ uit het adres. Hermex heeft het hoofdadres van het dashboard nodig, zoals https://example.com:9119, en kan nog geen dashboard onder een pad gebruiken."</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"Uit de catalogus verwijderd."</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"Uit de catalogus verwijderd: %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"Verwijdert deze server en de opgeslagen instellingen ervan op dit apparaat. Uw actieve server blijft ongewijzigd."</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"De webui-server vervangen?"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"Vervangen…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"Antwoorden"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"Antwoorden: %lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"Antwoorden"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"Antwoordmeldingen"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"Antwoorden in thread"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"Antwoord getoond, maar niet opgeslagen"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"Antwoordtekst op het toegangsscherm en in het Dynamic Island."</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"Antwoord aan %@"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"Rapport"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"Een probleem melden"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"‘Een probleem melden’ opent GitHub met de versies van de app, iOS en de server al ingevuld."</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"Gateway opnieuw starten?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Hermes wordt opnieuw gestart…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"Gateway opnieuw starten…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Herstellen"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"Checkpoint %lld herstellen?"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"%1$@ hersteld naar checkpoint %2$@."</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"Wijzigingen van de agent hersteld naar checkpoint %@."</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"Hersteld: %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"Resultaat"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"Resultaat niet beschikbaar."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"Hervatten"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"Automatisch werk voor deze chat hervatten?"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"Berichten in de wachtrij hervatten"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"Hervatten…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"Opnieuw proberen"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"Mislukte opnieuw proberen"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"Opnieuw proberen is alleen beschikbaar voor WebUI-sessies."</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"Ruimte hernoemd naar %@"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"Hoofdmap"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"Voer /%@ uit op één regel."</string>
+    <string name="l10n_fb064089babde652" formatted="false">"Voer /rollback diff N uit om de wijzigingen van een checkpoint te zien, of /rollback N [file] om het te herstellen."</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Dispatcher uitvoeren"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Voer Hermex-acties zoals Nieuwe chat uit via Siri, Spotlight, het toegangsscherm of de actieknop van de iPhone. Om de actieknop te gebruiken, open je de iOS-instellingen, kies je Actieknop, selecteer je Opdracht en vervolgens een Hermex-actie."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"Uitvoeringsgeschiedenis"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"Uitvoeringsgeschiedenis · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"Uitvoeringsgeschiedenis · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Nu uitvoeren"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"Een parallelle taak uitvoeren"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"Uitvoeren na het huidige werk, of meteen als het al klaar is."</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"Nu uitvoeren"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"Eén keer inhalen"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"Voer de tests uit"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"Voer dit uit op de host om te zien wat er mis is."</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"Uitvoeren zonder goedkeuringsvragen"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"Lopende beurten op deze host stoppen en Hermes start opnieuw. Hermex maakt opnieuw verbinding zodra het terug is. Dit kan niet ongedaan worden gemaakt."</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"Lopend werk op %@ stopt. Als deze host één gateway voor al zijn profielen gebruikt, stopt het werk op de andere ook."</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"Lopend werk op elk profiel stopt en bots zwijgen tot de gateway terug is. Hermex maakt dan opnieuw verbinding."</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"Lopend werk stopt nu en Hermes herstart."</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"Draait op"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"STAP %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"Verdrietig"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"Geselecteerd"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"Geselecteerd bestand"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"Geselecteerd, %@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"Geselecteerd, nummer %lld"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"Verzenden"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"Bericht versturen"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"Testmelding versturen"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"Doel instellen"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"Prioriteit instellen"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"Stel een toegangscode in via de iOS-instellingen om dit te gebruiken."</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"Ingesteld op de host, voor elke gekoppelde iPhone."</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"Een blijvend doel instellen of bekijken"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"Niveau van redeneerinspanning instellen"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"Relay-adres instellen"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"Instellingen"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"Instellen"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"%@ delen"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"Delen naar"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"Deelextensie"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"Schild"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"Shift-Return voegt een nieuwe regel toe op een hardwaretoetsenbord."</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"Korte antwoorden boven het invoerveld van de botchat. Een tik vult het concept."</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"Opdracht kan niet openen"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"Opdrachten en Siri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"Blijft achter"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"Aanwijzingen"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"Actief antwoord bijsturen"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"Aanwijzing verzonden"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"Het actieve antwoord bijsturen"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"Worker aanwijzingen geven"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"Bijstuurhint"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"Bijstuurhint afgeleverd."</string>
     <string name="l10n_2e677578620ca579" formatted="false">"De bijstuurhint is niet verwerkt voordat het antwoord eindigde, dus is deze in de wachtrij geplaatst voor de volgende beurt."</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"Aanwijzingen…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"Stap 1 van 3 · Plug-in opnieuw installeren"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"Stap 2 van 3 · Gateway opnieuw starten"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"Stap 3 van 3 · Plug-inversie controleren"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"Het antwoord stoppen en een nieuw bericht verzenden"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"Het huidige werk van deze bot stoppen?"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"Dit antwoord stoppen?"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"Deze run stoppen"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"Deze run stoppen?"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"Dit scherm stoppen?"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"Spraakinvoer stoppen"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"Gestopt"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"Subagentsessies"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"Verduidelijking indienen"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"Abonnementslimieten uit Gebruik in Hermex."</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"Gelukt: %@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"Commitbericht voorstellen"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"Suggesties"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"Suggesties zijn beperkt tot vertrouwde workspace-roots van de server."</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"Taakprofiel"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"Taakvaardigheden"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"Taken"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"Taken en Kanban"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"Blauwgroen"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"Tenant"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"De tenant wordt ingesteld wanneer de kaart wordt gemaakt en kan hier niet worden bewerkt."</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"Terminal is niet beschikbaar in de mobiele app."</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"Run beëindigen"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"Testmelding mislukt"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"Tekst"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"Tekstgrootte"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"Alleen tekst"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"Alleen tekst. Vult het concept van de botchat; een /skill aan het begin wordt bij verzenden als vaardigheid uitgevoerd."</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"Dit goedkeuringsverzoek is al verlopen, dus de agent is verdergegaan."</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"Die chat staat in meer dan één profiel. Open hem via Sessies."</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"De Hermes-server draait de nieuwste versie."</string>
     <string name="l10n_770c414826d26cec" formatted="false">"De Kanban-server is niet beschikbaar."</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"Het profiel ‘%1$@’ bestaat niet meer op %2$@."</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"De taak behoudt zijn planning."</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"De UTC-dag"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"Het antwoord was geen bruikbare avatar."</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"De bot kon dat antwoord niet accepteren. Controleer deze bot in Desktop."</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"De verplaatsing is gesloten voordat die klaar was. ‘Hervatten’ gaat verder waar die stopte. Wijzigingen die niet bevestigd kunnen worden, staan in de lijst en worden niet opnieuw verzonden."</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"De nieuwe plug-in is geïnstalleerd, maar Hermes laadt plug-ins alleen bij het starten."</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"De nieuwe plug-in is geïnstalleerd, maar Hermes laadt plug-ins alleen bij het starten. Start `hermes dashboard` op je host opnieuw en controleer het daarna opnieuw. Hermex kan het niet vanaf deze iPhone opnieuw starten."</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"De nieuwste beurt is uit de chat verwijderd."</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"De oorspronkelijke chat staat niet meer op deze server."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"Het wachtwoord is geweigerd. Controleer het serverwachtwoord en probeer het opnieuw."</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"De openstaande goedkeuring wordt geweigerd."</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"De plug-in reageerde niet na de herstart. Controleer of Hermes weer draait en probeer het opnieuw."</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"De plug-in is niet geladen"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"De plug-in is geïnstalleerd. Start de Hermes-gateway op de host opnieuw en controleer het daarna nog eens."</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"De update is klaar, maar Hermes draait nog %@. Voer dit uit op je host en controleer het daarna opnieuw."</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"Het voltooien van de update duurt langer dan verwacht. Probeer het zo meteen opnieuw."</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"Het werk veranderde voordat dit bericht kon worden verzonden. Kies opnieuw een actie."</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"De worker leest dit na zijn huidige tool. Als hij al aan het afronden is, ziet hij het misschien niet."</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"De worker stopt. De kaart kan opnieuw starten."</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"De werkboom is schoon."</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"Thema"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"Accent van thema"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"Thema wisselen is niet beschikbaar via mobiele slash-opdrachten."</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"Er zijn geen wijzigingen om te committen."</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"Er is geen assistenttekst om naar te luisteren."</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"Er is geen checkpoint %@. Voer /rollback uit om de lijst te zien."</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"Er is geen tekst om aan een nieuwe chat toe te voegen."</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"Ze zijn uitgeschakeld op deze server, of het Nous-account van dit profiel bevat ze niet."</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"Diegene verliest meteen de controle en de bot gaat verder."</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"Deze kaart is op de server gewijzigd nadat de editor was geopend. Uw concept is bewaard gebleven."</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"Deze Hermes is te oud"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"Deze Hermes-webapp bedient het profiel %1$@ niet, dus de chats ervan kunnen hier niet openen. %2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"Deze Hermes-webapp bedient het profiel %@ niet, dus de chats ervan kunnen hier niet openen. Op de host vertelt hermes gateway status waarom. Of maak verbinding met hermes dashboard, dat elk profiel bedient."</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"Deze Hermes-webapp heeft geen aanmelding, en Hermex maakt alleen verbinding met een webapp die dat wel heeft. Zet de aanmelding aan, of maak in plaats daarvan verbinding met hermes dashboard (standaard poort 9119)."</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"Deze Hermes-verbinding ondersteunt hier geen botchat."</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"Deze Hermes-verbinding beheert deze workers niet meer. Maak opnieuw verbinding om ze te bekijken."</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"Deze Hermes-host kan plug-ins niet beheren vanuit Hermex. Werk Hermes bij op de host en probeer het opnieuw."</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"Deze Hermes-host ondersteunt geen inspectie van gedelegeerd werk."</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"Deze Hermes-host biedt niet de inlog met wachtwoord die de pushconfiguratie nodig heeft."</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"Deze Hermes-host bedient het profiel %1$@ niet, dus de chats ervan kunnen hier niet openen. %2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"Deze Hermes-host bedient het profiel %@ niet, dus de chats ervan kunnen hier niet openen. Op de host vertelt hermes gateway status waarom."</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"Deze Hermes-host biedt alleen aanmelden via een browser, wat Hermex nog niet ondersteunt. Voeg op de host een gebruikersnaam en wachtwoord voor het dashboard toe om nu verbinding te maken."</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"Deze Hermes-host weigerde de stap (HTTP %lld). Bekijk de logs van de host en probeer het opnieuw."</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"Deze Hermes-host weigerde de bewaarde inloggegevens. Maak hierboven opnieuw verbinding en probeer het opnieuw."</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"Dit voorbeeld is verouderd. Voer Dispatch-voorbeeld opnieuw uit voordat je erop vertrouwt."</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"Dit profiel staat niet meer op de server."</string>
     <string name="l10n_723937599da2b40e" formatted="false">"Dit profiel is niet aangemeld bij Nous Portal. Meld je aan op de server en vernieuw daarna."</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"Deze webapp opent chats alleen op het profiel dat hij bedient. Tik om elk profiel te bedienen."</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"Deze webapp bedient elk profiel."</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"Deze week"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"Deze actie is niet meer actueel. Vernieuw het gesprek."</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"Deze actie is niet beschikbaar voor het huidige werk van de bot. Je concept staat er nog."</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"Deze chat is op de server gewijzigd. Open hem opnieuw en probeer het nog eens."</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"Deze chat voert opdrachten uit zonder te vragen"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"De werkruimte van deze chat is geen Git-repository."</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"De map van deze chat heeft nog geen checkpoints."</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"Deze opdracht is niet beschikbaar in de mobiele app."</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"Het stuurprogramma van deze computer kon het scherm niet vastleggen."</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"Het echte bureaublad van deze computer"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"Deze host kan zijn scherm niet tonen"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"Deze host biedt geen model met de naam %@."</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"Deze host heeft geen overeenkomende map."</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"Deze host opent chats alleen op het profiel dat hij bedient. Tik om elk profiel te bedienen."</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"Deze host bedient elk profiel."</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"De catalogus van deze host is niet beschikbaar. Je kunt nog steeds vanuit een repository installeren."</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"Deze iPhone"</string>
     <string name="l10n_168196820730023d" formatted="false">"Deze iPhone kan de voortgang van de verplaatsing nu niet lezen. Dat kan gebeuren voordat hij voor het eerst is ontgrendeld. Er wordt niets meer verzonden tot de voortgang leesbaar is."</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"Hiermee wordt de geïnstalleerde plug-in overschreven. Vervangen laat ook alles door wat de beveiligingsscan van Hermes als ‘voorzichtig’ markeert, zonder het aan je te tonen. Een gevaarlijk resultaat wordt nog steeds geblokkeerd."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"Deze plug-in vereist Hermes %@ of nieuwer, dus deze host kan hem nog niet installeren."</string>
     <string name="l10n_bc15958918104240" formatted="false">"Hiermee wordt de nieuwste Hermes-serverversie opgehaald en opnieuw gestart. Actieve chats kunnen kort worden onderbroken; de app maakt opnieuw verbinding wanneer de server terug is."</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"Hiermee wordt %@ naar de remote gepusht en wordt op GitHub een pull request geopend, met een titel uit de commits."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"Deze verwijzing noemt geen bestand op deze botverbinding."</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"Hiermee worden lokale niet-vastgelegde wijzigingen verwijderd en niet-gevolgde bestanden gewist. Dit kan niet ongedaan worden gemaakt."</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"Hiermee worden lokale niet-vastgelegde wijzigingen verwijderd. Dit kan niet ongedaan worden gemaakt."</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"Hiermee wordt deze gedelegeerde worker nu gestopt. Hermex kan hem niet hervatten. De bovenliggende en andere workers blijven actief."</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"Dit duurt een paar seconden. Je kunt weggaan en terugkomen."</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"Deze taak heeft nog geen uitvoer geproduceerd."</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"Deze taak is niet meer beschikbaar."</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"Deze tekst wordt verstuurd en kan nu niet worden bewerkt."</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"Deze update geeft de plug-in nieuwe mogelijkheden. Er verandert niets totdat je accepteert."</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"Deze versie voegt %@ toe aan het wekelijkse overzicht. Met ‘Nee, bedankt’ blijft het overzicht dat je al hebt toegestaan gewoon verstuurd worden."</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"Deze video is niet meer beschikbaar om te bewaren. Probeer hem opnieuw te laden."</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"Deze week"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"Deze week tot nu toe, opgebouwd door dezelfde code die hem verstuurt. Hij gaat naar de ontwikkelaar zodra je Hermex voor het eerst opent nadat de week voorbij is (maandag, UTC)."</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"Deze week tot nu toe, in het nieuwere formaat. Tot je het toestaat, blijft Hermex de samenvatting sturen die je al hebt toegestaan."</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"Deze worker is niet meer actief."</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"Deze worker neemt geen aanwijzingen meer aan."</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"Deze werkruimte bevat niet-vastgelegde wijzigingen. Sla ze tijdelijk op, wissel van vertakking en herstel vervolgens alle opgeslagen wijzigingen voor de doelvertakking."</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"Nagedacht"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"Nagedacht, %@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"Thread"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"Drempel"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"Time-out"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"Time-out bij het wachten op een antwoord."</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"Ongelezen"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Unstagen"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"Niet ondersteund: %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"Tot %@"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"Naamloos"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"Naamloze kaart"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"Naamloos project"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"Werk Hermex bij om sessies op deze server te wijzigen."</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"Update beschikbaar"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"Update beschikbaar · %lld achter"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"Update geannuleerd"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"Updatecontroles staan uit"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"Updatecontroles zijn uitgeschakeld op deze server."</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"Bijwerken mislukt"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"hermex-push bijwerken"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"Werk hermex-push bij op de host om te kiezen welke Taken- en Kanban-runs je een melding sturen."</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"hermex-screen bijwerken naar %@?"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"Plug-in bijwerken"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"Plug-in bijwerken…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"Server bijwerken?"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"Aanmelding bijwerken"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"hermex-push-plug-in bijwerken?"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"Update wacht"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"Bijgewerkt: %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"%@ geleden bijgewerkt"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"Bijgewerkt naar %@"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"Updates"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"Werkt de logokleur in de koptekst van Sessies bij."</string>
+    <string name="l10n_95382080930e291e" formatted="false">"Werkt bij zodra het klaar is, of over ongeveer %@."</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"Bijwerken…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"Bijwerken en opnieuw starten…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"Bord bijwerken…"</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"Gebruik: /queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"Gebruik: /reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"Gebruik: /reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"Gebruik: /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"Gebruik: /steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"Gebruik: /workspace &lt;path&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"Headers van %@ gebruiken"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"Alles bekijken"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"Diagram bekijken"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"Afbeelding bekijken"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"Pagina bekijken"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"Resultaten bekijken"</string>
     <string name="l10n_f357562267187a09" formatted="false">"Bekeken"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"Violet"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"Wachten op goedkeuring"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"Wachten op verbinding"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"Wacht op netwerk"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"Wacht op lopend werk"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"Wachten op aanmelding"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"Wacht op jou"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"Wacht op je antwoord"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"Wacht op Hermes Desktop"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"Wacht · nog %@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"Wil je een melding als het klaar is?"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"Waarschuwing: %@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"Wantrouwig"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"Bekijk en bedien het scherm van deze host. Iedereen met de login van deze server kan hetzelfde doen."</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"Gieter"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"Web"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"Websitetoegang"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"Week"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"Op werkdagen"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"In het weekend"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"Wat er wordt verstuurd"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"Welke Hermes-host?"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"Wit"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"Widgets en bedieningselementen"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"Maakt verbinding met %@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"Periode"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"Heksenhoed"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"Je bent up-to-date"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"Je Hermes-host downloadt hermex-push opnieuw van GitHub en start de gateway opnieuw, waarmee werk dat daar loopt wordt onderbroken. Deze iPhone blijft gekoppeld. Om af te ronden moet je Hermes op de host waarschijnlijk zelf opnieuw starten."</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"Je Hermes-host downloadt hermex-push opnieuw van GitHub en start de gateway opnieuw, waarmee werk dat daar loopt wordt onderbroken. Om af te ronden moet je Hermes op de host waarschijnlijk zelf opnieuw starten."</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"Je Hermes-host heeft een oudere versie van hermex-push. De nieuwste is %@."</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"Op je Hermes-host is hermex-push %1$@ geladen. De nieuwste is %2$@."</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"Je Hermes-host heeft een oudere versie van hermex-push. Deze versie van Hermex heeft %@ of nieuwer nodig."</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"Op je Hermes-host is hermex-push %1$@ geladen. Deze versie van Hermex heeft %2$@ of nieuwer nodig."</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"Je aanmelding bij Hermes is verlopen. Meld je opnieuw aan."</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"Je bots, samen."</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"Je eigen modelendpoint antwoordde niet"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"afbeelding"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"over %@"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"legacy webui-server"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"minder dan een minuut"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"niveau"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"link geopend"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"Voorvertoning"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"tokens per seconde"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"hulpmiddel"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"niet gecached"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"webui-gateway"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"webui-versie"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"of elke Hermes-server een Webapp of een dashboard is"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"‘%@’ wordt van de Hermes-server verwijderd."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"%@ gaf voor deze chats geen antwoord, of twee van zijn profielen bevatten ze. Deze verplaatsing kopieert ze niet; ‘Ontbrekende chats opnieuw kopiëren’ controleert ze later."</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Schermvergrendeling vereisen"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"Beveiligde gegevens opnieuw instellen"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Antwoord"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Herstellen"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"Voer Hermex-acties zoals Nieuwe chat uit via launcher-snelkoppelingen. Houd het Hermex-pictogram op het startscherm ingedrukt om ze te zien."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Geheugen opslaan..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"Beveiligde opslag moet worden hersteld"</string>

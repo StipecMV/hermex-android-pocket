@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"%@ не ответил. Проверьте, что этот iPhone может достучаться до него в этой сети, или используйте адрес туннеля."</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"Хост %@ не ответил по ним, или они есть в двух его профилях. Этот перенос их не скопирует; «Скопировать недостающие чаты снова» проверит их позже."</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"Сервер %@ не ответил. Проверьте, что он работает и что вы вошли в систему."</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"%@ вернётся к состоянию на этой контрольной точке. Текущее содержимое будет перезаписано."</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"У сервера %@ нет сохранённого входа в Hermes. Выберите хост, который примет его чаты."</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"Цвет логотипа в шапке: %@"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"%1$@ вход / %2$@ выход"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"Плагин %1$@ обновлён в профиле %2$@ и уже работает."</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"Плагин %1$@ обновлён в профиле %2$@. Полностью заработает после перезапуска."</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"Плагин %1$@ обновлён в профиле %2$@. Новые инструменты запустятся в новых сессиях."</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ — не панель Hermes. Проверьте путь."</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ — не панель Hermes. Используйте адрес панели, а не Hermes Web UI."</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ — недопустимый заголовок: имена не могут содержать пробелы или двоеточия, а значения должны помещаться в одну строку. Исправьте или удалите его, чтобы подключиться."</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"осталось %@"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"Плагину %1$@ нужны эти значения в профиле %2$@, прежде чем он сможет работать."</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"%@ ждёт вашего ответа"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@ из %2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%1$@ из %2$@ символов"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%1$@ из %2$@ символов, на %3$@ больше лимита"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"%@ от наблюдаемого ввода"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%1$@ на %2$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"%@ теперь открывается в этом Webapp."</string>
+    <string name="l10n_517de537d6582249" formatted="false">"%@ теперь открывается на этом хосте."</string>
     <string name="l10n_e641040d7f057372" formatted="false">"%@ в активный день"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@ %"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"%@ отклонил подключение. Проверьте порт и то, что панель Hermes запущена."</string>
@@ -464,7 +467,15 @@
     </plurals>
     <string name="l10n_742513c394183897" formatted="false">"Нужно скопировать: %lld"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"слишком большие для копирования: %lld"</string>
-    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld инструментов"</string>
+    <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld инструмента"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d инструмента"</item>
+        <item quantity="one">"%d инструмент"</item>
+        <item quantity="two">"%d инструмента"</item>
+        <item quantity="few">"%d инструмента"</item>
+        <item quantity="many">"%d инструментов"</item>
+        <item quantity="other">"%d инструмента"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld воркеров"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld воркеров выполнили задачу"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30 дней"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7 дней"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90 дней"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"&lt;1 мин"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"Обновление Hermes на вашем сервере не завершилось. Проверьте его, перезапустите Hermes WebUI и повторите попытку."</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"У бота только один чат, поэтому /%@ не может открыть другой."</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"У бота только один чат, поэтому /%@ не может начать другой."</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"Лёгкая вибрация по мере потоковой передачи каждого ответа."</string>
     <string name="l10n_66e922af1be76636" formatted="false">"Перенос с сервера %@ уже идёт. Сначала продолжите или завершите его."</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"Доступна более новая версия Hermes."</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"Доступна более новая версия hermex-push. На вашем хосте Hermes запущена %@."</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"Крошечный рыжий кот с гаечным ключом"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"По этому адресу сохранён сервер webui."</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"Еженедельная сводка о том, какие версии и функции вы используете, отправляется разработчику. Никогда — текст сообщений, адреса серверов или имена файлов. Одна настройка для этого iPhone и всех серверов."</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"Добавить %d фото"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"Добавить 1 фото"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"Добавить ключ API"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"Добавить заголовок"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"Добавить ключ"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"Добавить предварительное условие"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"Разрешить"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"Разрешите доступ к Фото, чтобы сохранять изображения из Hermex."</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"Разрешите доступ к Фото, чтобы сохранять медиа из Hermex."</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"Разрешите доступ в Настройках, чтобы просматривать здесь недавние фото."</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"Разрешите доступ к камере в Настройках, чтобы сделать фото для этого чата."</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"Разрешение действует, пока песочница не будет выключена."</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"Разрешите уведомления Hermex в настройках iOS, затем включите это снова."</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"Разрешить однократно"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"Разрешить доступ к экрану"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"Также переносится"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"Также принимает имя из каталога, hermes plugins install name или ссылку hermes://plugin/install."</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"Разрешать всегда"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"Всегда разрешать эту папку?"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"Всегда разрешать этот сайт?"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"Разрешать всегда…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"Всегда использовать тёмный значок"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"Всегда использовать значок disco"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"Всегда использовать тёмный значок с градиентом"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"Доступ к камере выключен"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"Выбор вложения с камеры"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"Отмена"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"Отменить обновление"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"Отменить запись"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"Отменить ответ"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"Отменить ожидающее сообщение"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"Отменено"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"Отмена…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"Нельзя отправить изменения из отсоединённого HEAD"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"Не удаётся связаться с сервером"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"Не удаётся связаться с хостом %@. Больше ничего не отправлено."</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"Проверка потока"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"Проверка, какие уже есть на хосте %@"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"Проверка…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"На этом хосте Hermes контрольные точки отключены."</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"Контрольные точки, сначала новые:"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"Выбрать доску"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"Выбрать бота"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"Выберите карту"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access: вставьте Client ID и Client Secret сервисного токена как значения. Если Access выключен, оставьте оба поля пустыми."</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"Cloudflare не может достучаться до вашего туннеля. Проверьте, что cloudflared и панель запущены на хосте."</string>
     <string name="l10n_adac69379a626c24" formatted="false">"Код"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"Остыл"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"Свернуть выбор активного профиля"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"Свернуть подтверждение"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"Свернуть уточнение"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"Коммит создан, но отправка не удалась."</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"Создание коммита..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"Сообщество"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"Сжатие контекста · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"По сравнению с базой ветки"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"Сравнивает коммит до этого хода с текущими файлами. Уже незакоммиченные правки тоже включены."</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"Завершить"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"Не удалось загрузить вложения. Ваше сообщение и вложения сохранены."</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"Не удалось добавить отправленные файлы"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"Не удалось добавить медиа"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"Не удалось отменить: обновление уже начало изменять файлы."</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"Не удалось проверить версию плагина"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"Не удалось отбросить потерянный ответ. Повторите попытку."</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"Не удалось связаться с релеем. Проверьте подключение этого iPhone к интернету и повторите попытку."</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"Сбой"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"Сбой"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"Создать"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"Создать пул-реквест"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"Создать пул-реквест?"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"Создать готовую неназначенную карту?"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"Создайте ветку из текущего HEAD и переключитесь на нее."</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"Создать папку, если она не существует"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"Создан, с примечанием"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"Создаёт новый пустой проект."</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"Создание доски не делает её активной."</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"Создание пул-реквеста..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"Создание…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"Кредиты"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"Сессии Cron"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"Вниз"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"Скачать %@"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"Не удалось скачать"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"Черновик"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"Черновики"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"Завершение работы"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"Капля"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"Дублировать"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"Дублировать бота"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"Ранее"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"Предыдущие сообщения не загружены"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"Изменить"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"Изменить %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"Редактировать карту"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"Отсутствует путь к файлу."</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"Файлы"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"Кнопка «Файлы»"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"Файлы, которые агент изменил после этой контрольной точки, вернутся к прежнему состоянию. Ваши собственные правки сохранятся. Если эти изменения сделал последний ход, он будет удалён из чата."</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"Заполняются после переноса"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"Заполнено из подключения Hermes сервера %@."</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"Заполняет имя пользователя, пароль и заголовки."</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"Завершить без остального?"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"Завершено"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"Завершено досрочно"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"Завершилось до остановки"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"Завершение остановки…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"Первый отчёт за месяц"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"Исправить на этом телефоне"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"Фокус: %@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"Сворачивать завершённые ходы"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"Папка"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"Доступ к папке"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"Папка чата «%@»"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"Следующее сообщение в очереди. Остановка может отменить работу в очереди."</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"Шрифт"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"Для серверов без push."</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"Для этого iPhone и выбранного сервера. «Тишина в открытом чате» скрывает баннеры чата на экране, кроме одобрений, вопросов и ошибок. Превью содержат текст сообщений; настройки уведомлений iPhone по-прежнему действуют."</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"Обновить принудительно"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"Обновить принудительно…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"Обновить принудительно сейчас?"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"Ответвить отсюда"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"Ответвить разговор"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"Ответвление от %@"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"Действия Git недоступны для этой рабочей области."</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"Git не смог завершить это изменение на вашем хосте Hermes."</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"Git не смог завершить это изменение, и проиндексированные файлы не удалось восстановить."</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"GitHub не открыл пул-реквест. Проверьте ветку на хосте."</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"Перейти к чату %lld"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"Цель"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"Управление целью"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"Hermes принял вход, но живое подключение было отклонено. Если перед Hermes стоит прокси или туннель, включите в нём поддержку WebSocket и пропускайте заголовок Sec-WebSocket-Protocol."</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"Адрес Hermes"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"Hermes не находит папку %@, поэтому сессия не перемещена."</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"Hermes не находит папку этого сеанса на хосте, поэтому сеанс не запущен. Проверьте папку на хосте, затем повторите попытку."</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"Подключение Hermes"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"Hermes не смог загрузить hermex-screen, и перезапуск это не исправит. Причина указана в журнале панели на хосте."</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"Hermes не удалось принудительно применить это обновление."</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"Hermes не смог связаться со своим шлюзом на хосте, поэтому чаты не открываются. На хосте hermes gateway status покажет причину."</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"Hermes не удалось прочитать историю сеансов этого профиля. Запустите hermes doctor на хосте и повторите попытку."</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"Hermes не удалось восстановить эту контрольную точку."</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"Hermes не принял /%@."</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"Hermes не принял это сообщение. Черновик сохранён."</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"Hermes не принял этот побочный вопрос."</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"Hermes не вернулся в строй"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"Hermes не сообщил, что пошло не так. Подробности — в журнале обновления на хосте."</string>
     <string name="l10n_34af20096602f89d" formatted="false">"Hermes не принимает %1$@ как свой адрес. На хосте задайте dashboard.public_url равным %2$@, затем перезапустите панель."</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"Шлюз Hermes"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes работает уже %@"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"Hermes не отвечает с момента перезапуска. Если он остановился, запустите `hermes dashboard` на своём хосте, затем проверьте снова."</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"Hermes столкнулся с внутренней ошибкой при выполнении этого хода"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"Хост Hermes"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"Hermes снова работает, и Hermex переподключился."</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermes проверяет поток ответа"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"Hermes сжимает контекст, работает уже %@"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"Hermes устанавливает %lld коммита на ваш хост."</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Hermes устанавливает %d коммита на ваш хост."</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermes работает над ответом"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermes работает · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"Hermes загрузит новый плагин после перезапуска."</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"Hermes вернётся к более старому релизу и перезапустится, когда текущая работа завершится."</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"Hermes вернётся к более старому релизу. Текущие ходы на этом хосте остановятся, и Hermes перезапустится. Hermex переподключится, когда он вернётся."</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"Hermes должен согласовать этот сеанс на хосте, прежде чем его можно будет открыть отсюда. Откройте его в Hermes Desktop."</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"Hermes на этом сервере потеряет доступ к этой учётной записи %1$@ для профиля %2$@."</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"Hermes считает Authorization: Bearer собственным входом и отклоняет его. Удалите этот заголовок, чтобы подключиться."</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"Hermes записал это завершение без результата."</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"Hermes отклонил это имя. Возможно, оно уже есть на хосте."</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"Hermes отказался открыть этот сеанс (%@). Проверьте Hermes на хосте, затем повторите попытку."</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"Hermes перезапустился до завершения этого ответа. Сообщения в очереди после него ждут, пока вы его не отбросите."</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"Hermes перезапустился, пока этот бот отвечал, поэтому его ответ потерян."</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"Hermes перезапустится, когда текущая работа завершится. Это нельзя отменить."</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"Hermes сохранит это как результат карты."</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"Сессия Hermes"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"Hermes начал новый чат бота. Прежний разговор находится в разделе «Сессии» под новым названием."</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"Hermes обновился на вашем сервере. Перезапустите там Hermes WebUI и повторите попытку."</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"Теперь Hermes будет работать в %@, включая текущий ответ. Файлы не перемещаются."</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"Теперь Hermes будет работать в %@. Файлы не перемещаются."</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"Hermes больше не спросит об этом ни в одном чате этого профиля."</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"Проверка безопасности Hermes выявила проблему в этом обновлении. Ничего не изменится, если только вы всё же не выполните обновление."</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"Проверка безопасности Hermes признала это обновление опасным, поэтому его нельзя применить."</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"Hermex может оповестить вас, когда ответ будет готов или не удастся, пока приложение работает в фоне. Это можно изменить в разделе Настройки → Уведомления."</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"Hermex не может распознать это как репозиторий или имя плагина."</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"Hermex пока не может выполнить /%@ в чате Hermes (#702)."</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"Hermex не может восстановить архивную доску в приложении."</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"Hermex не может исправить это с телефона. Агент в %@ может объяснить причину и предложить команды для запуска на хосте. Hermex просит его не читать секреты и не перезапускать шлюз. Затем проверьте снова."</string>
     <string name="l10n_764cf68094b91144" formatted="false">"Hermex не может заблокироваться"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"Скрывает добавляемую строку с путём к файлу в ваших отправленных сообщениях. Вложения по-прежнему отображаются в виде предпросмотров, а сервер по-прежнему получает пути."</string>
     <string name="l10n_159877b358b715e3" formatted="false">"Скрывает меню Git, выбор ветки и элементы управления коммитами."</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"Высокий"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"Виджет на экране «Домой»"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"По умолчанию хоста"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"Как выглядит регулятор размышления в настройках модели."</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"Как должен работать этот бот (необязательно)"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"Не отключайте его, пока пользуетесь Hermex."</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"Оставить на сервере %@"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"Оставляет бота"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"Ваши правки сохранены: %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"Ключ"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"Ключ настроен"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"Ключи из файла .env этого профиля. Ключи, которые хост получает из своего окружения или при входе, продолжают работать, но здесь не показаны."</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"Только типы и номера версий. Нестандартная строка версии отображается как «other»."</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"Только типы, шлюзы и номера версий. Нестандартная строка версии отображается как «other»."</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"Известные проблемы"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"Язык"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"Последний"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"Последний известный статус: %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"Последний запуск не удался"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"Последний запуск не удался. %@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"Последний запуск остановлен"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"Последний запуск остановлен: %@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"Последний запуск · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"Позже"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"Сегодня позже"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"Предпросмотр ссылки"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"Предпросмотр ссылки для %@"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"Связанные файлы"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"Просмотр, сравнение и восстановление контрольных точек файлов агента"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"Список получен"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"Прослушать"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"Прослушивание..."</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"Вывод в реальном времени для этого воркера больше недоступен."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"Обновления в реальном времени задерживаются"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"Обновления в реальном времени остановлены"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"Загрузить ещё %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"Загрузить ещё %lld"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"Загрузить предыдущие"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"Загрузить более старые сообщения"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"Загрузите более старые сообщения, прежде чем генерировать этот ответ заново."</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"Загружено"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"Загруженные ответы: %lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"Загрузка"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"Загрузка Канбана"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"Загрузка аналитики..."</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"Загрузка профилей..."</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"Загрузка проектов..."</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"Загрузка провайдеров…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"Загрузка недавних фото"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"Загрузка запусков..."</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"Загрузка сессий"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"Загрузка навыка..."</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"Делает этот сервер активным. Сессии, чаты и настройки перезагружаются для него."</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"Активация этой доски меняет общее состояние сервера для других клиентов Hermes."</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"Управлять"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"Управлять доступом"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"Управление серверами"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"Управление рабочими пространствами"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"Управляется другим Hermes"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"Вручную"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"Ручная настройка"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"Отметить %lld чата как прочитанные"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"Отметить %d чата как прочитанные"</item>
+        <item quantity="one">"Отметить %d чат как прочитанный"</item>
+        <item quantity="two">"Отметить %d чата как прочитанные"</item>
+        <item quantity="few">"Отметить %d чата как прочитанные"</item>
+        <item quantity="many">"Отметить %d чатов как прочитанные"</item>
+        <item quantity="other">"Отметить %d чата как прочитанные"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"Отметить как готовое"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"Отметить как прочитанное"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"Отметить как непрочитанное"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"Отметить как непросмотренное"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"Отметить как просмотренное"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"%lld чата отмечено как прочитанные"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d чата отмечено как прочитанные"</item>
+        <item quantity="one">"%d чат отмечен как прочитанный"</item>
+        <item quantity="two">"%d чата отмечено как прочитанные"</item>
+        <item quantity="few">"%d чата отмечены как прочитанные"</item>
+        <item quantity="many">"%d чатов отмечено как прочитанные"</item>
+        <item quantity="other">"%d чата отмечено как прочитанные"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"Мастер-пароль"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"Совпадение: %@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"Соответствует внешнему виду устройства"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"Полночь"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"Мин."</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"Минимальный"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"Пропущено"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"Пропущенные запуски"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"Отсутствует идентификатор задания."</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"Модель"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"Подтверждение модели отклонено. Выбор всё ещё не сохранён."</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"Новее последнего релиза"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"Далее"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"Следующий чат"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"Следующее сообщение заново обработает весь промпт"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"Следующий запуск · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"Следующий ход: %@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"Нет"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"Ботов пока нет. Нажмите «Новый чат», чтобы создать."</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"Нет моделей в каталоге"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"Никаких изменений"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"С этой контрольной точки изменений нет."</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"Нет команд или навыков, соответствующих «%@»"</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"Не удалось создать сообщение коммита."</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"Нет закоммиченных изменений относительно базы ветки."</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"Нет черновиков"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"Нет ключа"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"В .env профиля %@ нет ключей"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"Лимитов пока нет"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"Нет подходящих сессий"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"Ввод с микрофона недоступен. Проверьте настройки микрофона симулятора или устройства."</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"Для этого бота ещё не задана модель. Выберите её в разделе «Изменить» или в Hermes Desktop перед общением."</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"Поставщик моделей пока не настроен. Добавьте ключ API, чтобы Hermes мог отвечать."</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"Заметок пока нет."</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"У этого запуска нет вывода."</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"Вывода пока нет."</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"На сервере не настроено ни одной личности."</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"Нет доступных фото."</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"Профиля пока нет."</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"Нет профилей"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"Нет доступных профилей"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"Нет, спасибо"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"Данные об использовании токенов недоступны"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"Нет инструментов"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"Нет непрочитанных чатов"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"Нет активных чатов"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"Это никто не проверял. Hermes скачает этот код и запустит его на вашем хосте с теми же правами доступа, что и у Hermes. Устанавливается последний коммит, а не закреплённый."</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"Нет"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"Обычный"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"Не сейчас"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"Не отвечает"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"Не запланировано"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"Не выбрано"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"Не отправлено после 10 минут без сети. Сообщение снова в поле ввода."</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"Не отправлено: Hermes начал новый чат бота."</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"Не задано"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"Ничего не добавлено. Удаление стирает это сохранённое отправленное из Hermex."</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"Ничего не изменено."</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"Ничего не отправлено. «Удалить» удалит этот текст из Hermex."</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"Уведомление: %@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"Уведомления"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"Уведомления Hermex выключены"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"Уведомления Hermex отключены в настройках iOS."</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"Старые ссылки, быстрые команды и уведомления для перенесённых чатов по-прежнему открываются на хосте %@."</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"Вкл."</string>
     <string name="l10n_548e3239439a7460" formatted="false">"На хосте Hermes команда /reasoning %@ меняет настройки отображения для всех клиентов, поэтому Hermex её не отправляет."</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"На аппаратной клавиатуре. Shift-Return добавляет новую строку."</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"На этом компьютере в настройках конфиденциальности включите CuaDriver в разделе:"</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"На этом iPhone · Все серверы"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"Вкл. · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"Одно из выбранных фото слишком большое для вложения."</string>
     <string name="l10n_db4ab04666991840" formatted="false">"Только мои"</string>
     <string name="l10n_db21418b19544341" formatted="false">"Заново генерировать можно только сообщения ассистента."</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"Фильтруются только уже загруженные чаты."</string>
     <string name="l10n_df93990af46f926a" formatted="false">"Только основные навыки хоста. Остальные можно добавить позже в настройках бота."</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"Изменять можно только сообщения пользователя."</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"Открывает Hermex в новом пустом чате."</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"Откройте Hermex, чтобы обновить"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"Открыть следующий"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"Открыть Уведомления"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"Открыть экран"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"Открыть Настройки"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"Откройте «Использование» в Hermex"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"Откройте «Использование» в Hermex, чтобы они появились здесь."</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"Открыть сессию по заголовку"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"Открыть сессию по ID или заголовку"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"Открыть вложение %@"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"Открыть страницу оплаты"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"Сначала откройте «Bot Chat» каждого бота в Desktop. Не запускайте второй бэкенд с тем же хранилищем профиля."</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"Откройте, чтобы прочитать ответ"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"Откройте для подключения"</string>
     <string name="l10n_db267715807770c1" formatted="false">"Открывает Hermex"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"Открывает настройки уведомлений."</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"Открывает Настройки. Нажмите и удерживайте для переключения серверов."</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"Открывает чат бота."</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"Открывает новый чат с включённым микрофоном."</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"Открывает новый чат со сведениями для поддержки, чтобы вы проверили их перед отправкой."</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"Открывает новый чат."</string>
     <string name="l10n_12277122082c8aca" formatted="false">"Откроется в браузере. Hermes заметит, когда вы закончите."</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"Открывает сведения о сервере для переключения, изменения или удаления."</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"Открывает страницу Tailscale в App Store."</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"Личность для **%1$@** установлена на **%2$@**."</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"Личность установлена на **%@**."</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"Фото"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"Доступ к фото выключен"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"Фото от %@"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"Фото"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"Приложение «Фото» сохраняет только изображения и видео. Экспортируйте аудио в «Файлы»."</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"Приложению «Фото» не удалось сохранить это изображение."</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"Проекты"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"Повышено"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"Промпт"</string>
+    <string name="l10n_7130971472887369" formatted="false">"Кеш промпта"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"Таймер кеша промпта"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"Кеш промпта остыл"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"Кеш промпта, осталось %@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"Требуется промпт."</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"Гордое"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"Провайдер"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"Получить удаленные изменения?"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"Пул-реквест #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"Вытащить завершено"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"Пул-реквест открыт"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"Pull использует только перемотку вперед и не создает коммит слияния."</string>
     <string name="l10n_a16658562d69b965" formatted="false">"Тяну..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"Пульсация при потоковой передаче"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"Отреагировать: %@"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"Прочитано"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"Чтение чатов сервера %@"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"Чтение и запись"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"Только чтение"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"Прочитайте перед отправкой. Здесь нет адреса сервера, имён и учётных данных."</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"Только для чтения"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"Чтение файлов"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"Недавние"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"Недавние токены по дням"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"Недавний вывод"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"Недавние фото"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"Вернуть"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"Вернуть карту"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"Вернуть эту карту?"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"Возвращено"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"Рекомендуется"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"Переподключиться"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"Удалить это подключение из Hermex?"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"Удалить этот iPhone из релея"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"Удалить этот сервер?"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"Удалите «%@» из адреса. Hermex нужен основной адрес панели, например https://example.com:9119; панель, размещённая по отдельному пути, пока не поддерживается."</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"Удалён из каталога."</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"Удалён из каталога: %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"Удаляет этот сервер и его сохранённые настройки на этом устройстве. Ваш активный сервер не затрагивается."</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"Заменить сервер webui?"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"Заменить…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"Ответы"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"Ответы: %lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"Ответить"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"Уведомления об ответах"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"Ответить в ветке"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"Ответ показан, но не сохранён"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"Текст ответа на экране блокировки и в Dynamic Island."</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"Ответ: %@"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"Отчёт"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"Сообщить о проблеме"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"«Сообщить о проблеме» открывает GitHub с уже заполненными версиями приложения, iOS и сервера."</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"Перезапустить шлюз?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Перезапуск Hermes…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"Перезапуск шлюза…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Восстановить"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"Восстановить контрольную точку %lld?"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"%1$@ восстановлен до контрольной точки %2$@."</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"Изменения агента восстановлены до контрольной точки %@."</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"Восстановлено: %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"Результат"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"Результат недоступен."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"Продолжить"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"Возобновить автоматическую работу в этом чате?"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"Продолжить сообщения в очереди"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"Продолжение…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"Повторить"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"Повторить неудачные"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"Повтор доступен только для сессий WebUI."</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"Комната переименована в %@"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"Корень"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"Выполните /%@ в одну строку."</string>
+    <string name="l10n_fb064089babde652" formatted="false">"Выполните /rollback diff N, чтобы увидеть изменения контрольной точки, или /rollback N [file], чтобы восстановить её."</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"Запустить диспетчер"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Запускайте действия Hermex, например «Новый чат», с помощью Siri, Spotlight, экрана блокировки или кнопки «Действие» на iPhone. Чтобы использовать кнопку «Действие», откройте Настройки iOS, выберите «Кнопка Действие», затем «Быстрая команда», после чего выберите действие Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"История запусков"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"История запусков · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"История запусков · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"Запустить сейчас"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"Запустить параллельную задачу"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"Выполнить после текущей работы или сразу, если она уже завершена."</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"Запустить сейчас"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"Запустить один раз по возвращении"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"Запусти тесты"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"Выполните это на хосте, чтобы узнать, в чём проблема."</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"Выполнять без запросов подтверждения"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"Текущие ходы на этом хосте остановятся, и Hermes перезапустится. Hermex переподключится, когда он вернётся. Это действие нельзя отменить."</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"Текущая работа в профиле %@ остановится. Если на этом хосте один шлюз на все профили, работа в остальных тоже остановится."</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"Текущая работа во всех профилях остановится, а боты замолчат, пока шлюз не вернётся. Затем Hermex переподключится."</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"Текущая работа сейчас остановится, и Hermes перезапустится."</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"Работает на"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"ШАГ %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"Грустное"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"Выбрано"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"Выбранный файл"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"Выбрано, %@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"Выбрано, номер %lld"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"Отправить"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"Отправить сообщение"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"Отправить тестовое уведомление"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"Задать цель"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"Установить приоритет"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"Чтобы использовать это, задайте код-пароль в настройках iOS."</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"Задаётся на хосте для каждого связанного iPhone."</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"Задать или просмотреть постоянную цель"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"Задать уровень усилий на рассуждение"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"Указать адрес релея"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"Настройки"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"Настройка"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"Поделиться: %@"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"Поделиться в"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"Расширение «Поделиться»"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"Щит"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"Shift-Return добавляет новую строку на аппаратной клавиатуре."</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"Короткие ответы над полем ввода Bot Chat. Касание вставляет текст в черновик."</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"Не удаётся открыть команду"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"Быстрые команды и Siri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"Остаётся"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"Дать указания"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"Направить активный ответ"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"Указание отправлено"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"Направить активный ответ"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"Дать указания воркеру"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"Подсказка для направления"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"Подсказка для направления доставлена."</string>
     <string name="l10n_2e677578620ca579" formatted="false">"Подсказка для направления не была использована до завершения ответа, поэтому она поставлена в очередь на следующий ход."</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"Дать указания…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"Шаг 1 из 3 · Переустановка плагина"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"Шаг 2 из 3 · Перезапуск шлюза"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"Шаг 3 из 3 · Проверка версии плагина"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"Остановить ответ и отправить новое сообщение"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"Остановить текущую работу этого бота?"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"Остановить этот ответ?"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"Остановить этот запуск"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"Остановить этот запуск?"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"Остановить этот экран?"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"Остановить голосовой ввод"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"Остановлен"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"Сессии субагентов"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"Отправить уточнение"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"Лимиты подписки из раздела «Использование» в Hermex."</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"Успешно: %@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"Предложить сообщение коммита"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"Предложения"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"Предложения ограничены доверенными корневыми каталогами рабочих областей с сервера."</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"Профиль задачи"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"Навыки задачи"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"Задачи"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"Задачи и Канбан"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"Бирюзовый"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"Арендатор"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"Арендатор задаётся при создании карты и не может быть изменён здесь."</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"Терминал недоступен в мобильном приложении."</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"Завершить запуск"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"Тестовое уведомление не отправлено"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"Текст"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"Размер текста"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"Только текст"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"Только текст. Вставляется в черновик Bot Chat; /skill в начале при отправке запускается как навык."</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"Срок этого запроса на подтверждение уже истёк, поэтому агент продолжил работу."</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"Этот чат есть в нескольких профилях. Откройте его из «Сессий»."</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"На сервере Hermes установлена последняя версия."</string>
     <string name="l10n_770c414826d26cec" formatted="false">"Сервер Канбана недоступен."</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"Профиля «%1$@» больше нет на %2$@."</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"Расписание задачи сохранится."</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"День по UTC"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"В ответе не оказалось подходящего аватара."</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"Бот не смог принять этот ответ. Проверьте этого бота в Desktop."</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"Перенос закрыли до завершения. «Продолжить» возобновит его с места остановки. Изменения, которые нельзя подтвердить, попадают в список и не отправляются повторно."</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"Новый плагин установлен, но Hermes загружает плагины только при запуске."</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"Новый плагин установлен, но Hermes загружает плагины только при запуске. Перезапустите `hermes dashboard` на своём хосте, затем проверьте снова. Hermex не может перезапустить его с этого iPhone."</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"Последний ход удалён из чата."</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"Исходного чата больше нет на этом сервере."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"Пароль отклонён. Проверьте пароль сервера и повторите попытку."</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"Ожидающее одобрение будет отклонено."</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"Плагин не ответил после перезапуска. Убедитесь, что Hermes снова работает, и повторите попытку."</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"Плагин не загрузился"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"Плагин установлен. Перезапустите шлюз Hermes на хосте, затем проверьте снова."</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"Обновление завершено, но Hermes всё ещё работает на %@. Выполните это на своём хосте, затем проверьте снова."</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"Обновление завершается дольше, чем ожидалось. Повторите попытку через мгновение."</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"Работа изменилась до отправки сообщения. Выберите действие снова."</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"Воркер прочитает это после текущего инструмента. Если он уже завершает работу, он может этого не увидеть."</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"Исполнитель остановится. Карта может запуститься снова."</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"Рабочее дерево чистое."</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"Тема"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"Акцент темы"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"Переключение темы недоступно из мобильных слэш-команд."</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"Нет изменений для коммита."</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"Нет текста ассистента для прослушивания."</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"Контрольной точки %@ нет. Выполните /rollback, чтобы увидеть список."</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"Нет текста для нового чата."</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"Они отключены на этом сервере, или учётная запись Nous этого профиля их не включает."</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"Этот человек сразу потеряет управление, а бот продолжит работу."</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"Эта карта изменилась на сервере после открытия редактора. Ваш черновик сохранен."</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"Эта версия Hermes слишком старая"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"Этот Hermes Webapp не обслуживает профиль %1$@, поэтому его чаты здесь не открываются. %2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"Этот Hermes Webapp не обслуживает профиль %@, поэтому его чаты здесь не открываются. На хосте hermes gateway status покажет причину. Или подключитесь к hermes dashboard, который обслуживает все профили."</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"У этого Hermes Webapp нет входа, а Hermex подключается только к Webapp со входом. Включите в нём вход или подключитесь вместо этого к hermes dashboard (по умолчанию порт 9119)."</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"Это подключение Hermes не поддерживает здесь чат с ботами."</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"Это подключение Hermes больше не управляет этими воркерами. Переподключитесь, чтобы проверить их."</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"Этот хост Hermes не поддерживает управление плагинами из Hermex. Обновите Hermes на хосте и повторите попытку."</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"Этот хост Hermes не поддерживает просмотр делегированной работы."</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"Этот хост Hermes не поддерживает вход по паролю, который нужен для настройки push-уведомлений."</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"Этот хост Hermes не обслуживает профиль %1$@, поэтому его чаты здесь не открываются. %2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"Этот хост Hermes не обслуживает профиль %@, поэтому его чаты здесь не открываются. На хосте hermes gateway status покажет причину."</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"Этот хост Hermes предлагает только вход через браузер, который Hermex пока не поддерживает. Чтобы подключиться сейчас, добавьте на хосте имя пользователя и пароль для панели."</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"Этот хост Hermes отклонил шаг (HTTP %lld). Проверьте его журналы и повторите попытку."</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"Этот хост Hermes отклонил сохранённый вход. Переподключитесь выше и повторите попытку."</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"Этот предпросмотр устарел. Повторите предпросмотр диспетчеризации, прежде чем полагаться на него."</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"Этого профиля больше нет на сервере."</string>
     <string name="l10n_723937599da2b40e" formatted="false">"Этот профиль не вошёл в Nous Portal. Войдите на сервере и обновите страницу."</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"Этот Webapp открывает чаты только в профиле, который обслуживает. Коснитесь, чтобы обслуживать все профили."</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"Этот Webapp обслуживает все профили."</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"На этой неделе"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"Это действие устарело. Обновите разговор."</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"Это действие недоступно для текущей работы бота. Черновик сохранён."</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"Этот чат изменился на сервере. Откройте его снова и повторите попытку."</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"Этот чат выполняет команды без вопросов"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"Рабочая область этого чата не является Git-репозиторием."</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"В папке этого чата пока нет контрольных точек."</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"Эта команда недоступна в мобильном приложении."</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"Драйверу этого компьютера не удалось захватить экран."</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"Настоящий рабочий стол этого компьютера"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"Этот хост не может показать свой экран"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"Этот хост не предлагает модель с именем %@."</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"На этом хосте нет подходящей папки."</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"Этот хост открывает чаты только в профиле, который обслуживает. Коснитесь, чтобы обслуживать все профили."</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"Этот хост обслуживает все профили."</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"Каталог этого хоста недоступен. Вы по-прежнему можете установить из репозитория."</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"Этот iPhone"</string>
     <string name="l10n_168196820730023d" formatted="false">"Этот iPhone сейчас не может прочитать ход переноса — так бывает до первой разблокировки. Больше ничего не отправляется, пока его не удастся прочитать."</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"Установленный плагин будет перезаписан. При замене также пропускается всё, что проверка безопасности Hermes отмечает как «осторожно», и вам это не показывается. Опасный результат по-прежнему блокируется."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"Этому плагину нужен Hermes %@ или новее, поэтому этот хост пока не может его установить."</string>
     <string name="l10n_bc15958918104240" formatted="false">"Это загружает последнюю версию сервера Hermes и перезапускает его. Активные чаты могут быть ненадолго прерваны; приложение переподключится, когда сервер снова заработает."</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"%@ будет отправлена в удалённый репозиторий, а на GitHub откроется пул-реквест с заголовком из её коммитов."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"Эта ссылка не указывает на файл в этом подключении ботов."</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"Будут удалены локальные незафиксированные изменения и неотслеживаемые файлы. Это действие нельзя отменить."</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"Будут удалены локальные незафиксированные изменения. Это действие нельзя отменить."</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"Это немедленно остановит делегированного воркера. Hermex не сможет возобновить его. Родительский и соседние воркеры продолжат работу."</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"Это займёт несколько секунд. Можно уйти и вернуться."</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"Эта задача пока не выдала никакого результата."</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"Эта задача больше недоступна."</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"Этот текст отправляется, поэтому сейчас его нельзя редактировать."</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"Это обновление даёт плагину новые возможности. Ничего не изменится, пока вы не примете его."</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"Эта версия добавляет в еженедельную сводку %@. «Нет, спасибо» сохранит отправку сводки, которую вы уже разрешили."</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"Это видео больше недоступно для сохранения. Попробуйте загрузить его снова."</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"На этой неделе"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"Текущая неделя на данный момент, собранная тем же кодом, который её отправляет. Сводка уходит разработчику при первом открытии Hermex после окончания недели (понедельник, UTC)."</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"Эта неделя на данный момент, в новом формате. Пока вы его не разрешите, Hermex отправляет сводку, которую вы уже разрешили."</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"Этот воркер больше не активен."</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"Этот воркер больше не принимает указания."</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"В этой рабочей области есть незафиксированные изменения. Временно сохраните их, переключите ветку, а затем восстановите все сохраненные изменения для целевой ветки."</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"Обдумано"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"Обдумано, %@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"Ветка"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"Порог"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"Время ожидания истекло"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"Время ожидания ответа истекло."</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"Не прочитано"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"Убрать из индекса"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"Не поддерживается: %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"До %@"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"Без названия"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"Карточка без названия"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"Проект без названия"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"Обновите Hermex, чтобы изменять сессии на этом сервере."</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"Доступно обновление"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"Доступно обновление · отстаёт на %lld"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"Обновление отменено"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"Проверка обновлений выключена"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"Проверка обновлений выключена на этом сервере."</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"Не удалось обновить"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"Обновите hermex-push"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"Обновите hermex-push на хосте, чтобы выбрать, какие запуски задач и Канбан присылают уведомления."</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"Обновить hermex-screen до %@?"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"Обновить плагин"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"Обновить плагин…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"Обновить сервер?"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"Обновить данные входа"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"Обновить плагин hermex-push?"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"Обновление ждёт"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"Обновлено: %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"Обновлено %@ назад"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"Обновлено до %@"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"Обновления"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"Обновляет цвет логотипа в шапке сессий."</string>
+    <string name="l10n_95382080930e291e" formatted="false">"Обновится, когда работа завершится, или примерно через %@."</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"Обновить…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"Обновление и перезапуск…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"Обновление доски…"</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"Использование: /queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"Использование: /reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"Использование: /reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"Использование: /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"Использование: /steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"Использование: /workspace &lt;path&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"Использовать заголовки %@"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"Показать все"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"Показать диаграмму"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"Показать изображение"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"Показать страницу"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"Посмотреть результаты"</string>
     <string name="l10n_f357562267187a09" formatted="false">"Просмотрено"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"Фиолетовый"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"Ожидание подтверждения"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"Ожидание подключения"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"Ожидание сети"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"Ожидание текущей работы"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"Ожидание входа"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"Ожидает вас"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"Ждёт вашего ответа"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"Ожидание Hermes Desktop"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"Ожидание · осталось %@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"Уведомить вас, когда всё будет готово?"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"Предупреждение: %@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"Настороженное"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"Смотрите экран этого хоста и управляйте им. То же самое сможет любой, у кого есть логин этого сервера."</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"Лейка"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"Веб"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"Доступ к сайту"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"Неделя"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"По будням"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"По выходным"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"Что отправляется"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"Какой хост Hermes?"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"Белый"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"Виджеты и элементы управления"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"Адрес подключения: %@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"Период"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"Шляпа ведьмы"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"Установлена последняя версия"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"Ваш хост Hermes заново загрузит hermex-push с GitHub и перезапустит свой шлюз, прервав выполняемую там работу. Этот iPhone останется связанным. Чтобы завершить, вероятно, вам придётся самостоятельно перезапустить Hermes на хосте."</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"Ваш хост Hermes заново загрузит hermex-push с GitHub и перезапустит свой шлюз, прервав выполняемую там работу. Чтобы завершить, вероятно, вам придётся самостоятельно перезапустить Hermes на хосте."</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"На вашем хосте Hermes более старая версия hermex-push. Новейшая — %@."</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"На вашем хосте Hermes загружен hermex-push %1$@. Новейшая версия — %2$@."</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"На вашем хосте Hermes более старая версия hermex-push. Этой версии Hermex нужна версия %@ или новее."</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"На вашем хосте Hermes загружен hermex-push %1$@. Этой версии Hermex нужна версия %2$@ или новее."</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"Срок вашего входа в Hermes истёк. Войдите снова."</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"Ваши боты вместе."</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"Ваш собственный эндпоинт модели не ответил"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"изображение"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"через %@"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"старый сервер webui"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"меньше минуты"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"уровень"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"ссылка открыта"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"Предпросмотр"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"токенов в секунду"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"инструмент"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"без кэша"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"Шлюз webui"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"Версия webui"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"является ли каждый сервер Hermes Webapp или панелью управления"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"«%@» будет удалена с сервера Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"Хост %@ не ответил по ним, или они есть в двух его профилях. Этот перенос их не скопирует; «Скопировать недостающие чаты снова» проверит их позже."</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"Требовать блокировку экрана"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"???????? ?????????? ??????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"Ответ"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"Восстановить"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"Запускайте действия Hermex, например «Новый чат», с помощью ярлыков лаунчера. Долгое нажатие на значок Hermex на главном экране покажет их."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"Сохранение памяти..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"????????? ?????????????? ??????????? ?????????"</string>

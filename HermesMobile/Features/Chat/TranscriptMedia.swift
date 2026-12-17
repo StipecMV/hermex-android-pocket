@@ -15,8 +15,6 @@ enum TranscriptMediaKind: Equatable {
 struct TranscriptMediaReference: Equatable, Identifiable {
     let rawReference: String
 
-    /// The alt text of the `![alt](path)` this came from. `MEDIA:` tokens and bare
-    /// `file://` URLs have none, so they fall back to the file name.
     let altText: String?
 
     init(rawReference: String, altText: String? = nil) {
@@ -28,8 +26,6 @@ struct TranscriptMediaReference: Equatable, Identifiable {
         rawReference
     }
 
-    /// What VoiceOver should call this image: the author's alt text when there is one,
-    /// otherwise the file name.
     var accessibilityName: String {
         guard let altText = altText?.trimmingCharacters(in: .whitespacesAndNewlines),
               !altText.isEmpty
@@ -101,9 +97,6 @@ struct TranscriptMediaReference: Equatable, Identifiable {
         return false
     }
 
-    /// Reuses the existing native-preview allow-list for Hermes document cards.
-    /// Images/audio/video keep their existing viewers; unknown files stay
-    /// download-only. A remote URL is classified by its path, never its query.
     var isHermesDocumentCandidate: Bool {
         guard mediaKind == .unsupported else { return false }
         let path: String
@@ -114,8 +107,6 @@ struct TranscriptMediaReference: Equatable, Identifiable {
         return BinaryFilePreview(path: path) == .quickLook
     }
 
-    /// An `.html` or `.htm` file, which a Hermes reply renders in place (#1623). A remote URL
-    /// is classified by its path, never its query.
     var isHTMLReportCandidate: Bool {
         mediaKind == .unsupported && ["html", "htm"].contains(pathExtension)
     }
@@ -147,14 +138,6 @@ enum TranscriptMediaSegment: Equatable {
     case media(TranscriptMediaReference)
 }
 
-/// Memoizes `TranscriptMediaParser.segments` for settled transcript rows.
-///
-/// Every assistant bubble parses its text on each body evaluation, and a
-/// transcript-wide flag flip (Send, a reply finishing) re-evaluates every row.
-/// The parse is pure over its content and workspace root, so a settled row pays
-/// it once. The result is a function of the key alone, so entries cannot carry
-/// anything from one server to another. `NSCache` evicts under memory pressure
-/// and is thread-safe.
 enum TranscriptMediaSegmentCache {
     private static let storage: NSCache<Key, Box> = {
         let cache = NSCache<Key, Box>()
@@ -193,9 +176,6 @@ enum TranscriptMediaSegmentCache {
         init(_ segments: [TranscriptMediaSegment]) { self.segments = segments }
     }
 
-    /// The transcript row's segments. Streaming text changes on nearly every
-    /// token, so it is parsed without touching the cache; storing it would
-    /// only evict the settled rows the cache exists for.
     static func segments(in markdown: String, workspaceRoot: String?, resolvesBarePaths: Bool = false,
                          isStreaming: Bool) -> [TranscriptMediaSegment] {
         guard !isStreaming else {
@@ -213,28 +193,19 @@ enum TranscriptMediaSegmentCache {
         return segments
     }
 
-    /// Test seam: drop memoized segments so a test can observe a cold pass.
     static func removeAll() {
         storage.removeAllObjects()
     }
 
-    /// Test seam: whether this content and root currently have a memoized entry.
     static func hasCachedSegments(in markdown: String, workspaceRoot: String?) -> Bool {
         storage.object(forKey: Key(markdown: markdown, workspaceRoot: workspaceRoot, resolvesBarePaths: false)) != nil
     }
 }
 
 enum TranscriptMediaParser {
-    /// Splits an assistant message into text and media. `workspaceRoot` only resolves the
-    /// relative forms of `![alt](path)`, bare ones too with `resolvesBarePaths` (#1679); an
-    /// absolute path or a `file:` URL needs no root, and the server's `/api/media` allow-list
-    /// decides what is actually served.
     static func segments(in markdown: String, workspaceRoot: String? = nil,
                          resolvesBarePaths: Bool = false) -> [TranscriptMediaSegment] {
         guard !markdown.isEmpty else { return [] }
-        // Most replies name no media at all, and most lines of those that do
-        // name none either; a byte scan settles that before the
-        // per-character parse.
         guard mayContainMedia(markdown) else {
             return [.text(markdown)]
         }
@@ -307,18 +278,25 @@ enum TranscriptMediaParser {
 
             if line[cursor...].hasPrefix("MEDIA:"),
                !inlineCodeRanges.contains(where: { $0.contains(cursor) }),
-               let referenceRange = referenceRange(
-                   in: line,
-                   markerStart: cursor,
-                   from: line.index(cursor, offsetBy: 6),
-                   syntax: .mediaToken
-               ) {
+               let token = mediaToken(in: line, markerStart: cursor, from: line.index(cursor, offsetBy: 6)) {
                 segments.appendText(line[textStart..<cursor])
 
-                let reference = TranscriptMediaReference(rawReference: String(line[referenceRange]))
+                let reference = TranscriptMediaReference(rawReference: String(line[token.path]))
                 segments.appendMedia(reference)
 
-                cursor = referenceRange.upperBound
+                cursor = token.end
+                textStart = cursor
+                continue
+            }
+
+            if line[cursor...].hasPrefix(previewDirectiveMarker),
+               isBareFileURLStart(cursor, in: line),
+               !inlineCodeRanges.contains(where: { $0.contains(cursor) }),
+               let directive = previewDirective(in: line, from: cursor, workspaceRoot: workspaceRoot) {
+                segments.appendText(line[textStart..<cursor])
+                segments.appendMedia(TranscriptMediaReference(rawReference: directive.path))
+
+                cursor = directive.end
                 textStart = cursor
                 continue
             }
@@ -351,17 +329,12 @@ enum TranscriptMediaParser {
         segments.appendText(line[textStart..<line.endIndex])
     }
 
-    /// One inline Markdown image or file link, already split apart.
     private struct MarkdownImage {
         let alt: String
         let destination: String
         let end: String.Index
     }
 
-    /// Reads an image starting at `![`, or an opted-in link at `[`. Delimiters nest and can be
-    /// backslash-escaped, so `![Build (1)](/tmp/build(1)/shot.png)` reads as one image
-    /// rather than being cut at the first `)`. A reference-style image, which has no
-    /// destination at all, stays ordinary Markdown.
     private static func markdownImage(in line: String, from start: String.Index) -> MarkdownImage? {
         guard let altOpen = line.index(start, offsetBy: line[start] == "!" ? 1 : 0, limitedBy: line.endIndex),
               altOpen < line.endIndex,
@@ -388,9 +361,6 @@ enum TranscriptMediaParser {
         )
     }
 
-    /// The index of the delimiter closing the run opened at `openIndex`, counting nesting
-    /// and skipping backslash-escaped characters the way CommonMark does. Nil when the
-    /// run never closes on this line.
     private static func balancedEnd(
         in line: String,
         after openIndex: String.Index,
@@ -420,8 +390,6 @@ enum TranscriptMediaParser {
         return nil
     }
 
-    /// The destination out of a link body, dropping any `"title"`. An angle-bracketed
-    /// destination keeps its spaces; a bare one ends at the first space.
     private static func destination(inLinkBody body: String) -> String? {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -435,10 +403,6 @@ enum TranscriptMediaParser {
         return unescaped(String(trimmed[..<space]))
     }
 
-    /// Drops the backslashes CommonMark uses to escape punctuation, so a path written as
-    /// `/tmp/a\)b.png` reaches the server as `/tmp/a)b.png`. A backslash before anything
-    /// else is a literal one, and POSIX allows it in a filename, so `/tmp/a\b.png` keeps
-    /// its backslash and still names the file the agent meant.
     private static func unescaped(_ destination: String) -> String {
         guard destination.contains("\\") else { return destination }
 
@@ -461,13 +425,8 @@ enum TranscriptMediaParser {
         return result
     }
 
-    /// The ASCII punctuation CommonMark lets a backslash escape.
     private static let escapablePunctuation = Set(##"!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~"##)
 
-    /// A Markdown image becomes transcript media when its destination names a raster
-    /// image on the server's filesystem, which `/api/media` then decides whether to
-    /// serve. Remote URLs and bare relative paths keep whatever the Markdown renderer
-    /// already does with them.
     private static func markdownImageReference(
         for image: MarkdownImage,
         workspaceRoot: String?,
@@ -486,10 +445,6 @@ enum TranscriptMediaParser {
         return reference.isRasterImageCandidate ? reference : nil
     }
 
-    /// Collects parsed segments. Adjacent text accumulates in one pending run
-    /// that grows in place and is flushed only when media interrupts it, so a
-    /// long reply parses in linear time instead of recopying the text so far
-    /// on every line.
     private struct SegmentBuilder {
         private var segments: [TranscriptMediaSegment] = []
         private var pendingText = ""
@@ -515,14 +470,12 @@ enum TranscriptMediaParser {
         }
     }
 
-    /// False when `markdown` holds none of the markers a media segment starts
-    /// with (`![`, `MEDIA:` or `file://`), so the whole reply is one text
-    /// segment. One pass over the UTF-8 bytes.
     private static func mayContainMedia(_ markdown: String) -> Bool {
         var markdown = markdown
         return markdown.withUTF8 { bytes in
             let mediaToken = Array("MEDIA:".utf8)
             let fileURL = Array(fileURLMarker.utf8)
+            let previewDirective = Array(previewDirectiveMarker.utf8)
 
             func hasPrefix(_ marker: [UInt8], at offset: Int) -> Bool {
                 guard bytes.count - offset >= marker.count else { return false }
@@ -539,12 +492,117 @@ enum TranscriptMediaParser {
                     if hasPrefix(mediaToken, at: offset) { return true }
                 case UInt8(ascii: "f"):
                     if hasPrefix(fileURL, at: offset) { return true }
+                case UInt8(ascii: ":"):
+                    if hasPrefix(previewDirective, at: offset) { return true }
                 default:
                     break
                 }
             }
             return false
         }
+    }
+
+    private struct MediaToken {
+        let path: Range<String.Index>
+        let end: String.Index
+    }
+
+    private static func previewDirective(
+        in line: String,
+        from start: String.Index,
+        workspaceRoot: String?
+    ) -> (path: String, end: String.Index)? {
+        let bodyStart = line.index(start, offsetBy: previewDirectiveMarker.count)
+        guard let close = line[bodyStart...].firstIndex(where: { $0 == "{" || $0 == "}" || $0.isNewline }),
+              line[close] == "}",
+              let match = line[bodyStart..<close].firstMatch(of: previewFileAttribute),
+              let file = match.output.double ?? match.output.single
+        else { return nil }
+
+        let path = isLocalPathAnchored(file)
+            ? String(file)
+            : FileReference.absoluteMediaPath(String(file), workspaceRoot: workspaceRoot, resolvesBarePaths: true)
+        guard let path else { return nil }
+        return (path, line.index(after: close))
+    }
+
+    private static func mediaToken(
+        in line: String,
+        markerStart: String.Index,
+        from start: String.Index
+    ) -> MediaToken? {
+        if let quoted = quotedMediaToken(in: line, from: start) {
+            return quoted
+        }
+        guard let bare = referenceRange(in: line, markerStart: markerStart, from: start, syntax: .mediaToken)
+        else { return nil }
+        let path = spacedLocalPath(in: line, extending: bare) ?? bare
+        return MediaToken(path: path, end: path.upperBound)
+    }
+
+    private static func quotedMediaToken(in line: String, from start: String.Index) -> MediaToken? {
+        guard start < line.endIndex, mediaPathQuotes.contains(line[start]) else { return nil }
+        let pathStart = line.index(after: start)
+        guard let close = line[pathStart...].firstIndex(of: line[start]),
+              close > pathStart
+        else { return nil }
+        return MediaToken(path: pathStart..<close, end: line.index(after: close))
+    }
+
+    private static func spacedLocalPath(
+        in line: String,
+        extending bare: Range<String.Index>
+    ) -> Range<String.Index>? {
+        guard bare.upperBound < line.endIndex,
+              line[bare.upperBound].isWhitespace,
+              isLocalPathAnchored(line[bare]),
+              !hasDeliverableExtension(line[bare])
+        else { return nil }
+
+        let rest = line[bare.upperBound...]
+        let linkLabel = rest.range(of: "](").map { rest[..<$0.lowerBound].lastIndex(of: "[") ?? $0.lowerBound }
+        let limit = (["MEDIA:", "`", "![", previewDirectiveMarker].compactMap { rest.range(of: $0)?.lowerBound } + [linkLabel].compactMap { $0 })
+            .min() ?? line.endIndex
+        var index = bare.upperBound
+        while index < limit {
+            if line[index] == ".", !line[line.index(before: index)].isWhitespace {
+                let extensionStart = line.index(after: index)
+                let extensionEnd = line[extensionStart..<limit]
+                    .firstIndex { !($0.isASCII && ($0.isLetter || $0.isNumber)) } ?? limit
+                if deliverableExtensions.contains(line[extensionStart..<extensionEnd].lowercased()),
+                   extensionEnd == limit || endsSpacedPath(in: line, at: extensionEnd) {
+                    return bare.lowerBound..<extensionEnd
+                }
+            }
+            index = line.index(after: index)
+        }
+        return nil
+    }
+
+    private static func endsSpacedPath(in line: String, at index: String.Index) -> Bool {
+        guard index < line.endIndex else { return true }
+        let character = line[index]
+        if character.isWhitespace || spacedPathTerminators.contains(character) {
+            return true
+        }
+        guard trailingPunctuation.contains(character) else { return false }
+        let next = line.index(after: index)
+        return next == line.endIndex || line[next].isWhitespace
+    }
+
+    private static func hasDeliverableExtension(_ path: Substring) -> Bool {
+        guard let dot = path.lastIndex(of: ".") else { return false }
+        return deliverableExtensions.contains(path[path.index(after: dot)...].lowercased())
+    }
+
+    private static func isLocalPathAnchored(_ path: Substring) -> Bool {
+        let isWindowsPath = path.first?.isLetter == true
+            && (path.dropFirst().hasPrefix(":/") || path.dropFirst().hasPrefix(":\\"))
+        return isWindowsPath || path.hasPrefix("/") || path.hasPrefix("~/")
+    }
+
+    private static func isMediaPathAnchored(_ path: Substring) -> Bool {
+        isLocalPathAnchored(path) || path.hasPrefix("http://") || path.hasPrefix("https://")
     }
 
     private static func referenceRange(
@@ -666,22 +724,12 @@ enum TranscriptMediaParser {
         return ranges
     }
 
-    /// The reference in a single-backtick code span holding nothing but a `MEDIA:` tag.
-    /// Models format files they mean to send this way, and the gateway and webui deliver it.
-    /// The gateway can also check that the file exists; this client can't, so only a value
-    /// shaped like a path or URL counts. `MEDIA:` and `MEDIA:<path>` stay code.
     private static func codeWrappedMediaReference(in span: Substring) -> String? {
         let content = span.dropFirst().dropLast()
         guard content.hasPrefix("MEDIA:") else { return nil }
 
         let reference = content.dropFirst("MEDIA:".count)
-        guard !reference.contains(where: \.isWhitespace) else { return nil }
-
-        let isWindowsPath = reference.first?.isLetter == true
-            && (reference.dropFirst().hasPrefix(":/") || reference.dropFirst().hasPrefix(":\\"))
-        guard isWindowsPath || ["/", "~/", "http://", "https://"].contains(where: reference.hasPrefix)
-        else { return nil }
-
+        guard !reference.contains(where: \.isWhitespace), isMediaPathAnchored(reference) else { return nil }
         return String(reference)
     }
 
@@ -714,8 +762,27 @@ enum TranscriptMediaParser {
 
     private static let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?"]
     private static let fileURLTerminators: Set<Character> = ["<", ">", "\"", "'"]
+    private static let mediaPathQuotes: Set<Character> = ["\"", "'", "`"]
+    private static let spacedPathTerminators: Set<Character> = [
+        "`", "\"", "'", "*", "_", ",", ";", ":", ")", "]", "}", "[",
+        "（", "）", "〈", "〉", "《", "》", "：", "，", "。", "；", "！", "？", "、",
+        "\u{201C}", "\u{201D}", "\u{2018}", "\u{2019}", "【", "】"
+    ]
+    private static let deliverableExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "svg",
+        "mp4", "mov", "avi", "mkv", "webm", "3gp",
+        "mp3", "m2a", "wav", "ogg", "opus", "m4a", "flac",
+        "pdf", "docx", "doc", "odt", "rtf", "txt", "md", "epub",
+        "xlsx", "xls", "ods", "csv", "tsv", "json", "xml", "yaml", "yml",
+        "kmz", "kml", "geojson", "gpx",
+        "pptx", "ppt", "odp", "key",
+        "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "apk", "ipa",
+        "html", "htm"
+    ]
     private static let fileURLMarker = "file://"
     private static let markdownImageMarker = "!["
+    private static let previewDirectiveMarker = "::preview{"
+    private static let previewFileAttribute = #/(?:^|\s)file=(?:"(?<double>[^"]+)"|'(?<single>[^']+)')/#.ignoresCase()
 
     private enum ReferenceSyntax {
         case mediaToken

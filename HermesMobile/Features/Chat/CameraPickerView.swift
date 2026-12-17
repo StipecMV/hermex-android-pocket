@@ -32,6 +32,8 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
     @Published private(set) var captureDevice: AVCaptureDevice?
     @Published private(set) var cameraPosition: AVCaptureDevice.Position = .back
     @Published private(set) var captureErrorMessage: String?
+    @Published private(set) var flashMode: AVCaptureDevice.FlashMode = .auto
+    @Published private(set) var supportsFlash = false
 
     let session = AVCaptureSession()
 
@@ -45,6 +47,8 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
     private var captureFence = HermexAttachmentLifecycleFence()
     private var captureGenerationsBySettingsID: [Int64: UUID] = [:]
     private var notificationTokens: [NSObjectProtocol] = []
+    private var pinch: (device: AVCaptureDevice, startZoom: CGFloat)?
+    private static let maximumZoomOverWideAngle: CGFloat = 10
 
     override init() {
         super.init()
@@ -93,6 +97,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.activeToken = nil
+            self.pinch = nil
             self.captureGenerationsBySettingsID.removeAll()
             if self.session.isRunning {
                 self.session.stopRunning()
@@ -107,9 +112,38 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
         sessionQueue.async { [weak self] in self?.captureRotationAngle = angle }
     }
 
-    /// Detaching a preview layer makes AVCaptureSession rebuild its graph and
-    /// wait for it to finish, which takes seconds on device. Run it on the
-    /// session queue so the main thread never blocks on it.
+    @MainActor
+    func zoom(byPinch magnification: CGFloat) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.videoInput?.device else { return }
+            let pinch = self.pinch ?? (device, device.videoZoomFactor)
+            self.pinch = pinch
+            guard pinch.device === device,
+                  (try? device.lockForConfiguration()) != nil
+            else { return }
+            let maximum = min(
+                device.maxAvailableVideoZoomFactor,
+                Self.wideAngleZoomFactor(for: device) * Self.maximumZoomOverWideAngle
+            )
+            device.videoZoomFactor = min(max(pinch.startZoom * magnification, device.minAvailableVideoZoomFactor), maximum)
+            device.unlockForConfiguration()
+        }
+    }
+
+    @MainActor
+    func endPinch() {
+        sessionQueue.async { [weak self] in self?.pinch = nil }
+    }
+
+    @MainActor
+    func cycleFlashMode() {
+        flashMode = switch flashMode {
+        case .auto: .on
+        case .on: .off
+        default: .auto
+        }
+    }
+
     func detachPreviewLayer(_ layer: AVCaptureVideoPreviewLayer) {
         sessionQueue.async {
             layer.session = nil
@@ -123,6 +157,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
         captureErrorMessage = nil
         let captureGeneration = captureFence.begin()
         captureCompletion = completion
+        let flashMode = flashMode
 
         sessionQueue.async { [weak self] in
             guard let self, self.session.isRunning else {
@@ -142,6 +177,9 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                 settings = AVCapturePhotoSettings()
             }
             settings.photoQualityPrioritization = .balanced
+            if self.photoOutput.supportedFlashModes.contains(flashMode) {
+                settings.flashMode = flashMode
+            }
 
             if let connection = self.photoOutput.connection(with: .video),
                connection.isVideoRotationAngleSupported(self.captureRotationAngle) {
@@ -179,6 +217,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                     self.session.addInput(current)
                 }
                 self.session.commitConfiguration()
+                self.videoInput.map { Self.startAtWideAngleFraming($0.device) }
                 self.publish(status: .ready, ifActive: token)
             } catch {
                 self.publish(status: .failed("Camera switching failed."), ifActive: token)
@@ -195,6 +234,7 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
                     try self.configureSession(token: token)
                 }
                 guard self.activeToken == token else { return }
+                self.videoInput.map { Self.startAtWideAngleFraming($0.device) }
                 if !self.session.isRunning {
                     self.session.startRunning()
                 }
@@ -228,8 +268,25 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
     }
 
     private static func camera(position: AVCaptureDevice.Position) -> AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
-            ?? AVCaptureDevice.default(for: .video)
+        let deviceTypes: [AVCaptureDevice.DeviceType] = position == .back
+            ? [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+            : [.builtInWideAngleCamera]
+        return deviceTypes.lazy
+            .compactMap { AVCaptureDevice.default($0, for: .video, position: position) }
+            .first ?? AVCaptureDevice.default(for: .video)
+    }
+
+    private static func wideAngleZoomFactor(for device: AVCaptureDevice) -> CGFloat {
+        guard device.constituentDevices.contains(where: { $0.deviceType == .builtInUltraWideCamera }),
+              let switchOverFactor = device.virtualDeviceSwitchOverVideoZoomFactors.first
+        else { return 1 }
+        return CGFloat(truncating: switchOverFactor)
+    }
+
+    private static func startAtWideAngleFraming(_ device: AVCaptureDevice) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        device.videoZoomFactor = wideAngleZoomFactor(for: device)
+        device.unlockForConfiguration()
     }
 
     private func observeSessionLifecycle() {
@@ -295,9 +352,11 @@ final class HermexAttachmentCameraController: NSObject, ObservableObject, @unche
     private func publishDevice(_ device: AVCaptureDevice, ifActive token: UUID) {
         sessionQueue.async { [weak self] in
             guard let self, self.activeToken == token else { return }
+            let supportsFlash = self.photoOutput.supportedFlashModes.contains(.on)
             DispatchQueue.main.async { [weak self] in
                 self?.captureDevice = device
                 self?.cameraPosition = device.position
+                self?.supportsFlash = supportsFlash
             }
         }
     }
@@ -360,6 +419,8 @@ struct HermexAttachmentCameraPanel: View {
     let isBusy: Bool
     let onBack: () -> Void
     let onCaptured: (Data) -> Void
+    @GestureState private var isPinching = false
+    @State private var showsOptions = false
 
     var body: some View {
         ZStack {
@@ -384,6 +445,11 @@ struct HermexAttachmentCameraPanel: View {
             .allowsHitTesting(false)
 
             controls
+        }
+        .contentShape(Rectangle())
+        .gesture(pinchToZoom)
+        .onChange(of: isPinching) { _, pinching in
+            if !pinching { controller.endPinch() }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: controller.captureDevice != nil)
         .onAppear {
@@ -426,9 +492,9 @@ struct HermexAttachmentCameraPanel: View {
             .foregroundStyle(.white)
             .padding(32)
         case .unavailable:
-            cameraMessage("Camera unavailable", detail: "This device does not have an available camera.")
+            cameraMessage("Camera unavailable")
         case .interrupted:
-            cameraMessage("Camera paused", detail: "The camera will resume when it is available again.")
+            cameraMessage("Camera paused")
         case .failed(let message):
             cameraMessage("Camera unavailable", detail: message)
         case .ready, .capturing:
@@ -476,6 +542,38 @@ struct HermexAttachmentCameraPanel: View {
 
             Spacer()
 
+            AdaptiveGlassContainer(spacing: 12) {
+                cameraControl(
+                    systemImage: showsOptions ? "xmark" : "ellipsis",
+                    label: showsOptions ? "Hide camera options" : "Camera options",
+                    action: toggleOptions
+                )
+                .overlay(alignment: .bottom) {
+                    if showsOptions {
+                        cameraOptions
+                            .padding(.bottom, 60)
+                            .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)))
+                    }
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, 25)
+        .padding(.bottom, 25)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var cameraOptions: some View {
+        VStack(spacing: 12) {
+            if controller.supportsFlash {
+                cameraControl(
+                    systemImage: flashSymbol,
+                    label: "Flash",
+                    enabled: !isBusy,
+                    action: controller.cycleFlashMode
+                )
+                .accessibilityValue(flashModeName)
+            }
             cameraControl(
                 systemImage: "arrow.triangle.2.circlepath.camera",
                 label: "Switch camera",
@@ -483,9 +581,34 @@ struct HermexAttachmentCameraPanel: View {
                 action: controller.switchCamera
             )
         }
-        .padding(.horizontal, 25)
-        .padding(.bottom, 25)
-        .frame(maxHeight: .infinity, alignment: .bottom)
+    }
+
+    private var flashSymbol: String {
+        switch controller.flashMode {
+        case .on: "bolt.fill"
+        case .off: "bolt.slash.fill"
+        default: "bolt.badge.automatic.fill"
+        }
+    }
+
+    private var flashModeName: Text {
+        switch controller.flashMode {
+        case .on: Text("On")
+        case .off: Text("Off")
+        default: Text("Auto")
+        }
+    }
+
+    private var pinchToZoom: some Gesture {
+        MagnifyGesture()
+            .updating($isPinching) { _, pinching, _ in pinching = true }
+            .onChanged { controller.zoom(byPinch: $0.magnification) }
+    }
+
+    private func toggleOptions() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            showsOptions.toggle()
+        }
     }
 
     private func cameraControl(
@@ -498,24 +621,27 @@ struct HermexAttachmentCameraPanel: View {
             Image(systemName: systemImage)
                 .font(AppFont.body(weight: .semibold))
                 .foregroundStyle(.white.opacity(enabled ? 1 : 0.45))
-                .frame(width: 46, height: 46)
-                .background(.black.opacity(0.54), in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.16), lineWidth: 1) }
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 48, height: 48)
+                .contentShape(Circle())
+                .adaptiveGlass(isInteractive: enabled, fallbackMaterial: .ultraThinMaterial, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
 
-    private func cameraMessage(_ title: String, detail: String) -> some View {
+    private func cameraMessage(_ title: String, detail: String? = nil) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "camera.fill")
                 .font(AppFont.title())
             Text(title).font(AppFont.headline())
-            Text(detail)
-                .font(AppFont.caption())
-                .foregroundStyle(.white.opacity(0.72))
-                .multilineTextAlignment(.center)
+            if let detail {
+                Text(detail)
+                    .font(AppFont.caption())
+                    .foregroundStyle(.white.opacity(0.72))
+                    .multilineTextAlignment(.center)
+            }
         }
         .foregroundStyle(.white)
         .padding(32)
@@ -555,7 +681,6 @@ private struct HermexAttachmentCameraPreview: UIViewRepresentable {
     }
 }
 
-/// KVO callbacks may arrive off-main, but this view is only touched after hopping to main.
 private final class HermexAttachmentCameraPreviewView: UIView, @unchecked Sendable {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 

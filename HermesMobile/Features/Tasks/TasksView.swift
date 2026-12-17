@@ -1,41 +1,35 @@
 import SwiftUI
 
-/// A server's scheduled Tasks. A webui server's comes from the session list's sidebar; a
-/// Hermes host's from its inbox's + menu (#1040), where `client` is its `HermesCronClient`
-/// and a new Task starts in `newTaskProfile`.
 struct TasksView: View {
     let server: URL
     let onAPIError: (Error) -> Void
     private let newTaskProfile: String?
 
     @State private var viewModel: TasksViewModel
+    @State private var changes: HermesChangeFeed?
     @State private var isPresentingCreateTask = false
-    /// A failed list action's notice (#1410); Delete and Run Now still confirm with alerts.
     @State private var toast = ActionToastState()
     @State private var jobPendingDeletion: CronJob?
-    /// A paused Task whose Run Now would also resume it, while the user is asked.
     @State private var jobPendingRunConfirmation: CronJob?
-    /// Each row's Run Now on a Hermes host, which follows the run until the host's outcome
-    /// (#1041). Leaving the screen cancels them, which stops the reads and leaves the runs to
-    /// the host; the list read on return shows where they are.
+    @State private var jobPendingStop: CronJob?
     @State private var runNowTasks: [String: Task<Void, Never>] = [:]
-    /// "Ran Recently" shows a few rows until the user asks for the rest. View
-    /// state only: every fresh visit starts compact.
+    @State private var stopTasks: [String: Task<Void, Never>] = [:]
     @State private var isShowingAllRecentRuns = false
 
-    /// Rows "Ran Recently" shows before it needs a "Show all" row.
     private static let compactRecentRunCount = 3
 
     init(
         server: URL,
         onAPIError: @escaping (Error) -> Void,
         client: (any CronDataClient)? = nil,
-        newTaskProfile: String? = nil
+        newTaskProfile: String? = nil,
+        changes connection: HermesConnection? = nil
     ) {
         self.server = server
         self.onAPIError = onAPIError
         self.newTaskProfile = newTaskProfile
         _viewModel = State(initialValue: TasksViewModel(server: server, client: client))
+        _changes = State(initialValue: connection.map { HermesChangeFeed(connection: $0, events: ["cron.changed"]) })
     }
 
     private var features: CronFeatures { viewModel.client.cronFeatures }
@@ -68,8 +62,6 @@ struct TasksView: View {
                 }
             }
             .sheet(isPresented: $isPresentingCreateTask, onDismiss: {
-                // A failed create leaves its message behind for the sheet;
-                // it goes with the sheet.
                 viewModel.clearActionError()
             }) {
                 CronJobEditorSheet(
@@ -80,7 +72,8 @@ struct TasksView: View {
                     isSaving: viewModel.isMutating,
                     errorMessage: viewModel.actionErrorMessage,
                     deliveryOptions: viewModel.deliveryOptions,
-                    client: viewModel.client
+                    client: viewModel.client,
+                    offersMissedRuns: viewModel.offersMissedRuns
                 ) { draft in
                     let didCreate = await viewModel.create(from: draft)
                     if let lastError = viewModel.lastError {
@@ -103,17 +96,27 @@ struct TasksView: View {
             } message: { _ in
                 Text("This also resumes the Task.")
             }
+            .alert("Stop this run?", isPresented: stopConfirmationBinding, presenting: jobPendingStop) { job in
+                Button("Stop", role: .destructive) { startStop(job) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The Task keeps its schedule.")
+            }
             .overlay(alignment: .bottom) {
                 ActionToastView(state: toast)
                     .frame(maxWidth: 420)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 22)
             }
-            // The create sheet shows its own failure inline, and clears it when it closes.
             .onChange(of: viewModel.actionErrorMessage) { _, message in
                 guard let message, !isPresentingCreateTask else { return }
                 toast.show(.failure(message))
                 viewModel.clearActionError()
+            }
+            .onChange(of: viewModel.actionNotice) { _, notice in
+                guard let notice else { return }
+                toast.show(ActionToast(message: notice, systemImage: "stop.circle", accessibilityLabel: notice))
+                viewModel.clearActionNotice()
             }
             .alert("Saved", isPresented: saveWarningBinding) {
                 Button("OK", role: .cancel) { viewModel.clearSaveWarning() }
@@ -123,10 +126,13 @@ struct TasksView: View {
             .task {
                 await loadTasks()
             }
+            .followsHermesChanges(changes) { await viewModel.refresh() }
             .onDisappear {
                 toast.dismiss()
                 runNowTasks.values.forEach { $0.cancel() }
                 runNowTasks = [:]
+                stopTasks.values.forEach { $0.cancel() }
+                stopTasks = [:]
             }
     }
 
@@ -147,8 +153,6 @@ struct TasksView: View {
         } else if viewModel.jobs.isEmpty {
             ContentUnavailableView {
                 Label("No Tasks", systemImage: "calendar.badge.clock")
-            } description: {
-                Text("Scheduled jobs from the Hermes server will appear here.")
             }
         } else {
             agenda
@@ -165,8 +169,6 @@ struct TasksView: View {
             if sections.isEmpty && viewModel.recentRuns.isEmpty && viewModel.schedulerStallAge == nil {
                 noMatchingTasks
             } else {
-                // The list stays mounted while the feed has rows, so switching
-                // to a filter with no tasks does not take "Ran Recently" away.
                 AppList {
                     schedulerNotice
                     recentRunsSection
@@ -199,8 +201,6 @@ struct TasksView: View {
     private var noMatchingTasks: some View {
         ContentUnavailableView {
             Label("No Matching Tasks", systemImage: "line.3.horizontal.decrease.circle")
-        } description: {
-            Text("No tasks match this filter.")
         }
     }
 
@@ -216,8 +216,6 @@ struct TasksView: View {
         .background(.appMaterial(.bar))
     }
 
-    /// One line when a Hermes host's scheduler has stopped ticking (#1040), above
-    /// everything else and outside the filter, since no Task will fire until it is back.
     @ViewBuilder
     private var schedulerNotice: some View {
         if let age = viewModel.schedulerStallAge {
@@ -235,8 +233,6 @@ struct TasksView: View {
         }
     }
 
-    /// Cross-task recent completions, above the agenda and outside the filter.
-    /// Absent until the feed answers and whenever it is empty or failed.
     @ViewBuilder
     private var recentRunsSection: some View {
         let recentRuns = viewModel.recentRuns
@@ -253,8 +249,6 @@ struct TasksView: View {
                             TaskRecentRunRowView(completion: completion)
                         }
                     } else {
-                        // The feed named a job the list does not have: no link,
-                        // no chevron, and nothing that reads as a button.
                         TaskRecentRunRowView(completion: completion)
                     }
                 }
@@ -275,8 +269,10 @@ struct TasksView: View {
         TaskDetailView(
             job: job,
             runningElapsed: viewModel.runningElapsed(for: job),
+            tracksLiveRuns: viewModel.tracksLiveRuns,
             server: server,
             client: viewModel.client,
+            readList: viewModel.listReader,
             onAPIError: onAPIError,
             onMutation: { mutation in
                 viewModel.apply(mutation)
@@ -297,10 +293,10 @@ struct TasksView: View {
         }
         .swipeActions(edge: .trailing) {
             pauseResumeButton(for: job)
-            runNowButton(for: job)
+            runOrStopButton(for: job)
         }
         .contextMenu {
-            runNowButton(for: job)
+            runOrStopButton(for: job)
             pauseResumeButton(for: job)
 
             Divider()
@@ -315,8 +311,17 @@ struct TasksView: View {
     }
 
     @ViewBuilder
-    private func runNowButton(for job: CronJob) -> some View {
-        if features.offersRunNow(for: job) {
+    private func runOrStopButton(for job: CronJob) -> some View {
+        if viewModel.offersStop(for: job) {
+            let isStopping = viewModel.isStopping(job)
+            Button {
+                jobPendingStop = job
+            } label: {
+                Label(isStopping ? String(localized: "Stopping…") : String(localized: "Stop"), systemImage: "stop.fill")
+            }
+            .tint(.red)
+            .disabled(isStopping)
+        } else if features.offersRunNow(for: job) {
             Button {
                 if features.runNowResumes(job) {
                     jobPendingRunConfirmation = job
@@ -363,6 +368,21 @@ struct TasksView: View {
         }
     }
 
+    private func startStop(_ job: CronJob) {
+        guard let jobID = job.jobId, stopTasks[jobID] == nil else { return }
+        stopTasks[jobID] = Task {
+            await performAction { await viewModel.stop(job) }
+            if !Task.isCancelled { stopTasks[jobID] = nil }
+        }
+    }
+
+    private var stopConfirmationBinding: Binding<Bool> {
+        Binding(
+            get: { jobPendingStop != nil },
+            set: { if !$0 { jobPendingStop = nil } }
+        )
+    }
+
     private var deletionConfirmationBinding: Binding<Bool> {
         Binding(
             get: { jobPendingDeletion != nil },
@@ -377,7 +397,6 @@ struct TasksView: View {
         )
     }
 
-    /// Shown once the create sheet has closed on the Task it saved.
     private var saveWarningBinding: Binding<Bool> {
         Binding(
             get: { viewModel.saveWarning != nil && !isPresentingCreateTask },

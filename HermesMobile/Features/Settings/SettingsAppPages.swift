@@ -1,8 +1,5 @@
 import SwiftUI
 
-// The Hermex pages on the Settings index (#1252). Each applies on this iPhone to every server.
-
-/// How the composer sends, dictates, and which buttons it shows.
 struct SettingsComposerPage: View {
     @AppStorage(StreamingSendBehavior.storageKey) private var streamingSendBehaviorRawValue = StreamingSendBehavior.steer.rawValue
     @AppStorage(SessionChatPreferences.dismissKeyboardKey) private var dismissKeyboardAfterSend = false
@@ -10,6 +7,7 @@ struct SettingsComposerPage: View {
     @AppStorage(ComposerSTTProviderPreference.storageKey) private var sttProviderPreferenceRawValue = ComposerSTTProviderPreference.defaultValue.rawValue
     @AppStorage(SectionVisibilitySettings.chatFilesKey) private var showsChatFilesButton = true
     @AppStorage(SectionVisibilitySettings.chatGitKey) private var showsChatGitControls = true
+    @AppStorage(SessionChatPreferences.showsPromptCacheTimerKey) private var showsPromptCacheTimer = false
 
     var body: some View {
         AppList {
@@ -33,8 +31,7 @@ struct SettingsComposerPage: View {
                 Toggle(isOn: $returnSends) {
                     SettingsLabel(
                         title: String(localized: "Send with Return"),
-                        systemImage: "return",
-                        note: String(localized: "On a hardware keyboard. Shift-Return adds a new line.")
+                        systemImage: "return"
                     )
                 }
             }
@@ -47,8 +44,7 @@ struct SettingsComposerPage: View {
                 } label: {
                     SettingsLabel(
                         title: String(localized: "Dictation Provider"),
-                        systemImage: "mic",
-                        note: String(localized: "On-device only keeps audio on this iPhone.")
+                        systemImage: "mic"
                     )
                 }
             }
@@ -61,13 +57,16 @@ struct SettingsComposerPage: View {
                 Toggle(isOn: $showsChatGitControls) {
                     SettingsLabel(title: String(localized: "Git Actions"), systemImage: "arrow.triangle.branch")
                 }
+
+                Toggle(isOn: $showsPromptCacheTimer) {
+                    SettingsLabel(title: String(localized: "Prompt Cache Timer"), systemImage: "flame")
+                }
             }
         }
         .settingsPage(String(localized: "Composer"))
     }
 }
 
-/// How a chat's transcript shows turns and details.
 struct SettingsChatPage: View {
     @AppStorage(ChatTranscriptDisplaySettings.thinkingAndToolCardsKey) private var thinkingAndToolCards = ThinkingAndToolCards.collapsed
     @AppStorage(ChatTranscriptDisplaySettings.foldsSettledTurnsKey) private var foldsSettledTurns = true
@@ -91,8 +90,7 @@ struct SettingsChatPage: View {
                 Toggle(isOn: $foldsSettledTurns) {
                     SettingsLabel(
                         title: String(localized: "Fold Finished Turns"),
-                        systemImage: "rectangle.compress.vertical",
-                        note: String(localized: "Collapses a finished turn behind one row.")
+                        systemImage: "rectangle.compress.vertical"
                     )
                 }
 
@@ -127,8 +125,7 @@ struct SettingsChatPage: View {
                 Toggle(isOn: $rtlChatLayoutEnabled) {
                     SettingsLabel(
                         title: String(localized: "Right-to-Left Chat Layout"),
-                        systemImage: "text.alignright",
-                        note: String(localized: "Messages and the composer only; code stays left-to-right.")
+                        systemImage: "text.alignright"
                     )
                 }
             }
@@ -139,7 +136,6 @@ struct SettingsChatPage: View {
     }
 }
 
-/// Haptics and the app lock.
 struct SettingsGeneralPage: View {
     @AppStorage(AppHaptics.isEnabledKey) private var isHapticsEnabled = true
     @AppStorage(AppHaptics.streamingPulseIsEnabledKey) private var isStreamingPulseEnabled = false
@@ -155,8 +151,7 @@ struct SettingsGeneralPage: View {
                     Toggle(isOn: $isStreamingPulseEnabled) {
                         SettingsLabel(
                             title: String(localized: "Pulse While Streaming"),
-                            systemImage: "waveform",
-                            note: String(localized: "A light tick as each reply streams in.")
+                            systemImage: "waveform"
                         )
                     }
                 }
@@ -168,8 +163,6 @@ struct SettingsGeneralPage: View {
     }
 }
 
-/// The app lock toggle (#885), app-wide rather than per server. `AppLock` authenticates
-/// before it changes, so the switch moves only once iOS says yes.
 private struct AppLockSection: View {
     @Environment(\.scenePhase) private var scenePhase
     private let lock = AppLock.shared
@@ -181,11 +174,9 @@ private struct AppLockSection: View {
             Toggle(isOn: Binding(get: { lock.isEnabled }, set: { isOn in Task { await lock.setEnabled(isOn) } })) {
                 SettingsLabel(title: title(for: capability.method), systemImage: capability.method.systemImage)
             }
-            // Without a passcode it can still be turned off: nothing could unlock it anyway.
             .disabled(lock.isAuthenticating || (!capability.hasPasscode && !lock.isEnabled))
             .onAppear { lock.refreshCapability() }
             .onChange(of: scenePhase) { _, phase in
-                // The passcode or Face ID may have changed in iOS Settings.
                 if phase == .active { lock.refreshCapability() }
             }
         } header: {

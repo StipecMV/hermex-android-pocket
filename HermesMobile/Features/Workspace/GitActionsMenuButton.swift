@@ -5,14 +5,10 @@ struct GitActionsMenuButton: View {
     let isEnabled: Bool
     let fetchDisabled: Bool
     let writesDisabled: Bool
-    /// Shows the branch and its distance from upstream as a row and leaves out Fetch and Pull,
-    /// for a repository without sync (`GitWriteAvailability.hidesSync`).
     var hidesSync = false
-    /// The branch's pull request (#1391), shown first with Copy Link; nil leaves the section out.
     let pullRequest: GitPullRequest?
     let isRunningAction: Bool
     var branchesDisabled = false
-    /// Opens the branch picker; nil where the host can't list branches.
     var onBranches: (() -> Void)?
     let onTap: () -> Void
     let onOpenPullRequest: (URL) -> Void
@@ -24,6 +20,7 @@ struct GitActionsMenuButton: View {
     let onFetch: () -> Void
     let onPull: () -> Void
     let onPush: () -> Void
+    var onCreatePullRequest: (() -> Void)?
 
     private var hasChanges: Bool {
         (presentation.status?.changedCount ?? 0) > 0
@@ -34,7 +31,6 @@ struct GitActionsMenuButton: View {
             if let pullRequest {
                 Section {
                     Button { onOpenPullRequest(pullRequest.url) } label: {
-                        // A string, so the number never takes a grouping separator ("#1,462").
                         Label("Pull Request #\(String(pullRequest.number))", systemImage: "arrow.triangle.pull")
                         if let state = pullRequest.state {
                             Text(state.title)
@@ -44,6 +40,13 @@ struct GitActionsMenuButton: View {
                     HapticButton { onCopyPullRequestLink(pullRequest.url) } label: {
                         Label("Copy Link", systemImage: "link")
                     }
+                }
+            } else if let onCreatePullRequest {
+                Section {
+                    HapticButton(feedbackStyle: .medium, action: onCreatePullRequest) {
+                        Label("Create Pull Request", systemImage: "arrow.triangle.pull")
+                    }
+                    .disabled(writesDisabled || isRunningAction)
                 }
             }
 

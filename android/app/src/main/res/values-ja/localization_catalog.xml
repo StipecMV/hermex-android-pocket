@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"%@ から応答がありません。この iPhone がこのネットワークで接続できるか確認するか、トンネルのアドレスを使用してください。"</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"%@ がこれらのチャットに応答しなかったか、2 つのプロファイルに同じチャットがあります。今回の移動ではコピーされません。後で「不足しているチャットを再コピー」で確認されます。"</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"%@ が応答しませんでした。実行中であること、サインインしていることを確認してください。"</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"%@ はこのチェックポイント時点の状態に戻ります。現在の内容は上書きされます。"</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"%@ には保存済みの Hermes サインイン情報がありません。チャットの移動先となるホストを選んでください。"</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"%@のヘッダーロゴの色"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"入力 %1$@ / 出力 %2$@"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"%2$@ の %1$@ を更新しました。現在有効です。"</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"%2$@ の %1$@ を更新しました。再起動後に完全に有効になります。"</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"%2$@ の %1$@ を更新しました。新しいツールは新しいセッションから使えます。"</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ は Hermes ダッシュボードではありません。パスを確認してください。"</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ は Hermes ダッシュボードではありません。Hermes Web UI ではなく、ダッシュボードのアドレスを使用してください。"</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ は有効なヘッダーではありません。名前にはスペースやコロンを含めることができず、値は 1 行に収める必要があります。接続するには、修正または削除してください。"</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"残り %@"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"%1$@ を実行するには、%2$@ に次のものが必要です。"</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"%@ があなたを待っています"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@/%2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%2$@ 文字中 %1$@ 文字"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%2$@ 文字中 %1$@ 文字、上限を %3$@ 超過"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"観測された入力の%@"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%2$@ の %1$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"%@ はこの Webapp で開けるようになりました。"</string>
+    <string name="l10n_517de537d6582249" formatted="false">"%@ はこのホストで開けるようになりました。"</string>
     <string name="l10n_e641040d7f057372" formatted="false">"アクティブな日あたり%@"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@パーセント"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"%@ が接続を拒否しました。ポートと、Hermes ダッシュボードが実行中かを確認してください。"</string>
@@ -465,6 +468,14 @@
     <string name="l10n_742513c394183897" formatted="false">"コピー対象 %lld 件"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"大きすぎてコピーできないもの %lld 件"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld 個のツール"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d 個のツール"</item>
+        <item quantity="one">"%d 個のツール"</item>
+        <item quantity="two">"%d 個のツール"</item>
+        <item quantity="few">"%d 個のツール"</item>
+        <item quantity="many">"%d 個のツール"</item>
+        <item quantity="other">"%d 個のツール"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"ワーカー %lld 件"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld 件のワーカーが完了"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30日間"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7日間"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90日間"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"1分未満"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"サーバー上の Hermes の更新が完了しませんでした。更新を確認し、Hermes WebUI を再起動してから、もう一度お試しください。"</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"ボットのチャットは1つだけなので、/%@ で別のチャットを開くことはできません。"</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"ボットのチャットは1つだけなので、/%@ で別のチャットを始めることはできません。"</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"各応答のストリーミング中に軽く振動します。"</string>
     <string name="l10n_66e922af1be76636" formatted="false">"%@ からの移動がすでに進行中です。先に再開するか、終了してください。"</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"新しいバージョンの Hermes があります。"</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"新しい hermex-push があります。Hermes ホストで実行中のバージョンは %@ です。"</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"レンチを持った小さなオレンジ色の猫"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"このアドレスにはwebuiサーバが保存されています。"</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"使用しているバージョンと機能の週次サマリーが開発者に送信されます。メッセージの本文、サーバのアドレス、ファイル名は送信されません。このiPhoneとすべてのサーバに共通の設定です。"</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"%d枚の写真を追加"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"1枚の写真を追加"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"APIキーを追加"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"ヘッダーを追加"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"キーを追加"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"前提条件を追加"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"許可"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"Hermexから画像を保存するには「写真」へのアクセスを許可してください。"</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"Hermexからメディアを保存するには「写真」へのアクセスを許可してください。"</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"ここで最近の写真を表示するには、設定でアクセスを許可してください。"</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"このチャット用に写真を撮るには、設定でカメラへのアクセスを許可してください。"</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"許可はサンドボックスがオフになるまで有効です。"</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"iOS の設定で Hermex の通知を許可してから、もう一度オンにしてください。"</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"1回だけ許可"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"画面へのアクセスを許可"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"一緒に移行されるもの"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"カタログ名、hermes plugins install name、または hermes://plugin/install リンクも入力できます。"</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"常に許可"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"このフォルダを常に許可しますか？"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"このサイトを常に許可しますか？"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"常に許可…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"常にダークアイコンを使用"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"常にディスコアイコンを使用"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"常にダークのグラデーションアイコンを使用"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"カメラへのアクセスがオフです"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"カメラの添付ファイル選択"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"キャンセル"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"アップデートをキャンセル"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"録音をキャンセル"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"返信をキャンセル"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"待機中のメッセージをキャンセル"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"キャンセル済み"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"キャンセル中…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"切り離された HEAD からはプッシュできません"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"サーバに接続できません"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"%@ に接続できません。これ以上は送信されていません。"</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"ストリームを確認中"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"%@ にあるものを確認中"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"確認中…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"このHermesホストではチェックポイントがオフになっています。"</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"チェックポイント（新しい順）:"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"ボードを選択"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"ボットを選択"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"カードを選択"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access：サービストークンの Client ID と Client Secret を値として貼り付けてください。Access がオフなら両方とも空のままにします。"</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"Cloudflare がトンネルに到達できません。ホストで cloudflared とダッシュボードが実行中か確認してください。"</string>
     <string name="l10n_adac69379a626c24" formatted="false">"コード"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"期限切れ"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"アクティブなプロファイル選択を折りたたむ"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"承認内容を折りたたむ"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"確認内容を折りたたむ"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"コミットしましたが、プッシュに失敗しました。"</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"コミット中..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"コミュニティ"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"コンテキストを圧縮中 · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"ブランチのベースと比較"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"このターンの前のコミットと現在のファイルを比較します。すでに未コミットだった編集も含まれます。"</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"完了"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"添付ファイルをアップロードできませんでした。メッセージと添付ファイルは残っています。"</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"共有されたファイルを追加できませんでした"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"メディアを追加できませんでした"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"キャンセルできませんでした：アップデートはすでにファイルの変更を始めています。"</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"プラグインのバージョンを確認できませんでした"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"失われた返信を破棄できませんでした。もう一度お試しください。"</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"リレーに接続できませんでした。この iPhone のインターネット接続を確認して、もう一度お試しください。"</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"クラッシュ"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"クラッシュ"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"作成"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"プルリクエストを作成"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"プルリクエストを作成しますか？"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"準備完了、未割り当てのカードを作成しますか?"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"現在の HEAD からブランチを作成し、それに切り替えます。"</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"フォルダが存在しない場合は作成"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"作成しました（注意あり）"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"新しい空のプロジェクトを作成します。"</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"ボードを作成してもアクティブにはなりません。"</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"プルリクエストを作成中..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"作成中…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"クレジット"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"Cronセッション"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"下"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"%@をダウンロード"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"ダウンロードに失敗しました"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"下書き"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"下書き"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"処理を完了中"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"しずく"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"複製"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"ボットを複製"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"以前"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"以前のメッセージは未読み込みです"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"編集"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"%@ を編集"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"カードの編集"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"ファイルパスがありません。"</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"ファイル"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"ファイルボタン"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"このチェックポイント以降にエージェントが変更したファイルは元の状態に戻ります。あなた自身が行った編集は保持されます。最新のターンがこれらの変更を行った場合、そのターンはチャットから削除されます。"</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"移動後に入力されます"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"%@ の Hermes 接続から入力しました。"</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"ユーザー名、パスワード、ヘッダーを入力します。"</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"残りを移動せずに終了しますか？"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"完了"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"途中で終了"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"停止する前に完了しました"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"停止を完了中…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"月の最初のレポート"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"この iPhone で修正"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"フォーカス：%@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"完了したターンを折りたたむ"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"フォルダ"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"フォルダへのアクセス"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"「%@」のフォルダ"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"次のメッセージをキューに追加しました。停止するとキュー内の作業が取り消されることがあります。"</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"フォント"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"プッシュ非対応のサーバー向け。"</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"このiPhoneと選択中のサーバーに適用されます。「開いているチャットを静かにする」は、表示中のチャットのバナーを隠します（承認、質問、エラーは除く）。プレビューにはメッセージの本文が含まれます。iPhoneの通知設定も引き続き適用されます。"</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"アップデートを強制"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"アップデートを強制…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"今すぐアップデートを強制しますか？"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"ここから分岐"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"会話を分岐"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"%@ から分岐"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"このワークスペースでは Git アクションを使用できません。"</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"Git は Hermes ホストでこの変更を完了できませんでした。"</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"Git はこの変更を完了できず、ステージ済みのファイルも元に戻せませんでした。"</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"GitHub でプルリクエストを開けませんでした。ホストのブランチを確認してください。"</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"チャット%lldへ移動"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"ゴール"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"ゴールのコントロール"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"Hermes はサインインを受け付けましたが、ライブ接続が拒否されました。Hermes の手前にプロキシやトンネルがある場合は、WebSocket のサポートを有効にし、Sec-WebSocket-Protocol ヘッダーを通過させてください。"</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"Hermesのアドレス"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"Hermes がフォルダ %@ を見つけられないため、セッションは移動されませんでした。"</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"Hermes がホスト上でこのセッションのフォルダを見つけられないため、セッションは開始されませんでした。ホストのフォルダを確認してから、もう一度お試しください。"</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"Hermes 接続"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"Hermes は hermex-screen を読み込めませんでした。再起動しても解決しません。原因はホストのダッシュボードログで確認できます。"</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"Hermes はこのアップデートを強制できませんでした。"</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"Hermes がホスト上のゲートウェイに接続できなかったため、チャットを開けません。ホストで hermes gateway status を実行すると理由がわかります。"</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"Hermesはこのプロファイルのセッション履歴を読み取れませんでした。ホストでhermes doctorを実行してから、もう一度お試しください。"</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"Hermesはこのチェックポイントを復元できませんでした。"</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"Hermes は /%@ を受け付けませんでした。"</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"Hermes はこのメッセージを受け付けませんでした。下書きは残っています。"</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"Hermes はこのサイド質問を受け付けませんでした。"</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"Hermes が復帰しませんでした"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"Hermes は問題の内容を返しませんでした。詳細はホストのアップデートログにあります。"</string>
     <string name="l10n_34af20096602f89d" formatted="false">"Hermes は %1$@ を自身のアドレスとして受け付けません。ホストで dashboard.public_url を %2$@ に設定し、ダッシュボードを再起動してください。"</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"Hermesゲートウェイ"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes は %@ 作業しています"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"Hermes は再起動してから応答していません。停止している場合は、ホストで `hermes dashboard` を起動してから、もう一度確認してください。"</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"このターンの実行中にHermesで内部エラーが発生しました"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"Hermes ホスト"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"Hermes が復帰し、Hermex が再接続しました。"</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermesが応答ストリームを確認しています"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"Hermes はコンテキストを圧縮中です。%@ 作業しています"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"Hermes がホストに %lld 件のコミットをインストールしています。"</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Hermes がホストに %d 件のコミットをインストールしています。"</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermesが応答に取り組んでいます"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermesが作業中です · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"Hermesは再起動時に新しいプラグインを読み込みます。"</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"Hermes は古いリリースに戻り、実行中の作業が終わると再起動します。"</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"Hermes は古いリリースに戻ります。このホストで実行中のターンは停止し、Hermes が再起動します。復帰すると Hermex が再接続します。"</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"ここからこのセッションを開くには、先にホスト側でHermesの調整が必要です。Hermes Desktopで開いてください。"</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"このサーバの Hermes は、プロファイル %2$@ でこの %1$@ アカウントにアクセスできなくなります。"</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"Hermes は Authorization: Bearer を独自のサインインとして読み取り、拒否します。接続するには、このヘッダーを削除してください。"</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"Hermes は結果本文なしでこの完了を記録しました。"</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"Hermes がこの名前を拒否しました。ホスト上にすでに存在する可能性があります。"</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"Hermesがこのセッションを開くことを拒否しました（%@）。ホストのHermesを確認してから、もう一度お試しください。"</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"この返信が終わる前に Hermes が再起動しました。この後にキューに追加されたメッセージは、破棄するまで待機します。"</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"このボットの返信中に Hermes が再起動したため、返信は失われました。"</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"Hermes は実行中の作業が終わると再起動します。この操作は取り消せません。"</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"Hermes はこれをカードの結果として保存します。"</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"Hermesセッション"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"Hermes が新しいボットチャットを開始しました。以前の会話は新しい名前で「セッション」にあります。"</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"サーバー上の Hermes が更新されました。サーバーで Hermes WebUI を再起動してから、もう一度お試しください。"</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"今後 Hermes は %@ で作業します（実行中の応答も含みます）。ファイルは移動されません。"</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"今後 Hermes は %@ で作業します。ファイルは移動されません。"</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"Hermes はこのプロフィールのどのチャットでも再度確認しません。"</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"Hermes のセキュリティスキャンがこの更新に問題を指摘しました。それでも更新しない限り、何も変わりません。"</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"Hermes のセキュリティスキャンによりこの更新は危険と判定されたため、適用できません。"</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"アプリがバックグラウンドにあるときに返信が完了または失敗すると、Hermex が通知します。これは「設定」→「通知」で変更できます。"</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"Hermex はこれをリポジトリまたはプラグイン名として読み取れません。"</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"Hermex は Hermes チャットでまだ /%@ を実行できません (#702)。"</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"Hermexアプリ内ではアーカイブ済みボードを復元できません。"</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"これは Hermex から修正できません。%@ のエージェントが説明し、ホストで実行するコマンドを提案します。Hermex は、秘密情報を読んだりゲートウェイを再起動したりしないようエージェントに依頼します。その後、もう一度確認してください。"</string>
     <string name="l10n_764cf68094b91144" formatted="false">"Hermexをロックできません"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"送信メッセージに追加されるファイルパスの行を非表示にします。添付ファイルはプレビューとして表示され、サーバには引き続きパスが送信されます。"</string>
     <string name="l10n_159877b358b715e3" formatted="false">"Gitメニュー、ブランチ選択、コミットコントロールを非表示にします。"</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"高"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"ホーム画面ウィジェット"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"ホストのデフォルト"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"モデル設定での思考コントロールの見た目です。"</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"このボットの動き方（任意）"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"Hermex の使用中は接続したままにしてください。"</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"%@ に残す"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"ボットを保持"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"あなたの編集内容は保持しました: %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"キー"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"キー設定済み"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"このプロファイルの .env ファイルにあるキーです。ホストが環境やサインインから取得するキーも引き続き使えますが、ここには表示されません。"</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"種類とリリース番号のみ。カスタムのバージョン文字列は「other」と表示されます。"</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"種類、ゲートウェイ、リリース番号のみ。カスタムのバージョン文字列は「other」と表示されます。"</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"既知の問題"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"言語"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"最後"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"最後に確認した状態: %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"前回の実行が失敗しました"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"前回の実行が失敗しました。%@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"前回の実行は停止されました"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"前回の実行は停止されました：%@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"前回の実行 · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"今後"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"今日中"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"リンクプレビュー"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"%@ のリンクプレビュー"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"リンク済みファイル"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"エージェントのファイルチェックポイントを一覧表示、比較、復元します"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"一覧表示"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"読み上げ"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"聞き取り中..."</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"このワーカーのライブ出力は利用できなくなりました。"</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"ライブ更新が遅延しています"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"ライブ更新が停止しました"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"さらに読み込む %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"さらに %lld 件を読み込む"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"以前の履歴を読み込む"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"過去のメッセージを読み込む"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"この応答を再生成する前に、過去のメッセージを読み込んでください。"</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"読み込み"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"読み込み済みの返信：%lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"読み込み中"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"カンバンを読み込み中"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"分析を読み込み中..."</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"プロファイルを読み込み中..."</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"プロジェクトを読み込み中..."</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"プロバイダを読み込み中…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"最近の写真を読み込み中"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"実行を読み込み中..."</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"セッションを読み込み中"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"スキルを読み込み中..."</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"これをアクティブなサーバにします。セッション、チャット、設定が再読み込みされます。"</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"このボードをアクティブにすると、他のHermesクライアントにも見える共有サーバー状態が変わります。"</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"管理"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"アクセスを管理"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"サーバを管理"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"ワークスペースを管理"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"別のHermesが管理しています"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"手動"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"手動設定"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"%lld 件のチャットを既読にする"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d 件のチャットを既読にする"</item>
+        <item quantity="one">"%d 件のチャットを既読にする"</item>
+        <item quantity="two">"%d 件のチャットを既読にする"</item>
+        <item quantity="few">"%d 件のチャットを既読にする"</item>
+        <item quantity="many">"%d 件のチャットを既読にする"</item>
+        <item quantity="other">"%d 件のチャットを既読にする"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"完了にする"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"既読にする"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"未読にする"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"未確認にする"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"確認済みにする"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"%lld 件のチャットを既読にしました"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d 件のチャットを既読にしました"</item>
+        <item quantity="one">"%d 件のチャットを既読にしました"</item>
+        <item quantity="two">"%d 件のチャットを既読にしました"</item>
+        <item quantity="few">"%d 件のチャットを既読にしました"</item>
+        <item quantity="many">"%d 件のチャットを既読にしました"</item>
+        <item quantity="other">"%d 件のチャットを既読にしました"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"マスターパスワード"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"一致：%@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"デバイスの外観に合わせる"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"ミッドナイト"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"最小"</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"最小限"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"見逃し"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"見逃した実行"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"ジョブ識別子がありません。"</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"モデル"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"モデルの確認が拒否されました。選択内容はまだ保存されていません。"</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"最新リリースより新しいビルド"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"次へ"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"次のチャット"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"次のメッセージでプロンプト全体を再処理します"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"次回の実行 · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"次のターン：%@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"いいえ"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"ボットはまだありません。「新規チャット」をタップして作成してください。"</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"カタログモデルなし"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"変更なし"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"このチェックポイント以降の変更はありません。"</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"\"%@\" に一致するコマンドまたはスキルなし"</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"コミットメッセージを生成できませんでした。"</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"ブランチのベース以降にコミットされた変更はありません。"</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"下書きはありません"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"キーなし"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"%@ の .env にキーがありません"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"上限はまだありません"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"一致するセッションなし"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"利用可能なマイク入力がありません。シミュレータまたはデバイスのマイク設定を確認してください。"</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"このボットにはまだモデルが設定されていません。チャットの前に「編集」または Hermes Desktop で選んでください。"</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"モデルプロバイダがまだありません。Hermes が応答できるよう API キーを追加してください。"</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"メモはまだありません。"</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"この実行の出力はありません。"</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"まだ出力はありません。"</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"サーバにパーソナリティが設定されていません。"</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"利用できる写真がありません。"</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"プロファイルはまだありません。"</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"プロファイルなし"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"利用可能なプロファイルなし"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"結構です"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"トークン使用量を利用できません"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"ツールなし"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"未読のチャットはありません"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"実行中のチャットはありません"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"誰もこれをレビューしていません。Hermes はこのコードをダウンロードしてホスト上で実行します。権限は Hermes と同じです。インストールされるのは固定されたコミットではなく、最新のコミットです。"</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"なし"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"通常"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"今はしない"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"応答なし"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"スケジュールなし"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"未選択"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"10分間オフラインのため送信されませんでした。メッセージは入力欄に戻りました。"</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"未送信：Hermes が新しいボットチャットを開始しました。"</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"未設定"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"何も追加されていません。破棄すると、保存されたこの共有がHermexから削除されます。"</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"何も変更されませんでした。"</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"何も送信されていません。破棄するとこのテキストはHermexから削除されます。"</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"お知らせ：%@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"通知"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"Hermex の通知はオフです"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"iOSの設定でHermexの通知がオフになっています。"</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"移動したチャットへの古いリンク、ショートカット、通知は、引き続き %@ で開きます。"</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"オン"</string>
     <string name="l10n_548e3239439a7460" formatted="false">"Hermes ホストでは /reasoning %@ がすべてのクライアントの表示設定を変更するため、Hermex は送信しません。"</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"ハードウェアキーボードで使用。Shift-Returnで改行します。"</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"このコンピュータのプライバシー設定で、次の項目の CuaDriver をオンにしてください："</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"このiPhone · すべてのサーバー"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"オン · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"選択した写真の1枚が大きすぎて添付できません。"</string>
     <string name="l10n_db4ab04666991840" formatted="false">"自分のみ"</string>
     <string name="l10n_db21418b19544341" formatted="false">"アシスタントのメッセージのみ再生成できます。"</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"読み込み済みのチャットのみが絞り込まれます。"</string>
     <string name="l10n_df93990af46f926a" formatted="false">"ホストの必須スキルのみです。あとからボットの設定で追加できます。"</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"ユーザーのメッセージのみ編集できます。"</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"Hermexを新規の空のチャットで開きます。"</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"Hermexを開いて更新"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"次を開く"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"通知を開く"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"画面を開く"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"設定を開く"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"Hermexで使用状況を開く"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"ここに表示するにはHermexで使用状況を開いてください。"</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"タイトルでセッションを開く"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"IDまたはタイトルでセッションを開く"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"添付ファイル %@ を開く"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"請求ページを開く"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"まずDesktopで各ボットのボットチャットを開いてください。同じプロファイルのストレージを使う2つ目のバックエンドは起動しないでください。"</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"開いて返信を読む"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"開いて再接続"</string>
     <string name="l10n_db267715807770c1" formatted="false">"Hermexを開きます"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"通知の設定を開きます。"</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"設定を開きます。長押しでサーバを切り替えます。"</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"ボットのチャットを開きます。"</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"マイクをオンにして新しいチャットを開きます。"</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"サポート情報を入れた新しいチャットを開きます。送信前に確認できます。"</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"新しいチャットを開きます。"</string>
     <string name="l10n_12277122082c8aca" formatted="false">"ブラウザで開きます。完了するとHermesが検知します。"</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"サーバの詳細を開いて、切り替え、編集、削除します。"</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"App Store の Tailscale ページを開きます。"</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"**%1$@** のパーソナリティを **%2$@** に設定しました。"</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"パーソナリティを **%@** に設定しました。"</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"写真"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"写真へのアクセスがオフです"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"%@に撮影した写真"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"写真"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"「写真」には画像とビデオを保存できます。オーディオは「ファイル」にエクスポートしてください。"</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"「写真」でこの画像を保存できませんでした。"</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"プロジェクト"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"昇格"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"プロンプト"</string>
+    <string name="l10n_7130971472887369" formatted="false">"プロンプトキャッシュ"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"プロンプトキャッシュのタイマー"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"プロンプトキャッシュは期限切れ"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"プロンプトキャッシュ、残り%@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"プロンプトは必須です。"</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"誇らしげ"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"プロバイダ"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"リモート変更をプルしますか?"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"プルリクエスト #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"プル完了"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"プルリクエストを開きました"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"プルでは早送りのみが使用され、マージ コミットは作成されません。"</string>
     <string name="l10n_a16658562d69b965" formatted="false">"引っ張っている..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"ストリーミング中に振動"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"%@でリアクション"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"読み取り"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"%@ のチャットを読み込む"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"読み取りと書き込み"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"読み取りのみ"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"共有する前に内容を確認してください。サーバのアドレス、名前、認証情報は含まれていません。"</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"読み取り専用"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"ファイルを読み取り中"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"最近"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"最近の日次トークン"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"最近の出力"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"最近の写真"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"回収"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"カードを回収"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"このカードを回収しますか？"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"再取得"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"おすすめ"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"再接続"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"この接続をHermexから削除しますか？"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"この iPhone をリレーから削除"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"このサーバを削除しますか？"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"アドレスから「%@」を削除してください。Hermex にはダッシュボードのメインアドレス（例：https://example.com:9119）が必要です。パスの下で提供されるダッシュボードにはまだ対応していません。"</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"カタログから削除されました。"</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"カタログから削除されました: %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"このデバイス上のこのサーバと保存済み設定を削除します。アクティブなサーバには影響しません。"</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"webuiサーバを置き換えますか？"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"置き換える…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"返信"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"返信：%lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"返信"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"返信の通知"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"スレッドに返信"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"返信は表示されましたが保存されていません"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"ロック画面とダイナミックアイランドに返信テキストを表示。"</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"%@に返信中"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"レポート"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"問題を報告"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"「問題を報告」は、App、iOS、サーバのバージョンを入力済みの状態で GitHub を開きます。"</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"ゲートウェイを再起動しますか?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"Hermes を再起動しています…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"ゲートウェイを再起動中…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"復元"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"チェックポイント %lld を復元しますか？"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"%1$@ をチェックポイント %2$@ に復元しました。"</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"エージェントの変更をチェックポイント %@ に復元しました。"</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"復元しました: %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"結果"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"結果を取得できません。"</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"再開"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"このチャットの自動作業を再開しますか？"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"キューに入ったメッセージを再開"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"再開中…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"再試行"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"失敗分を再試行"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"再試行は WebUI セッションでのみ利用できます。"</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"ルーム名が%@に変更されました"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"ルート"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"/%@ は 1 行で実行してください。"</string>
+    <string name="l10n_fb064089babde652" formatted="false">"/rollback diff N でチェックポイントの変更内容を確認するか、/rollback N [file] で復元してください。"</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"ディスパッチャーを実行"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"Siri、Spotlight、ロック画面、またはiPhoneのアクションボタンから、新規チャットなどのHermexアクションを実行できます。アクションボタンを使うには、iOSの設定を開き、「アクションボタン」を選択して「ショートカット」を選び、Hermexアクションを選択します。"</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"実行履歴"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"実行履歴 · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"実行履歴 · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"今すぐ実行"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"並列タスクを実行"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"現在の作業が終わってから実行します。すでに終了している場合はすぐに実行します。"</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"今すぐ実行"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"復帰時に1回実行"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"テストを実行して"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"問題を確認するには、ホストでこれを実行してください。"</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"承認の確認なしで実行します"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"このホストで実行中のターンは停止し、Hermes が再起動します。復帰すると Hermex が再接続します。この操作は取り消せません。"</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"%@ で実行中の作業は停止します。このホストがすべてのプロファイルで 1 つのゲートウェイを使っている場合は、他のプロファイルの作業も停止します。"</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"すべてのプロファイルで実行中の作業が停止し、ゲートウェイが戻るまでボットは応答しません。戻ると Hermex が再接続します。"</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"実行中の作業は今すぐ停止し、Hermes が再起動します。"</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"対応プラットフォーム"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"ステップ %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"悲しい"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"選択済み"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"選択済みファイル"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"選択済み、%@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"選択済み、%lld番目"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"送信"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"メッセージを送信"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"テスト通知を送信"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"ゴールを設定"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"優先度を設定"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"これを使うには、iOSの設定でパスコードを設定してください。"</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"ホストで設定し、ペアリング済みのすべてのiPhoneに適用されます。"</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"永続的なゴールを設定または確認"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"推論の労力レベルを設定"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"リレーのアドレスを設定"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"設定"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"セットアップ"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"%@を共有"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"共有先"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"共有拡張機能"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"盾"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"ハードウェアキーボードではShift-Returnで改行します。"</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"ボットチャットの入力欄の上に表示する短い返信。タップすると下書きに入力されます。"</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"ショートカットを開けません"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"ショートカットとSiri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"残るもの"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"指示を追加"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"アクティブな応答を誘導"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"指示を送信しました"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"アクティブな応答を誘導"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"ワーカーに指示を追加"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"誘導ヒント"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"誘導ヒントを送信しました。"</string>
     <string name="l10n_2e677578620ca579" formatted="false">"応答が終了する前に誘導ヒントが使用されなかったため、次のターンのためにキューに入れられました。"</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"指示を追加…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"ステップ 1/3 · プラグインを再インストール中"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"ステップ 2/3 · ゲートウェイを再起動中"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"ステップ 3/3 · プラグインのバージョンを確認中"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"応答を停止して新しいメッセージを送信"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"このボットの現在の作業を停止しますか？"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"この応答を停止しますか？"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"この実行を停止"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"この実行を停止しますか？"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"この画面を停止しますか？"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"音声入力を停止"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"停止中"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"サブエージェントのセッション"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"確認事項を送信"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"Hermexの使用状況から取得したサブスクリプションの上限。"</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"成功：%@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"コミットメッセージを提案"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"候補"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"候補はサーバの信頼済みワークスペースルートに限定されます。"</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"タスクのプロファイル"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"タスクのスキル"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"タスク"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"タスクとカンバン"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"青緑"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"テナント"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"テナントはカードの作成時に設定され、ここでは編集できません。"</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"ターミナルはモバイルアプリでは利用できません。"</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"実行を終了"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"テスト通知に失敗しました"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"テキスト"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"テキストサイズ"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"テキストのみ"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"テキストのみ。ボットチャットの下書きに入力されます。先頭の /skill は送信時にスキルとして実行されます。"</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"この承認リクエストはすでに期限切れのため、エージェントは先に進みました。"</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"そのチャットは複数のプロファイルにあります。セッションから開いてください。"</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"Hermesサーバーは最新バージョンです。"</string>
     <string name="l10n_770c414826d26cec" formatted="false">"カンバンサーバーを利用できません。"</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"プロファイル「%1$@」は %2$@ に存在しなくなりました。"</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"タスクのスケジュールは維持されます。"</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"UTCの日付"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"回答は使用可能なアバターではありませんでした。"</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"ボットはその回答を受け付けられませんでした。Desktopでこのボットを確認してください。"</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"移動は完了前に閉じられました。再開すると、停止したところから続けます。確認できない変更は再送信されず、一覧に表示されます。"</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"新しいプラグインはインストールされましたが、Hermes は起動時にのみプラグインを読み込みます。"</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"新しいプラグインはインストールされましたが、Hermes は起動時にのみプラグインを読み込みます。ホストで `hermes dashboard` を再起動してから、もう一度確認してください。Hermex はこの iPhone から再起動できません。"</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"最新のターンをチャットから削除しました。"</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"元のチャットはこのサーバにもうありません。"</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"パスワードが拒否されました。サーバのパスワードを確認して、もう一度お試しください。"</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"保留中の承認は拒否されます。"</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"再起動後にプラグインが応答しませんでした。Hermes が復帰したか確認して、もう一度お試しください。"</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"プラグインが読み込まれませんでした"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"プラグインはインストール済みです。ホストで Hermes ゲートウェイを再起動してから、もう一度確認してください。"</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"アップデートは完了しましたが、Hermes はまだ %@ で動作しています。ホストでこれを実行してから、もう一度確認してください。"</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"更新の完了に予想より時間がかかっています。しばらくしてから、もう一度お試しください。"</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"送信前に作業が変わりました。操作をもう一度選んでください。"</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"ワーカーは現在のツールの後にこれを読みます。すでに終了しかけている場合は、読まれないことがあります。"</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"ワーカーが停止します。カードは再び開始される場合があります。"</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"作業ツリーはクリーンです。"</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"テーマ"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"テーマのアクセント"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"モバイルのスラッシュコマンドからはテーマの切り替えを利用できません。"</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"コミットする変更はありません。"</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"読み上げるアシスタントのテキストがありません。"</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"チェックポイント %@ はありません。/rollback を実行して一覧を確認してください。"</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"新規チャットに追加するテキストがありません。"</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"このサーバでオフになっているか、このプロファイルの Nous アカウントに含まれていません。"</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"その人はすぐに操作できなくなり、ボットが作業を続けます。"</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"このカードは、エディタを開いた後、サーバー上で変更されました。下書きは保存されました。"</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"この Hermes は古すぎます"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"この Hermes Webapp はプロファイル %1$@ を提供していないため、そのチャットはここでは開けません。%2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"この Hermes Webapp はプロファイル %@ を提供していないため、そのチャットはここでは開けません。ホストで hermes gateway status を実行すると理由がわかります。または、すべてのプロファイルを提供する hermes dashboard に接続してください。"</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"この Hermes Webapp にはサインインがなく、Hermex はサインインのある Webapp にしか接続しません。サインインをオンにするか、代わりに hermes dashboard(デフォルトはポート 9119)に接続してください。"</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"このHermes接続では、ここでのボットチャットに対応していません。"</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"この Hermes 接続はこれらのワーカーを管理していません。確認するには再接続してください。"</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"この Hermes ホストは Hermex からプラグインを管理できません。ホストで Hermes をアップデートしてから、もう一度お試しください。"</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"この Hermes ホストは委任された作業の確認に対応していません。"</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"この Hermes ホストは、プッシュ設定に必要なパスワードでのサインインに対応していません。"</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"この Hermes ホストはプロファイル %1$@ を提供していないため、そのチャットはここでは開けません。%2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"この Hermes ホストはプロファイル %@ を提供していないため、そのチャットはここでは開けません。ホストで hermes gateway status を実行すると理由がわかります。"</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"この Hermes ホストはブラウザでのサインインのみに対応しており、Hermex はまだそれをサポートしていません。今すぐ接続するには、ホストでダッシュボードのユーザー名とパスワードを追加してください。"</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"この Hermes ホストは手順を拒否しました（HTTP %lld）。ホストのログを確認して、もう一度お試しください。"</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"この Hermes ホストは保存されたサインインを拒否しました。上で再接続してから、もう一度お試しください。"</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"このプレビューは古くなっています。参考にする前にディスパッチのプレビューを再実行してください。"</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"このプロファイルはサーバー上にもうありません。"</string>
     <string name="l10n_723937599da2b40e" formatted="false">"このプロファイルは Nous Portal にサインインしていません。サーバでサインインしてから、更新してください。"</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"この Webapp は、提供しているプロファイルでのみチャットを開きます。タップしてすべてのプロファイルを提供します。"</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"この Webapp はすべてのプロファイルを提供しています。"</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"今週"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"この操作は最新ではなくなりました。会話を更新してください。"</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"この操作はボットの現在の作業では利用できません。下書きは残っています。"</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"このチャットはサーバー上で変更されました。開き直してもう一度お試しください。"</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"このチャットは確認なしでコマンドを実行します"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"このチャットのワークスペースはGitリポジトリではありません。"</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"このチャットのフォルダにはまだチェックポイントがありません。"</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"このコマンドはモバイルアプリでは利用できません。"</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"このコンピュータのドライバが画面をキャプチャできませんでした。"</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"このコンピュータの実際のデスクトップ"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"このホストは画面を表示できません"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"このホストには %@ という名前のモデルがありません。"</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"このホストには一致するフォルダがありません。"</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"このホストは、提供しているプロファイルでのみチャットを開きます。タップしてすべてのプロファイルを提供します。"</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"このホストはすべてのプロファイルを提供しています。"</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"このホストのカタログは利用できません。リポジトリからのインストールは引き続き可能です。"</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"このiPhone"</string>
     <string name="l10n_168196820730023d" formatted="false">"この iPhone は現在、移動の進行状況を読み込めません。これは起動後に初めてロックが解除される前に起こることがあります。読み込めるようになるまで、これ以上は送信されません。"</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"インストール済みのプラグインを上書きします。置き換えると、Hermes のセキュリティスキャンが「注意」と判定したものも、表示されないまま通過します。危険な結果は引き続きブロックされます。"</string>
     <string name="l10n_c901b2411e781517" formatted="false">"このプラグインには Hermes %@ 以降が必要なため、このホストにはまだインストールできません。"</string>
     <string name="l10n_bc15958918104240" formatted="false">"最新のHermesサーバのバージョンを取得して再起動します。実行中のチャットは一時的に中断される場合があります。サーバが復帰するとアプリが再接続します。"</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"%@ をリモートにプッシュし、コミットからタイトルを付けたプルリクエストを GitHub で開きます。"</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"この参照は、このボット接続上のファイルを指していません。"</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"ローカルのコミットされていない変更を削除し、未追跡のファイルも削除します。この操作は取り消せません。"</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"ローカルのコミットされていない変更を削除します。この操作は取り消せません。"</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"この委任されたワーカーを今すぐ停止します。Hermex では再開できません。親ワーカーと同階層のワーカーは実行を続けます。"</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"数秒かかります。離れて後で戻ってきても大丈夫です。"</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"このタスクはまだ出力を生成していません。"</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"このタスクは利用できなくなりました。"</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"このテキストは送信中のため、現在は編集できません。"</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"この更新により、プラグインに新しい機能が追加されます。承諾するまで何も変わりません。"</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"このバージョンでは週次サマリーに%@が追加されます。「結構です」を選ぶと、すでに許可したサマリーの送信が続きます。"</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"このビデオは保存できなくなりました。もう一度読み込んでください。"</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"今週"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"今週のここまでの内容で、送信するのと同じコードで作成されています。週が終わったあと（月曜日、UTC）、最初にHermexを開いたときに開発者へ送信されます。"</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"今週これまでの内容を新しい形式で表示しています。許可するまで、Hermexはすでに許可した概要を送信し続けます。"</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"このワーカーは現在アクティブではありません。"</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"このワーカーは指示を受け付けなくなりました。"</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"このワークスペースにはコミットされていない変更が含まれています。それらを一時的に保存し、ブランチを切り替えてから、保存された変更を宛先ブランチに復元します。"</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"思考済み"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"思考済み、%@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"スレッド"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"しきい値"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"タイムアウト"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"回答の待機がタイムアウトしました。"</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"未読"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"ステージ解除"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"未対応: %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"%@まで"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"名称未設定"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"名称未設定のカード"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"名称未設定のプロジェクト"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"このサーバーのセッションを変更するには Hermex をアップデートしてください。"</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"アップデートがあります"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"更新あり · %lld 件遅れ"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"アップデートをキャンセルしました"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"アップデートの確認はオフです"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"このサーバーではアップデートの確認がオフになっています。"</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"更新に失敗しました"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"hermex-pushをアップデート"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"どのタスクとカンバンの実行を通知するかを選ぶには、ホストのhermex-pushをアップデートしてください。"</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"hermex-screen を %@ にアップデートしますか？"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"プラグインを更新"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"プラグインを更新…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"サーバを更新しますか？"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"サインイン情報を更新"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"hermex-push プラグインを更新しますか？"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"アップデート待機中"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"更新: %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"%@前に更新"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"%@ にアップデートしました"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"アップデート"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"セッションのヘッダーロゴの色を更新します。"</string>
+    <string name="l10n_95382080930e291e" formatted="false">"作業が終わるか、約%@後にアップデートします。"</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"アップデート…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"更新して再起動中…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"ボードを更新中…"</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"使い方：/queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"使い方：/reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"使い方：/reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"使い方: /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"使い方：/steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"使い方：/workspace &lt;path&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"%@ のヘッダを使用"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"すべて表示"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"図を表示"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"画像を表示"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"ページを表示"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"結果を表示"</string>
     <string name="l10n_f357562267187a09" formatted="false">"確認済み"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"バイオレット"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"承認待ち"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"接続を待機中"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"ネットワークを待機中"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"実行中の作業を待機中"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"サインイン待ち"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"あなたの応答を待っています"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"回答待ち"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"Hermes Desktopを待機中"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"待機中 · 残り%@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"完了したら通知しますか？"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"警告：%@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"警戒"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"このホストの画面を表示して操作できます。このサーバのログイン情報を持つ人なら誰でも同じことができます。"</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"じょうろ"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"Web"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"ウェブサイトへのアクセス"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"週"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"平日"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"週末"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"送信内容"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"どの Hermes ホストにしますか？"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"ホワイト"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"ウィジェットとコントロール"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"接続先：%@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"期間"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"魔女の帽子"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"最新の状態です"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"Hermes ホストが GitHub から hermex-push を再ダウンロードし、ゲートウェイを再起動します。そこで実行中の作業は中断されます。この iPhone のペアリングは維持されます。完了するには、ホストで Hermes をご自身で再起動する必要がある可能性があります。"</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"Hermes ホストが GitHub から hermex-push を再ダウンロードし、ゲートウェイを再起動します。そこで実行中の作業は中断されます。完了するには、ホストで Hermes をご自身で再起動する必要がある可能性があります。"</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"Hermes ホストの hermex-push は古いバージョンです。最新は %@ です。"</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"Hermes ホストには hermex-push %1$@ が読み込まれています。最新は %2$@ です。"</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"Hermes ホストの hermex-push は古いバージョンです。このバージョンの Hermex には %@ 以降が必要です。"</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"Hermes ホストには hermex-push %1$@ が読み込まれています。このバージョンの Hermex には %2$@ 以降が必要です。"</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"Hermes のサインインの有効期限が切れました。もう一度サインインしてください。"</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"ボットを、ひとつに。"</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"カスタムモデルのエンドポイントが応答しませんでした"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"画像"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"%@後"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"レガシー webui サーバ"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"1分未満"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"レベル"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"リンクを開いた"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"プレビュー"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"1秒あたりのトークン数"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"ツール"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"未キャッシュ"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"webuiゲートウェイ"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"webuiのバージョン"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"各HermesサーバーがWebappかダッシュボードか"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"「%@」をHermesサーバから削除します。"</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"%@ がこれらのチャットに応答しなかったか、2 つのプロファイルに同じチャットがあります。今回の移動ではコピーされません。後で「不足しているチャットを再コピー」で確認されます。"</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"画面ロックを要求"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????????????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"応答"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"復元"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"ランチャーのショートカットから、新規チャットなどのHermexアクションを実行できます。ホーム画面でHermexのアイコンを長押しすると表示されます。"</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"メモリを保存中..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?????????????????"</string>

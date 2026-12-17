@@ -28,6 +28,7 @@
     <string name="l10n_bb699769bd2df73d" formatted="false">"%@ לא ענה. ודא שה‑iPhone הזה יכול להגיע אליו ברשת הזו, או השתמש בכתובת המנהרה שלך."</string>
     <string name="l10n_4d6513fce8753dd9" formatted="false">"‏%@ לא השיב לגביהם, או שהם נמצאים בשניים מהפרופילים שלו. ההעברה הזו לא תעתיק אותם; „העתקת הצ׳אטים החסרים שוב” תבדוק אותם מאוחר יותר."</string>
     <string name="l10n_77da6d441cb0e4da" formatted="false">"‏%@ לא השיב. יש לוודא שהוא פועל ושבוצעה התחברות."</string>
+    <string name="l10n_3b03e968a249a35d" formatted="false">"%@ יחזור למצבו בנקודת השמירה הזו. התוכן הנוכחי שלו יידרס."</string>
     <string name="l10n_b287a37957af84ec" formatted="false">"ל‑%@ אין כניסה שמורה ל‑Hermes. יש לבחור את המארח שיקבל את הצ׳אטים שלו."</string>
     <string name="l10n_d5e871cae9c94743" formatted="false">"צבע הלוגו בכותרת %@"</string>
     <string name="l10n_ceccebb4580279f7" formatted="false">"%1$@ נכנס / %2$@ יוצא"</string>
@@ -54,16 +55,18 @@
     <string name="l10n_bc01d1f67356f242" formatted="false">"‏%1$@ עודכן ב-%2$@ ופעיל עכשיו."</string>
     <string name="l10n_a9a96723dd34d8ad" formatted="false">"‏%1$@ עודכן ב-%2$@. הוא ייכנס לתוקף מלא אחרי הפעלה מחדש."</string>
     <string name="l10n_aa23e9fc35f26275" formatted="false">"‏%1$@ עודכן ב-%2$@. כלים חדשים יתחילו לפעול במפגשים חדשים."</string>
+    <string name="l10n_de9ca2553b8488f6" formatted="false">"%@ אינו לוח בקרה של Hermes. יש לבדוק את הנתיב."</string>
     <string name="l10n_d330fecf0d210ced" formatted="false">"%@ אינו לוח בקרה של Hermes. השתמש בכתובת לוח הבקרה, לא ב‑Hermes Web UI."</string>
     <string name="l10n_82796b82bf73d674" formatted="false">"%@ אינה כותרת חוקית: שמות לא יכולים להכיל רווחים או נקודתיים, וערכים חייבים להיכנס בשורה אחת. תקן או הסר אותה כדי להתחבר."</string>
     <string name="l10n_549a1ca0f7f104d7" formatted="false">"נותרו %@"</string>
     <string name="l10n_3fe426d889abd3b1" formatted="false">"‏%1$@ צריך את אלה ב-%2$@ כדי לפעול."</string>
+    <string name="l10n_289f073102c04aa7" formatted="false">"‏%@ צריך אותך"</string>
     <string name="l10n_ad8cc155d0a22fef" formatted="false">"%1$@ מתוך %2$@"</string>
     <string name="l10n_25b2fd6a6e58ac4e" formatted="false">"%1$@ מתוך %2$@ תווים"</string>
     <string name="l10n_4506f22477b44283" formatted="false">"%1$@ מתוך %2$@ תווים, חריגה של %3$@ מהמגבלה"</string>
     <string name="l10n_3beebfb787724841" formatted="false">"%@ מהקלט שנצפה"</string>
     <string name="l10n_29e4c5bcd4f4b23f" formatted="false">"%1$@ ב־%2$@"</string>
-    <string name="l10n_e1c3755a60c13773" formatted="false">"%@ נפתח עכשיו ב-Webapp הזה."</string>
+    <string name="l10n_517de537d6582249" formatted="false">"%@ נפתח עכשיו במארח הזה."</string>
     <string name="l10n_e641040d7f057372" formatted="false">"%@ ליום פעיל"</string>
     <string name="l10n_711b3cef027c6bc8" formatted="false">"%@ אחוז"</string>
     <string name="l10n_0cb357f8eb0e4b99" formatted="false">"%@ דחה את החיבור. בדוק את היציאה ושלוח הבקרה של Hermes פועל."</string>
@@ -465,6 +468,14 @@
     <string name="l10n_742513c394183897" formatted="false">"%lld להעתקה"</string>
     <string name="l10n_ddf18ed0db74b684" formatted="false">"%lld גדולים מכדי להעתיק"</string>
     <string name="l10n_6f3bc8271da93a3d" formatted="false">"%lld כלים"</string>
+    <plurals name="l10n_6f3bc8271da93a3d" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d כלים"</item>
+        <item quantity="one">"כלי %d"</item>
+        <item quantity="two">"%d כלים"</item>
+        <item quantity="few">"%d כלים"</item>
+        <item quantity="many">"%d כלים"</item>
+        <item quantity="other">"%d כלים"</item>
+    </plurals>
     <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld תהליכי עבודה"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld תהליכי עבודה הושלמו"</string>
@@ -524,6 +535,7 @@
     <string name="l10n_7d4278a875900ffd" formatted="false">"30 ימים"</string>
     <string name="l10n_0a8dd6adce7a0dcd" formatted="false">"7 ימים"</string>
     <string name="l10n_170621ac08426c08" formatted="false">"90 ימים"</string>
+    <string name="l10n_fe59a37b60b174fb" formatted="false">"&lt;1 דק׳"</string>
     <string name="l10n_346122f19ce77b4f" formatted="false">"עדכון של Hermes בשרת שלך לא הסתיים. יש לבדוק אותו, להפעיל מחדש את Hermes WebUI ואז לנסות שוב."</string>
     <string name="l10n_4aa591de821195a1" formatted="false">"לבוט יש צ׳אט אחד בלבד, ולכן /%@ לא יכול לפתוח צ׳אט אחר."</string>
     <string name="l10n_8104d3b364b29026" formatted="false">"לבוט יש צ׳אט אחד בלבד, ולכן /%@ לא יכול להתחיל צ׳אט נוסף."</string>
@@ -540,6 +552,7 @@
     <string name="l10n_4438a5b8f3937b4a" formatted="false">"תקתוק קל בזמן הזרמת כל תשובה."</string>
     <string name="l10n_66e922af1be76636" formatted="false">"העברה מ‑%@ כבר מתבצעת. יש להמשיך או לסיים אותה קודם."</string>
     <string name="l10n_5344c4c44857c2f4" formatted="false">"יש גרסה חדשה יותר של Hermes."</string>
+    <string name="l10n_f2c0e1828fb0250a" formatted="false">"יש גרסה חדשה יותר של hermex-push. מארח Hermes מריץ את %@."</string>
     <string name="l10n_2bf542aa1299b52e" formatted="false">"חתול כתום קטנטן שמחזיק מפתח ברגים"</string>
     <string name="l10n_d3b4f3637313fe7a" formatted="false">"שרת webui שמור בכתובת הזו."</string>
     <string name="l10n_0f01fbb3e82d2381" formatted="false">"סיכום שבועי של הגרסאות והתכונות שבהן נעשה שימוש נשלח למפתח. אף פעם לא טקסט של הודעות, כתובות שרתים או שמות קבצים. הגדרה אחת ל-iPhone הזה ולכל השרתים."</string>
@@ -586,6 +599,7 @@
         <item quantity="other">"הוספת %d תמונות"</item>
     </plurals>
     <string name="l10n_b70c6654a04f8562" formatted="false">"הוספת תמונה אחת"</string>
+    <string name="l10n_14b4007ff8fadc05" formatted="false">"הוספת מפתח API"</string>
     <string name="l10n_42b949077d2f4201" formatted="false">"הוסף כותרת"</string>
     <string name="l10n_373651af57c0a503" formatted="false">"הוספת מפתח"</string>
     <string name="l10n_d8ceee085e884024" formatted="false">"הוספת תנאי מוקדם"</string>
@@ -638,8 +652,8 @@
     <string name="l10n_3ad0e3698278f45b" formatted="false">"אישור"</string>
     <string name="l10n_9ff1f43b6bf2dc97" formatted="false">"אפשר גישה ל\"תמונות\" כדי לשמור תמונות מ-Hermex."</string>
     <string name="l10n_eb046f2bbede8d32" formatted="false">"יש לאפשר גישה ל״תמונות״ כדי לשמור מדיה מ‑Hermex."</string>
-    <string name="l10n_4b7fae225264cc1c" formatted="false">"יש לאפשר גישה בהגדרות כדי לעיין כאן בתמונות אחרונות."</string>
     <string name="l10n_34df7dd81fa98000" formatted="false">"יש לאפשר גישה למצלמה בהגדרות כדי לצלם תמונה לצ׳אט הזה."</string>
+    <string name="l10n_7cb156936ddd7932" formatted="false">"האישור תקף עד שארגז החול ייכבה."</string>
     <string name="l10n_930c0922f74da0b3" formatted="false">"יש לאפשר התראות עבור Hermex בהגדרות iOS, ואז להפעיל זאת שוב."</string>
     <string name="l10n_c551e6cf17a561ce" formatted="false">"אישור פעם אחת"</string>
     <string name="l10n_2d4cec9a05225885" formatted="false">"אפשר גישה למסך"</string>
@@ -669,6 +683,9 @@
     <string name="l10n_086c5da1259f39be" formatted="false">"מועבר גם"</string>
     <string name="l10n_7dd0596af0558727" formatted="false">"מקבל גם שם מהקטלוג, את hermes plugins install name או קישור hermes://plugin/install."</string>
     <string name="l10n_41325daae4078bb2" formatted="false">"אישור תמיד"</string>
+    <string name="l10n_38e569cf4710382e" formatted="false">"לאשר תמיד את התיקייה הזו?"</string>
+    <string name="l10n_ad7a070ddc061593" formatted="false">"לאשר תמיד את האתר הזה?"</string>
+    <string name="l10n_e1b48ea768484556" formatted="false">"אישור תמיד…"</string>
     <string name="l10n_bee6e08682695b15" formatted="false">"השתמש תמיד בסמל הכהה"</string>
     <string name="l10n_af674a970f4ac5b6" formatted="false">"השתמש תמיד בסמל הדיסקו"</string>
     <string name="l10n_b24a94d6a7813506" formatted="false">"השתמש תמיד בסמל הגרדיאנט הכהה"</string>
@@ -842,9 +859,12 @@
     <string name="l10n_b09fa3d06795b46c" formatted="false">"הגישה למצלמה כבויה"</string>
     <string name="l10n_674469c95e5f6742" formatted="false">"בוחר צירוף מהמצלמה"</string>
     <string name="l10n_77dfd2135f4db726" formatted="false">"ביטול"</string>
+    <string name="l10n_5781bdca233f0397" formatted="false">"ביטול העדכון"</string>
     <string name="l10n_fda8429a704c7d7b" formatted="false">"ביטול ההקלטה"</string>
+    <string name="l10n_bd62d2dda00d78a5" formatted="false">"ביטול תגובה"</string>
     <string name="l10n_981089e11e4962e9" formatted="false">"ביטול ההודעה הממתינה"</string>
     <string name="l10n_a1bf92eff40dd4ad" formatted="false">"בוטל"</string>
+    <string name="l10n_cee18487b5d3dea5" formatted="false">"מבטל…"</string>
     <string name="l10n_f95e8a89fe87d3d1" formatted="false">"אי אפשר לדחוף מ‑HEAD מנותק"</string>
     <string name="l10n_68994ea613a15e32" formatted="false">"לא ניתן להגיע לשרת"</string>
     <string name="l10n_208316e08a3c7506" formatted="false">"לא ניתן להגיע אל %@. לא נשלח דבר נוסף."</string>
@@ -897,6 +917,8 @@
     <string name="l10n_ebb571babefc16e0" formatted="false">"בודק זרם"</string>
     <string name="l10n_05f4aafffcbf606a" formatted="false">"בדיקה אילו מהם נמצאים ב‑%@"</string>
     <string name="l10n_820d6004b0378e43" formatted="false">"בבדיקה…"</string>
+    <string name="l10n_545d4dad39e99158" formatted="false">"נקודות שמירה כבויות במארח Hermes הזה."</string>
+    <string name="l10n_6f0becf9b1a5f977" formatted="false">"נקודות שמירה, מהחדשה לישנה:"</string>
     <string name="l10n_6d3627f04cb4b2c9" formatted="false">"בחירת לוח"</string>
     <string name="l10n_1ce11e83865dd134" formatted="false">"בחירת בוט"</string>
     <string name="l10n_adaf4eb9ab13e461" formatted="false">"בחירת כרטיס"</string>
@@ -959,6 +981,7 @@
     <string name="l10n_b17721bd426dc397" formatted="false">"Cloudflare Access: הדבק את ה-Client ID ואת ה-Client Secret של אסימון השירות שלך כערכים. השאר את שניהם ריקים אם Access כבוי."</string>
     <string name="l10n_e05a0e69d5e53702" formatted="false">"Cloudflare לא מצליח להגיע למנהרה שלך. ודא ש‑cloudflared ולוח הבקרה פועלים במארח."</string>
     <string name="l10n_adac69379a626c24" formatted="false">"קוד"</string>
+    <string name="l10n_591f787e5e7befac" formatted="false">"קר"</string>
     <string name="l10n_b1c9e2299e9d7ee4" formatted="false">"כווץ את בורר הפרופיל הפעיל"</string>
     <string name="l10n_04b78b035cac46ed" formatted="false">"כווץ את בקשת האישור"</string>
     <string name="l10n_9f3e1503ebbddc08" formatted="false">"כווץ את ההבהרה"</string>
@@ -994,6 +1017,7 @@
     <string name="l10n_8ddebaf6459603da" formatted="false">"ההתחייבות בוצעה, אך הדחיפה נכשלה."</string>
     <string name="l10n_648af05ef0f99246" formatted="false">"מבצע התחייבות..."</string>
     <string name="l10n_bfd58ee3a270f3a9" formatted="false">"קהילה"</string>
+    <string name="l10n_cd28470f58ace475" formatted="false">"דוחס את ההקשר · %@"</string>
     <string name="l10n_a67f2c9737982c3f" formatted="false">"בהשוואה לבסיס הענף"</string>
     <string name="l10n_cc325faf9fb6c371" formatted="false">"משווה את הקומיט שלפני התור הזה לקבצים כעת. כולל עריכות שכבר היו ללא קומיט."</string>
     <string name="l10n_1f5a1abf2f08ec18" formatted="false">"השלם"</string>
@@ -1179,6 +1203,7 @@
     <string name="l10n_a86a46652e5e0427" formatted="false">"לא ניתן היה להעלות את הקבצים המצורפים. ההודעה והקבצים המצורפים שלך עדיין כאן."</string>
     <string name="l10n_6906ec63a0f38f89" formatted="false">"לא ניתן להוסיף את הקבצים המשותפים"</string>
     <string name="l10n_b51f3df85ef442e0" formatted="false">"לא ניתן להוסיף מדיה"</string>
+    <string name="l10n_22937cc66a678896" formatted="false">"לא ניתן לבטל: העדכון כבר התחיל לשנות קבצים."</string>
     <string name="l10n_c6ebcb5f60a95482" formatted="false">"לא ניתן לבדוק את גרסת התוסף"</string>
     <string name="l10n_4a5c0e88987d71e9" formatted="false">"לא ניתן היה לבטל את התשובה שאבדה. נסו שוב."</string>
     <string name="l10n_5a6d7ac23e4d01dd" formatted="false">"לא ניתן היה להגיע לממסר. יש לבדוק את חיבור האינטרנט של ה‑iPhone הזה ולנסות שוב."</string>
@@ -1194,6 +1219,8 @@
     <string name="l10n_7f971bce469e4980" formatted="false">"קריסה"</string>
     <string name="l10n_9985074eae8f7d8d" formatted="false">"קרס"</string>
     <string name="l10n_6e157c5da4410b7e" formatted="false">"צור"</string>
+    <string name="l10n_64c125b099ae820b" formatted="false">"יצירת בקשת משיכה"</string>
+    <string name="l10n_5c36f96869b317e8" formatted="false">"ליצור בקשת משיכה?"</string>
     <string name="l10n_5a366386b114c3b4" formatted="false">"ליצור כרטיס מוכן, לא מוקצה?"</string>
     <string name="l10n_67c127a271b041fb" formatted="false">"צור את הענף מה-HEAD הנוכחי ועבור אליו."</string>
     <string name="l10n_c8d7e019182b9eb3" formatted="false">"צור את התיקייה אם היא לא קיימת"</string>
@@ -1201,6 +1228,7 @@
     <string name="l10n_f90dfa3ec44ddf80" formatted="false">"נוצר, עם הערה"</string>
     <string name="l10n_5df8f127a4af1417" formatted="false">"יוצר פרויקט ריק חדש."</string>
     <string name="l10n_117a3202c7ad6e39" formatted="false">"יצירת לוח אינה הופכת אותו לפעיל."</string>
+    <string name="l10n_5676f0cfa7d0233b" formatted="false">"יוצר בקשת משיכה..."</string>
     <string name="l10n_94d7d8ee473f817f" formatted="false">"יוצר…"</string>
     <string name="l10n_bfac50d6424b5166" formatted="false">"יתרה"</string>
     <string name="l10n_de17342aa8c0be17" formatted="false">"מפגשי Cron"</string>
@@ -1312,6 +1340,7 @@
     <string name="l10n_bf93e5ce8bc1228c" formatted="false">"למטה"</string>
     <string name="l10n_cb7f1625bbad1efa" formatted="false">"הורדת %@"</string>
     <string name="l10n_d1dfe358fcec66b5" formatted="false">"ההורדה נכשלה"</string>
+    <string name="l10n_23d33e22acfcb9ec" formatted="false">"טיוטה"</string>
     <string name="l10n_22a31d86e0187b65" formatted="false">"טיוטות"</string>
     <string name="l10n_a5f81cf11641f4f4" formatted="false">"מסיים"</string>
     <string name="l10n_0a088b3115056ef6" formatted="false">"טיפה"</string>
@@ -1319,7 +1348,6 @@
     <string name="l10n_972d57379db3e5be" formatted="false">"שכפל"</string>
     <string name="l10n_2b647dcee2dbf997" formatted="false">"שכפול בוט"</string>
     <string name="l10n_13f7aee77892fd5f" formatted="false">"מוקדם יותר"</string>
-    <string name="l10n_b7ae3d30a32c5ace" formatted="false">"הודעות קודמות לא נטענו"</string>
     <string name="l10n_5301648dcf6b53ce" formatted="false">"ערוך"</string>
     <string name="l10n_36119979d7cf1f46" formatted="false">"ערוך את %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"ערוך כרטיס"</string>
@@ -1423,6 +1451,7 @@
     <string name="l10n_68d853c03c147bd7" formatted="false">"נתיב הקובץ חסר."</string>
     <string name="l10n_6ce6c512ea433a7f" formatted="false">"קבצים"</string>
     <string name="l10n_46bf04f7ad482de5" formatted="false">"כפתור קבצים"</string>
+    <string name="l10n_714991347bd2de4f" formatted="false">"קבצים שהסוכן שינה מאז נקודת השמירה הזו יחזרו למצבם הקודם. עריכות שביצעת בעצמך נשמרות. אם הסבב האחרון ביצע את השינויים האלה, הוא יוסר מהצ'אט."</string>
     <string name="l10n_c58ed617180bc945" formatted="false">"יוחלו אחרי ההעברה"</string>
     <string name="l10n_f1d8ed2b85c92bc3" formatted="false">"מולא מחיבור ה-Hermes של %@."</string>
     <string name="l10n_af3bfc7919369a63" formatted="false">"ממלא את שם המשתמש, הסיסמה והכותרות."</string>
@@ -1438,6 +1467,7 @@
     <string name="l10n_c3cad1866e68ca57" formatted="false">"לסיים בלי השאר?"</string>
     <string name="l10n_355bcc577d7183bf" formatted="false">"הסתיים"</string>
     <string name="l10n_94c1ae55017f3a17" formatted="false">"הסתיים מוקדם"</string>
+    <string name="l10n_cb5781b93900040a" formatted="false">"הסתיים לפני שנעצר"</string>
     <string name="l10n_8918d5f405b13bff" formatted="false">"משלים את העצירה…"</string>
     <string name="l10n_2d7b361030bd7b1d" formatted="false">"הדוח הראשון בחודש"</string>
     <string name="l10n_26c0f9626af3a2d6" formatted="false">"תיקון בטלפון הזה"</string>
@@ -1446,11 +1476,15 @@
     <string name="l10n_c88b56fdfaed3352" formatted="false">"מיקוד: %@"</string>
     <string name="l10n_24c4f79083c25f12" formatted="false">"קיפול סבבים שהסתיימו"</string>
     <string name="l10n_30baa24967e08965" formatted="false">"תיקייה"</string>
+    <string name="l10n_3f57e83e582daf79" formatted="false">"גישה לתיקייה"</string>
     <string name="l10n_bffe48c18caf8f15" formatted="false">"תיקייה עבור „%@”"</string>
     <string name="l10n_9c265527d684137b" formatted="false">"הודעת ההמשך נוספה לתור. עצירה עשויה לבטל עבודה שבתור."</string>
     <string name="l10n_b97c4d4cddf23ec4" formatted="false">"גופן"</string>
     <string name="l10n_dce257a659bc43b1" formatted="false">"לשרתים ללא Push."</string>
     <string name="l10n_ff9521bd4edf566a" formatted="false">"עבור iPhone זה והשרת שנבחר. „השתקת הצ׳אט הפתוח” מסתירה באנרים של הצ׳אט שעל המסך, מלבד אישורים, שאלות ושגיאות. התצוגות המקדימות כוללות את תוכן ההודעה; הגדרות ההתראות של ה-iPhone עדיין חלות."</string>
+    <string name="l10n_d2e2ff8f3aa2329d" formatted="false">"אילוץ עדכון"</string>
+    <string name="l10n_70be2eeacfd757ff" formatted="false">"אילוץ עדכון…"</string>
+    <string name="l10n_dca8872d347da186" formatted="false">"לאלץ את העדכון עכשיו?"</string>
     <string name="l10n_bb61f9cb740c2d7a" formatted="false">"הסתעף מכאן"</string>
     <string name="l10n_18c5d0c308a1a5ba" formatted="false">"הסתעף מהשיחה"</string>
     <string name="l10n_35ee5f0359f3b29a" formatted="false">"הסתעף מ־%@"</string>
@@ -1476,6 +1510,7 @@
     <string name="l10n_180364a3be8dd82f" formatted="false">"פעולות Git אינן זמינות עבור סביבת העבודה הזו."</string>
     <string name="l10n_58e6e3dbbd2dcdb6" formatted="false">"‏Git לא הצליח להשלים את השינוי הזה במארח Hermes שלך."</string>
     <string name="l10n_6374f64f5e398e2a" formatted="false">"‏Git לא הצליח להשלים את השינוי הזה, ולא היה אפשר לשחזר את הקבצים שסומנו."</string>
+    <string name="l10n_565914fee88012c2" formatted="false">"GitHub לא פתח את בקשת המשיכה. בדוק את הענף במארח."</string>
     <string name="l10n_2107b80ebc0e3be2" formatted="false">"מעבר לצ׳אט %lld"</string>
     <string name="l10n_9fe00acebc106e4d" formatted="false">"מטרה"</string>
     <string name="l10n_61d3d0553f4f908d" formatted="false">"פקדי מטרה"</string>
@@ -1519,9 +1554,13 @@
     <string name="l10n_98a7c3d394c8f3f1" formatted="false">"Hermes קיבל את ההתחברות, אבל החיבור החי נדחה. אם יש proxy או מנהרה לפני Hermes, הפעל תמיכה ב‑WebSocket ואפשר לכותרת Sec-WebSocket-Protocol לעבור."</string>
     <string name="l10n_71d71a9f3d1cd568" formatted="false">"כתובת Hermes"</string>
     <string name="l10n_b49fb47d646aa2e9" formatted="false">"Hermes לא מוצא את התיקייה %@, ולכן המפגש לא הועבר."</string>
+    <string name="l10n_499c1f64e46719a0" formatted="false">"‏Hermes לא מוצא את התיקייה של ההפעלה הזו במארח, ולכן ההפעלה לא התחילה. יש לבדוק את התיקייה במארח ואז לנסות שוב."</string>
     <string name="l10n_2fd4a1d9f808dff0" formatted="false">"חיבור Hermes"</string>
     <string name="l10n_25406be5197c3ebe" formatted="false">"‏Hermes לא הצליח לטעון את hermex-screen, והפעלה מחדש לא תפתור את זה. היומן של לוח הבקרה במארח מסביר למה."</string>
+    <string name="l10n_f3714ebebc8d0599" formatted="false">"Hermes לא הצליח לאלץ את העדכון הזה."</string>
+    <string name="l10n_41dfe3808cfbaa90" formatted="false">"Hermes לא הצליח להגיע לשער שלו במארח, ולכן אי אפשר לפתוח צ׳אטים. במארח, hermes gateway status מסביר למה."</string>
     <string name="l10n_17caee5a9351c8c0" formatted="false">"Hermes לא הצליח לקרוא את היסטוריית הסשנים של הפרופיל הזה. יש להריץ את hermes doctor במארח ולנסות שוב."</string>
+    <string name="l10n_7772482c325d5d03" formatted="false">"Hermes לא הצליח לשחזר את נקודת השמירה הזו."</string>
     <string name="l10n_152a9c5d9084de26" formatted="false">"Hermes לא קיבל את /%@."</string>
     <string name="l10n_1afebe0d2e8bf39c" formatted="false">"Hermes לא קיבל את ההודעה. הטיוטה עדיין כאן."</string>
     <string name="l10n_46e9e3af57047862" formatted="false">"Hermes לא קיבל את שאלת הצד הזו."</string>
@@ -1536,12 +1575,14 @@
     <string name="l10n_7865506433e04b53" formatted="false">"‏Hermes לא חזר לפעול"</string>
     <string name="l10n_d45e4c825db890d3" formatted="false">"‏Hermes לא ציין מה השתבש. הפרטים נמצאים ביומן העדכון במארח."</string>
     <string name="l10n_34af20096602f89d" formatted="false">"Hermes לא מקבל את %1$@ ככתובת שלו. במארח, הגדר את dashboard.public_url ל‑%2$@ ואז הפעל מחדש את לוח הבקרה."</string>
+    <string name="l10n_98c9da4c131a9013" formatted="false">"שער Hermes"</string>
     <string name="l10n_4f8ba5c2fc4177ee" formatted="false">"Hermes עובד כבר %@"</string>
     <string name="l10n_93a322da62dfe3af" formatted="false">"‏Hermes לא ענה מאז שהופעל מחדש. אם הוא נעצר, יש להפעיל את `hermes dashboard` במארח ואז לבדוק שוב."</string>
     <string name="l10n_363001a9fe8e927a" formatted="false">"Hermes נתקל בשגיאה פנימית בזמן הרצת התור הזה"</string>
     <string name="l10n_89855619d12b99b2" formatted="false">"מארח Hermes"</string>
     <string name="l10n_72302103f2e4b8a2" formatted="false">"‏Hermes חזר לפעול ו‑Hermex התחבר מחדש."</string>
     <string name="l10n_363b357a823271fa" formatted="false">"Hermes בודק את זרם התגובה"</string>
+    <string name="l10n_428900deaf9e3349" formatted="false">"Hermes דוחס את ההקשר, עובד כבר %@"</string>
     <string name="l10n_8aa6bd3c152ede2b" formatted="false">"‏Hermes מתקין %lld קומיטים במארח שלך."</string>
     <plurals name="l10n_8aa6bd3c152ede2b" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"‏Hermes מתקין %d קומיטים במארח שלך."</item>
@@ -1568,13 +1609,17 @@
     <string name="l10n_e95d8a1c78a2e435" formatted="false">"Hermes עובד על התגובה"</string>
     <string name="l10n_cbd2ce9fb6f155b7" formatted="false">"Hermes עובד · %@"</string>
     <string name="l10n_3c203309ddadf2ac" formatted="false">"Hermes טוען את התוסף החדש כשהוא מופעל מחדש."</string>
+    <string name="l10n_1763d87378eebccb" formatted="false">"Hermes יחזור לגרסה ישנה יותר ויופעל מחדש כשהעבודה הפעילה תסתיים."</string>
     <string name="l10n_4f6d4a8b997b2ff0" formatted="false">"Hermes יחזור לגרסה ישנה יותר. תורות שרצים במארח הזה ייעצרו ו‑Hermes יופעל מחדש. ‏Hermex יתחבר מחדש כשהוא יחזור."</string>
+    <string name="l10n_8fcceeb5f1397655" formatted="false">"‏Hermes צריך לתאם את ההפעלה הזו במארח לפני שאפשר לפתוח אותה מכאן. יש לפתוח אותה ב‑Hermes Desktop."</string>
     <string name="l10n_28ee1b86c567e970" formatted="false">"Hermes בשרת הזה יאבד את הגישה לחשבון %1$@ הזה עבור הפרופיל %2$@."</string>
     <string name="l10n_411fb1d136b2c4fd" formatted="false">"Hermes קורא את Authorization: Bearer כהתחברות משלו ודוחה אותה. הסר את הכותרת הזו כדי להתחבר."</string>
     <string name="l10n_c3b6f5a67d1d438e" formatted="false">"Hermes תיעד השלמה זו ללא תוכן תוצאה."</string>
     <string name="l10n_e76222bcb1468c0f" formatted="false">"Hermes דחה את השם הזה. ייתכן שהוא כבר קיים במארח."</string>
+    <string name="l10n_cf2941c65cdf5c99" formatted="false">"‏Hermes סירב לפתוח את ההפעלה הזו (%@). יש לבדוק את Hermes במארח ואז לנסות שוב."</string>
     <string name="l10n_cf2e2486497b9058" formatted="false">"Hermes הופעל מחדש לפני שהתשובה הזו הסתיימה. הודעות שנוספו לתור אחריה ימתינו עד שתבטלו אותה."</string>
     <string name="l10n_2406ba0b565606c6" formatted="false">"Hermes הופעל מחדש בזמן שהבוט הזה השיב, ולכן התשובה שלו אבדה."</string>
+    <string name="l10n_a8c7cbe343875264" formatted="false">"Hermes יופעל מחדש כשהעבודה הפעילה תסתיים. לא ניתן לבטל פעולה זו."</string>
     <string name="l10n_80a08c372cb0d513" formatted="false">"Hermes שומר זאת כתוצאה של הכרטיס."</string>
     <string name="l10n_d1cadaea84c1198b" formatted="false">"מפגש Hermes"</string>
     <string name="l10n_93e4fe3156077767" formatted="false">"Hermes פתח צ׳אט בוט חדש. השיחה הקודמת נמצאת במפגשים בשם חדש."</string>
@@ -1583,12 +1628,12 @@
     <string name="l10n_0b81819bc68dba2b" formatted="false">"Hermes עודכן בשרת שלך. יש להפעיל מחדש את Hermes WebUI בשרת ואז לנסות שוב."</string>
     <string name="l10n_c8ba5e8350000b9c" formatted="false">"מעכשיו Hermes יעבוד ב־%@, כולל התשובה שרצה כעת. הקבצים לא מועברים."</string>
     <string name="l10n_34a05d05ec72755d" formatted="false">"מעכשיו Hermes יעבוד ב־%@. הקבצים לא מועברים."</string>
+    <string name="l10n_d24a6255e7b72c74" formatted="false">"Hermes לא ישאל על כך שוב באף צ׳אט בפרופיל הזה."</string>
     <string name="l10n_a2c45d911048e500" formatted="false">"סריקת האבטחה של Hermes סימנה את העדכון הזה כבעייתי. שום דבר לא ישתנה אלא אם מעדכנים בכל זאת."</string>
     <string name="l10n_4c74a5e083c38c40" formatted="false">"סריקת האבטחה של Hermes מצאה שהעדכון הזה מסוכן, ולכן אי אפשר להחיל אותו."</string>
     <string name="l10n_77cde96ca2d45d01" formatted="false">"Hermex"</string>
     <string name="l10n_3d2f5129a41e421e" formatted="false">"‏Hermex יכול להתריע לך כשתשובה מסתיימת או נכשלת בזמן שהאפליקציה ברקע. אפשר לשנות זאת בהגדרות ← התראות."</string>
     <string name="l10n_e5ad83fe037dac98" formatted="false">"‏Hermex לא מצליח לקרוא את זה כמאגר או כשם של תוסף."</string>
-    <string name="l10n_4e4e0d5a9bddabc1" formatted="false">"Hermex עדיין לא יכול להריץ את /%@ בצ׳אט Hermes (#702)."</string>
     <string name="l10n_9a17d2db6a8055f7" formatted="false">"Hermex לא יכול לשחזר לוח שהועבר לארכיון מתוך היישום."</string>
     <string name="l10n_900dd4e7de055a6b" formatted="false">"Hermex לא יכול לתקן את זה מהטלפון. הסוכן ב-%@ יכול להסביר ולהציע פקודות להריץ במארח. Hermex מבקש ממנו לא לקרוא סודות ולא להפעיל מחדש את השער. אחר כך בדקו שוב."</string>
     <string name="l10n_764cf68094b91144" formatted="false">"לא ניתן לנעול את Hermex"</string>
@@ -1621,7 +1666,6 @@
     <string name="l10n_2981d5547d979457" formatted="false">"מסתיר את שורת נתיב הקובץ המצורפת בהודעות שאתה שולח. קבצים מצורפים עדיין מופיעים כתצוגות מקדימות, והשרת עדיין מקבל את הנתיבים."</string>
     <string name="l10n_159877b358b715e3" formatted="false">"מסתיר את תפריט Git, בורר הענפים ופקדי ה-commit."</string>
     <string name="l10n_b1a5954a483f8f8b" formatted="false">"גבוה"</string>
-    <string name="l10n_27ece99c2aa09878" formatted="false">"וידג׳ט במסך הבית"</string>
     <string name="l10n_1040dfbcd8176646" formatted="false">"ברירת המחדל של המארח"</string>
     <string name="l10n_0e8dc40744837131" formatted="false">"איך בקרת החשיבה נראית בהגדרות המודל."</string>
     <string name="l10n_2f46e7e878b5c34c" formatted="false">"איך הבוט הזה צריך לעבוד (אופציונלי)"</string>
@@ -1690,10 +1734,11 @@
     <string name="l10n_bcf050ddb689e136" formatted="false">"השאר אותה מחוברת בזמן השימוש ב-Hermex."</string>
     <string name="l10n_5769314496ac0f18" formatted="false">"השארה ב‑%@"</string>
     <string name="l10n_c16d50046c5ef910" formatted="false">"שומר את הבוט"</string>
+    <string name="l10n_3a2ad71ea4734182" formatted="false">"העריכות שלך נשמרו: %@"</string>
     <string name="l10n_c67dd20ee8429860" formatted="false">"מפתח"</string>
     <string name="l10n_61737de78417a6fe" formatted="false">"המפתח מוגדר"</string>
     <string name="l10n_797dc4f61b526f17" formatted="false">"מפתחות בקובץ ה-.env של הפרופיל הזה. מפתחות שהמארח מקבל מהסביבה שלו או מהתחברות עדיין פועלים, אבל לא מופיעים כאן."</string>
-    <string name="l10n_6198bf2a0bfd208d" formatted="false">"רק סוגים ומספרי גרסה. מחרוזת גרסה מותאמת אישית מוצגת כ-\"other\"."</string>
+    <string name="l10n_d73528d8ee6a46e9" formatted="false">"רק סוגים, שערים ומספרי גרסה. מחרוזת גרסה מותאמת אישית מוצגת כ-\"other\"."</string>
     <string name="l10n_f5025143a89e9b22" formatted="false">"בעיות ידועות"</string>
     <string name="l10n_89b86ab0e66f5271" formatted="false">"שפה"</string>
     <string name="l10n_d1c69a859a9638b2" formatted="false">"אחרון"</string>
@@ -1704,6 +1749,8 @@
     <string name="l10n_8e444abd73f2fb65" formatted="false">"מצב אחרון ידוע: %@"</string>
     <string name="l10n_0b45a0c94a999508" formatted="false">"ההרצה האחרונה נכשלה"</string>
     <string name="l10n_6e736da10edd8672" formatted="false">"ההרצה האחרונה נכשלה. %@"</string>
+    <string name="l10n_ec1c9fdbb5caab16" formatted="false">"ההרצה האחרונה נעצרה"</string>
+    <string name="l10n_09743f97db13208b" formatted="false">"ההרצה האחרונה נעצרה: %@"</string>
     <string name="l10n_1f108771753151eb" formatted="false">"הרצה אחרונה · %@"</string>
     <string name="l10n_56e2f5d3634ea4aa" formatted="false">"בהמשך"</string>
     <string name="l10n_78e18cac10a3d301" formatted="false">"בהמשך היום"</string>
@@ -1726,6 +1773,7 @@
     <string name="l10n_2b95008bb82d2573" formatted="false">"תצוגה מקדימה של הקישור"</string>
     <string name="l10n_198b231d7c6a6937" formatted="false">"תצוגה מקדימה של הקישור עבור %@"</string>
     <string name="l10n_5cb8f06fc494609f" formatted="false">"קבצים מקושרים"</string>
+    <string name="l10n_e1de030c6f22edc7" formatted="false">"הצגה, השוואה או שחזור של נקודות שמירה של קבצי הסוכן"</string>
     <string name="l10n_bcbe3886b5c26bd9" formatted="false">"הוצג ברשימה"</string>
     <string name="l10n_c518fb067439705f" formatted="false">"הקראה"</string>
     <string name="l10n_4fc2512aa9e1d5c7" formatted="false">"מאזין..."</string>
@@ -1738,7 +1786,6 @@
     <string name="l10n_be3873e1e861bcef" formatted="false">"הפלט החי אינו זמין עוד עבור תהליך עבודה זה."</string>
     <string name="l10n_1d0f8dd5ce3502d2" formatted="false">"העדכונים החיים מתעכבים"</string>
     <string name="l10n_0d61b4b527761254" formatted="false">"העדכונים החיים הופסקו"</string>
-    <string name="l10n_64c5b25a6a12ffad" formatted="false">"טען עוד %@"</string>
     <string name="l10n_21527558723a7c44" formatted="false">"טען עוד %lld"</string>
     <string name="l10n_b0e0f6bd60d5e5e8" formatted="false">"Load Worker Log"</string>
     <string name="l10n_af5b18bce597d0a4" formatted="false">"טעינת הודעות קודמות"</string>
@@ -1746,7 +1793,6 @@
     <string name="l10n_07471f3481317a16" formatted="false">"טען הודעות ישנות יותר"</string>
     <string name="l10n_a86c840372f0590b" formatted="false">"טען הודעות ישנות יותר לפני יצירת תשובה זו מחדש."</string>
     <string name="l10n_6db90a0ab6dc7e31" formatted="false">"נטען"</string>
-    <string name="l10n_146c02063a84aae6" formatted="false">"תגובות שנטענו: %lld"</string>
     <string name="l10n_8f26c6520d61588a" formatted="false">"טוען"</string>
     <string name="l10n_d9653f684aa86da3" formatted="false">"טוען קנבן"</string>
     <string name="l10n_27228cbfefc732a2" formatted="false">"טוען נתוני ניתוח..."</string>
@@ -1768,7 +1814,6 @@
     <string name="l10n_7b1f2b358b54ee27" formatted="false">"טוען פרופילים..."</string>
     <string name="l10n_5a1c8090d0b201e5" formatted="false">"טוען פרויקטים..."</string>
     <string name="l10n_a5dcb93d831dc05a" formatted="false">"טוען ספקים…"</string>
-    <string name="l10n_85d4991ef276f248" formatted="false">"טוען תמונות אחרונות"</string>
     <string name="l10n_53f636b39f5fecfb" formatted="false">"טוען הרצות..."</string>
     <string name="l10n_6ffd1b801dc3250d" formatted="false">"טוען מפגשים"</string>
     <string name="l10n_8605605d9f479dd3" formatted="false">"טוען מיומנות..."</string>
@@ -1806,17 +1851,34 @@
     <string name="l10n_f924c396551c216e" formatted="false">"הופך שרת זה לשרת הפעיל. מפגשים, צ׳אטים והגדרות ייטענו מחדש עבורו."</string>
     <string name="l10n_7d949b41b99038e7" formatted="false">"הפיכת לוח זה לפעיל משנה את מצב השרת המשותף עבור לקוחות Hermes אחרים."</string>
     <string name="l10n_bf58d17e561b1b85" formatted="false">"ניהול"</string>
-    <string name="l10n_4921ed7e0630ba96" formatted="false">"ניהול גישה"</string>
     <string name="l10n_1da7ac1fb66291cc" formatted="false">"ניהול שרתים"</string>
     <string name="l10n_d0c6a4ce42d2461a" formatted="false">"ניהול סביבות עבודה"</string>
     <string name="l10n_90330a32dd768315" formatted="false">"מנוהל על ידי Hermes אחר"</string>
     <string name="l10n_4e836fdc2572ab23" formatted="false">"ידני"</string>
     <string name="l10n_1d81ab4222625602" formatted="false">"הגדרה ידנית"</string>
+    <string name="l10n_2a4b70b3a8d27ed9" formatted="false">"סמן %lld צ'אטים כנקראו"</string>
+    <plurals name="l10n_2a4b70b3a8d27ed9" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"סמן %d צ'אטים כנקראו"</item>
+        <item quantity="one">"סמן %d צ'אט כנקרא"</item>
+        <item quantity="two">"סמן %d צ'אטים כנקראו"</item>
+        <item quantity="few">"סמן %d צ'אטים כנקראו"</item>
+        <item quantity="many">"סמן %d צ'אטים כנקראו"</item>
+        <item quantity="other">"סמן %d צ'אטים כנקראו"</item>
+    </plurals>
     <string name="l10n_2ae8bf7c4fda40f7" formatted="false">"סמן כהושלם"</string>
     <string name="l10n_ccf3a5aa50794951" formatted="false">"סמן כנקרא"</string>
     <string name="l10n_73aca48c91683ec2" formatted="false">"סמן כלא נקרא"</string>
     <string name="l10n_732ac5b8ca5aa1e4" formatted="false">"סימון כלא נצפה"</string>
     <string name="l10n_97ebf5cc3d27ff60" formatted="false">"סימון כנצפה"</string>
+    <string name="l10n_b83918e41157a2cd" formatted="false">"%lld צ'אטים סומנו כנקראו"</string>
+    <plurals name="l10n_b83918e41157a2cd" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">"%d צ'אטים סומנו כנקראו"</item>
+        <item quantity="one">"%d צ'אט סומן כנקרא"</item>
+        <item quantity="two">"%d צ'אטים סומנו כנקראו"</item>
+        <item quantity="few">"%d צ'אטים סומנו כנקראו"</item>
+        <item quantity="many">"%d צ'אטים סומנו כנקראו"</item>
+        <item quantity="other">"%d צ'אטים סומנו כנקראו"</item>
+    </plurals>
     <string name="l10n_33acdbd634b29573" formatted="false">"סיסמה ראשית"</string>
     <string name="l10n_20e9a08c862a8a9c" formatted="false">"התאמה: %@"</string>
     <string name="l10n_25f266071c389a50" formatted="false">"תואם למראה המכשיר"</string>
@@ -1855,6 +1917,8 @@
     <string name="l10n_558287ddcc3557b0" formatted="false">"חצות"</string>
     <string name="l10n_7eb0cee888ab55b5" formatted="false">"מינ׳"</string>
     <string name="l10n_a711cca9a4a9ca25" formatted="false">"מינימלי"</string>
+    <string name="l10n_b564001a58dc6034" formatted="false">"הוחמצה"</string>
+    <string name="l10n_6dab7be632ef2d51" formatted="false">"הרצות שהוחמצו"</string>
     <string name="l10n_611aeef9f6f15ff0" formatted="false">"חסר מזהה משימה."</string>
     <string name="l10n_68c2cc7f0ceaa3e4" formatted="false">"מודל"</string>
     <string name="l10n_6e81e3b519f36723" formatted="false">"אישור המודל נדחה. הבחירה שלך עדיין לא נשמרה."</string>
@@ -1942,6 +2006,7 @@
     <string name="l10n_6f6536df31761d49" formatted="false">"חדש יותר מהגרסה האחרונה"</string>
     <string name="l10n_bc981983e7f547dc" formatted="false">"הבא"</string>
     <string name="l10n_dc9a735468898e4f" formatted="false">"הצ׳אט הבא"</string>
+    <string name="l10n_9d74a0adfa99dc85" formatted="false">"ההודעה הבאה תעבד מחדש את כל ההנחיה"</string>
     <string name="l10n_db6a33a9f5223e5e" formatted="false">"הרצה הבאה · %@"</string>
     <string name="l10n_e89de84ab540f8c5" formatted="false">"התור הבא: %@"</string>
     <string name="l10n_816c52fd2bdd94a6" formatted="false">"לא"</string>
@@ -1975,9 +2040,11 @@
     <string name="l10n_856928f16676de8b" formatted="false">"אין עדיין בוטים. הקישו על ״צ׳אט חדש״ כדי ליצור אחד."</string>
     <string name="l10n_9bc37a73e52685de" formatted="false">"אין מודלים בקטלוג"</string>
     <string name="l10n_24a6191f274fcd49" formatted="false">"אין שינויים"</string>
+    <string name="l10n_46c0db18a4cee43a" formatted="false">"אין שינויים מאז נקודת השמירה הזו."</string>
     <string name="l10n_fe598959ce0d3df9" formatted="false">"אין פקודות או מיומנויות התואמות ל-\"%@\""</string>
     <string name="l10n_cdf5101807cb1e9b" formatted="false">"לא ניתן היה ליצור הודעת התחייבות."</string>
     <string name="l10n_f4c2c024e9b78e90" formatted="false">"אין שינויים בקומיט ביחס לבסיס הענף."</string>
+    <string name="l10n_d770232f09177b94" formatted="false">"אין טיוטות"</string>
     <string name="l10n_38878b052a56f7c2" formatted="false">"אין מפתח"</string>
     <string name="l10n_abb4b213a97d9012" formatted="false">"אין מפתחות ב-.env של %@"</string>
     <string name="l10n_fb46d56654268517" formatted="false">"אין עדיין מגבלות"</string>
@@ -1987,11 +2054,11 @@
     <string name="l10n_0318ea04f793d95e" formatted="false">"אין מפגשים תואמים"</string>
     <string name="l10n_bcd9d0b98b51e4ac" formatted="false">"אין קלט מיקרופון זמין. בדוק את הגדרות המיקרופון של הסימולטור או המכשיר."</string>
     <string name="l10n_0b3b46241851916f" formatted="false">"עדיין לא הוגדר מודל לבוט הזה. בחרו אחד ב״עריכה״ או ב‑Hermes Desktop לפני שמתחילים לשוחח."</string>
+    <string name="l10n_5880926643edad6a" formatted="false">"עדיין אין ספק מודלים. יש להוסיף מפתח API כדי ש-Hermes יוכל לענות."</string>
     <string name="l10n_f5dd983c9d4c9baf" formatted="false">"אין הערות עדיין."</string>
     <string name="l10n_1de3e5fe5bbb9a53" formatted="false">"אין פלט להרצה הזו."</string>
     <string name="l10n_787035ed6c6d07b3" formatted="false">"אין פלט עדיין."</string>
     <string name="l10n_1f18b3df47aee405" formatted="false">"לא מוגדרות אישיויות בשרת."</string>
-    <string name="l10n_bb5a79eabf45b6e8" formatted="false">"אין תמונות זמינות."</string>
     <string name="l10n_6a1dca558cd7c3f9" formatted="false">"אין פרופיל עדיין."</string>
     <string name="l10n_a21ca86c32ae6a56" formatted="false">"אין פרופילים"</string>
     <string name="l10n_1f3aa7cb21ea25f7" formatted="false">"אין פרופילים זמינים"</string>
@@ -2013,6 +2080,8 @@
     <string name="l10n_6d745b302e3d83fb" formatted="false">"לא תודה"</string>
     <string name="l10n_2d738bed50872858" formatted="false">"אין נתוני שימוש באסימונים זמינים"</string>
     <string name="l10n_243f77d7be690c33" formatted="false">"אין כלים"</string>
+    <string name="l10n_32873c95c4af4ea8" formatted="false">"אין צ'אטים שלא נקראו"</string>
+    <string name="l10n_2d212f46f5e94c7a" formatted="false">"אין צ'אטים פעילים"</string>
     <string name="l10n_6bae81ef9ae13a0d" formatted="false">"אף אחד לא בדק את זה. Hermes יוריד את הקוד הזה ויריץ אותו במארח שלך, עם אותה גישה כמו Hermes. מותקן הקומיט האחרון, לא קומיט מקובע."</string>
     <string name="l10n_6eef6648406c333a" formatted="false">"ללא"</string>
     <string name="l10n_45e118d0563ea858" formatted="false">"רגיל"</string>
@@ -2025,7 +2094,6 @@
     <string name="l10n_e45714907316a161" formatted="false">"לא עכשיו"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"לא מגיב"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"לא מתוזמן"</string>
-    <string name="l10n_183079f3bd542848" formatted="false">"לא נבחר"</string>
     <string name="l10n_3ef24df34e6d7389" formatted="false">"לא נשלחה אחרי 10 דקות ללא חיבור. ההודעה חזרה לתיבת הכתיבה."</string>
     <string name="l10n_b92536613e94cbc5" formatted="false">"לא נשלח: Hermes פתח צ׳אט בוט חדש."</string>
     <string name="l10n_93039e609d94a24f" formatted="false">"לא מוגדר"</string>
@@ -2040,6 +2108,7 @@
     <string name="l10n_9c18a024103b52e1" formatted="false">"שום דבר לא נוסף. מחיקה מסירה את השיתוף השמור הזה מ-Hermex."</string>
     <string name="l10n_c60d5d2a70ac1a9c" formatted="false">"לא שונה דבר."</string>
     <string name="l10n_f530770dd70b21aa" formatted="false">"שום דבר לא נשלח. ביטול מוחק את הטקסט הזה מ-Hermex."</string>
+    <string name="l10n_f878c13200a6d39c" formatted="false">"הודעה: %@"</string>
     <string name="l10n_753a22b2eb617204" formatted="false">"התראות"</string>
     <string name="l10n_fbba73001dce5f43" formatted="false">"ההתראות של Hermex כבויות"</string>
     <string name="l10n_ad8a0334fa1a148a" formatted="false">"ההתראות של Hermex כבויות בהגדרות iOS."</string>
@@ -2071,7 +2140,6 @@
     <string name="l10n_2b512f5eb47e413d" formatted="false">"קישורים, קיצורים והתראות ישנים לצ׳אטים שהועברו ממשיכים להיפתח ב‑%@."</string>
     <string name="l10n_e0049a66519cae71" formatted="false">"פועל"</string>
     <string name="l10n_548e3239439a7460" formatted="false">"במארח Hermes, הפקודה /reasoning %@ משנה את הגדרות התצוגה בכל הלקוחות, ולכן Hermex לא שולח אותה."</string>
-    <string name="l10n_a385f1c9553671ff" formatted="false">"במקלדת חומרה. Shift-Return מוסיף שורה חדשה."</string>
     <string name="l10n_d1c2334c9796d5ba" formatted="false">"במחשב הזה, בהגדרות הפרטיות, יש להפעיל את CuaDriver תחת:"</string>
     <string name="l10n_b6be60eb40fe1449" formatted="false">"ב-iPhone זה · כל השרתים"</string>
     <string name="l10n_2bb8a8f35f0ab440" formatted="false">"פועל · %@"</string>
@@ -2084,6 +2152,7 @@
     <string name="l10n_4502bef5fe572354" formatted="false">"אחת התמונות שנבחרו גדולה מכדי לצרף אותה."</string>
     <string name="l10n_db4ab04666991840" formatted="false">"רק שלי"</string>
     <string name="l10n_db21418b19544341" formatted="false">"ניתן ליצור מחדש רק הודעות של העוזר."</string>
+    <string name="l10n_8cd02dddb0478dcc" formatted="false">"רק צ'אטים שכבר נטענו מסוננים."</string>
     <string name="l10n_df93990af46f926a" formatted="false">"רק המיומנויות החיוניות של המארח. אפשר להוסיף עוד מאוחר יותר בהגדרות הבוט."</string>
     <string name="l10n_a3b004fb05b4d2cd" formatted="false">"Only the last part of this log is shown."</string>
     <string name="l10n_44a2f9655a134eb7" formatted="false">"ניתן לערוך רק הודעות של המשתמש."</string>
@@ -2098,11 +2167,12 @@
     <string name="l10n_37e8a532c4609b51" formatted="false">"פותח את Hermex בצ׳אט חדש וריק."</string>
     <string name="l10n_1e269ddec9cbfd05" formatted="false">"פתח את Hermex כדי לרענן"</string>
     <string name="l10n_9d2d88ebc37424bd" formatted="false">"פתיחת הבא"</string>
+    <string name="l10n_d8ce2ec2dfe1f36a" formatted="false">"פתיחת התראות"</string>
     <string name="l10n_4bb80e0eb189c076" formatted="false">"פתח מסך"</string>
     <string name="l10n_134635e9a2a6ff81" formatted="false">"פתיחת הגדרות"</string>
     <string name="l10n_0c484ffda7082d49" formatted="false">"פתח את השימוש ב-Hermex"</string>
     <string name="l10n_ffc3dfba1dc64c9c" formatted="false">"פתח את השימוש ב-Hermex כדי להציג אותן כאן."</string>
-    <string name="l10n_c08054d758be3882" formatted="false">"פתיחת מפגש לפי הכותרת שלו"</string>
+    <string name="l10n_69c60bf63748e212" formatted="false">"פתיחת מפגש לפי המזהה או הכותרת שלו"</string>
     <string name="l10n_a564332f478fdd0c" formatted="false">"פתח קובץ מצורף %@"</string>
     <string name="l10n_80bf38dad05d6133" formatted="false">"פתיחת דף החיוב"</string>
     <string name="l10n_d0ffe82089772706" formatted="false">"יש לפתוח קודם את Bot Chat של כל בוט ב‑Desktop. אין להפעיל שרת שני שמשתמש באותו אחסון פרופיל."</string>
@@ -2117,9 +2187,12 @@
     <string name="l10n_ed08032837ea5326" formatted="false">"פתחו כדי לקרוא את התשובה"</string>
     <string name="l10n_34121b5e5cdfdd75" formatted="false">"פתח כדי להתחבר מחדש"</string>
     <string name="l10n_db267715807770c1" formatted="false">"פותח את Hermex"</string>
+    <string name="l10n_ef32caecaa055002" formatted="false">"פותח את הגדרות ההתראות."</string>
     <string name="l10n_da234e594dde8f23" formatted="false">"פותח את ההגדרות. לחיצה ארוכה כדי להחליף שרתים."</string>
     <string name="l10n_16a2d6361f370ac9" formatted="false">"פותח צ׳אט של בוט."</string>
+    <string name="l10n_c6879e134975d8b3" formatted="false">"פותח צ׳אט חדש עם המיקרופון פועל."</string>
     <string name="l10n_ab1dddbe35a19be8" formatted="false">"פותח צ׳אט חדש עם פרטי התמיכה שלך לבדיקה לפני השליחה."</string>
+    <string name="l10n_2550b155bb44ed6d" formatted="false">"פותח צ׳אט חדש."</string>
     <string name="l10n_12277122082c8aca" formatted="false">"נפתח בדפדפן. Hermes יזהה כשתסיים."</string>
     <string name="l10n_ac12ac6539a694e3" formatted="false">"פותח את פרטי השרת כדי להחליף, לערוך או להסיר."</string>
     <string name="l10n_bf2528d0d549e764" formatted="false">"פותח את עמוד Tailscale ב-App Store."</string>
@@ -2186,8 +2259,6 @@
     <string name="l10n_e5a95220f91da69b" formatted="false">"האישיות של **%1$@** הוגדרה ל-**%2$@**."</string>
     <string name="l10n_30e34450e96b527f" formatted="false">"האישיות הוגדרה ל-**%@**."</string>
     <string name="l10n_d01d900383e44b23" formatted="false">"תמונה"</string>
-    <string name="l10n_a6d981d3bf3c1bf4" formatted="false">"הגישה לתמונות כבויה"</string>
-    <string name="l10n_25a97e034b945cb2" formatted="false">"תמונה מ־%@"</string>
     <string name="l10n_c8b2e864eccb3890" formatted="false">"תמונות"</string>
     <string name="l10n_3df81e79fb86174f" formatted="false">"״תמונות״ יכולה לשמור תמונות וסרטונים. במקום זאת יש לייצא שמע ל״קבצים״."</string>
     <string name="l10n_052fc0f89c22c72a" formatted="false">"התמונות לא הצליחו לשמור תמונה זו."</string>
@@ -2247,6 +2318,10 @@
     <string name="l10n_53e890d5f0fffe09" formatted="false">"פרויקטים"</string>
     <string name="l10n_2eb0c3b72a3bd9bf" formatted="false">"קודמו"</string>
     <string name="l10n_a817d7eb8e0f1dab" formatted="false">"הנחיה"</string>
+    <string name="l10n_7130971472887369" formatted="false">"מטמון ההנחיה"</string>
+    <string name="l10n_6cf7452a3d92f0e8" formatted="false">"טיימר מטמון ההנחיה"</string>
+    <string name="l10n_a3bf778789342e23" formatted="false">"מטמון ההנחיה קר"</string>
+    <string name="l10n_9f7c2d54aed299ec" formatted="false">"מטמון ההנחיה, נותרו %@"</string>
     <string name="l10n_db95a2972e66e135" formatted="false">"נדרשת הנחיה."</string>
     <string name="l10n_cdbef3f46fd88686" formatted="false">"גאה"</string>
     <string name="l10n_7ceee3f3615a2bbe" formatted="false">"ספק"</string>
@@ -2257,6 +2332,7 @@
     <string name="l10n_d9a72cc74c68bbfb" formatted="false">"למשוך שינויים מרחוק?"</string>
     <string name="l10n_babe38069914e10b" formatted="false">"בקשת משיכה #%@"</string>
     <string name="l10n_55c0e7925c2e9d6a" formatted="false">"משוך שלם"</string>
+    <string name="l10n_0cf0dad5c2e002be" formatted="false">"בקשת המשיכה פתוחה"</string>
     <string name="l10n_767a6b6da3dee056" formatted="false">"Pull משתמש בהילוך מהיר בלבד ולא תיצור התחייבות למיזוג."</string>
     <string name="l10n_a16658562d69b965" formatted="false">"מושך..."</string>
     <string name="l10n_c4f10c71c1d926c0" formatted="false">"פעימה בזמן הזרמה"</string>
@@ -2305,6 +2381,8 @@
     <string name="l10n_58f8d8e0ce1b57e4" formatted="false">"הגב עם %@"</string>
     <string name="l10n_852b438f91ad9eb2" formatted="false">"נקרא"</string>
     <string name="l10n_3a690da811402d91" formatted="false">"קריאת הצ׳אטים של %@"</string>
+    <string name="l10n_6106d0fccefbcfbf" formatted="false">"קריאה וכתיבה"</string>
+    <string name="l10n_601dcc1c87c313fd" formatted="false">"קריאה בלבד"</string>
     <string name="l10n_9a90a79f8ddf8acb" formatted="false">"קרא את זה לפני שתשתף. אין כאן כתובת שרת, שם או פרטי התחברות."</string>
     <string name="l10n_9b19a5a212deb294" formatted="false">"לקריאה בלבד"</string>
     <string name="l10n_b1fb5865b588fbf5" formatted="false">"קורא קבצים"</string>
@@ -2316,7 +2394,9 @@
     <string name="l10n_76eec760c9b6e63e" formatted="false">"אחרונים"</string>
     <string name="l10n_8ea2086a2dbccc7b" formatted="false">"אסימונים יומיים אחרונים"</string>
     <string name="l10n_73c5c034584e46ea" formatted="false">"פלט אחרון"</string>
-    <string name="l10n_c46a89f3f7308d71" formatted="false">"תמונות אחרונות"</string>
+    <string name="l10n_6600d6e1e67c7668" formatted="false">"החזרה"</string>
+    <string name="l10n_3286df807e5ee95b" formatted="false">"החזרת הכרטיס"</string>
+    <string name="l10n_47be263b18f26940" formatted="false">"להחזיר את הכרטיס הזה?"</string>
     <string name="l10n_c885890b098322a9" formatted="false">"נתבעו מחדש"</string>
     <string name="l10n_9ef937556efe782b" formatted="false">"מומלץ"</string>
     <string name="l10n_6988b16a8fd21194" formatted="false">"התחברות מחדש"</string>
@@ -2418,7 +2498,6 @@
     <string name="l10n_4a2e4a097b994008" formatted="false">"להסיר את החיבור הזה מ‑Hermex?"</string>
     <string name="l10n_4724b81eeda7bc01" formatted="false">"הסרת ה‑iPhone הזה מהממסר"</string>
     <string name="l10n_75bfa312029037aa" formatted="false">"להסיר שרת זה?"</string>
-    <string name="l10n_39ee6bd07e27f08e" formatted="false">"יש להסיר את “%@” מהכתובת. Hermex צריך את הכתובת הראשית של לוח הבקרה, למשל https://example.com:9119, ועדיין אינו יכול להשתמש בלוח בקרה שמוגש תחת נתיב."</string>
     <string name="l10n_4cf581adb299fc9c" formatted="false">"הוסר מהקטלוג."</string>
     <string name="l10n_207c3e5a8b398e31" formatted="false">"הוסר מהקטלוג: %@"</string>
     <string name="l10n_013a5d20d5696b29" formatted="false">"מסיר שרת זה ואת ההגדרות השמורות שלו במכשיר זה. השרת הפעיל שלך אינו מושפע."</string>
@@ -2445,11 +2524,11 @@
     <string name="l10n_3e445c8f2843860d" formatted="false">"להחליף את שרת ה-webui?"</string>
     <string name="l10n_64ca199c859efc2d" formatted="false">"החלפה…"</string>
     <string name="l10n_c8a103c73005ccd0" formatted="false">"תשובות"</string>
-    <string name="l10n_3bb4114f06905dde" formatted="false">"תגובות: %lld"</string>
+    <string name="l10n_6c2bb735a46a8ff3" formatted="false">"השב"</string>
     <string name="l10n_ece68886abe7594e" formatted="false">"התראות על תשובות"</string>
-    <string name="l10n_7f16c8d4cb89588d" formatted="false">"השב בשרשור"</string>
     <string name="l10n_f2cdf159bc1ffe94" formatted="false">"התשובה הוצגה אך לא נשמרה"</string>
     <string name="l10n_ad3c6a17ab17570b" formatted="false">"טקסט התשובה במסך הנעילה וב-Dynamic Island."</string>
+    <string name="l10n_f399d464c2ea9053" formatted="false">"משיב ל־%@"</string>
     <string name="l10n_ee45c30326b75038" formatted="false">"דוח"</string>
     <string name="l10n_acbda9dad57cb8cb" formatted="false">"דיווח על בעיה"</string>
     <string name="l10n_1357fc113f7771cd" formatted="false">"„דיווח על בעיה” פותח את GitHub עם גרסאות היישום, iOS והשרת כבר ממולאות."</string>
@@ -2498,11 +2577,17 @@
     <string name="l10n_c7bcd8fa0ff538bd" formatted="false">"להפעיל מחדש את השער?"</string>
     <string name="l10n_98cb2f95a6a98ac7" formatted="false">"‏Hermes מופעל מחדש…"</string>
     <string name="l10n_4a099a3947ccc518" formatted="false">"מפעיל מחדש את השער…"</string>
-    <string name="l10n_ecf3b82559b03853" formatted="false">"Restore checkpoint %@?"</string>
+    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"שחזור"</string>
+    <string name="l10n_8511c039b686418c" formatted="false">"לשחזר את נקודת שמירה %lld?"</string>
+    <string name="l10n_5fe6d085c4c2d301" formatted="false">"%1$@ שוחזר לנקודת השמירה %2$@."</string>
+    <string name="l10n_7b4fe8f9bca0e597" formatted="false">"השינויים של הסוכן שוחזרו לנקודת השמירה %@."</string>
+    <string name="l10n_a065377ecd14d376" formatted="false">"שוחזרו: %@"</string>
     <string name="l10n_5faa59d4bc375604" formatted="false">"תוצאה"</string>
     <string name="l10n_c53f57c8adb38f2c" formatted="false">"התוצאה אינה זמינה."</string>
     <string name="l10n_b3bd0b5a70497bec" formatted="false">"המשך"</string>
     <string name="l10n_12628b1e6eceeae8" formatted="false">"להמשיך עבודה אוטומטית בצ׳אט הזה?"</string>
+    <string name="l10n_3ac1c6084ad600f7" formatted="false">"המשך ההודעות בתור"</string>
+    <string name="l10n_ab0bec19ea80973a" formatted="false">"ממשיך…"</string>
     <string name="l10n_9f5cd8a2e8807d73" formatted="false">"נסה שוב"</string>
     <string name="l10n_a3303b326f2b8e0c" formatted="false">"ניסיון חוזר לנכשלים"</string>
     <string name="l10n_bbe728dc05ae5101" formatted="false">"ניסיון חוזר זמין למפגשי WebUI בלבד."</string>
@@ -2523,10 +2608,10 @@
     <string name="l10n_8a5cc9937100b2b6" formatted="false">"שם החדר שונה ל־%@"</string>
     <string name="l10n_e96857c58f716104" formatted="false">"שורש"</string>
     <string name="l10n_8d35e2fd2cbe3dbb" formatted="false">"הרץ את /%@ בשורה אחת."</string>
+    <string name="l10n_fb064089babde652" formatted="false">"הריצו /rollback diff N כדי לראות את השינויים של נקודת שמירה, או /rollback N [file] כדי לשחזר אותה."</string>
     <string name="l10n_a299989ee9a1c92e" formatted="false">"הפעלת המפיץ"</string>
     <string name="l10n_8ab343d1eabae3ef" formatted="false">"הפעל פעולות של Hermex כמו צ׳אט חדש מ-Siri, מ-Spotlight, ממסך הנעילה או מכפתור הפעולה של ה-iPhone. כדי להשתמש בכפתור הפעולה, פתח את הגדרות iOS, בחר בכפתור הפעולה, בחר בקיצור דרך ולאחר מכן בחר פעולה של Hermex."</string>
     <string name="l10n_8a47fe8823c7e60d" formatted="false">"היסטוריית הרצות"</string>
-    <string name="l10n_8f0726d6123bce36" formatted="false">"היסטוריית הרצות · %@"</string>
     <string name="l10n_4c8d8a79925610ab" formatted="false">"היסטוריית הרצות · %lld"</string>
     <string name="l10n_79adb123c5c0db44" formatted="false">"Run ID"</string>
     <string name="l10n_4ee85a626ff6183b" formatted="false">"הפעל כעת"</string>
@@ -2535,6 +2620,7 @@
     <string name="l10n_0e076478ac56474c" formatted="false">"הפעל משימה מקבילה"</string>
     <string name="l10n_fa0df0b8dc06a734" formatted="false">"הרצה אחרי העבודה הנוכחית, או מיד אם היא כבר הסתיימה."</string>
     <string name="l10n_2af00e23c480ba77" formatted="false">"הפעל כעת"</string>
+    <string name="l10n_d6b6a2d4fd3212a3" formatted="false">"הרצה אחת בחזרה"</string>
     <string name="l10n_95227c2b581e8476" formatted="false">"הרץ את הבדיקות"</string>
     <string name="l10n_3b6a5a0def831690" formatted="false">"יש להריץ את זה במארח כדי לראות מה לא תקין."</string>
     <string name="l10n_a76b2edf15aafa54" formatted="false">"להריץ בלי בקשות אישור"</string>
@@ -2546,6 +2632,7 @@
     <string name="l10n_d125245b0d9d6b0c" formatted="false">"תורות שרצים במארח הזה ייעצרו ו‑Hermes יופעל מחדש. ‏Hermex יתחבר מחדש כשהוא יחזור. אי אפשר לבטל את הפעולה."</string>
     <string name="l10n_85cc0017fef9831a" formatted="false">"העבודה שרצה ב-%@ תיעצר. אם המארח הזה מריץ שער אחד לכל הפרופילים שלו, גם העבודה באחרים תיעצר."</string>
     <string name="l10n_86a1171068dd27e5" formatted="false">"העבודה שרצה בכל הפרופילים נעצרת, והבוטים שותקים עד שהשער חוזר. Hermex יתחבר מחדש כשהוא יחזור."</string>
+    <string name="l10n_019744bd67e97701" formatted="false">"העבודה הפעילה תיעצר עכשיו ו‑Hermes יופעל מחדש."</string>
     <string name="l10n_5703321d0ec8c416" formatted="false">"פועל על"</string>
     <string name="l10n_93dd44cf2d1ccfaa" formatted="false">"שלב %lld"</string>
     <string name="l10n_8057f8b2a5a348a1" formatted="false">"עצוב"</string>
@@ -2634,7 +2721,6 @@
     <string name="l10n_9a976fc228b6b336" formatted="false">"נבחר"</string>
     <string name="l10n_0aae15870d3bd80b" formatted="false">"קובץ שנבחר"</string>
     <string name="l10n_21b0dd39a027306d" formatted="false">"נבחר, %@"</string>
-    <string name="l10n_36e409d3557ee857" formatted="false">"נבחר, מספר %lld"</string>
     <string name="l10n_9bc2575c3930437e" formatted="false">"שלח"</string>
     <string name="l10n_6dcd151222c0c288" formatted="false">"שליחת הודעה"</string>
     <string name="l10n_89098eb51d7bd99c" formatted="false">"שליחת התראת בדיקה"</string>
@@ -2695,6 +2781,7 @@
     <string name="l10n_3bd23ee0e245365c" formatted="false">"הגדר מטרה"</string>
     <string name="l10n_c8293bad3b7b4fb5" formatted="false">"הגדרת עדיפות"</string>
     <string name="l10n_9f13763ff2deebe8" formatted="false">"יש להגדיר קוד גישה בהגדרות iOS כדי להשתמש בזה."</string>
+    <string name="l10n_68e74292e5c0a2aa" formatted="false">"מוגדר במארח, לכל iPhone מוצמד."</string>
     <string name="l10n_d22d7bf3a71ec052" formatted="false">"הגדרה או בדיקה של מטרה קבועה"</string>
     <string name="l10n_b4115b8528333061" formatted="false">"הגדרת רמת מאמץ ההיגיון"</string>
     <string name="l10n_6549fa5341d997be" formatted="false">"הגדרת כתובת הממסר"</string>
@@ -2709,8 +2796,10 @@
     <string name="l10n_c7f73bb54d928922" formatted="false">"הגדרות"</string>
     <string name="l10n_cdd7bb2816b7a8f8" formatted="false">"הגדרה"</string>
     <string name="l10n_fc26ba2fccb28562" formatted="false">"שיתוף %@"</string>
+    <string name="l10n_c8899fe918a6f080" formatted="false">"שיתוף אל"</string>
     <string name="l10n_b6631f7c06a66e9f" formatted="false">"הרחבת שיתוף"</string>
     <string name="l10n_08271419319f98d1" formatted="false">"מגן"</string>
+    <string name="l10n_d7ccfc86b15e90d0" formatted="false">"במקלדת חומרה, Shift-Return מוסיף שורה חדשה."</string>
     <string name="l10n_c60a66c7a541b10b" formatted="false">"תשובות קצרות מעל תיבת הכתיבה ב‑Bot Chat. הקשה ממלאת את הטיוטה."</string>
     <string name="l10n_d8c62ce67e334590" formatted="false">"לא ניתן לפתוח את קיצור הדרך"</string>
     <string name="l10n_745079d25f50e654" formatted="false">"קיצורי דרך ו-Siri"</string>
@@ -2884,10 +2973,13 @@
     <string name="l10n_52a4b70861bb5782" formatted="false">"נשאר מאחור"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"הנחיה"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"כוון את התגובה הפעילה"</string>
+    <string name="l10n_83ae5e9e954d9e7d" formatted="false">"ההנחיה נשלחה"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"כוון את התגובה הפעילה"</string>
+    <string name="l10n_b869b327127372a7" formatted="false">"הנחיית תהליך עבודה"</string>
     <string name="l10n_a5909bbaa6783763" formatted="false">"רמז ההכוונה"</string>
     <string name="l10n_abfb29b9a4434d77" formatted="false">"רמז ההכוונה נמסר."</string>
     <string name="l10n_2e677578620ca579" formatted="false">"רמז ההכוונה לא נצרך לפני שהתגובה הסתיימה, ולכן הוכנס לתור עבור התור הבא."</string>
+    <string name="l10n_ebf8a3b2109d8867" formatted="false">"הנחיה…"</string>
     <string name="l10n_a9a0f36c348ab632" formatted="false">"שלב 1 מתוך 3 · התוסף מותקן מחדש"</string>
     <string name="l10n_3534511fe0f16185" formatted="false">"שלב 2 מתוך 3 · השער מופעל מחדש"</string>
     <string name="l10n_3f2f737781483f15" formatted="false">"שלב 3 מתוך 3 · גרסת התוסף נבדקת"</string>
@@ -2906,6 +2998,8 @@
     <string name="l10n_5679f22266f80cb1" formatted="false">"עצור את התגובה ושלח הודעה חדשה"</string>
     <string name="l10n_3ffdd109ea8333e3" formatted="false">"לעצור את העבודה הנוכחית של הבוט הזה?"</string>
     <string name="l10n_0265bc1610b7d6b8" formatted="false">"לעצור את התגובה הזו?"</string>
+    <string name="l10n_cf4bfbe58b2bbd2b" formatted="false">"עצירת ההרצה הזו"</string>
+    <string name="l10n_1edce217249ea650" formatted="false">"לעצור את ההרצה הזו?"</string>
     <string name="l10n_e39d390c9b01822e" formatted="false">"לעצור את המסך הזה?"</string>
     <string name="l10n_ecbbdf3407f948e9" formatted="false">"עצור קלט קולי"</string>
     <string name="l10n_51e9111b87116e60" formatted="false">"מושבת"</string>
@@ -2919,6 +3013,7 @@
     <string name="l10n_b030b7b80d5dfb48" formatted="false">"מפגשי סוכני משנה"</string>
     <string name="l10n_44bac512f596cb5d" formatted="false">"שלח הבהרה"</string>
     <string name="l10n_38265f7ef646b021" formatted="false">"מגבלות המינוי מתוך השימוש ב-Hermex."</string>
+    <string name="l10n_9ad3124ff9c5bc55" formatted="false">"הצלחה: %@"</string>
     <string name="l10n_bc2e6f7467127927" formatted="false">"הצעת הודעת התחייבות"</string>
     <string name="l10n_861edba00547bc9c" formatted="false">"הצעות"</string>
     <string name="l10n_0623c82bbfe604fa" formatted="false">"ההצעות מוגבלות לתיקיות שורש מהימנות של סביבות עבודה מהשרת."</string>
@@ -2952,13 +3047,16 @@
     <string name="l10n_93acc83cd84a5046" formatted="false">"פרופיל המשימה"</string>
     <string name="l10n_1fcef7ecb2e0b2c0" formatted="false">"כישורי המשימה"</string>
     <string name="l10n_090ec5f560fc5037" formatted="false">"משימות"</string>
+    <string name="l10n_41b1f7e00958a94e" formatted="false">"משימות וקנבן"</string>
     <string name="l10n_df0ad373b7ff60d6" formatted="false">"טורקיז"</string>
     <string name="l10n_3ca93c78f67175df" formatted="false">"דייר"</string>
     <string name="l10n_22788781b51bffdf" formatted="false">"הדייר מוגדר כאשר הכרטיס נוצר ולא ניתן לערוך אותו כאן."</string>
     <string name="l10n_43518a45c3506afe" formatted="false">"הטרמינל אינו זמין באפליקציה הניידת."</string>
+    <string name="l10n_4809027e3cc6aebc" formatted="false">"סיום הרצה"</string>
     <string name="l10n_6243208b58ad79ac" formatted="false">"התראת הבדיקה נכשלה"</string>
     <string name="l10n_c3328c39b0e29f78" formatted="false">"טקסט"</string>
     <string name="l10n_e0e6d78a6f1b0333" formatted="false">"גודל טקסט"</string>
+    <string name="l10n_9ccbd022505b803d" formatted="false">"טקסט בלבד"</string>
     <string name="l10n_5c9f9a7955df2afa" formatted="false">"טקסט בלבד. ממלא את הטיוטה ב‑Bot Chat; /skill בתחילתו מופעל כמיומנות בשליחה."</string>
     <string name="l10n_7b514bffeae3b7d5" formatted="false">"בקשת האישור הזו כבר פגה, ולכן הסוכן המשיך הלאה."</string>
     <string name="l10n_acc957a3a876b4b1" formatted="false">"הצ׳אט הזה נמצא ביותר מפרופיל אחד. יש לפתוח אותו מהמפגשים."</string>
@@ -2976,6 +3074,7 @@
     <string name="l10n_c2c514971be6116a" formatted="false">"שרת Hermes מריץ את הגרסה העדכנית ביותר."</string>
     <string name="l10n_770c414826d26cec" formatted="false">"שרת הקנבן אינו זמין."</string>
     <string name="l10n_7bad2b08ae3ea408" formatted="false">"הפרופיל ״%1$@״ כבר לא קיים ב-%2$@."</string>
+    <string name="l10n_10b12b7e90bf8f37" formatted="false">"המשימה שומרת על התזמון שלה."</string>
     <string name="l10n_7d31101ee974047f" formatted="false">"היום לפי UTC"</string>
     <string name="l10n_baf51b7e30ddc202" formatted="false">"התשובה לא הייתה תמונת פרופיל שאפשר להשתמש בה."</string>
     <string name="l10n_2b62e72bfbf7ab9f" formatted="false">"הבוט לא הצליח לקבל את התשובה הזו. יש לבדוק את הבוט הזה ב‑Desktop."</string>
@@ -3029,8 +3128,10 @@
     <string name="l10n_ac620b209e8d8291" formatted="false">"ההעברה נסגרה לפני שהסתיימה. „המשך” ימשיך מהמקום שבו היא נעצרה. שינויים שלא ניתן לאשר מופיעים ברשימה ולא נשלחים שוב."</string>
     <string name="l10n_7846ffd32a84c349" formatted="false">"התוסף החדש הותקן, אבל Hermes טוען תוספים רק כשהוא מופעל."</string>
     <string name="l10n_0e776924faf179bf" formatted="false">"התוסף החדש הותקן, אבל Hermes טוען תוספים רק כשהוא מופעל. יש להפעיל מחדש את `hermes dashboard` במארח ואז לבדוק שוב. ‏Hermex לא יכול להפעיל אותו מחדש מה‑iPhone הזה."</string>
+    <string name="l10n_164b7ced1f937581" formatted="false">"הסבב האחרון הוסר מהצ'אט."</string>
     <string name="l10n_05fad61ab3705f2d" formatted="false">"הצ׳אט המקורי כבר לא נמצא בשרת הזה."</string>
     <string name="l10n_81c08290cf69b27a" formatted="false">"הסיסמה נדחתה. בדוק את סיסמת השרת ונסה שוב."</string>
+    <string name="l10n_88088e1119fb6cc5" formatted="false">"האישור הממתין יידחה."</string>
     <string name="l10n_658af2b18a77a457" formatted="false">"התוסף לא הגיב לאחר ההפעלה מחדש. יש לוודא ש‑Hermes חזר לפעול ולנסות שוב."</string>
     <string name="l10n_6608bcc5753514dc" formatted="false">"התוסף לא נטען"</string>
     <string name="l10n_33aba0f597403dd6" formatted="false">"התוסף מותקן. הפעילו מחדש את שער Hermes במארח, ואז בדקו שוב."</string>
@@ -3117,12 +3218,15 @@
     <string name="l10n_52b1cdd03cf45281" formatted="false">"העדכון הסתיים, אבל Hermes עדיין מריץ את %@. יש להריץ את זה במארח ואז לבדוק שוב."</string>
     <string name="l10n_f610f781a0c3d4a1" formatted="false">"העדכון נמשך זמן רב מהצפוי. נסה שוב בעוד רגע."</string>
     <string name="l10n_833dd5de7a848f25" formatted="false">"העבודה השתנתה לפני שניתן היה לשלוח את ההודעה. יש לבחור פעולה מחדש."</string>
+    <string name="l10n_14562db1f1852714" formatted="false">"תהליך העבודה יקרא זאת אחרי הכלי הנוכחי שלו. אם הוא כבר מסיים, ייתכן שלא יראה זאת."</string>
+    <string name="l10n_2fec2e98d5b5709d" formatted="false">"העובד נעצר. הכרטיס עשוי להתחיל שוב."</string>
     <string name="l10n_462c90a521fb34ea" formatted="false">"עץ העבודה נקי."</string>
     <string name="l10n_a797e30923ac1be5" formatted="false">"ערכת נושא"</string>
     <string name="l10n_73ee9b3d0bac6a7b" formatted="false">"הדגשת ערכת הנושא"</string>
     <string name="l10n_06db2a0119b52323" formatted="false">"החלפת ערכת נושא אינה זמינה מפקודות נטוי בנייד."</string>
     <string name="l10n_16a517d2862fac2c" formatted="false">"אין שינויים להתחייבות."</string>
     <string name="l10n_1b31612554d4c079" formatted="false">"אין טקסט של העוזר להאזנה."</string>
+    <string name="l10n_2cae7a8f78286a7c" formatted="false">"אין נקודת שמירה %@. הריצו /rollback כדי לראות את הרשימה."</string>
     <string name="l10n_b8cd746da460c2e4" formatted="false">"אין טקסט להוסיף לצ׳אט חדש."</string>
     <string name="l10n_6cd389dbbb799d9b" formatted="false">"הן כבויות בשרת הזה, או שחשבון Nous של הפרופיל הזה אינו כולל אותן."</string>
     <string name="l10n_2d133619d6e241b7" formatted="false">"הוא יאבד את השליטה מיד, והבוט ימשיך."</string>
@@ -3138,8 +3242,6 @@
     <string name="l10n_ca86aeb9616416a9" formatted="false">"כרטיס זה השתנה בשרת לאחר פתיחת העורך. הטיוטה שלך נשמרה."</string>
     <string name="l10n_3474c0f601ba033a" formatted="false">"This Card no longer exists on this Board. The Board has been refreshed."</string>
     <string name="l10n_3097e952e5ec803e" formatted="false">"גרסת Hermes הזו ישנה מדי"</string>
-    <string name="l10n_277abc43e6404338" formatted="false">"ה-Webapp הזה של Hermes לא משרת את הפרופיל %1$@, ולכן אי אפשר לפתוח כאן את הצ׳אטים שלו. %2$@"</string>
-    <string name="l10n_0db66b5e9f4d08aa" formatted="false">"ה-Webapp הזה של Hermes לא משרת את הפרופיל %@, ולכן אי אפשר לפתוח כאן את הצ׳אטים שלו. במארח, hermes gateway status מסביר למה. או התחברו ל-hermes dashboard, שמשרת כל פרופיל."</string>
     <string name="l10n_de9b9a3d303841e7" formatted="false">"ל-Webapp הזה של Hermes אין התחברות, ו-Hermex מתחבר רק ל-Webapp שיש לו. הפעילו בו התחברות, או התחברו במקום זאת ל-hermes dashboard (פורט 9119 כברירת מחדל)."</string>
     <string name="l10n_aaf05b24461c5c74" formatted="false">"חיבור Hermes זה אינו תומך כאן בצ׳אט בוטים."</string>
     <string name="l10n_88cba8a3ab0d19bb" formatted="false">"חיבור Hermes זה כבר אינו שולט בתהליכי העבודה האלה. יש להתחבר מחדש כדי לבדוק אותם."</string>
@@ -3147,6 +3249,8 @@
     <string name="l10n_fedf9164a4f6f04d" formatted="false">"מארח Hermes הזה לא יכול לנהל תוספים מ-Hermex. יש לעדכן את Hermes במארח ולנסות שוב."</string>
     <string name="l10n_ac8ecffe0332fd1b" formatted="false">"מארח Hermes זה אינו תומך בבדיקת עבודה מואצלת."</string>
     <string name="l10n_1685d1e3f1506e6e" formatted="false">"מארח Hermes זה לא מציע את הכניסה בסיסמה שהגדרת ה‑Push צריכה."</string>
+    <string name="l10n_fdbee8be1e89b86c" formatted="false">"המארח הזה של Hermes לא משרת את הפרופיל %1$@, ולכן אי אפשר לפתוח כאן את הצ׳אטים שלו. %2$@"</string>
+    <string name="l10n_19bbca418a66757f" formatted="false">"המארח הזה של Hermes לא משרת את הפרופיל %@, ולכן אי אפשר לפתוח כאן את הצ׳אטים שלו. במארח, hermes gateway status מסביר למה."</string>
     <string name="l10n_128a446207bcc4ed" formatted="false">"מארח Hermes זה מציע רק התחברות דרך דפדפן, ש‑Hermex עדיין לא תומך בה. כדי להתחבר עכשיו, הוסף שם משתמש וסיסמה ללוח הבקרה במארח."</string>
     <string name="l10n_ea64673c8a2b72a3" formatted="false">"מארח Hermes זה דחה את השלב (HTTP %lld). יש לבדוק את יומני המארח ולנסות שוב."</string>
     <string name="l10n_cef52be985ead42e" formatted="false">"מארח Hermes זה דחה את פרטי הכניסה השמורים. יש להתחבר מחדש למעלה ולנסות שוב."</string>
@@ -3161,8 +3265,6 @@
     <string name="l10n_83a3dcf7fc7d62c1" formatted="false">"התצוגה המקדימה התיישנה. יש להפעיל שוב את תצוגת ההפצה לפני שמסתמכים עליה."</string>
     <string name="l10n_8ed323c37621c3d4" formatted="false">"הפרופיל הזה כבר לא נמצא בשרת."</string>
     <string name="l10n_723937599da2b40e" formatted="false">"הפרופיל הזה לא מחובר ל-Nous Portal. יש להתחבר בשרת ואז לרענן."</string>
-    <string name="l10n_8378a096fd676d65" formatted="false">"ה-Webapp הזה פותח צ׳אטים רק בפרופיל שהוא משרת. הקישו כדי לשרת את כל הפרופילים."</string>
-    <string name="l10n_c260284ac8a77cc3" formatted="false">"ה-Webapp הזה משרת את כל הפרופילים."</string>
     <string name="l10n_4e68dca8ab907e05" formatted="false">"השבוע"</string>
     <string name="l10n_13d4be1eed5a7f18" formatted="false">"הפעולה הזו כבר אינה עדכנית. יש לרענן את השיחה."</string>
     <string name="l10n_0d7d0df133872c73" formatted="false">"הפעולה אינה זמינה לעבודה הנוכחית של הבוט. הטיוטה עדיין כאן."</string>
@@ -3186,6 +3288,7 @@
     <string name="l10n_124ef67b02ebf7c1" formatted="false">"הצ׳אט הזה השתנה בשרת. פתח אותו מחדש ונסה שוב."</string>
     <string name="l10n_523abbeb63a53fbe" formatted="false">"הצ׳אט הזה מריץ פקודות בלי לשאול"</string>
     <string name="l10n_1877e019673b82ad" formatted="false">"סביבת העבודה של הצ׳אט הזה אינה מאגר Git."</string>
+    <string name="l10n_1cd49474a8c947a6" formatted="false">"בתיקייה של הצ'אט הזה עדיין אין נקודות שמירה."</string>
     <string name="l10n_a8f9e43b9a80b7bf" formatted="false">"פקודה זו אינה זמינה באפליקציה הניידת."</string>
     <string name="l10n_f078f17c561e6482" formatted="false">"מנהל ההתקן של המחשב הזה לא הצליח לצלם את המסך."</string>
     <string name="l10n_7d3f648ce9756811" formatted="false">"שולחן העבודה האמיתי של המחשב הזה"</string>
@@ -3208,6 +3311,8 @@
     <string name="l10n_f96ee9509a075eb6" formatted="false">"המארח הזה לא יכול להציג את המסך שלו"</string>
     <string name="l10n_814963956bbac22f" formatted="false">"המארח הזה לא מציע מודל בשם %@."</string>
     <string name="l10n_2091ccc3498a8be0" formatted="false">"אין במארח הזה תיקייה תואמת."</string>
+    <string name="l10n_892ecc2473338a5b" formatted="false">"המארח הזה פותח צ׳אטים רק בפרופיל שהוא משרת. הקישו כדי לשרת את כל הפרופילים."</string>
+    <string name="l10n_f6c2a3a940810417" formatted="false">"המארח הזה משרת את כל הפרופילים."</string>
     <string name="l10n_1a2291a5af1d59e0" formatted="false">"הקטלוג של המארח הזה לא זמין. עדיין אפשר להתקין ממאגר."</string>
     <string name="l10n_1709002bfca80c63" formatted="false">"ה-iPhone הזה"</string>
     <string name="l10n_168196820730023d" formatted="false">"ה‑iPhone הזה לא יכול לקרוא כרגע את התקדמות ההעברה, מה שעלול לקרות לפני שהוא נפתח בפעם הראשונה. לא יישלח דבר נוסף עד שניתן יהיה לקרוא אותה."</string>
@@ -3234,6 +3339,7 @@
     <string name="l10n_24129ef17712e1e0" formatted="false">"פעולה זו דורסת את התוסף המותקן. ההחלפה גם מעבירה כל מה שסריקת האבטחה של Hermes מסמנת כ„זהירות”, בלי להציג לך את זה. תוצאה מסוכנת עדיין נחסמת."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"התוסף הזה דורש Hermes %@ ומעלה, ולכן המארח הזה עדיין לא יכול להתקין אותו."</string>
     <string name="l10n_bc15958918104240" formatted="false">"פעולה זו מושכת את גרסת שרת Hermes העדכנית ביותר ומפעילה אותו מחדש. ייתכן שצ׳אטים פעילים ייקטעו לרגע; האפליקציה תתחבר מחדש כשהשרת יחזור לפעול."</string>
+    <string name="l10n_1e45d71d7048644e" formatted="false">"פעולה זו תדחוף את ⁨%@⁩ למאגר המרוחק שלו ותפתח בקשת משיכה ב-GitHub, עם כותרת מתוך הקומיטים שלו."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"ההפניה הזו אינה מציינת קובץ בחיבור הבוטים הזה."</string>
     <string name="l10n_0b8d37f6f197869e" formatted="false">"פעולה זו מסירה שינויים מקומיים לא מחויבים ומוחקת קבצים שאינם במעקב. לא ניתן לבטל אותה."</string>
     <string name="l10n_a50dbf21a38e7a37" formatted="false">"פעולה זו מסירה שינויים מקומיים לא מחויבים. לא ניתן לבטל אותה."</string>
@@ -3269,17 +3375,19 @@
     <string name="l10n_5edd3d639863bbac" formatted="false">"פעולה זו עוצרת כעת את תהליך העבודה המואצל. Hermex אינו יכול להמשיך אותו. תהליך האב והתהליכים המקבילים ממשיכים לפעול."</string>
     <string name="l10n_bf1dc72f2f03f2be" formatted="false">"זה לוקח כמה שניות. אפשר לצאת ולחזור."</string>
     <string name="l10n_e00561c4c172b50c" formatted="false">"משימה זו עדיין לא הפיקה פלט כלשהו."</string>
+    <string name="l10n_77aa993c459de6d7" formatted="false">"משימה זו אינה זמינה עוד."</string>
     <string name="l10n_939fce7a549ded85" formatted="false">"הטקסט הזה נשלח כעת, ולכן אי אפשר לערוך אותו עכשיו."</string>
     <string name="l10n_c18c8e8cdc633ed9" formatted="false">"העדכון הזה נותן לתוסף יכולות חדשות. שום דבר לא ישתנה עד לאישור."</string>
     <string name="l10n_09ceec1a2bdfb25e" formatted="false">"הגרסה הזו מוסיפה %@ לסיכום השבועי. בחירה ב\"לא תודה\" ממשיכה לשלוח את הסיכום שכבר אושר."</string>
     <string name="l10n_23807026d1e383c4" formatted="false">"הסרטון הזה כבר אינו זמין לשמירה. יש לנסות לטעון אותו שוב."</string>
     <string name="l10n_7b72883e078a6858" formatted="false">"השבוע"</string>
     <string name="l10n_0144b1b12de98bc6" formatted="false">"השבוע עד כה, כפי שנבנה על ידי אותו קוד ששולח אותו. הוא נשלח למפתח בפעם הראשונה שפותחים את Hermex אחרי שהשבוע מסתיים (יום שני, UTC)."</string>
+    <string name="l10n_b260c611eb6325c0" formatted="false">"השבוע עד כה, בפורמט החדש יותר. עד שתאשרו אותו, Hermex ממשיך לשלוח את הסיכום שכבר אישרתם."</string>
     <string name="l10n_b23ddad9db39d86b" formatted="false">"תהליך עבודה זה כבר אינו פעיל."</string>
+    <string name="l10n_316dcee8e68ec055" formatted="false">"תהליך עבודה זה כבר אינו מקבל הנחיות."</string>
     <string name="l10n_97b25d863d2e238a" formatted="false">"בסביבת העבודה הזו יש שינויים לא מחויבים. שמור אותם באופן זמני, החלף סניפים ואז שחזר את כל השינויים השמורים עבור סניף היעד."</string>
     <string name="l10n_bfac9631531c69a8" formatted="false">"חשב"</string>
     <string name="l10n_97cc2ca0f833eca0" formatted="false">"חשב, %@"</string>
-    <string name="l10n_7863f7503e537789" formatted="false">"שרשור"</string>
     <string name="l10n_c51f7b72279e26fd" formatted="false">"סף"</string>
     <string name="l10n_7bbea3f2b3d3370d" formatted="false">"תם הזמן"</string>
     <string name="l10n_6f7786b3ffeaa6bf" formatted="false">"הזמן להמתנה לתשובה פג."</string>
@@ -3388,6 +3496,7 @@
     <string name="l10n_07b032b56f7aa399" formatted="false">"לא נקרא"</string>
     <string name="l10n_7298d7ed988425fb" formatted="false">"ביטול סימון"</string>
     <string name="l10n_55e87231068567cc" formatted="false">"לא נתמך: %@"</string>
+    <string name="l10n_95a8dda71abe611e" formatted="false">"עד %@"</string>
     <string name="l10n_621521f9a8788695" formatted="false">"ללא כותרת"</string>
     <string name="l10n_92049e697b34f813" formatted="false">"כרטיס ללא כותרת"</string>
     <string name="l10n_484cff187e7037ee" formatted="false">"פרויקט ללא כותרת"</string>
@@ -3405,20 +3514,26 @@
     <string name="l10n_0c6c147b7efb471a" formatted="false">"יש לעדכן את Hermex כדי לשנות מפגשים בשרת הזה."</string>
     <string name="l10n_21f1865b4fd20fec" formatted="false">"יש עדכון זמין"</string>
     <string name="l10n_58b0f1cc44738b4e" formatted="false">"עדכון זמין · %lld מאחור"</string>
+    <string name="l10n_58cf22a0b318546c" formatted="false">"העדכון בוטל"</string>
     <string name="l10n_71b5555560b04215" formatted="false">"בדיקות העדכונים כבויות"</string>
     <string name="l10n_b44bd7a8e99b7604" formatted="false">"בדיקות העדכונים כבויות בשרת הזה."</string>
     <string name="l10n_4de04cd91a3d954b" formatted="false">"העדכון נכשל"</string>
+    <string name="l10n_f2d1adf4a1874013" formatted="false">"עדכון hermex-push"</string>
+    <string name="l10n_46c3cddc16f33045" formatted="false">"יש לעדכן את hermex-push במארח כדי לבחור אילו הרצות של משימות וקנבן ישלחו לך התראות."</string>
+    <string name="l10n_40d611c839711ad3" formatted="false">"לעדכן את hermex-screen ל-%@?"</string>
     <string name="l10n_9aafeb3948ff4efe" formatted="false">"עדכון התוסף"</string>
     <string name="l10n_2bff4607b4853064" formatted="false">"עדכון התוסף…"</string>
     <string name="l10n_61c080e52b666016" formatted="false">"לעדכן את השרת?"</string>
     <string name="l10n_0608c1294aba5245" formatted="false">"עדכון פרטי ההתחברות"</string>
     <string name="l10n_7dbd6275bb8802e4" formatted="false">"לעדכן את התוסף hermex-push?"</string>
+    <string name="l10n_1b323317cc43d473" formatted="false">"העדכון ממתין"</string>
     <string name="l10n_f2f8570ddd7b1e7b" formatted="false">"Updated"</string>
     <string name="l10n_34ffb87e992cf2ff" formatted="false">"עודכן: %@"</string>
     <string name="l10n_20a7b5642a28fa4e" formatted="false">"עודכן לפני %@"</string>
     <string name="l10n_93ca1f488ddc12b1" formatted="false">"עודכן ל‑%@"</string>
     <string name="l10n_c76d18079a076ee3" formatted="false">"עדכונים"</string>
     <string name="l10n_a74e190a94f85aeb" formatted="false">"מעדכן את צבע הלוגו בכותרת המפגשים."</string>
+    <string name="l10n_95382080930e291e" formatted="false">"יתעדכן כשהעבודה תסתיים, או בעוד כ‑%@."</string>
     <string name="l10n_24997a12b3a95550" formatted="false">"עדכון…"</string>
     <string name="l10n_4159ad3b0d6e5c96" formatted="false">"מעדכן ומפעיל מחדש…"</string>
     <string name="l10n_d6f123d4cdba5c1b" formatted="false">"הלוח מתעדכן..."</string>
@@ -3442,6 +3557,7 @@
     <string name="l10n_3204433136ee078f" formatted="false">"שימוש: /queue &lt;message&gt;"</string>
     <string name="l10n_71b4c424db9dcb95" formatted="false">"שימוש: /reasoning %@"</string>
     <string name="l10n_00eb577842cc5c81" formatted="false">"שימוש: /reasoning show|hide|none|minimal|low|medium|high|xhigh"</string>
+    <string name="l10n_5333237c03d35e67" formatted="false">"שימוש: /rollback [diff N | N [file]]"</string>
     <string name="l10n_30be5985008292e2" formatted="false">"שימוש: /steer &lt;message&gt;"</string>
     <string name="l10n_1d30228222e37ee2" formatted="false">"שימוש: /workspace &lt;path&gt;"</string>
     <string name="l10n_3cc5b431fa82ecf9" formatted="false">"שימוש בכותרות של %@"</string>
@@ -3473,6 +3589,7 @@
     <string name="l10n_931e1a4b152ad9d1" formatted="false">"הצגת הכול"</string>
     <string name="l10n_9e5e01f22ee08166" formatted="false">"הצגת התרשים"</string>
     <string name="l10n_d1773222fae1a58f" formatted="false">"הצגת התמונה"</string>
+    <string name="l10n_536fbef1fcf6d17e" formatted="false">"הצגת הדף"</string>
     <string name="l10n_d766a0ac452373bb" formatted="false">"הצגת תוצאות"</string>
     <string name="l10n_f357562267187a09" formatted="false">"נצפה"</string>
     <string name="l10n_ddcd2f2e783a0ee9" formatted="false">"סגול"</string>
@@ -3516,16 +3633,19 @@
     <string name="l10n_0a1ea5282f05b18d" formatted="false">"ממתין לאישור"</string>
     <string name="l10n_99c90cff28035ca5" formatted="false">"ממתין לחיבור"</string>
     <string name="l10n_6f118d2eeee33e5c" formatted="false">"ממתין לרשת"</string>
+    <string name="l10n_21f264ac03f4cec3" formatted="false">"ממתין לעבודה הפעילה"</string>
     <string name="l10n_8e02d8c418be20ed" formatted="false">"ממתין להתחברות"</string>
     <string name="l10n_e235e19c7ec71b01" formatted="false">"ממתין לך"</string>
     <string name="l10n_8235e61279297a39" formatted="false">"ממתין לתשובה שלך"</string>
     <string name="l10n_69d4777dea749d78" formatted="false">"ממתין ל‑Hermes Desktop"</string>
     <string name="l10n_30e48b2b6d62505e" formatted="false">"ממתין · נותרו %@"</string>
     <string name="l10n_62d81120a5b2cc3d" formatted="false">"רוצה לקבל התראה כשזה יסתיים?"</string>
+    <string name="l10n_9654b4c81a3f60a1" formatted="false">"אזהרה: %@"</string>
     <string name="l10n_ae0258ebc41bc591" formatted="false">"חשדן"</string>
     <string name="l10n_31f75ca75f47eb04" formatted="false">"אפשר לצפות במסך של המארח הזה ולשלוט בו. כל מי שיש לו את פרטי ההתחברות לשרת הזה יוכל לעשות את אותו הדבר."</string>
     <string name="l10n_0e774fe27a117014" formatted="false">"משפך השקיה"</string>
     <string name="l10n_a8323a2a9b34ae7e" formatted="false">"אינטרנט"</string>
+    <string name="l10n_1cc0f755bdd642e7" formatted="false">"גישה לאתר"</string>
     <string name="l10n_f82be68a7fb4e7de" formatted="false">"שבוע"</string>
     <string name="l10n_4ffc67b62aae6c9a" formatted="false">"בימי חול"</string>
     <string name="l10n_2f92a0aa8ae9ed11" formatted="false">"בסופי שבוע"</string>
@@ -3537,6 +3657,7 @@
     <string name="l10n_b75ab727e8c2f365" formatted="false">"מה נשלח"</string>
     <string name="l10n_d9670c7d7940302f" formatted="false">"איזה מארח Hermes?"</string>
     <string name="l10n_37619fc13053f82b" formatted="false">"לבן"</string>
+    <string name="l10n_953aee90d53a0005" formatted="false">"וידג׳טים ופקדים"</string>
     <string name="l10n_57284adca33ff484" formatted="false">"החיבור יתבצע אל %@"</string>
     <string name="l10n_41dfc0a6c9270794" formatted="false">"טווח זמן"</string>
     <string name="l10n_5629c20fd64d7fe7" formatted="false">"כובע מכשפה"</string>
@@ -3584,8 +3705,8 @@
     <string name="l10n_5fc15792a3b6bf0b" formatted="false">"הגרסה עדכנית"</string>
     <string name="l10n_71579c47ca6722ed" formatted="false">"מארח Hermes יוריד שוב את hermex-push מ‑GitHub ויפעיל מחדש את השער שלו, מה שיקטע עבודה שרצה שם. ה‑iPhone הזה נשאר מותאם. כדי לסיים, כנראה יהיה צורך להפעיל מחדש את Hermes במארח באופן ידני."</string>
     <string name="l10n_0319f897ce971b32" formatted="false">"מארח Hermes יוריד שוב את hermex-push מ‑GitHub ויפעיל מחדש את השער שלו, מה שיקטע עבודה שרצה שם. כדי לסיים, כנראה יהיה צורך להפעיל מחדש את Hermes במארח באופן ידני."</string>
-    <string name="l10n_e2ac0658267a9f53" formatted="false">"במארח Hermes יש גרסה ישנה יותר של hermex-push. הגרסה החדשה ביותר היא %@."</string>
-    <string name="l10n_cbfe81e6a1512a93" formatted="false">"במארח Hermes טעונה הגרסה %1$@ של hermex-push. הגרסה החדשה ביותר היא %2$@."</string>
+    <string name="l10n_b968b4eac13f7989" formatted="false">"במארח Hermes יש גרסה ישנה יותר של hermex-push. הגרסה הזו של Hermex צריכה את %@ או חדשה יותר."</string>
+    <string name="l10n_c06e9995179d9421" formatted="false">"במארח Hermes טעונה הגרסה %1$@ של hermex-push. הגרסה הזו של Hermex צריכה את %2$@ או חדשה יותר."</string>
     <string name="l10n_ea435870b0cc81c7" formatted="false">"תוקף ההתחברות שלך ל-Hermes פג. התחבר שוב."</string>
     <string name="l10n_1250458d80565b5d" formatted="false">"הבוטים שלך, ביחד."</string>
     <string name="l10n_eacf7125701227a3" formatted="false">"נקודת הקצה של המודל המותאם שלך לא ענתה"</string>
@@ -3644,6 +3765,7 @@
     <string name="l10n_0e76292794888d4f" formatted="false">"תמונה"</string>
     <string name="l10n_81f333daf436b0e6" formatted="false">"בעוד %@"</string>
     <string name="l10n_b488d5a48efd0d62" formatted="false">"שרת webui ישן"</string>
+    <string name="l10n_5eb754b091857fdb" formatted="false">"פחות מדקה"</string>
     <string name="l10n_ad60c535ff88e85b" formatted="false">"רמה"</string>
     <string name="l10n_2d0725d935881546" formatted="false">"הקישור נפתח"</string>
     <string name="l10n_fe77d44258f55a10" formatted="false">"תצוגה מקדימה"</string>
@@ -3692,7 +3814,9 @@
     <string name="l10n_8103a6c374c589c3" formatted="false">"אסימונים לשנייה"</string>
     <string name="l10n_1937c4c28f726186" formatted="false">"כלי"</string>
     <string name="l10n_716ce991c6bbdf81" formatted="false">"לא שמור במטמון"</string>
+    <string name="l10n_12e104cfde23eacf" formatted="false">"שער webui"</string>
     <string name="l10n_f46b8f150f458d94" formatted="false">"גרסת webui"</string>
+    <string name="l10n_49afe983fc82ae0e" formatted="false">"האם כל שרת Hermes הוא Webapp או לוח בקרה"</string>
     <string name="l10n_d22b5476c6da3907" formatted="false">"“%@” יוסר משרת Hermes."</string>
     <string name="l10n_7dd4641b067eee7c" formatted="false">"↑%lld ↓%lld"</string>
     <string name="l10n_36b703f887baf98c" formatted="false">"‏%@ לא השיב לגביהם, או שהם נמצאים בשניים מהפרופילים שלו. ההעברה הזו לא תעתיק אותם; „העתקת הצ׳אטים החסרים שוב” תבדוק אותם מאוחר יותר."</string>
@@ -3870,7 +3994,6 @@
     <string name="l10n_c0c0d48b07c2ce14" formatted="false">"דרוש נעילת מסך"</string>
     <string name="l10n_fdc37d196084ba7a" formatted="false">"????? ?????? ????????"</string>
     <string name="l10n_6e617e4fc9da3de9" formatted="false">"תשובה"</string>
-    <string name="l10n_3cbe6d6b9a8d1596" formatted="false">"שחזור"</string>
     <string name="l10n_5ca1e12b189908b6" formatted="false">"הפעל פעולות של Hermex כמו צ׳אט חדש מקיצורי הדרך של המפעיל. לחיצה ארוכה על סמל Hermex במסך הבית מציגה אותם."</string>
     <string name="l10n_29251fb4a89acc46" formatted="false">"שומר זיכרון..."</string>
     <string name="l10n_5c36abc75309eaa9" formatted="false">"?????? ??????? ???? ?????"</string>

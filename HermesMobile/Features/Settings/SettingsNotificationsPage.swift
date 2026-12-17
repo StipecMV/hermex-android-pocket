@@ -1,10 +1,9 @@
 import SwiftUI
 import UserNotifications
 
-/// Notifications (#1252): the active server's push setup, then the alerts that apply on this
-/// iPhone to every server.
 struct SettingsNotificationsPage: View {
     let server: URL
+    var offersPluginUpdate = false
 
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(ResponseCompletionNotifications.isEnabledKey) private var isResponseCompletionNotificationsEnabled = false
@@ -13,46 +12,46 @@ struct SettingsNotificationsPage: View {
     @State private var notificationStatusMessage: String?
 
     var body: some View {
-        HermexPushSettingsPage(server: server) {
+        HermexPushSettingsPage(server: server, offersPluginUpdate: offersPluginUpdate) {
             Section {
                 Toggle(isOn: responseCompletionNotificationBinding) {
                     SettingsLabel(
                         title: String(localized: "Response Complete Alerts"),
-                        systemImage: "bell",
-                        note: String(localized: "For servers without push.")
+                        systemImage: "bell"
                     )
                 }
 
                 Toggle(isOn: $showsLiveActivityResponseExcerpts) {
                     SettingsLabel(
                         title: String(localized: "Live Activity Excerpts"),
-                        systemImage: "lock",
-                        note: String(localized: "Reply text on the Lock Screen and Dynamic Island.")
+                        systemImage: "lock"
                     )
                 }
             } header: {
                 Text("On this iPhone · All servers")
             } appFooter: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let notificationStatusText {
-                        Text(notificationStatusText)
-                    }
-                    // iOS never re-prompts after a denial, so the way back is iPhone Settings.
-                    if notificationPermissionStatus == .denied,
-                       let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
-                        Link("Open Settings", destination: settingsURL)
+                if notificationStatusText != nil || notificationPermissionStatus == .denied {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let notificationStatusText {
+                            Text(notificationStatusText)
+                        }
+                        if notificationPermissionStatus == .denied,
+                           let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            Link("Open Settings", destination: settingsURL)
+                        }
                     }
                 }
             }
         }
-        // Re-read on return from iPhone Settings so the footer and link drop a stale denial.
         .task(id: scenePhase) {
             if scenePhase == .active { await refreshNotificationPermissionStatus() }
         }
     }
 
     private var notificationStatusText: String? {
-        notificationStatusMessage ?? notificationPermissionStatus.map(ResponseCompletionNotificationService.permissionLabel)
+        if let notificationStatusMessage { return notificationStatusMessage }
+        guard notificationPermissionStatus == .denied else { return nil }
+        return ResponseCompletionNotificationService.permissionLabel(.denied)
     }
 
     private var responseCompletionNotificationBinding: Binding<Bool> {
@@ -84,7 +83,6 @@ struct SettingsNotificationsPage: View {
         notificationStatusMessage = nil
     }
 
-    /// Shared with the chat's one-time offer, which turns the same preference on.
     private func enableResponseCompletionNotifications() async {
         let result = await ResponseCompletionNotificationService.enable()
         notificationPermissionStatus = result.authorizationStatus

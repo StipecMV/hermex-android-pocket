@@ -28,7 +28,10 @@ class ComposeLocalizedStringCatalogTest {
     /** Keys still absent from the catalogue; each one is a later #53 slice. */
     private val knownMissing: Map<String, Set<String>> = mapOf(
         "MoveToHermesRoute.kt" to emptySet(),
-        "SettingsRoute.kt" to emptySet(),
+        "SettingsRoute.kt" to setOf(
+            "On a hardware keyboard. Shift-Return adds a new line.",
+            "This Webapp opens chats only on the Profile it serves. Tap to serve every Profile.",
+        ),
         "OnboardingRoute.kt" to emptySet(),
         "WorkspaceManagerDialog.kt" to emptySet(),
     )

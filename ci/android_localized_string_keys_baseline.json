@@ -1,4 +1,18 @@
 {
   "comment": "literal localizedString keys that the catalog does not carry; #391 localises them. Prune with: python3 ci/check_localized_string_keys.py --update-baseline",
-  "missingByDesign": []
+  "missingByDesign": [
+    "%@ opens on this Webapp.",
+    "Earlier messages not loaded",
+    "Kinds and release numbers only. A custom version string shows as other.",
+    "Load %@ more",
+    "Loaded replies: %lld",
+    "On a hardware keyboard. Shift-Return adds a new line.",
+    "Replies: %lld",
+    "Reply in thread",
+    "Restore checkpoint %@?",
+    "Run History · %@",
+    "This Webapp opens chats only on the Profile it serves. Tap to serve every Profile.",
+    "This Webapp serves every Profile.",
+    "Thread"
+  ]
 }
