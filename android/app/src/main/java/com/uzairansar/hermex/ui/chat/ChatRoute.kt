@@ -126,6 +126,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -150,6 +152,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.uzairansar.hermex.ui.workspace.WorkspaceFilePreviewPolicy
+import com.uzairansar.hermex.ui.workspace.WorkspacePdfPreview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -361,6 +364,10 @@ fun ChatRoute(
             null
         }
     }
+    val chatWorkspaceRoot = state.sessionWorkspacePath?.takeIf { it.isNotBlank() }
+        ?: state.selectedWorkspacePath?.takeIf { it.isNotBlank() }
+        ?: state.sessionCwd?.takeIf { it.isNotBlank() }
+    var externalHTMLReport by remember { mutableStateOf<TranscriptMediaReference?>(null) }
     // The conversation on screen, so a relay push about it draws no banner while it is the one
     // being read (iOS `pushPresence(_:)` modifier and `ChatViewModel.pushPresence`, #378):
     // the session pushes report under — a Hermes host session's stored key, or the route's own
@@ -1278,6 +1285,20 @@ fun ChatRoute(
         }
     }
 
+    val transcriptLinkHandler: (String) -> Boolean = { destination ->
+        val isHermesSession = viewModel.canLoadHTMLReports || state.hostSessionId != null
+        when (val outcome = ChatTranscriptLinkPolicy.route(destination, chatWorkspaceRoot, isHermesSession)) {
+            ChatTranscriptLinkPolicy.Outcome.NotHandled -> false
+            is ChatTranscriptLinkPolicy.Outcome.OpenHTMLReport -> {
+                if (htmlReportLoader != null) {
+                    externalHTMLReport = TranscriptMediaReference(outcome.path)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -1286,7 +1307,12 @@ fun ChatRoute(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides chatLayoutDirection) {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides chatLayoutDirection,
+                LocalTranscriptLinkHandler provides transcriptLinkHandler,
+                LocalTranscriptMediaFileLoader provides viewModel::transcriptMediaFileData,
+                LocalTranscriptWorkspaceRoot provides chatWorkspaceRoot,
+            ) {
                 Column(Modifier.fillMaxSize()) {
             if (state.isLoading && state.messages.isEmpty()) {
                 ChatTranscriptLoadingSkeleton()
@@ -1559,7 +1585,7 @@ fun ChatRoute(
                                     showsResponseSpeed = chatDisplaySettings.showsResponseSpeed,
                                     wrapsCodeBlockLines = chatDisplaySettings.wrapsCodeBlockLines,
                                     streamedTextAnimationEnabled = chatDisplaySettings.streamedTextAnimationEnabled,
-                                    loadTranscriptMediaImage = viewModel::transcriptMediaThumbnailData,
+                                    loadTranscriptMediaImage = viewModel::transcriptMediaThumbnail,
                                     loadAttachmentFile = viewModel::attachmentTextFile,
                                     htmlReportLoader = htmlReportLoader,
                                     transcriptCacheNamespace = "$serverId|$sessionId",
@@ -1924,6 +1950,7 @@ fun ChatRoute(
                             onRemoveQuote = viewModel::removeQuote,
                             loadAttachmentImage = viewModel::attachmentImageData,
                             loadAttachmentFile = viewModel::attachmentTextFile,
+                            loadAttachmentDraftData = viewModel::pendingAttachmentDraftData,
                         )
                     }
                 }
@@ -2001,6 +2028,16 @@ fun ChatRoute(
                 presentation = presentation,
                 onAddToPrompt = viewModel::appendReviewCommentMarkdown,
                 onDismiss = { turnDiffPresentation = null },
+            )
+        }
+    }
+
+    externalHTMLReport?.let { reference ->
+        htmlReportLoader?.let { loader ->
+            TranscriptHTMLReportSheet(
+                reference = reference,
+                loader = loader,
+                onDismiss = { externalHTMLReport = null },
             )
         }
     }
@@ -2493,8 +2530,25 @@ private fun AttachmentPreviewSheet(
     attachment: UploadResponse,
     loadAttachmentData: suspend (String) -> ByteArray?,
     loadAttachmentFile: suspend (String) -> FileResponse?,
+    loadDraftAttachmentData: suspend (UploadResponse) -> ByteArray?,
     onDismiss: () -> Unit,
 ) {
+    val serverPath = attachment.path?.trim()?.takeIf { it.isNotBlank() }
+    val usesDraftCopy = serverPath == null && !attachment.inferredIsImage
+    var draftBytes by remember(attachment) { mutableStateOf<ByteArray?>(null) }
+    var draftAttempted by remember(attachment) { mutableStateOf(false) }
+    LaunchedEffect(attachment, usesDraftCopy) {
+        draftAttempted = false
+        draftBytes = null
+        if (usesDraftCopy) {
+            draftBytes = loadDraftAttachmentData(attachment)
+        }
+        draftAttempted = true
+    }
+    val stagedText = remember(draftBytes) { draftBytes?.let(StagedPasteText::from) }
+    val stagedPdf = draftBytes != null &&
+        (attachment.displayName.substringAfterLast('.', missingDelimiterValue = "").lowercase() == "pdf" ||
+            attachment.mime?.lowercase()?.startsWith("application/pdf") == true)
     PickerSheet(
         title = attachment.displayName,
         onDismiss = onDismiss,
@@ -2522,6 +2576,36 @@ private fun AttachmentPreviewSheet(
                     loadAttachmentData = loadAttachmentData,
                     contentDescription = attachment.displayName,
                 )
+            } else if (usesDraftCopy) {
+                when {
+                    !draftAttempted -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(strokeWidth = 2.dp)
+                    }
+                    draftBytes == null -> AttachmentPreviewUnavailable(
+                        message = localizedString("This attachment does not have a server file path."),
+                        path = attachment.displayName,
+                    )
+                    attachment.inferredIsAudio -> InlineAudioAttachmentPlayer(
+                        title = attachment.displayName,
+                        path = null,
+                        loadAttachmentData = loadAttachmentData,
+                        initialData = draftBytes,
+                    )
+                    stagedPdf -> WorkspacePdfPreview(
+                        bytes = requireNotNull(draftBytes),
+                        path = attachment.displayName,
+                        modifier = Modifier.fillMaxWidth().height(360.dp),
+                    )
+                    attachment.isKnownUnsupportedBinary -> AttachmentPreviewUnavailable(
+                        message = localizedString("Preview is not available for this file type."),
+                        path = attachment.displayName,
+                    )
+                    stagedText != null -> StagedTextPreview(text = stagedText, path = attachment.displayName)
+                    else -> AttachmentPreviewUnavailable(
+                        message = localizedString("Preview is not available for this file type."),
+                        path = attachment.displayName,
+                    )
+                }
             } else if (attachment.inferredIsAudio) {
                 InlineAudioAttachmentPlayer(
                     title = attachment.displayName,
@@ -2543,6 +2627,38 @@ private fun AttachmentPreviewSheet(
             AttachmentInfoRow("Path", attachment.path?.takeIf { it.isNotBlank() } ?: "Unavailable")
             AttachmentInfoRow("Type", attachment.mime?.takeIf { it.isNotBlank() } ?: attachment.fileExtensionLabel)
             AttachmentInfoRow("Size", attachment.size.formatBytesOrUnavailable())
+        }
+    }
+}
+
+@Composable
+private fun StagedTextPreview(
+    text: StagedPasteText,
+    path: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SelectionContainer {
+            Text(
+                text = text.text.ifEmpty { " " },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (!text.isWhole) {
+            Text(
+                localizedString("Preview truncated"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -3286,6 +3402,7 @@ private fun ComposerSurface(
     onRemoveQuote: (String) -> Unit,
     loadAttachmentImage: suspend (String) -> ByteArray?,
     loadAttachmentFile: suspend (String) -> FileResponse?,
+    loadAttachmentDraftData: suspend (UploadResponse) -> ByteArray?,
 ) {
     var previewAttachment by remember { mutableStateOf<UploadResponse?>(null) }
     var selectedQuote by remember { mutableStateOf<ComposerQuote?>(null) }
@@ -3708,6 +3825,7 @@ private fun ComposerSurface(
             attachment = attachment,
             loadAttachmentData = loadAttachmentImage,
             loadAttachmentFile = loadAttachmentFile,
+            loadDraftAttachmentData = loadAttachmentDraftData,
             onDismiss = { previewAttachment = null },
         )
     }
@@ -5145,7 +5263,15 @@ private fun MessageRow(
                     MessageAttachmentGrid(
                         attachments = attachments,
                         onPreview = { previewAttachment = it },
-                        loadAttachmentImage = { path -> loadTranscriptMediaImage(TranscriptMediaReference(path)) },
+                        loadAttachmentImage = { path ->
+                            try {
+                                loadTranscriptMediaImage(TranscriptMediaReference(path))
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        },
                     )
                 }
                 if (visibleText.isNotBlank() || attachments.isEmpty()) {
@@ -5216,7 +5342,15 @@ private fun MessageRow(
     previewTranscriptMedia?.let { reference ->
         TranscriptMediaPreviewSheet(
             reference = reference,
-            loadMediaImage = loadTranscriptMediaImage,
+            loadMediaImage = { target ->
+                try {
+                    loadTranscriptMediaImage(target)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
+                    null
+                }
+            },
             onDismiss = { previewTranscriptMedia = null },
         )
     }
@@ -5503,7 +5637,10 @@ private fun AssistantMessageRow(
 ) {
     val hasHiddenCards = !showThinkingAndToolCards && (reasoningTexts.isNotEmpty() || tools.isNotEmpty())
     if (visibleText.isBlank() && attachments.isEmpty() && linkPreviewUrl == null && hasHiddenCards) return
-    val transcriptMediaSegments = remember(visibleText) { TranscriptMediaParser.segments(visibleText) }
+    val transcriptWorkspaceRoot = LocalTranscriptWorkspaceRoot.current
+    val transcriptMediaSegments = remember(visibleText, transcriptWorkspaceRoot) {
+        TranscriptMediaParser.segments(visibleText, transcriptWorkspaceRoot)
+    }
     val containsTranscriptMedia = transcriptMediaSegments.any { it is TranscriptMediaSegment.Media }
     val replyMedia = remember(transcriptMediaSegments) {
         transcriptMediaSegments.filterIsInstance<TranscriptMediaSegment.Media>().map { it.reference }
@@ -5572,7 +5709,15 @@ private fun AssistantMessageRow(
             MessageAttachmentGrid(
                 attachments = attachments,
                 onPreview = onPreviewAttachment,
-                loadAttachmentImage = { path -> loadTranscriptMediaImage(TranscriptMediaReference(path)) },
+                loadAttachmentImage = { path ->
+                    try {
+                        loadTranscriptMediaImage(TranscriptMediaReference(path))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        null
+                    }
+                },
                 alignEnd = false,
             )
         }
@@ -5671,8 +5816,11 @@ private fun TranscriptMediaThumbnailView(
             return
         }
         TranscriptMediaKind.Video -> {
-            TranscriptMediaVideoTile(
+            TranscriptMediaVideoPosterTile(
                 reference = reference,
+                cacheNamespace = transcriptCacheNamespace,
+                attachGeneration = htmlReportLoader?.loadKey,
+                loadPosterData = loadMediaImage,
                 onPreviewMedia = onPreviewMedia,
             )
             return
@@ -5688,25 +5836,59 @@ private fun TranscriptMediaThumbnailView(
     }
 
     var bytes by remember(reference.id) { mutableStateOf<ByteArray?>(null) }
+    var loadedImageKey by remember(reference.id) { mutableStateOf<TranscriptMediaImageCacheKey?>(null) }
     var didAttemptLoad by remember(reference.id) { mutableStateOf(false) }
     var remoteLoadApproved by remember(reference.id) { mutableStateOf(false) }
+    var remotePoster by remember(reference.id) { mutableStateOf<ByteArray?>(null) }
     val isRemote = reference.source is TranscriptMediaSource.RemoteUrl
     val remoteUrl = (reference.source as? TranscriptMediaSource.RemoteUrl)?.url
     val remoteHost = remoteUrl?.host
     val remoteLoadBlocked = remoteUrl?.scheme != null && remoteUrl.scheme != "https"
-    LaunchedEffect(reference.id, remoteLoadApproved) {
-        didAttemptLoad = false
+    val cacheKey = remember(transcriptCacheNamespace, reference.id) {
+        TranscriptMediaImageCacheKey(transcriptCacheNamespace, reference)
+    }
+    val attachGeneration = htmlReportLoader?.loadKey
+    val waitsForAttach = TranscriptMediaImageLoadPolicy.waitsForAttach(
+        reference = reference,
+        hasHermesLoader = htmlReportLoader != null,
+        attachKey = attachGeneration,
+    )
+    val remoteReady = !isRemote || (remoteLoadApproved && !remoteLoadBlocked)
+    LaunchedEffect(reference.id, remoteReady, attachGeneration) {
+        if (!remoteReady) return@LaunchedEffect
+        if (TranscriptMediaImageLoadPolicy.reusesLoadedImage(bytes != null, loadedImageKey, cacheKey)) {
+            return@LaunchedEffect
+        }
         bytes = null
-        if (isRemote && (!remoteLoadApproved || remoteLoadBlocked)) return@LaunchedEffect
-        bytes = loadMediaImage(reference)
-        didAttemptLoad = true
+        didAttemptLoad = false
+        val loaded = TranscriptImageCache.shared.image(
+            forKey = cacheKey.cacheKey,
+            generation = attachGeneration,
+            retries = !waitsForAttach,
+        ) {
+            loadMediaImage(reference)
+        }
+        bytes = loaded
+        loadedImageKey = if (loaded == null) null else cacheKey
+        didAttemptLoad = loaded != null || !waitsForAttach
     }
     val bitmap = rememberDecodedBitmap(bytes, maxDimension = 840, maxPixels = 1_000_000L)
     val resolvedKind = remember(reference.id, bytes) {
         bytes?.let { TranscriptMediaDataClassifier.resolvedKind(reference, it) }
     }
+    LaunchedEffect(reference.id, bytes, resolvedKind, cacheKey, attachGeneration) {
+        val data = bytes ?: return@LaunchedEffect
+        if (resolvedKind != TranscriptMediaKind.Video) return@LaunchedEffect
+        remotePoster = TranscriptMediaRemoteVideoPoster.loadPoster(
+            from = data,
+            reference = reference,
+            cacheNamespace = transcriptCacheNamespace,
+            generation = attachGeneration,
+        )
+    }
 
     val shape = RoundedCornerShape(10.dp)
+    val videoAccessibilityLabel = localizedStringFormat("Open media video %@", reference.displayName)
     when {
         remoteLoadBlocked -> {
             TranscriptMediaUnavailableChip(reference = reference, detail = "Insecure remote media blocked")
@@ -5753,10 +5935,21 @@ private fun TranscriptMediaThumbnailView(
             )
         }
         resolvedKind == TranscriptMediaKind.Video -> {
-            TranscriptMediaVideoTile(
-                reference = reference,
-                onPreviewMedia = onPreviewMedia,
-            )
+            Box(
+                modifier = Modifier
+                    .size(width = 210.dp, height = 132.dp)
+                    .clip(shape)
+                    .clickable { onPreviewMedia(reference) }
+                    .semantics {
+                        contentDescription = videoAccessibilityLabel
+                    },
+            ) {
+                TranscriptMediaVideoPosterFrame(
+                    reference = reference,
+                    posterBytes = remotePoster,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         resolvedKind == TranscriptMediaKind.Unsupported && bytes != null -> {
             TranscriptMediaFileDownloadView(
@@ -5795,7 +5988,15 @@ private fun TranscriptMediaAudioView(
         InlineAudioAttachmentPlayer(
             title = reference.displayName,
             path = reference.rawReference,
-            loadAttachmentData = { initialData ?: loadMediaData(reference) },
+            loadAttachmentData = {
+                initialData ?: try {
+                    loadMediaData(reference)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
+                    null
+                }
+            },
             requiresRemoteApproval = !remoteAlreadyApproved,
         )
         TranscriptMediaDownloadButton(
@@ -5814,15 +6015,28 @@ private fun TranscriptMediaVideoTile(
 ) {
     val shape = RoundedCornerShape(10.dp)
     val accessibilityLabel = localizedStringFormat("Open media video %@", reference.displayName)
-    val playSymbol = "▶"
-    Column(
+    Box(
         modifier = Modifier
             .size(width = 210.dp, height = 132.dp)
             .clip(shape)
+            .clickable { onPreviewMedia(reference) }
+            .semantics { contentDescription = accessibilityLabel },
+    ) {
+        TranscriptMediaVideoTileContent(reference = reference, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun TranscriptMediaVideoTileContent(
+    reference: TranscriptMediaReference,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val playSymbol = "▶"
+    Column(
+        modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape)
-            .clickable { onPreviewMedia(reference) }
-            .semantics { contentDescription = accessibilityLabel }
             .padding(horizontal = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -5845,6 +6059,109 @@ private fun TranscriptMediaVideoTile(
             localizedString("Video"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TranscriptMediaVideoPosterFrame(
+    reference: TranscriptMediaReference,
+    posterBytes: ByteArray?,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val playSymbol = "▶"
+    val bitmap = rememberDecodedBitmap(posterBytes, maxDimension = 512, maxPixels = 1_048_576L)
+    if (bitmap != null) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    playSymbol,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    } else {
+        TranscriptMediaVideoTileContent(reference = reference, modifier = modifier.clip(shape))
+    }
+}
+
+@Composable
+private fun TranscriptMediaVideoPosterTile(
+    reference: TranscriptMediaReference,
+    cacheNamespace: String,
+    attachGeneration: Int?,
+    loadPosterData: suspend (TranscriptMediaReference) -> ByteArray?,
+    onPreviewMedia: (TranscriptMediaReference) -> Unit,
+) {
+    val rootView = LocalView.current
+    val posterKey = remember(cacheNamespace, reference.id) {
+        TranscriptVideoPoster.cacheKey(
+            TranscriptMediaImageCacheKey(cacheNamespace, reference).cacheKey,
+        )
+    }
+    var poster by remember(reference.id) { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var admittedKey by remember(reference.id) { mutableStateOf<String?>(null) }
+    var reach by remember(reference.id) { mutableStateOf<ScrollReach?>(null) }
+    var finishedLoad by remember(reference.id) { mutableStateOf<Pair<String, Int?>?>(null) }
+    LaunchedEffect(reach, posterKey) {
+        admittedKey = LoadsUntilFarPolicy.admission(admittedKey, reach, posterKey)
+    }
+    LaunchedEffect(admittedKey, attachGeneration) {
+        val attach = attachGeneration
+        val loadID = posterKey to attach
+        if (admittedKey != posterKey || poster?.first == posterKey || finishedLoad == loadID) {
+            return@LaunchedEffect
+        }
+        val loaded = TranscriptImageCache.shared.image(
+            forKey = posterKey,
+            generation = attach,
+            retries = false,
+        ) {
+            loadPosterData(reference)
+        }
+        finishedLoad = loadID
+        poster = loaded?.let { posterKey to it }
+    }
+    val accessibilityLabel = localizedStringFormat("Open media video %@", reference.displayName)
+    Box(
+        modifier = Modifier
+            .size(width = 210.dp, height = 132.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                val location = IntArray(2)
+                rootView.getLocationInWindow(location)
+                val viewportTop = location[1].toFloat()
+                val viewportBottom = viewportTop + rootView.height
+                reach = ScrollReach.of(bounds.top, bounds.bottom, viewportTop, viewportBottom)
+            }
+            .clickable { onPreviewMedia(reference) }
+            .semantics { contentDescription = accessibilityLabel },
+    ) {
+        TranscriptMediaVideoPosterFrame(
+            reference = reference,
+            posterBytes = poster?.takeIf { it.first == posterKey }?.second,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -5905,6 +6222,7 @@ internal fun TranscriptMediaDownloadButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val transcriptFileLoader = LocalTranscriptMediaFileLoader.current
     var cachedData by remember(reference.id, initialData) { mutableStateOf(initialData) }
     var pendingData by remember(reference.id) { mutableStateOf<ByteArray?>(null) }
     var isLoading by remember(reference.id) { mutableStateOf(false) }
@@ -5945,9 +6263,15 @@ internal fun TranscriptMediaDownloadButton(
         onClick = {
             scope.launch {
                 isLoading = true
-                val data = cachedData ?: loadMediaData(reference)
+                val data = cachedData ?: try {
+                    transcriptFileLoader(reference) ?: loadMediaData(reference)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
+                    null
+                }
                 isLoading = false
-                if (data == null || data.isEmpty()) {
+                if (data == null) {
                     Toast.makeText(context, context.localizedString("Could not load media."), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
@@ -8393,6 +8717,7 @@ private fun InlineAudioAttachmentPlayer(
     path: String?,
     loadAttachmentData: suspend (String) -> ByteArray?,
     requiresRemoteApproval: Boolean = true,
+    initialData: ByteArray? = null,
 ) {
     val context = LocalContext.current
     var phase by remember(path) { mutableStateOf(AudioAttachmentPhase.Loading) }
@@ -8408,13 +8733,13 @@ private fun InlineAudioAttachmentPlayer(
     val isRemote = requiresRemoteApproval && remoteUrl != null
     val remoteLoadBlocked = remoteUrl?.scheme != null && remoteUrl.scheme != "https"
 
-    LaunchedEffect(path, remoteLoadApproved) {
+    LaunchedEffect(path, remoteLoadApproved, initialData) {
         phase = AudioAttachmentPhase.Loading
         isPlaying = false
         currentMs = 0
         durationMs = 0
         val resolvedPath = path?.takeIf { it.isNotBlank() }
-        if (resolvedPath == null) {
+        if (initialData == null && resolvedPath == null) {
             phase = AudioAttachmentPhase.Failed
             return@LaunchedEffect
         }
@@ -8422,7 +8747,7 @@ private fun InlineAudioAttachmentPlayer(
             phase = if (remoteLoadBlocked) AudioAttachmentPhase.BlockedRemote else AudioAttachmentPhase.AwaitingRemoteApproval
             return@LaunchedEffect
         }
-        val bytes = loadAttachmentData(resolvedPath)
+        val bytes = initialData ?: loadAttachmentData(resolvedPath ?: "")
         if (bytes == null || bytes.isEmpty()) {
             phase = AudioAttachmentPhase.Failed
             return@LaunchedEffect

@@ -179,6 +179,21 @@ class HTMLReportTest {
     }
 
     @Test
+    fun `an HTML fence offers View only when settled and its source is the page`() {
+        assertEquals(DrawableFence.Html, DrawableFence.from("html", isStreaming = false))
+        assertEquals(DrawableFence.Html, DrawableFence.from("htm", isStreaming = false))
+        assertEquals(DrawableFence.Html, DrawableFence.from("HTML", isStreaming = false))
+        assertNull(DrawableFence.from("html", isStreaming = true))
+        assertNull(DrawableFence.from("htm", isStreaming = true))
+        assertNull(DrawableFence.from("python", isStreaming = false))
+        assertNull(DrawableFence.from(null, isStreaming = false))
+
+        val source = "<!doctype html><html><body><h1>Hi</h1></body></html>"
+        assertEquals(source, DrawableFence.Html.page("\n$source\n", width = 390))
+        assertNull(DrawableFence.Html.page(" \n ", width = 390))
+    }
+
+    @Test
     fun `the bootstrap style precedes the pages own head`() {
         val page = HTMLReportDocument.bootstrap(
             "<!doctype html><html><head><style>body{color:red}</style></head><body>x</body></html>",

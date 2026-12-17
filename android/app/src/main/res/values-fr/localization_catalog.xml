@@ -3969,6 +3969,7 @@
     <string name="l10n_96e578211aa29531" formatted="false">"Filtres"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Finalisation"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
+    <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Réponse d’Hermes terminée"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex n?a pas pu ouvrir les donn?es chiffr?es du compte. La r?initialisation supprimera de cet appareil les serveurs enregistr?s, les cookies de connexion et les en-t?tes personnalis?s."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Masque le bouton Git, les commandes de commit et le récapitulatif des modifications de fichiers dans la discussion."</string>

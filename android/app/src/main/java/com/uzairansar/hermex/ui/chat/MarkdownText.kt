@@ -320,6 +320,7 @@ private fun MarkdownAndroidView(
     val dividerColor = colorScheme.outlineVariant.toArgb()
     val isDarkTheme = colorScheme.background.luminance() < 0.5f
     val latexTextSizePx = with(LocalDensity.current) { 15.sp.toPx() }
+    val latestLinkHandler by rememberUpdatedState(LocalTranscriptLinkHandler.current)
     val markwon = remember(context, textColor, linkColor, codeBackground, dividerColor, isDarkTheme, latexTextSizePx) {
         try {
             MarkdownRendererCache.get(
@@ -378,13 +379,14 @@ private fun MarkdownAndroidView(
                         latestOnAskHermex?.invoke(passage)
                     },
                 )
-                tag = StreamingMarkdownViewState()
+                tag = StreamingMarkdownViewState(linkHandler = latestLinkHandler)
             }
         },
         update = { textView ->
             textView.setTextColor(textColor)
             (textView.customSelectionActionModeCallback as? AskHermexSelectionActionModeCallback)
                 ?.onAskHermex = { passage -> latestOnAskHermex?.invoke(passage) }
+            (textView.tag as? StreamingMarkdownViewState)?.linkHandler = latestLinkHandler
             textView.setLinkTextColor(linkColor)
             textView.setHorizontallyScrolling(false)
             textView.isHorizontalScrollBarEnabled = false
@@ -484,6 +486,7 @@ private data class StreamingMarkdownViewState(
     var renderedText: String = "",
     var renderer: Markwon? = null,
     var animator: ValueAnimator? = null,
+    var linkHandler: ((String) -> Boolean)? = null,
 )
 
 private object MarkdownRendererCache {
@@ -556,6 +559,8 @@ private object MarkdownRendererCache {
 
 private object SafeWebLinkResolver : LinkResolver {
     override fun resolve(view: View, link: String) {
+        val state = view.tag as? StreamingMarkdownViewState
+        if (state?.linkHandler?.invoke(link) == true) return
         val uri = runCatching { Uri.parse(link) }.getOrNull() ?: return
         if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) return
         runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
@@ -572,6 +577,8 @@ private fun ChatCodeBlock(
     val context = LocalContext.current
     var wraps by remember(content) { mutableStateOf(startsWrapped) }
     var copied by remember(content) { mutableStateOf(false) }
+    val drawableFence = remember(language, isStreaming) { DrawableFence.from(language, isStreaming) }
+    var showsFenceSheet by remember(language, content) { mutableStateOf(false) }
     // iOS `MarkdownDiffFormatter.document(for:language:isStreaming:)`: a settled diff or patch
     // fence becomes a tinted row document; everything else keeps the plain code block.
     val diff = remember(language, content, isStreaming) {
@@ -611,6 +618,15 @@ private fun ChatCodeBlock(
                         DiffCountsLabel(additions = diff.additions, deletions = diff.deletions)
                     }
                 }
+                if (drawableFence != null) {
+                    TextButton(onClick = { showsFenceSheet = true }) {
+                        Text(
+                            when (drawableFence) {
+                                DrawableFence.Html -> localizedString("View page")
+                            },
+                        )
+                    }
+                }
                 TextButton(onClick = { wraps = !wraps }) {
                     Text(localizedString("Wrap"))
                 }
@@ -642,6 +658,13 @@ private fun ChatCodeBlock(
                 }
             }
         }
+    }
+    if (showsFenceSheet && drawableFence != null) {
+        DrawableFenceSheet(
+            fence = drawableFence,
+            source = content,
+            onDismiss = { showsFenceSheet = false },
+        )
     }
 }
 

@@ -36,6 +36,44 @@ sealed class HTMLReportLoadFailure(message: String) : Exception(message) {
 }
 
 /**
+ * A code fence that shows as a page (#1748, iOS `HTMLReport.swift` `DrawableFence`): `html`
+ * (`htm` too). A settled one gains a View button in its header that opens the page in the
+ * report sheet, in the report's sandbox. Nothing renders in the transcript, and the code block
+ * stays, so the source is never lost. Streaming fences offer no View until they settle.
+ */
+enum class DrawableFence {
+    Html;
+
+    companion object {
+        fun from(language: String?, isStreaming: Boolean): DrawableFence? {
+            if (isStreaming) return null
+            val normalized = language
+                ?.trim()
+                ?.split(Regex("\\s+"))
+                ?.firstOrNull()
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
+            return when (normalized) {
+                "html", "htm" -> Html
+                else -> null
+            }
+        }
+    }
+
+    /**
+     * The sheet's page for the fence's source, or null when it can't draw, so the sheet shows
+     * its failure state rather than a blank page. An `html` fence's source is the page as it is,
+     * with no card: the page brings its own layout.
+     */
+    fun page(source: String, width: Int = 0): String? {
+        val trimmed = source.trim()
+        return when (this) {
+            Html -> trimmed.ifEmpty { null }
+        }
+    }
+}
+
+/**
  * Downloads a Hermes reply's report for its inline render, at most [HTMLReport.inlineByteLimit]
  * bytes; a larger file throws [HTMLReportLoadFailure.TooLarge]. Only a Hermes chat publishes
  * one, so a webui reply keeps its file card. [loadKey] changes when the host attaches, so a

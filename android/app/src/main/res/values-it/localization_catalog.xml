@@ -3969,6 +3969,7 @@
     <string name="l10n_96e578211aa29531" formatted="false">"Filtri"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Completamento"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
+    <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Risposta di Hermes completata"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex non ha potuto aprire i dati crittografati dell?account. Il ripristino rimuover? da questo dispositivo i server salvati, i cookie di accesso e le intestazioni personalizzate."</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Nasconde il pulsante Git, i controlli di commit e il riepilogo delle modifiche ai file nella chat."</string>

@@ -2509,3 +2509,19 @@ Fast in the `session.info` handler.
 `StopConfirmationTest`, `ComposerReturnKeyPolicyTest`, `ListenPlaybackPolicyTest`, `ComposerPreferencesTest`,
 `HermesCallsTest`. Full suite 2783 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/
 UI copy/keys green.
+
+### F10: chat media/HTML group — HTML View, rendered HTML/report pages, ::preview, MEDIA and staged-file fixes (issue #501)
+
+Ports upstream v2.5.0 #1768, #1714, #1836, #1831, #1720, #1889, #1822, #1829, #1830. HTML fence View button → report sheet;
+workspace HTML files render as sandboxed report pages (Preview/Source toggle; `sandbox:` links → report sheet);
+`::preview{file=…}` directives resolved against the workspace; spaced/quoted MEDIA paths; zero-byte MEDIA whole-file
+read for download/share; staged previews read the durable draft copy (256 KB text cap, "Preview truncated"); video
+reply cards show a 512 px 0.5 s frame; transcript thumbnails retry through the in-flight cache; video posters load only
+while visible. Deltas (row 76): all HTML links open the report sheet (no in-chat workspace file viewer); SVG/Mermaid
+fence View deferred; staged preview text/PDF/audio. One Android-only catalog key `HTML` added via
+`ci/android_supplemental_localizations.json`; catalog 3 579 keys / 18 locales.
+
+**Test.** `TranscriptMediaParserTest`, `FileReferenceTest`, `TranscriptImageCacheTest`, `StagedPasteTextTest`,
+`ChatTranscriptLinkPolicyTest`, `WorkspaceFilePreviewPolicyTest`, `TranscriptMediaDataTest`, `HTMLReportTest` (+66
+targeted). Full suite 2815 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
+green.

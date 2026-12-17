@@ -1845,7 +1845,12 @@ data class FileResponse(
     val language: String? = null,
     val size: Long? = null,
     val error: String? = null,
-)
+    /** The host's text preview cut the file off (`truncated`); absent on a full read. */
+    val truncated: Boolean? = null,
+) {
+    val isTruncated: Boolean
+        get() = truncated == true
+}
 
 @Serializable
 data class ModelCatalogResponse(
