@@ -2475,3 +2475,19 @@ rows while connecting. Wired into `SessionListViewModel`/`SessionListRoute`, `Pa
 **Test.** `SessionListUiStateTest`, `HermesRosterReplyTest`, `HermesSocketSessionRosterTest`,
 `HermesSocketChangeFeedTest`. Full suite 2743 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green.
+
+### F10: chat behaviour group — per-model presets, host notices, Compacting context, round-ordered activity, pending-state protection (issue #499)
+
+Ports upstream v2.5.0 #1770/#1775, #1769, #1761, #1877, #1835/#1833, #1881, #1796, #1798, #1869, #1880; #1759/#1760 were
+already on master. `ModelPresetStore` (Thinking/Fast per model, deferred mid-run pick, Fast via `HermesCalls.configSetFast`,
+chip only when `session.info` reports it); host notices (`notification.show`/`clear`, TTL/dismiss/clear, `HostNoticeRow`);
+"Compacting context" row/pill; `TranscriptActivity` round-ordered segments; mid-turn reopen from the attach snapshot
+(running tool cards, unsaved inflight reply stripped); foreign-prompt turns from the saved-row snapshot; `session.updated`
+`execution_generation` adoption; `/resume <id>` exact-id lookup first; legacy compression-chain tip draft adoption;
+`ChatPendingStateStore` storage seam + edit reconciliation + legacy draft move (an unreadable record is never overwritten).
+Deltas: #1881 lookup uses the REST session snapshot; #1869 adopts via the attached tip session id; no Fast capability
+catalog on Android.
+
+**Test.** 24 new tests (`HermesHostNoticesTest`, `ChatCompactionPolicyTest`, `ChatPendingStateStoreTest`,
+`TranscriptActivityTest`, `ChatBehaviourWiringTest` + assertions). Full suite 2767 / 0 failures; lint + androidTest
+compile + parity/parity_test/catalog/literals/UI copy/keys green.
