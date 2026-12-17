@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,7 @@ import com.uzairansar.hermex.ui.theme.hermexGlass
 import com.uzairansar.hermex.ui.theme.hermexHairline
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.localization.localizedStringFormat
 
 @Composable
 fun GitRoute(
@@ -153,6 +155,13 @@ fun GitRoute(
                         viewModel.notePullRequestLinkCopied()
                     },
                 )
+            } ?: run {
+                if (state.canCreatePullRequest) {
+                    CreatePullRequestBar(
+                        enabled = !state.isMutating,
+                        onCreate = viewModel::requestCreatePullRequest,
+                    )
+                }
             }
             RemoteActionsBar(
                 enabled = !state.isMutating,
@@ -562,6 +571,28 @@ private fun PullRequestBar(
             )
         }
         HermexPillButton(localizedString("Copy Link"), onCopy)
+    }
+}
+
+/** iOS Git menu's Create Pull Request entry, offered only on an eligible branch (#1873). */
+@Composable
+private fun CreatePullRequestBar(
+    enabled: Boolean,
+    onCreate: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HermexPillButton(
+            localizedString("Create Pull Request"),
+            onCreate,
+            enabled = enabled,
+            modifier = Modifier.testTag("git_create_pull_request"),
+        )
     }
 }
 
@@ -1029,6 +1060,32 @@ private fun GitDialogs(state: GitUiState, viewModel: GitViewModel) {
             text = { Text(localizedString("Push the current branch to its configured upstream remote?")) },
             confirmButton = { TextButton(onClick = viewModel::confirmPush, enabled = !state.isMutating) { Text(localizedString("Push")) } },
             dismissButton = { TextButton(onClick = viewModel::dismissPushConfirm) { Text(localizedString("Cancel")) } },
+        )
+    }
+    if (state.showCreatePullRequestConfirm) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCreatePullRequestConfirm,
+            title = { Text(localizedString("Create Pull Request?")) },
+            text = {
+                Text(
+                    localizedStringFormat(
+                        "This pushes %@ to its remote and opens a pull request on GitHub, titled from its commits.",
+                        state.branch.orEmpty(),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmCreatePullRequest,
+                    enabled = !state.isMutating,
+                    modifier = Modifier.testTag("git_create_pull_request_confirm"),
+                ) { Text(localizedString("Create")) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissCreatePullRequestConfirm) {
+                    Text(localizedString("Cancel"))
+                }
+            },
         )
     }
     if (state.showDiscardConfirm) {

@@ -470,6 +470,17 @@ object HermesCalls {
     }
 
     /**
+     * `subagent.steer` (iOS `HermesCall.subagentSteer`, #1871): `{session_id, subagent_id,
+     * text}` with the text trimmed, as iOS sends it. The answer is `{subagent_id, status}`
+     * where status is `queued` or `rejected`.
+     */
+    fun subagentSteer(sessionId: String, subagentId: String, text: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("subagent_id", subagentId)
+        put("text", text.trim())
+    }
+
+    /**
      * `/rollback` in a Hermes chat (iOS `HermesCall.rollbackList`, `HermesCall.swift:176`, #1728):
      * the runtime's checkpoints, newest first, as `{enabled, checkpoints: [{hash, timestamp,
      * message}]}`. A host that takes none answers `enabled: false`.

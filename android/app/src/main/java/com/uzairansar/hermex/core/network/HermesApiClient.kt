@@ -925,6 +925,12 @@ class HermesApiClient(
     suspend fun gitCommitMessageSelected(sessionId: String, paths: List<String>): GitCommitMessageResponse =
         post(Endpoint.GitCommitMessageSelected, GitPathsRequest(sessionId, paths), timeoutSeconds = 120)
     suspend fun gitShipInfo(repository: String): GitShipInfoResponse = get(Endpoint.GitShipInfo(repository))
+    suspend fun gitCreatePullRequest(repository: String): GitCreatePullRequestResponse =
+        post(
+            Endpoint.GitCreatePullRequest,
+            GitRepositoryRequest(repository),
+            timeoutSeconds = 120,
+        )
     suspend fun synthesizeSpeech(text: String, voice: String): ByteArray =
         data(
             endpoint = Endpoint.Tts,

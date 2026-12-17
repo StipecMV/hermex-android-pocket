@@ -45,9 +45,8 @@ class BotRoomReader(
     /** A send in flight or uncertain (`BotRoomReader.Send`, `:50-63`). */
     data class Send(
         val text: String,
+        val threadId: String = UUID.randomUUID().toString(),
         val eventId: String = UUID.randomUUID().toString(),
-        val threadId: String,
-        val contextThreadId: String?,
     ) {
         /** Pinned gateway user_event_id: SHA-256 of the client retry key (`:59-62`). */
         val serverEventId: String get() = serverEventIdFor(eventId)
@@ -60,6 +59,13 @@ class BotRoomReader(
         }
     }
 
+    /** The message being replied to, shown in the composer's chip (#1870). */
+    data class Reply(
+        val threadId: String?,
+        val name: String,
+        val quote: String,
+    )
+
     data class State(
         val room: BotGroupRoom,
         val events: List<BotRoomEvent> = emptyList(),
@@ -71,9 +77,11 @@ class BotRoomReader(
         val hasEarlier: Boolean = false,
         val loadingEarlier: Boolean = false,
         val foreignAuthority: Boolean = false,
-        val drafts: Map<String, String> = emptyMap(),
-        val uncertainSends: Map<String, Send> = emptyMap(),
-        val threads: List<BotRoomThread> = emptyList(),
+        val draft: String = "",
+        val reply: Reply? = null,
+        /** Increments when Reply inserts a mention so the composer can focus (#1870). */
+        val replyRequest: Int = 0,
+        val uncertainSend: Send? = null,
         val uncertainDisband: Boolean = false,
         /** The room is gone: a confirmed disband closes it and the route leaves (iOS `onDisbanded`). */
         val disbanded: Boolean = false,
@@ -118,24 +126,19 @@ class BotRoomReader(
 
         fun allows(method: String): Boolean = canParticipate && capabilities.methods.contains(method)
 
-        fun mayEditDraft(threadId: String?): Boolean =
-            !busy && uncertainSends[threadId.orEmpty()] == null
+        val mayEditDraft: Boolean get() = !busy && uncertainSend == null
 
-        fun maySend(threadId: String?): Boolean =
-            allows(HermesMethod.GroupsSend) && mayEditDraft(threadId) &&
-                BotRoomRPC.validText(draft(threadId)) &&
-                (threadId == null || threads.any { it.id == threadId })
+        val maySend: Boolean
+            get() = allows(HermesMethod.GroupsSend) && mayEditDraft && BotRoomRPC.validText(draft)
 
-        fun mayResend(threadId: String?): Boolean =
-            allows(HermesMethod.GroupsSend) && !busy && uncertainSends[threadId.orEmpty()] != null
+        val mayResend: Boolean
+            get() = allows(HermesMethod.GroupsSend) && !busy && uncertainSend != null
 
         fun mayAct(action: BotRoomAction): Boolean = !busy && isPendingAndAnswerable(action)
 
         fun isPendingAndAnswerable(action: BotRoomAction): Boolean =
             action.isAnswerable && action.id !in inactiveActions &&
                 status.actions.contains(action) && allows(action.method)
-
-        fun draft(threadId: String?): String = drafts[threadId.orEmpty()].orEmpty()
 
         val pollIntervalMillis: Long get() = status.intervalSeconds * 1_000L
     }
@@ -159,7 +162,15 @@ class BotRoomReader(
         if (_state.value?.room?.id != room.id) log = BotRoomLog()
         viewOwner = owner
         suspendInternal()
-        _state.update { State(room = room, events = it?.events.orEmpty(), threads = it?.threads.orEmpty()) }
+        _state.update {
+            State(
+                room = room,
+                events = it?.events.orEmpty(),
+                draft = it?.draft.orEmpty(),
+                reply = it?.reply,
+                replyRequest = it?.replyRequest ?: 0,
+            )
+        }
         val wire = hostFactory().also { host = it }
         _state.update { it?.copy(link = Link.Connecting, errorMessage = null) }
         try {
@@ -241,23 +252,68 @@ class BotRoomReader(
         viewOwner = null
     }
 
-    fun setDraft(text: String, threadId: String?) {
-        _state.update { it?.copy(drafts = it.drafts + (threadId.orEmpty() to text)) }
+    fun setDraft(text: String) {
+        _state.update { it?.copy(draft = text) }
     }
 
-    fun draft(threadId: String?): String = current()?.draft(threadId).orEmpty()
+    fun draft(): String = current()?.draft.orEmpty()
 
-    suspend fun send(retry: Boolean = false, threadId: String? = null) {
+    /** Whether this event can be replied to (iOS `offersReply(to:)`, #1870). */
+    fun offersReply(event: BotRoomEvent): Boolean {
+        val current = current() ?: return false
+        if (!current.allows(HermesMethod.GroupsSend)) return false
+        if (current.uncertainSend != null) return false
+        if (!event.isMessage || event.replyQuote == null) return false
+        return event.threadId != null || replyHandle(event) != null
+    }
+
+    /** Starts a reply to [event], inserting the bot's `@handle` when it has one. */
+    fun reply(event: BotRoomEvent) {
+        val current = current() ?: return
+        if (!current.mayEditDraft) return
+        if (!offersReply(event)) return
+        val quote = event.replyQuote ?: return
+        val name = if (event.kind == BotRoomEvent.KIND_MESSAGE_USER) {
+            event.actor.text("display_name") ?: EVENT_YOU
+        } else {
+            event.sender(current.room) ?: EVENT_BOT
+        }
+        _state.update {
+            it?.copy(
+                reply = Reply(threadId = event.threadId, name = name, quote = quote),
+                replyRequest = it.replyRequest + 1,
+            )
+        }
+        val handle = replyHandle(event) ?: return
+        val state = current() ?: return
+        val first = state.draft.trim().split(Regex("\\s+"), limit = 2).firstOrNull()
+        if (!first.equals("@$handle", ignoreCase = true)) {
+            val nextDraft = if (state.draft.isEmpty()) "@$handle " else "@$handle ${state.draft}"
+            _state.update { it?.copy(draft = nextDraft) }
+        }
+    }
+
+    private fun replyHandle(event: BotRoomEvent): String? {
+        if (event.kind != BotRoomEvent.KIND_MESSAGE_MEMBER) return null
+        return event.memberIn(current()?.room ?: return null)?.handle?.takeIf { it.isNotEmpty() }
+    }
+
+    fun cancelReply() {
+        val current = current() ?: return
+        if (!current.mayEditDraft) return
+        _state.update { it?.copy(reply = null) }
+    }
+
+    suspend fun send(retry: Boolean = false) {
         val current = current() ?: return
         val request = if (retry) {
-            if (!current.mayResend(threadId)) return
-            current.uncertainSends[threadId.orEmpty()] ?: return
+            if (!current.mayResend) return
+            current.uncertainSend ?: return
         } else {
-            if (!current.maySend(threadId)) return
+            if (!current.maySend) return
             Send(
-                text = current.draft(threadId),
-                threadId = threadId ?: UUID.randomUUID().toString(),
-                contextThreadId = threadId,
+                text = current.draft,
+                threadId = current.reply?.threadId ?: UUID.randomUUID().toString(),
             )
         }
         sending = request
@@ -278,11 +334,11 @@ class BotRoomReader(
             ) throw BotRoomReaderFailure.Unsupported
             log.acknowledge(event)
             _state.update { state ->
+                val cleared = state != null && state.draft == request.text
                 state?.copy(
-                    uncertainSends = state.uncertainSends - request.contextThreadId.orEmpty(),
-                    drafts = if (state.draft(request.contextThreadId) == request.text) {
-                        state.drafts - request.contextThreadId.orEmpty()
-                    } else state.drafts,
+                    uncertainSend = null,
+                    draft = if (cleared) "" else state.draft,
+                    reply = if (cleared) null else state.reply,
                 )
             }
             publishLog()
@@ -390,8 +446,7 @@ class BotRoomReader(
         if (current()?.busy == true && dispatched && inFlight != null) {
             _state.update { state ->
                 state?.copy(
-                    uncertainSends = state.uncertainSends +
-                        (inFlight.contextThreadId.orEmpty() to inFlight),
+                    uncertainSend = inFlight,
                     commandMessage = OUTCOME_UNKNOWN,
                 )
             }
@@ -411,7 +466,7 @@ class BotRoomReader(
         lastAuthority = null
         _state.update {
             it?.copy(
-                events = emptyList(), threads = emptyList(), hasEarlier = false,
+                events = emptyList(), hasEarlier = false,
                 status = BotRoomStatus.None,
             )
         }
@@ -521,7 +576,7 @@ class BotRoomReader(
 
     private fun publishLog() {
         val state = current() ?: return
-        val pendingIds = (state.uncertainSends.values + listOfNotNull(sending))
+        val pendingIds = (listOfNotNull(state.uncertainSend, sending))
             .map { it.serverEventId }.toSet()
         val visible = log.events.filter { event ->
             event.kind != BotRoomEvent.KIND_MESSAGE_USER || event.eventId !in pendingIds
@@ -530,7 +585,6 @@ class BotRoomReader(
             it?.copy(
                 events = visible,
                 hasEarlier = log.earlierBoundary > 0,
-                threads = BotRoomThread.group(visible, hasEarlier = log.earlierBoundary > 0),
             )
         }
     }
@@ -596,8 +650,7 @@ class BotRoomReader(
                         sending?.let { pending ->
                             _state.update { state ->
                                 state?.copy(
-                                    uncertainSends = state.uncertainSends +
-                                        (pending.contextThreadId.orEmpty() to pending),
+                                    uncertainSend = pending,
                                     commandMessage = OUTCOME_UNKNOWN,
                                 )
                             }
@@ -673,6 +726,8 @@ class BotRoomReader(
         const val OUTCOME_UNKNOWN =
             "Outcome unknown. Reconnect to check the room. Commands are never resent automatically."
         const val ROOM_STILL_PRESENT = "The room is still present. Disband was not confirmed."
+        const val EVENT_YOU = "You"
+        const val EVENT_BOT = "Bot"
     }
 }
 

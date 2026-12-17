@@ -23,14 +23,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -200,8 +204,17 @@ internal fun HermesDelegatedWorkSheet(
     onShowTail: (HermesDelegatedWorker) -> Unit,
     onHideTail: () -> Unit,
     onInterrupt: (HermesDelegatedWorker) -> Unit,
+    onPrepareSteer: (HermesDelegatedWorker) -> HermesDelegatedWork.SteerAction? = { null },
+    onSteer: suspend (HermesDelegatedWork.SteerAction, String) -> Boolean = { _, _ -> false },
 ) {
     var pendingInterrupt by remember { mutableStateOf<HermesDelegatedWorker?>(null) }
+    var pendingSteer by remember { mutableStateOf<HermesDelegatedWork.SteerAction?>(null) }
+    var steerText by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(work.attachSerial) {
+        pendingSteer = null
+        pendingInterrupt = null
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -283,6 +296,7 @@ internal fun HermesDelegatedWorkSheet(
                             onShowTail = onShowTail,
                             onHideTail = onHideTail,
                             onInterrupt = { pendingInterrupt = worker },
+                            onSteer = { pendingSteer = onPrepareSteer(worker) },
                         )
                     }
                     Text(
@@ -301,6 +315,51 @@ internal fun HermesDelegatedWorkSheet(
                 }
             }
         }
+    }
+    pendingSteer?.let { action ->
+        AlertDialog(
+            onDismissRequest = { pendingSteer = null },
+            title = { Text(localizedString("Steer worker")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = steerText,
+                        onValueChange = { steerText = it },
+                        singleLine = false,
+                        label = { Text(localizedString("Message")) },
+                        modifier = Modifier.fillMaxWidth().testTag("hermes_delegated_steer_field"),
+                    )
+                    Text(
+                        localizedString(
+                            "The worker reads this after its current tool. If it is already finishing, it may not see it.",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingSteer = null
+                        steerText = ""
+                    },
+                ) { Text(localizedString("Cancel")) }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val text = steerText
+                        pendingSteer = null
+                        scope.launch {
+                            if (onSteer(action, text)) steerText = ""
+                        }
+                    },
+                    enabled = steerText.trim().isNotEmpty(),
+                    modifier = Modifier.testTag("hermes_delegated_steer_send"),
+                ) { Text(localizedString("Send")) }
+            },
+        )
     }
     pendingInterrupt?.let { worker ->
         val title = if (work.workers.any { it.identity == worker.identity }) {
@@ -379,6 +438,7 @@ private fun DelegatedWorkerRow(
     onShowTail: (HermesDelegatedWorker) -> Unit,
     onHideTail: () -> Unit,
     onInterrupt: () -> Unit,
+    onSteer: () -> Unit,
 ) {
     val identity = worker.identity
     Column(
@@ -425,6 +485,25 @@ private fun DelegatedWorkerRow(
         } else if (work.tail?.worker == identity) {
             DelegatedWorkerTailView(tail = work.tail)
         }
+        if (work.steeredWorker == identity) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_hermex_arrow_up),
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                )
+                Text(
+                    text = localizedString("Steer sent"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -439,6 +518,13 @@ private fun DelegatedWorkerRow(
                 enabled = work.loadingTail == null && work.interruptingWorker == null,
             )
             Spacer(Modifier.weight(1f))
+            HermexPillButton(
+                label = localizedString("Steer…"),
+                onClick = onSteer,
+                enabled = worker.canInterrupt && work.steeringWorker == null &&
+                    work.interruptingWorker == null && work.interruptedWorker != identity,
+                modifier = Modifier.testTag("hermes_delegated_steer"),
+            )
             if (work.interruptedWorker == identity) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -76,6 +76,11 @@ internal data class ToolCallDiff(
                 "refusing to (?:write|overwrite)",
                 "post-write verification failed",
                 "(?:write|delete|move) denied:",
+                "path required",
+                "old_string and new_string required",
+                "patch content required",
+                "unknown mode:",
+                "error:",
             ).joinToString("|") + ")",
             RegexOption.IGNORE_CASE,
         )
@@ -182,11 +187,15 @@ internal data class ToolCallDiff(
 
                 if (plainText != null && looksLikeUnifiedDiff(plainText)) {
                     plainDiff = plainText
+                } else if (plainText != null && looksLikeWriteError(plainText)) {
+                    // An anchored write-error lead still reports no change when a long
+                    // rejection was cut at the preview limit (#1865).
+                    allowsArgumentDiff = false
+                    reportsNoChange = true
                 } else if (!isCutOff) {
                     // The webui unwraps a failed edit's `error` into plain text, so any
                     // other complete, non-envelope result means the args did not land.
                     allowsArgumentDiff = false
-                    reportsNoChange = plainText?.let { looksLikeWriteError(it) } ?: false
                 }
             }
 

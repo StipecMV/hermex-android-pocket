@@ -82,6 +82,14 @@ class HermesCallsTest {
     }
 
     @Test
+    fun aSubagentSteerSendsTheTrimmedTextAndIds() {
+        val params = HermesCalls.subagentSteer("s-1", "child", "  Use tabs\n")
+
+        assertEquals("subagent.steer", HermesMethod.SubagentSteer)
+        assertEquals("""{"session_id":"s-1","subagent_id":"child","text":"Use tabs"}""", params.toString())
+    }
+
+    @Test
     fun anInterruptWithoutAFenceIsJustTheSession() {
         assertEquals("""{"session_id":"s-1"}""", HermesCalls.sessionInterrupt("s-1").toString())
     }

@@ -295,6 +295,11 @@ data class GitSessionRequest(
 )
 
 @Serializable
+data class GitRepositoryRequest(
+    val path: String,
+)
+
+@Serializable
 data class GitPathsRequest(
     @SerialName("session_id") val sessionId: String,
     val paths: List<String>,

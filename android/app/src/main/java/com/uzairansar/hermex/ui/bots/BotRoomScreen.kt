@@ -1,7 +1,9 @@
 package com.uzairansar.hermex.ui.bots
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,7 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +44,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,13 +63,10 @@ import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 /**
- * A group room's screen (iOS `BotRoomView` + `BotRoomComposerView`, 2.2.0): the shared
- * transcript, the member strip in the header, the composer with its Send/Stop action, the
- * status pill and one card per pending action.
- *
- * One reader serves the overview and its threads: [threadId] null is the overview (thread
- * previews stand in for threaded events, newest first); non-null is that thread's detail
- * (chronological). A foreign-authority room is read-only — the "Managed by another Hermes"
+ * A group room's screen (iOS `BotRoomView` + `BotRoomComposerView`, 2.5.0 #1870): one flat
+ * chronological timeline, the member strip in the header, Reply on any eligible message,
+ * the composer with its reply chip and Send/Stop action, the status pill and one card per
+ * pending action. A foreign-authority room is read-only — the "Managed by another Hermes"
  * line replaces the composer exactly as iOS's `showsComposer` false does (`BotRoomReader:241`).
  *
  * The pill follows `BotComposerPill.room` (`BotRoomComposerView.swift:164-181`): an error
@@ -71,10 +75,10 @@ import kotlinx.coroutines.launch
  * Scrolling keeps iOS's follow-latest policy in its simplest faithful form: new content
  * scrolls to the bottom unless the user has scrolled up and away (the `FollowsLatest` latch).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BotRoomScreen(
     reader: BotRoomReader,
-    threadId: String? = null,
     onBack: () -> Unit,
 ) {
     val state by reader.state.collectAsState()
@@ -83,14 +87,12 @@ fun BotRoomScreen(
     val listState = rememberLazyListState()
     var dismissedErrors by remember { mutableStateOf(emptySet<String>()) }
     var confirmingDiscard by remember { mutableStateOf<BotRoomAction?>(null) }
-    var selectedThread by remember { mutableStateOf<String?>(null) }
     var showsGroupOptions by remember { mutableStateOf(false) }
     var confirmingDisband by remember { mutableStateOf(false) }
 
     LaunchedEffect(current.events.size, current.status.actions.size) {
         // Follow the latest while the user is at (or near) the bottom; iOS's latch keeps
-        // a scrolled-up reader where they are. The overview opens at the top.
-        if (threadId == null && current.threads.isNotEmpty()) return@LaunchedEffect
+        // a scrolled-up reader where they are.
         val lastIndex = listState.layoutInfo.totalItemsCount - 1
         if (lastIndex >= 0 && (listState.firstVisibleItemIndex >= lastIndex - 2)) {
             listState.animateScrollToItem(lastIndex)
@@ -104,22 +106,13 @@ fun BotRoomScreen(
         dismissedErrors = dismissedErrors.intersect(texts.toSet())
     }
 
-    val showsThreadOverview = threadId == null && current.threads.isNotEmpty()
-    val transcriptEvents = remember(current.events, current.threads, threadId) {
-        if (threadId != null) {
-            current.threads.firstOrNull { it.id == threadId }?.events.orEmpty()
-        } else {
-            (current.events.filter { it.threadId == null } + current.threads.map { it.latest })
-                .sortedBy { it.seq }
-        }
-    }
     val errorText = listOfNotNull(current.commandMessage, current.errorMessage)
         .firstOrNull { it !in dismissedErrors }
     val pill = BotRoomPill.of(
         link = current.link,
         blocked = current.status.blocked,
         hasActions = current.status.actions.isNotEmpty(),
-        mayRetry = current.mayResend(threadId),
+        mayRetry = current.mayResend,
         needsSignIn = current.needsSignIn,
         errorText = errorText,
     )
@@ -138,22 +131,9 @@ fun BotRoomScreen(
             )
             BotRoomMemberStrip(room = current.room)
             Column(modifier = Modifier.weight(1f)) {
-                if (threadId != null) {
-                    Text(
-                        localizedString("Thread"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Text(
                     current.room.name,
-                    style = if (threadId == null) {
-                        MaterialTheme.typography.titleMedium
-                    } else {
-                        MaterialTheme.typography.bodySmall
-                    },
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -161,7 +141,7 @@ fun BotRoomScreen(
             }
             // The room's profile options (iOS `BotRoomProfileView`): rename and disband for the
             // room's owner, gated by the host's `groups.rename` / `groups.disband` methods.
-            if (threadId == null && (current.showsRename || current.showsDisband)) {
+            if (current.showsRename || current.showsDisband) {
                 HermexIconButton(
                     label = localizedString("Group options"),
                     symbol = "\u22ef",
@@ -218,7 +198,7 @@ fun BotRoomScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!showsThreadOverview && (current.hasEarlier || current.loadingEarlier)) {
+            if (current.hasEarlier || current.loadingEarlier) {
                 item(key = "room_load_earlier_top") {
                     TextButton(
                         onClick = { scope.launch { reader.loadEarlier() } },
@@ -238,46 +218,15 @@ fun BotRoomScreen(
                     )
                 }
             }
-            if (threadId != null &&
-                current.threads.firstOrNull { it.id == threadId }?.root == null
-            ) {
-                item(key = "room_partial_thread") {
-                    Text(
-                        localizedString("Earlier messages not loaded"),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            items(current.events, key = { "room_event_${it.seq}" }) { event ->
+                BotRoomEventRow(
+                    event = event,
+                    room = current.room,
+                    offersReply = reader.offersReply(event),
+                    onReply = { reader.reply(event) },
+                )
             }
-            val overviewRows = if (showsThreadOverview) transcriptEvents.reversed() else transcriptEvents
-            items(overviewRows, key = { "room_event_${it.seq}_${threadId.orEmpty()}" }) { event ->
-                val thread = if (threadId == null) {
-                    current.threads.firstOrNull { it.latest.seq == event.seq }
-                } else {
-                    null
-                }
-                if (thread != null) {
-                    BotRoomThreadPreviewRow(
-                        thread = thread,
-                        room = current.room,
-                        onOpen = { selectedThread = thread.id },
-                    )
-                } else {
-                    BotRoomEventRow(event = event, room = current.room)
-                }
-            }
-            if (showsThreadOverview && (current.hasEarlier || current.loadingEarlier)) {
-                item(key = "room_load_earlier_bottom") {
-                    TextButton(
-                        onClick = { scope.launch { reader.loadEarlier() } },
-                        enabled = current.link == BotRoomReader.Link.Live && !current.loadingEarlier,
-                        modifier = Modifier.testTag("room_load_earlier"),
-                    ) { Text(localizedString("Load earlier")) }
-                }
-            }
-            if (threadId == null && current.showsWelcome) {
+            if (current.showsWelcome) {
                 item(key = "room_welcome") {
                     BotRoomWelcome(room = current.room, showsPrompt = current.showsComposer)
                 }
@@ -297,7 +246,7 @@ fun BotRoomScreen(
                 pill = pill,
                 onReconnect = { scope.launch { reader.open(current.room, java.util.UUID.randomUUID()) } },
                 onDismissError = { errorText?.let { dismissedErrors = dismissedErrors + it } },
-                onRetrySend = { scope.launch { reader.send(retry = true, threadId = threadId) } },
+                onRetrySend = { scope.launch { reader.send(retry = true) } },
                 onShowRequest = {
                     scope.launch {
                         val last = listState.layoutInfo.totalItemsCount - 1
@@ -311,8 +260,7 @@ fun BotRoomScreen(
             BotRoomComposer(
                 reader = reader,
                 state = current,
-                threadId = threadId,
-                onSend = { scope.launch { reader.send(threadId = threadId) } },
+                onSend = { scope.launch { reader.send() } },
                 onStop = { scope.launch { reader.stop() } },
             )
         }
@@ -344,12 +292,6 @@ fun BotRoomScreen(
         )
     }
 
-    // Thread detail is a pushed screen over the same reader (iOS `navigationDestination`).
-    selectedThread?.let { nested ->
-        if (threadId == null) {
-            BotRoomScreen(reader = reader, threadId = nested, onBack = { selectedThread = null })
-        }
-    }
 }
 
 /** The pill above a room's composer, highest priority first (`BotComposerPill.room`). */
@@ -516,169 +458,131 @@ private fun BotRoomWelcome(room: BotGroupRoom, showsPrompt: Boolean) {
 }
 
 @Composable
-private fun BotRoomThreadPreviewRow(
-    thread: BotRoomThread,
+private fun BotRoomEventRow(
+    event: BotRoomEvent,
     room: BotGroupRoom,
-    onOpen: () -> Unit,
+    offersReply: Boolean,
+    onReply: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .testTag("room_thread_${thread.id}"),
-        shape = HermexCardShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                val author = thread.root?.let { root ->
-                    if (root.kind == BotRoomEvent.KIND_MESSAGE_USER) {
-                        localizedString("You")
-                    } else {
-                        root.sender(room) ?: localizedString("Bot")
-                    }
-                } ?: localizedString("Thread")
-                Text(
-                    author,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                thread.latest.timestamp?.let { ts ->
-                    if (ts > 0) {
-                        Text(
-                            relativeTime(ts),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            val root = thread.root
-            if (root != null) {
-                Text(
-                    root.payload.text("text").orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else {
-                Text(
-                    localizedString("Earlier messages not loaded"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (root == null) {
-                        localizedStringFormat("Loaded replies: %lld", thread.replyCount)
-                    } else {
-                        localizedStringFormat("Replies: %lld", thread.replyCount)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    Chevron,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    var replyMenuOpen by remember { mutableStateOf(false) }
+    val openReplyMenu: (() -> Unit)? = if (offersReply) {
+        { replyMenuOpen = true }
+    } else {
+        null
     }
-}
-
-@Composable
-private fun BotRoomEventRow(event: BotRoomEvent, room: BotGroupRoom) {
-    when (event.kind) {
-        BotRoomEvent.KIND_MESSAGE_USER -> {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+    Box {
+        when (event.kind) {
+            BotRoomEvent.KIND_MESSAGE_USER -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        event.payload.text("text").orEmpty(),
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                event.timestamp?.let { ts ->
-                    if (ts > 0) {
-                        Text(
-                            shortTime(ts),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-        BotRoomEvent.KIND_MESSAGE_MEMBER -> {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    MemberInitialTile(
-                        name = event.memberIn(room)?.name ?: event.sender(room) ?: localizedString("Bot"),
-                        size = 26,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Surface(
+                        modifier = Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                            onLongClick = openReplyMenu,
+                        ),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            event.sender(room) ?: localizedString("Bot"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            event.payload.text("text").orEmpty(),
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                        ) {
+                    }
+                    event.timestamp?.let { ts ->
+                        if (ts > 0) {
                             Text(
-                                event.payload.text("text").orEmpty(),
-                                modifier = Modifier.padding(12.dp),
-                                style = MaterialTheme.typography.bodyMedium,
+                                shortTime(ts),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
-                event.timestamp?.let { ts ->
-                    if (ts > 0) {
-                        Text(
-                            shortTime(ts),
-                            modifier = Modifier.padding(start = 34.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+            BotRoomEvent.KIND_MESSAGE_MEMBER -> {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        MemberInitialTile(
+                            name = event.memberIn(room)?.name ?: event.sender(room) ?: localizedString("Bot"),
+                            size = 26,
                         )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                event.sender(room) ?: localizedString("Bot"),
+                                modifier = Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                                    onLongClick = openReplyMenu,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                modifier = Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                                    onLongClick = openReplyMenu,
+                                ),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                            ) {
+                                Text(
+                                    event.payload.text("text").orEmpty(),
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                    event.timestamp?.let { ts ->
+                        if (ts > 0) {
+                            Text(
+                                shortTime(ts),
+                                modifier = Modifier.padding(start = 34.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            else -> {
+                val system = event.systemText()
+                if (system != null) {
+                    Text(
+                        if (system.argument != null) {
+                            localizedStringFormat(system.template, system.argument)
+                        } else {
+                            localizedString(system.template)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
-        else -> {
-            val system = event.systemText()
-            if (system != null) {
-                Text(
-                    if (system.argument != null) {
-                        localizedStringFormat(system.template, system.argument)
-                    } else {
-                        localizedString(system.template)
+        if (offersReply) {
+            DropdownMenu(expanded = replyMenuOpen, onDismissRequest = { replyMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(localizedString("Reply")) },
+                    onClick = {
+                        replyMenuOpen = false
+                        onReply()
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("room_reply_menu_item"),
                 )
             }
         }
@@ -775,92 +679,135 @@ private fun BotRoomActionCard(
 private fun BotRoomComposer(
     reader: BotRoomReader,
     state: BotRoomReader.State,
-    threadId: String?,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
     val stop = state.showsStop
-    val enabled = if (stop) state.mayStop else state.maySend(threadId)
-    val draft = state.draft(threadId)
-    Row(
+    val enabled = if (stop) state.mayStop else state.maySend
+    val draft = state.draft
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(state.replyRequest) {
+        if (state.replyRequest > 0) runCatching { focusRequester.requestFocus() }
+    }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("room_composer"),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { reader.setDraft(it, threadId) },
-            modifier = Modifier.weight(1f),
-            enabled = state.mayEditDraft(threadId),
-            placeholder = {
-                Text(
-                    if (threadId == null) {
-                        localizedStringFormat("Message %@", state.room.name)
-                    } else {
-                        localizedString("Reply in thread")
-                    },
-                )
-            },
-            shape = HermexCardShape,
-        )
-        if (stop) {
-            if (state.awaitingStop || state.status.stopping > 0) {
-                Text(
-                    localizedString("Stopping..."),
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        state.reply?.let { reply ->
+            BotRoomReplyChip(
+                reply = reply,
+                canCancel = state.mayEditDraft,
+                onCancel = reader::cancelReply,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = reader::setDraft,
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                enabled = state.mayEditDraft,
+                placeholder = {
+                    Text(localizedStringFormat("Message %@", state.room.name))
+                },
+                shape = HermexCardShape,
+            )
+            if (stop) {
+                if (state.awaitingStop || state.status.stopping > 0) {
+                    Text(
+                        localizedString("Stopping..."),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Button(
+                        onClick = onStop,
+                        enabled = enabled,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("room_composer_stop"),
+                    ) {
+                        Text(localizedString("Stop every bot in this room"))
+                    }
+                }
             } else {
                 Button(
-                    onClick = onStop,
+                    onClick = onSend,
                     enabled = enabled,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                    ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("room_composer_stop"),
+                        .testTag("room_composer_send"),
                 ) {
-                    Text(localizedString("Stop every bot in this room"))
+                    Text(localizedString("Send"))
                 }
             }
-        } else {
-            Button(
-                onClick = onSend,
-                enabled = enabled,
+        }
+    }
+}
+
+/** The "Replying to" chip above the composer (iOS `BotRoomReplyChip`, #1870). */
+@Composable
+private fun BotRoomReplyChip(
+    reply: BotRoomReader.Reply,
+    canCancel: Boolean,
+    onCancel: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("room_reply_chip"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("room_composer_send"),
-            ) {
-                Text(localizedString("Send"))
+                    .width(3.dp)
+                    .height(28.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    localizedStringFormat("Replying to %@", reply.name),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    reply.quote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            HermexIconButton(
+                label = localizedString("Cancel reply"),
+                symbol = "\u00d7",
+                onClick = onCancel,
+                enabled = canCancel,
+                tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier.size(36.dp),
+            )
         }
     }
 }
 
 private fun shortTime(epochSeconds: Double): String =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli((epochSeconds * 1000).toLong()))
-
-private fun relativeTime(epochSeconds: Double): String {
-    val now = System.currentTimeMillis()
-    val then = (epochSeconds * 1000).toLong()
-    val minutes = ((now - then) / 60_000).coerceAtLeast(0)
-    return when {
-        minutes < 1 -> localizedStringStatic("now")
-        minutes < 60 -> "$minutes" + localizedStringStatic("m")
-        minutes < 60 * 24 -> "${minutes / 60}" + localizedStringStatic("h")
-        else -> shortTime(epochSeconds)
-    }
-}
-
-private fun localizedStringStatic(key: String): String = key
-
-/** iOS's `chevron.forward`; a parameter so no literal reaches a `Text` as copy. */
-private const val Chevron = "\u203a"
 
 
 /**

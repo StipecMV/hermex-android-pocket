@@ -1458,6 +1458,14 @@ class ChatViewModel internal constructor(
         viewModelScope.launch { delegatedWork.interrupt(action) }
     }
 
+    /** Prepares a steer on the current attach (iOS `prepareSteer`, #1871). */
+    internal fun prepareSteerDelegatedWorker(worker: HermesDelegatedWorker): HermesDelegatedWork.SteerAction? =
+        delegatedWork.prepareSteer(worker)
+
+    /** Sends one mid-flight instruction to a live worker (iOS `steer(_:text:)`, #1871). */
+    internal suspend fun steerDelegatedWorker(action: HermesDelegatedWork.SteerAction, text: String): Boolean =
+        delegatedWork.steer(action, text)
+
     /**
      * A `todo.updated` (iOS `receivePlan`): a revision-monotonic replacement, placed in
      * whichever turn revised it. The strip and the settled row read it from [ChatUiState].
