@@ -116,6 +116,51 @@ class ChatTurnCoordinatorPendingAdmissionsTest {
     }
 
     @Test
+    fun `a hidden queued admission is not a queued prompt but is kept for Stop`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"queued","admission_id":"adm-1","text":"visible"},
+                  {"status":"queued","admission_id":"adm-hidden","text":"[widget intent]","display_kind":"hidden"},
+                  {"status":"queued","admission_id":"adm-hidden-nameless","display_kind":"hidden"},
+                  {"status":"queued","admission_id":"adm-2","text":"second","display_kind":"hidden"}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(
+            listOf(QueuedPrompt(admissionId = "adm-1", text = "visible")),
+            projection?.queuedPrompts,
+        )
+        assertEquals(
+            listOf("adm-hidden", "adm-hidden-nameless", "adm-2"),
+            projection?.hiddenQueuedAdmissionIds,
+        )
+        assertNull(projection?.lostTurn)
+    }
+
+    @Test
+    fun `a hidden unknown admission still surfaces as the lost turn`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"unknown","admission_id":"adm-lost","text":"lost","execution_generation":3,"display_kind":"hidden"}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(
+            HostLostAdmission(admissionId = "adm-lost", generation = 3, text = "lost"),
+            projection?.lostTurn,
+        )
+        assertEquals(emptyList<String>(), projection?.hiddenQueuedAdmissionIds)
+    }
+
+    @Test
     fun `queued rows take the chips of the photos their canonical send carried`() {
         val chips = listOf(
             MessageAttachment(name = "photo.jpg", path = "/h/photo.jpg", mime = "image/jpeg", isImage = true),

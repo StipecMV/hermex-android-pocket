@@ -53,4 +53,31 @@ class HermesUpgradeTest {
             HermesUpgrade.webappTicketPath("work"),
         )
     }
+
+    @Test
+    fun aRelayedHostNamesTheProfileInTheUpgradeQuery() {
+        assertEquals(
+            "wss://example.com/hermes/api/ws?profile=work",
+            HermesUpgrade.gatewayUrl("https://example.com/hermes", HermesUpgradePass.Ticket("abc"), profile = "work"),
+        )
+        assertEquals(
+            "wss://example.com/hermes/api/ws?token=p%201&profile=work",
+            HermesUpgrade.gatewayUrl("https://example.com/hermes", HermesUpgradePass.PageToken("p 1"), profile = "work"),
+        )
+        assertEquals(
+            "wss://example.com/hermes/api/ws",
+            HermesUpgrade.gatewayUrl("https://example.com/hermes", HermesUpgradePass.Ticket("abc")),
+        )
+    }
+
+    @Test
+    fun aWebappBindsTheProfileTicketAndARelayTakesThePlainOne() {
+        assertEquals(HermesTicketRoute.WebappTicket("work"), HermesUpgrade.ticketRoute("work", relaysSessions = false))
+        assertEquals(HermesTicketRoute.WsTicket, HermesUpgrade.ticketRoute("work", relaysSessions = true))
+        assertEquals(HermesTicketRoute.WsTicket, HermesUpgrade.ticketRoute(null, relaysSessions = false))
+        assertEquals("work", HermesUpgrade.relayedProfile("work", relaysSessions = true))
+        assertEquals(null, HermesUpgrade.relayedProfile("work", relaysSessions = false))
+        assertEquals(75_000L, HermesUpgrade.readyDeadlineMillis(relaysSessions = true))
+        assertEquals(45_000L, HermesUpgrade.readyDeadlineMillis(relaysSessions = false))
+    }
 }

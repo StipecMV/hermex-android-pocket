@@ -196,6 +196,12 @@ class OnboardingViewModel(
                         reportDashboard(detected, snapshot.serverUrl)
                         return@onSuccess
                     }
+                    // An address with a path that is not a Hermes dashboard stops here rather
+                    // than trying the webui at the root (iOS #1890).
+                    AuthRepository.pathNotDashboardMessage(snapshot.serverUrl)?.let { message ->
+                        _state.update { it.copy(isBusy = false, message = message, messageIsError = true) }
+                        return@onSuccess
+                    }
                     runSuspendCatching { authRepository.testConnection(snapshot.serverUrl, headers) }
                         .onSuccess { probe -> reportWebui(probe.status, probe.version) }
                         .onFailure { error ->
@@ -300,9 +306,14 @@ class OnboardingViewModel(
     ): OnboardingConnectOutcome {
         if (!snapshot.detection.isDashboard) {
             val host = authRepository.probeServer(snapshot.serverUrl, headers)
-                ?: return OnboardingConnectOutcome.Connected(
+            if (host == null) {
+                AuthRepository.pathNotDashboardMessage(snapshot.serverUrl)?.let { message ->
+                    throw IllegalArgumentException(message)
+                }
+                return OnboardingConnectOutcome.Connected(
                     authRepository.configure(snapshot.serverUrl, snapshot.password, headers).serverVersion,
                 )
+            }
             return OnboardingConnectOutcome.DashboardDetected(host)
         }
         // A saved server at the address stops here, before any sign-in (iOS `addHermesServer`'s

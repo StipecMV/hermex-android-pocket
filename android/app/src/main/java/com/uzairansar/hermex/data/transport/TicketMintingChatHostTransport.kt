@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.data.transport
 
+import com.uzairansar.hermex.core.network.HostSocketTicketRefused
 import com.uzairansar.hermex.transport.HermesCapabilities
 import com.uzairansar.hermex.transport.HermesProbeOutcome
 import com.uzairansar.hermex.transport.HermesServerFrame
@@ -68,6 +69,13 @@ class TicketMintingChatHostTransport(
                 if (mintPageToken != null && buildPageToken != null) mintPageToken.invoke() else mintTicket()
             } catch (error: CancellationException) {
                 throw error
+            } catch (refused: HostSocketTicketRefused) {
+                // A refused ticket (Hermes 1.0.0 reading a non-empty batch body, #1906) is the
+                // host's own words, not "no socket here", and a retry would only refuse again.
+                synchronized(lock) { minting = false }
+                listener.onUnrecoverableFailure(refused.message ?: refused.detail.orEmpty())
+                listener.onState(HermesTransportState.Disconnected)
+                return@launch
             } catch (_: Throwable) {
                 // A 404 from a webui-shaped host, a 401, a timeout: no socket on this address.
                 null

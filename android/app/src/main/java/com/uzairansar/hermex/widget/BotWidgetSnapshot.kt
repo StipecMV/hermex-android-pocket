@@ -1,6 +1,8 @@
 package com.uzairansar.hermex.widget
 
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.data.connection.BotConnection
+import com.uzairansar.hermex.data.connection.serverLabel
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.net.URLDecoder
@@ -162,7 +164,13 @@ object BotWidgetServerTitle {
         val name = displayName?.trim().orEmpty()
         val lowered = name.lowercase(Locale.ROOT)
         val host = serverUrl?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.lowercase(Locale.ROOT)
-        if (name.isEmpty() || lowered == host || lowered == serverUrl?.lowercase(Locale.ROOT)) return NEUTRAL
+        val label = serverUrl
+            ?.let { runCatching { BotConnection.address(it) }.getOrNull() }
+            ?.serverLabel()
+            ?.lowercase(Locale.ROOT)
+        if (name.isEmpty() || lowered == host || lowered == serverUrl?.lowercase(Locale.ROOT) || lowered == label) {
+            return NEUTRAL
+        }
         return name
     }
 }

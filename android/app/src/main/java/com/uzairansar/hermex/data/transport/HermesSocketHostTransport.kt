@@ -28,6 +28,7 @@ class HermesSocketHostTransport private constructor(
     private val client: OkHttpClient,
     private val url: String,
     private val headers: Map<String, String>,
+    private val readyDeadlineMillis: Long,
 ) : ChatHostTransport {
 
     private var socket: HermesSocketClient? = null
@@ -45,6 +46,7 @@ class HermesSocketHostTransport private constructor(
             url = url,
             headers = headers,
             listener = bridge,
+            readyDeadlineMillis = readyDeadlineMillis,
         )
         socket = created
         created.connect()
@@ -79,22 +81,41 @@ class HermesSocketHostTransport private constructor(
         override fun onFrame(frame: HermesServerFrame) = listener.onFrame(frame)
 
         override fun onFailure(message: String) = listener.onFailure(message)
+
+        override fun onUnrecoverableFailure(message: String) = listener.onUnrecoverableFailure(message)
     }
 
     companion object {
         /** A socket upgraded with a single-use ticket (`POST /api/auth/ws-ticket`). */
-        fun forTicket(baseUrl: String, client: OkHttpClient, ticket: String): ChatHostTransport =
-            build(baseUrl, client, HermesUpgradePass.Ticket(ticket))
+        fun forTicket(
+            baseUrl: String,
+            client: OkHttpClient,
+            ticket: String,
+            profile: String? = null,
+            readyDeadlineMillis: Long = HermesUpgrade.SILENCE_DEADLINE_MILLIS,
+        ): ChatHostTransport = build(baseUrl, client, HermesUpgradePass.Ticket(ticket), profile, readyDeadlineMillis)
 
         /** A socket upgraded with an open dashboard's page token, offered in the query string. */
-        fun forPageToken(baseUrl: String, client: OkHttpClient, token: String): ChatHostTransport =
-            build(baseUrl, client, HermesUpgradePass.PageToken(token))
+        fun forPageToken(
+            baseUrl: String,
+            client: OkHttpClient,
+            token: String,
+            profile: String? = null,
+            readyDeadlineMillis: Long = HermesUpgrade.SILENCE_DEADLINE_MILLIS,
+        ): ChatHostTransport = build(baseUrl, client, HermesUpgradePass.PageToken(token), profile, readyDeadlineMillis)
 
-        fun build(baseUrl: String, client: OkHttpClient, pass: HermesUpgradePass): ChatHostTransport =
+        fun build(
+            baseUrl: String,
+            client: OkHttpClient,
+            pass: HermesUpgradePass,
+            profile: String? = null,
+            readyDeadlineMillis: Long = HermesUpgrade.SILENCE_DEADLINE_MILLIS,
+        ): ChatHostTransport =
             HermesSocketHostTransport(
                 client = client,
-                url = HermesUpgrade.gatewayUrl(baseUrl, pass),
+                url = HermesUpgrade.gatewayUrl(baseUrl, pass, profile),
                 headers = HermesUpgrade.gatewayHeaders(pass),
+                readyDeadlineMillis = readyDeadlineMillis,
             )
     }
 }

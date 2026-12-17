@@ -212,10 +212,6 @@ fun BotConnectionRoute(
             }
             state.errorMessage?.let { error ->
                 val shown = when (val addressError = state.addressError) {
-                    is BotAddressError.Path -> localizedStringFormat(
-                        BotAddressError.pathTemplate,
-                        "\u2068${addressError.path}\u2069",
-                    )
                     BotAddressError.Invalid -> localizedString(addressError.englishMessage)
                     null -> localizedString(error)
                 }

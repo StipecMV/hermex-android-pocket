@@ -19,6 +19,12 @@ import kotlinx.serialization.json.intOrNull
 data class HostPendingAdmissions(
     val queuedPrompts: List<QueuedPrompt>,
     val lostTurn: HostLostAdmission?,
+    /**
+     * Queued admissions the host marks `display_kind: "hidden"` (model-facing widget intents,
+     * goal continuations; iOS `hiddenQueuedAdmissions`, #1905): never shown as queued bubbles,
+     * but Stop still withdraws them so they cannot surface on the next `pending` read.
+     */
+    val hiddenQueuedAdmissionIds: List<String> = emptyList(),
 )
 
 /**
@@ -44,10 +50,17 @@ object HermesPendingAdmissions {
         val rows = pending as? JsonArray ?: return null
         val objects = rows.mapNotNull { it as? JsonObject }
 
-        val queued = objects.mapNotNull { row ->
-            if (row.text("status") != "queued") return@mapNotNull null
-            // A steering prompt is folded into the running turn, not queued behind it.
-            if (row.flag("steering") == true) return@mapNotNull null
+        val queued = objects.filter { row ->
+            row.text("status") == "queued" && row.flag("steering") != true
+        }
+        // Hermes 1.0.0 marks model-facing queued admissions (Desktop widget intents, goal
+        // continuations) with `display_kind: "hidden"`; they stay off the transcript's queued
+        // rows but Stop still cancels them (iOS `HermesChatTurnCoordinator.applyPending`, #1905).
+        val hiddenIds = queued
+            .filter { row -> row.text("display_kind") == "hidden" }
+            .mapNotNull { row -> row.text("admission_id") }
+        val visibleQueued = queued.filter { row -> row.text("display_kind") != "hidden" }
+        val queuedPrompts = visibleQueued.mapNotNull { row ->
             val admissionId = row.text("admission_id") ?: return@mapNotNull null
             QueuedPrompt(
                 admissionId = admissionId,
@@ -67,7 +80,11 @@ object HermesPendingAdmissions {
             )
         }
 
-        return HostPendingAdmissions(queuedPrompts = queued, lostTurn = lost)
+        return HostPendingAdmissions(
+            queuedPrompts = queuedPrompts,
+            lostTurn = lost,
+            hiddenQueuedAdmissionIds = hiddenIds,
+        )
     }
 
     private fun JsonObject.text(key: String): String? =

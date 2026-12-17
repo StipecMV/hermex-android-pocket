@@ -87,7 +87,7 @@ class BotConnectionSetupTest {
             },
             store = store,
         )
-        setup.updateAddress("host/not-supported")
+        setup.updateAddress("host/a//not-supported")
         setup.updateUsername("me")
         setup.updatePassword("secret")
 
@@ -95,11 +95,22 @@ class BotConnectionSetupTest {
 
         assertEquals(0, connectorCalls)
         val error = setup.state.value.addressError
-        assertTrue(error is BotAddressError.Path)
-        assertEquals("/not-supported", (error as BotAddressError.Path).path)
-        assertEquals(error.englishMessage, setup.state.value.errorMessage)
-        assertTrue(error.englishMessage.contains("“\u2068/not-supported\u2069”"))
+        assertTrue(error is BotAddressError.Invalid)
+        assertEquals(error?.englishMessage, setup.state.value.errorMessage)
         assertFalse(setup.isConnecting)
+    }
+
+    @Test
+    fun anAddressUnderAUrlPathIsAcceptedAndPreviewedWithItsPrefix() {
+        val setup = BotConnectionSetup(
+            server = server,
+            connector = { error("unused") },
+            store = store,
+        )
+        setup.updateAddress("hermes.example:9119/hermes")
+
+        assertNull(setup.state.value.addressError)
+        assertEquals("https://hermes.example:9119/hermes", setup.state.value.addressPreview)
     }
 
     @Test

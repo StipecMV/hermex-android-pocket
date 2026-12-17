@@ -2735,7 +2735,10 @@ private fun AddServerConnectionPage(
     )
     // The root Connect would use (iOS `addressPreview`): the address as it will be saved, or
     // nothing while the text does not parse.
-    AddServerConnectionOptions.addressPreview(state.addServerUrl)?.let { preview ->
+    AddServerConnectionOptions.addressPreview(
+        state.addServerUrl,
+        isDashboard = state.addServerDetection.isDashboard,
+    )?.let { preview ->
         Text(
             localizedString("Will connect to %@", preview),
             modifier = Modifier.testTag("add_server_address_preview"),

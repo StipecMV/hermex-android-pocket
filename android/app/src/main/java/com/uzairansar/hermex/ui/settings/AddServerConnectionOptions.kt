@@ -70,14 +70,18 @@ object AddServerConnectionOptions {
         (if (colorHex == defaultColorHex) 0 else 1)
 
     /**
-     * The root Connect will use, for the "Will connect to" line (iOS
-     * `OnboardingViewModel.addressPreview`): the address as [AuthRepository] normalises it, so the
-     * scheme, host and dropped path are the ones the server is saved with. Null while the text
-     * doesn't parse.
+     * The address Connect will use, for the "Will connect to" line (iOS
+     * `OnboardingViewModel.addressPreview`): a Hermes dashboard keeps a URL-path prefix
+     * (`BotConnection.address`, #1890) while a webui address is reduced to its root. Null while
+     * the text doesn't parse.
      */
-    fun addressPreview(raw: String): String? {
+    fun addressPreview(raw: String, isDashboard: Boolean = false): String? {
         if (raw.isBlank()) return null
-        val url = runCatching { AuthRepository.normalizeServerUrl(raw) }.getOrNull() ?: return null
+        val url = if (isDashboard) {
+            runCatching { com.uzairansar.hermex.data.connection.BotConnection.address(raw) }.getOrNull()
+        } else {
+            runCatching { AuthRepository.normalizeServerUrl(raw) }.getOrNull()
+        } ?: return null
         val shown = url.toString()
         return if (url.encodedPath == "/") shown.removeSuffix("/") else shown
     }

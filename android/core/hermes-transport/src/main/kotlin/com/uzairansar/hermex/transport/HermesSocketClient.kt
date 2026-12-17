@@ -24,6 +24,12 @@ class HermesSocketClient(
     private val url: String,
     private val headers: Map<String, String> = emptyMap(),
     private val listener: Listener,
+    /**
+     * How long the first frame (`gateway.ready`) may take (iOS `HermesGateway.handshake`'s
+     * `silenceDeadline`, or `relaySettleDeadline` on a relayed host, #1907). A socket that
+     * stays silent past it is closed as lost instead of hanging the open forever.
+     */
+    private val readyDeadlineMillis: Long = HermesUpgrade.SILENCE_DEADLINE_MILLIS,
 ) {
     interface Listener {
         fun onState(state: HermesTransportState)
@@ -32,6 +38,9 @@ class HermesSocketClient(
         fun onFrame(frame: HermesServerFrame)
 
         fun onFailure(message: String)
+
+        /** A failure a reconnect would only repeat (iOS `BotFailure.gatewayUnavailable`). */
+        fun onUnrecoverableFailure(message: String) = onFailure(message)
     }
 
     private val nextId = AtomicLong(0)
@@ -59,6 +68,16 @@ class HermesSocketClient(
      */
     @Volatile
     private var generation = 0
+
+    /**
+     * The close code and reason a peer's close frame named (`onClosing`), kept so `onClosed`
+     * can map the relay's 4513/4514 (OkHttp reports the code we echoed on `onClosed`).
+     */
+    @Volatile
+    private var remoteCloseCode: Int? = null
+
+    @Volatile
+    private var remoteCloseReason: String = ""
 
     @Volatile
     var state: HermesTransportState = HermesTransportState.Disconnected
@@ -99,6 +118,8 @@ class HermesSocketClient(
     fun connect() {
         capabilities = HermesCapabilities.Unknown
         lastFrameAtMillis = System.currentTimeMillis()
+        remoteCloseCode = null
+        remoteCloseReason = ""
         updateState(HermesTransportState.Connecting)
         val request = Request.Builder()
             .url(url)
@@ -106,6 +127,26 @@ class HermesSocketClient(
             .build()
         val owner = ++generation
         socket = client.newWebSocket(request, SocketListener(owner))
+        armReadyDeadline(owner)
+    }
+
+    /**
+     * Closes a socket that has not reached `gateway.ready` within [readyDeadlineMillis]. The
+     * listener hears it as a lost socket, so a chat reconnects from a fresh dial rather than
+     * waiting forever (iOS `HermesGateway.receive(_:within:)`).
+     */
+    private fun armReadyDeadline(owner: Int) {
+        Thread({
+            try {
+                Thread.sleep(readyDeadlineMillis)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            val expired = owner == generation && state == HermesTransportState.Connecting
+            if (expired) {
+                loseSocket("no frame for $readyDeadlineMillis ms; closing")
+            }
+        }, "hermes-ready-deadline").apply { isDaemon = true }.start()
     }
 
     /**
@@ -309,15 +350,35 @@ class HermesSocketClient(
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
             if (!isCurrent()) return
+            remoteCloseCode = code
+            remoteCloseReason = reason
             webSocket.close(NORMAL_CLOSURE, null)
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             if (!isCurrent()) return
+            val peerCode = remoteCloseCode ?: code
+            val peerReason = if (remoteCloseCode != null) remoteCloseReason else reason
+            remoteCloseCode = null
+            remoteCloseReason = ""
             socket = null
             pending.clear()
             capabilities = HermesCapabilities.Unknown
-            updateState(HermesTransportState.Disconnected)
+            when (HermesCloseCodes.map(peerCode, peerReason)) {
+                HermesRelayClose.GatewayUnavailable -> {
+                    // A lastingly unavailable gateway: tell the consumer before the disconnect so
+                    // it does not schedule a reconnect (iOS `BotFailure.gatewayUnavailable`).
+                    listener.onUnrecoverableFailure(GATEWAY_UNAVAILABLE_REASON)
+                    updateState(HermesTransportState.Disconnected)
+                }
+
+                HermesRelayClose.Transport -> {
+                    updateState(HermesTransportState.Disconnected)
+                    listener.onFailure(RELAY_DROPPED_REASON)
+                }
+
+                null -> updateState(HermesTransportState.Disconnected)
+            }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -335,6 +396,14 @@ class HermesSocketClient(
 
         /** How often the probe re-reads activity; 8 s of quiet costs ~800 cheap reads. */
         const val POLL_INTERVAL_MILLIS = 10L
+
+        /** iOS `BotFailure.gatewayUnavailable`'s words for the chat's failure row. */
+        const val GATEWAY_UNAVAILABLE_REASON =
+            "Hermes couldn’t reach its gateway on the host, so chats can’t open. " +
+                "On the host, hermes gateway status says why."
+
+        /** iOS maps 4514 (the gateway's socket dropped under the relay) to `.transport`. */
+        const val RELAY_DROPPED_REASON = "The host gateway closed its socket."
     }
 }
 

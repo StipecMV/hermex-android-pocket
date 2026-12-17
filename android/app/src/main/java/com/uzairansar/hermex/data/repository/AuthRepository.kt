@@ -23,6 +23,7 @@ import com.uzairansar.hermex.core.network.requireAllowedServerTransport
 import com.uzairansar.hermex.core.network.sanitized
 import com.uzairansar.hermex.data.connection.BotConnection
 import com.uzairansar.hermex.data.connection.BotConnectionAddress
+import com.uzairansar.hermex.data.connection.serverLabel
 import com.uzairansar.hermex.data.connection.SavedHermesSignIn
 import com.uzairansar.hermex.data.connection.SavedHermesSignIns
 import com.uzairansar.hermex.data.secure.BotConnectionStore
@@ -73,6 +74,8 @@ data class DetectedHost(
     val signInMethods: List<SignInMethod>,
     val version: String?,
     val installId: String?,
+    /** True when public `/api/status` carries `session_relay` (iOS `HermesConnection.relaysSessions`, #1907). */
+    val relaysSessions: Boolean = false,
 )
 
 class AuthRepository(
@@ -142,7 +145,7 @@ class AuthRepository(
         serverUrlString: String,
         customHeaders: List<CustomHeader> = emptyList(),
     ): DetectedHost? {
-        val url = normalizeServerUrl(serverUrlString)
+        val url = AuthRepository.hermesAddress(serverUrlString)
         return probeHost(probeClientFactory(url, customHeaders))
     }
 
@@ -188,6 +191,7 @@ class AuthRepository(
             signInMethods = methods,
             version = status.version?.trim()?.takeIf { it.isNotEmpty() },
             installId = status.installId?.trim()?.takeIf { it.isNotEmpty() },
+            relaysSessions = status.sessionRelay != null,
         )
     }
 
@@ -212,7 +216,7 @@ class AuthRepository(
         signInMethod: SignInMethod = SignInMethod.Password,
         browser: BrowserSignInPresenter? = null,
     ): AddServerResult {
-        val url = normalizeServerUrl(serverUrlString)
+        val url = AuthRepository.hermesAddress(serverUrlString)
         val generation = advanceAuthGeneration(url)
         return withAuthMutation(url) {
             ensureCurrentAuthGeneration(url, generation)
@@ -260,6 +264,7 @@ class AuthRepository(
                         kind = ServerKind.Dashboard,
                         oauth = oauth,
                         openDashboard = openDashboard,
+                        relaysSessions = host.relaysSessions,
                     )
                 }
                 _state.value = AuthState.LoggedIn(url, account)
@@ -293,7 +298,7 @@ class AuthRepository(
         signInMethod: SignInMethod = SignInMethod.Password,
         browser: BrowserSignInPresenter? = null,
     ): AddServerResult {
-        val url = normalizeServerUrl(serverUrlString)
+        val url = AuthRepository.hermesAddress(serverUrlString)
         val generation = advanceAuthGeneration(url)
         return withAuthMutation(url) {
             ensureCurrentAuthGeneration(url, generation)
@@ -352,6 +357,7 @@ class AuthRepository(
                         kind = ServerKind.Dashboard,
                         oauth = oauth,
                         openDashboard = openDashboard,
+                        relaysSessions = host.relaysSessions,
                     )
                 }
                 onServerForgotten(url.toString())
@@ -643,7 +649,9 @@ class AuthRepository(
             val sameInstall = host.installId != null && host.installId == old?.installID
             val sameAccount = sameAddress && old?.username == trimmedUsername
             val kept = if (replacingHost) null else if (sameInstall || sameAccount) old else null
-            val label = name.trim().ifEmpty { kept?.name?.takeIf { it.isNotBlank() } ?: url.host.ifEmpty { "Hermes" } }
+            val label = name.trim().ifEmpty {
+                kept?.name?.takeIf { it.isNotBlank() } ?: url.serverLabel().ifEmpty { "Hermes" }
+            }
             val headers = customHeaders.sanitized().takeIf { it.isNotEmpty() }
             BotConnection(
                 id = kept?.id ?: UUID.randomUUID().toString(),
@@ -668,7 +676,7 @@ class AuthRepository(
         customHeaders: List<CustomHeader>,
     ): BotConnection = BotConnection(
         id = UUID.randomUUID().toString(),
-        name = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: url.host.ifEmpty { "Hermes" },
+        name = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: url.serverLabel().ifEmpty { "Hermes" },
         address = BotConnectionAddress.absoluteString(url),
         username = username.trim(),
         password = password,
@@ -1182,6 +1190,27 @@ class AuthRepository(
             if (status.oidcEnabled == true) return oidcOnlyMessage
             if (status.trustedAuthEnabled == true) return trustedAuthNotSignedInMessage
             return passkeyOnlyMessage
+        }
+
+        /**
+         * A Hermes dashboard address as `BotConnection.address` parses it, still subject to the
+         * plain-HTTP transport policy `normalizeServerUrl` enforces.
+         */
+        fun hermesAddress(input: String): okhttp3.HttpUrl =
+            BotConnection.address(input).also { requireAllowedServerTransport(it) }
+
+        /**
+         * Why an address with a path that is not a Hermes dashboard stops onboarding/Settings
+         * instead of trying the webui at the root (iOS `OnboardingViewModel` `.notHermes`,
+         * `urlPath` case, #1890): `… isn't a Hermes dashboard. Check the path.` Null for a root
+         * address or one that does not parse as a Hermes dashboard address.
+         */
+        fun pathNotDashboardMessage(input: String): String? {
+            val address = runCatching { BotConnection.address(input) }.getOrNull() ?: return null
+            val path = address.encodedPath.trimEnd('/')
+            if (path.isEmpty() || path == "/") return null
+            val shown = "\u2068${BotConnectionAddress.absoluteString(address)}\u2069"
+            return "$shown isn't a Hermes dashboard. Check the path."
         }
 
         fun normalizeServerUrl(input: String): okhttp3.HttpUrl {

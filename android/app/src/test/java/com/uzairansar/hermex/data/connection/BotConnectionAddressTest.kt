@@ -75,17 +75,35 @@ class BotConnectionAddressTest {
     }
 
     @Test
-    fun refusedPathsNameThePathWithoutTrailingSlashes() {
-        val refused = listOf(
-            "host/path" to "/path",
-            "https://hermes.example.com/hermes" to "/hermes",
-            "https://hermes.example.com/hermes/sessions/" to "/hermes/sessions",
+    fun aHostServedUnderAUrlPathKeepsItsPrefixAsTyped() {
+        val cases = listOf(
+            "https://example.com/hermes" to "https://example.com/hermes",
+            "https://example.com/hermes/" to "https://example.com/hermes",
+            "https://example.com/hermes/sessions/abc" to "https://example.com/hermes",
+            "https://example.com/hermes/auth/login?provider=nous&next=%2F" to "https://example.com/hermes",
+            "wss://example.com/hermes/api/ws" to "https://example.com/hermes",
+            "example.com/Hermes" to "https://example.com/Hermes",
+            "127.0.0.1:9119/hermes" to "http://127.0.0.1:9119/hermes",
         )
-        for ((input, path) in refused) {
+        for ((input, expected) in cases) {
+            assertEquals(input, expected, parsed(input))
+        }
+    }
+
+    @Test
+    fun refusedPrefixesAreInvalidAddresses() {
+        val invalid = listOf(
+            "https://hermes.example.com/a//hermes",
+            "https://hermes.example.com/../hermes",
+            "https://hermes.example.com/hermes/..",
+            "https://hermes.example.com/hermes\"x",
+            "https://hermes.example.com/hermes'x",
+            "https://hermes.example.com/hermes<x>",
+            "https://hermes.example.com/" + "a".repeat(257),
+        )
+        for (input in invalid) {
             val error = runCatching { BotConnection.address(input) }.exceptionOrNull()
-            assertTrue("$input -> $error", error is BotAddressError.Path)
-            assertEquals(path, (error as BotAddressError.Path).path)
-            assertTrue(error.englishMessage.contains("“\u2068$path\u2069”"))
+            assertTrue("$input -> $error", error is BotAddressError.Invalid)
         }
     }
 
@@ -103,12 +121,21 @@ class BotConnectionAddressTest {
                 "https://hermes.example:9119",
             ),
         )
+        assertTrue(
+            BotConnectionAddress.sameAddress(
+                "https://example.com/hermes/sessions/abc",
+                "https://example.com/hermes",
+            ),
+        )
         assertFalse(
             BotConnectionAddress.sameAddress(
                 "http://hermes.local:9119",
                 "https://hermes.local:9119",
             ),
         )
-        assertFalse(BotConnectionAddress.sameAddress("host/bad-path", "https://host"))
+        assertFalse(
+            "a prefix on the same host is a different server identity",
+            BotConnectionAddress.sameAddress("https://example.com/hermes", "https://example.com"),
+        )
     }
 }

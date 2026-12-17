@@ -1242,6 +1242,53 @@ class AuthRepositoryTest {
         }
     }
 
+    @Test
+    fun aDashboardUnderAUrlPathIsProbedAndSavedWithItsSessionRelay() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val repository = authRepository(registry, secretStore)
+            val status = json(
+                """{"auth_required":true,"auth_providers":["basic"],"version":"1.0.6","install_id":"install-1",""" +
+                    """"session_relay":{"mode":"gateway","state":"ready"}}""",
+            )
+            server.enqueue(status)
+            val address = server.url("/hermes").toString()
+
+            val host = requireNotNull(repository.probeServer(address))
+            assertTrue("the path's /api/status carries session_relay", host.relaysSessions)
+            assertEquals("/hermes/api/status", server.takeRequest().url.encodedPath)
+
+            // The add probes the prefixed status again, then signs in under the prefix.
+            server.enqueue(status)
+            server.enqueue(json("""{"ok":true,"next":"/hermes/"}"""))
+            server.enqueue(json("""{"provider":"basic","user_id":"ada"}"""))
+            repository.addDashboardServer(address, username = "me", password = "secret")
+
+            val saved = requireNotNull(registry.activeServer())
+            assertTrue("the saved server keeps the relay for per-Profile sockets", saved.relaysSessions)
+            assertEquals("http://localhost:${server.port}/hermes", saved.id)
+            assertEquals("localhost/hermes", saved.displayName)
+            assertEquals("/hermes/api/status", server.takeRequest().url.encodedPath)
+            assertEquals("/hermes/auth/password-login", server.takeRequest().url.encodedPath)
+            assertEquals("/hermes/api/auth/me", server.takeRequest().url.encodedPath)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun anAddressWithAPathThatIsNotADashboardNamesThePath() {
+        assertEquals(
+            "\u2068https://example.com/hermes\u2069 isn't a Hermes dashboard. Check the path.",
+            AuthRepository.pathNotDashboardMessage("https://example.com/hermes/sessions/abc"),
+        )
+        assertNull(AuthRepository.pathNotDashboardMessage("https://example.com"))
+        assertNull(AuthRepository.pathNotDashboardMessage("https://example.com/sessions/abc"))
+    }
+
     private fun authRepository(
         registry: ServerRegistry,
         secretStore: SecretStore,
