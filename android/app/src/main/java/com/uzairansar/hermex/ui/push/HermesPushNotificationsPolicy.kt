@@ -56,7 +56,6 @@ object HermesPushNotificationsPolicy {
     sealed interface Preferences {
         data class Editable(
             val toggles: List<PreferenceToggle>,
-            val footnoteKey: String,
         ) : Preferences
 
         data class PendingSync(val messageKey: String, val retry: Button) : Preferences
@@ -211,7 +210,6 @@ object HermesPushNotificationsPolicy {
     /** The paired row's preference copy (iOS `HermexPushSettingsPage` 83-100). */
     private const val PREFERENCES_PENDING = "Not synced with the relay yet."
     private const val PREFERENCES_RETRY = "Try again."
-    private const val PREFERENCES_FOOTNOTE = "Previews include message text."
     private const val PREFERENCES_FAILED_TITLE = "Couldn’t save preferences"
     private const val PREFERENCES_FAILED_MESSAGE = "Try again."
 
@@ -492,8 +490,7 @@ object HermesPushNotificationsPolicy {
     /**
      * The paired row's preferences, exactly as iOS `HermexPushSettingsPage` draws them: with
      * the journal pending it shows the line and "Try again." instead of the switches
-     * (`preferencesNeedSync == true`, lines 83-90); otherwise the four switches with the
-     * previews caption (lines 92-95).
+     * (`preferencesNeedSync == true`, lines 83-90); otherwise the four switches (lines 92-95).
      */
     fun pairedPreferences(pairing: PushPairing): Preferences =
         if (pairing.preferencesNeedSync) {
@@ -509,7 +506,6 @@ object HermesPushNotificationsPolicy {
         } else {
             Preferences.Editable(
                 toggles = preferenceToggles(pairing.preferences),
-                footnoteKey = PREFERENCES_FOOTNOTE,
             )
         }
 

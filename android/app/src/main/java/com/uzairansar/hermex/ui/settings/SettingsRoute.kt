@@ -479,7 +479,6 @@ fun SettingsRoute(
                             value = state.streamingPulseEnabled,
                             onValueChange = viewModel::setStreamingPulseEnabled,
                         )
-                        SettingsFootnote(localizedString("A light tick as each reply streams in."))
                     }
                     SettingsDivider()
                     SettingsToggleRow(
@@ -509,7 +508,6 @@ fun SettingsRoute(
                         enabled = state.responseCompletionNotificationsEnabled,
                         onValueChange = viewModel::setShowsStatusNotificationResponseExcerpts,
                     )
-                    SettingsFootnote("Include the latest response text in Android status and completion notifications.")
                     SettingsDivider()
                     SettingsPickerRow(
                         label = localizedString("Send While Responding"),
@@ -535,7 +533,6 @@ fun SettingsRoute(
                         value = state.composerPreferences.returnSends,
                         onValueChange = viewModel::setReturnSends,
                     )
-                    SettingsFootnote(localizedString("Shift-Return adds a new line on a hardware keyboard."))
                     SettingsDivider()
                     SettingsPickerRow(
                         label = localizedString("Dictation Provider"),
@@ -547,7 +544,6 @@ fun SettingsRoute(
                             viewModel.setDictationProviderPreference(entries[nextIndex])
                         },
                     )
-                    SettingsFootnote("On-device only keeps composer dictation audio off your Hermes server.")
                     SettingsDivider()
                     SettingsToggleRow(
                         label = localizedString("Prompt Cache Timer"),
@@ -614,7 +610,6 @@ fun SettingsRoute(
                         value = state.chatDisplaySettings.foldsSettledTurns,
                         onValueChange = viewModel::setFoldsSettledTurns,
                     )
-                    SettingsFootnote(localizedString("Collapses a finished turn behind one row."))
                     SettingsDivider()
                     SettingsPickerRow(
                         label = localizedString("Position after response completes"),
@@ -664,7 +659,6 @@ fun SettingsRoute(
                         value = state.chatDisplaySettings.rtlChatLayoutEnabled,
                         onValueChange = viewModel::setRtlChatLayoutEnabled,
                     )
-                    SettingsFootnote("Lays out messages and the composer right-to-left while code and tool output stay left-to-right.")
                     SettingsDivider()
                     SettingsToggleRow(
                         label = localizedString("Hide Attachment Paths"),
@@ -731,7 +725,6 @@ fun SettingsRoute(
                         value = state.mainPageDisplaySettings.showProjects,
                         onValueChange = viewModel::setShowProjectsSection,
                     )
-                    SettingsFootnote("Turn off entries you do not use to shorten the top of the session list.")
                 }
             }
             item {
@@ -952,7 +945,6 @@ fun SettingsRoute(
                                 value = "",
                                 onClick = onOpenPushAutomation,
                             )
-                            SettingsFootnote(localizedString("Set on the host, for every paired device."))
                         }
                     }
                 }
@@ -1004,14 +996,6 @@ fun SettingsRoute(
                     )
                     (state.cliSessionsError ?: state.claudeCodeSessionsError)?.let {
                         Text(localizedString(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    } ?: run {
-                        if (state.cliSessionsServerSynced || state.claudeCodeSessionsServerSynced) {
-                            Text(
-                                localizedString("Session visibility is synced with this server, so the WebUI follows it too."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
                     }
                 }
             }
@@ -1189,14 +1173,14 @@ private fun PushPluginUpdateCallout(
             "A newer hermex-push is available. Your Hermes host runs %@.",
             kind.loaded.text,
         )
-        HermexPushUpdateOffer.Kind.Restart -> localizedString("Hermes loads the new plugin when it restarts.")
+        HermexPushUpdateOffer.Kind.Restart -> null
     }
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
         if (offer.kind !is HermexPushUpdateOffer.Kind.Restart) {
             TextButton(onClick = onUpdate, enabled = !busy) {
                 Text(localizedString("Update plugin…"))
@@ -1788,11 +1772,6 @@ private fun AppIconChoiceRow(
         AppIconPreview(choice)
         Column(Modifier.weight(1f)) {
             Text(localizedString(choice.title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                localizedString(choice.subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
         }
         Text(
             text = if (isSelected) "Selected" else "",
@@ -2003,13 +1982,13 @@ private fun ProfileServingRow(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.tertiary,
         )
-        Text(
-            reason.summary?.let { summary ->
-                localizedString(summary.key, *summary.args.toTypedArray())
-            } ?: localizedString("The host serves only one Profile right now."),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
+        reason.summary?.let { summary ->
+            Text(
+                localizedString(summary.key, *summary.args.toTypedArray()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
         Text(
             localizedString("What the host says"),
             modifier = Modifier.clickable { hostReasonExpanded = !hostReasonExpanded }.padding(vertical = 4.dp),
@@ -2086,7 +2065,7 @@ private fun SettingsDialogs(
             containerColor = Color.Transparent,
             onDismissRequest = viewModel::dismissForcedUpdateCheckResult,
             title = { Text(forcedUpdateTitle(outcome)) },
-            text = { Text(forcedUpdateMessage(outcome)) },
+            text = forcedUpdateMessage(outcome)?.let { message -> { Text(message) } },
             confirmButton = {
                 if (outcome is ForcedUpdateCheckOutcome.UpdateAvailable) {
                     TextButton(
@@ -2339,11 +2318,6 @@ private fun ProvidersDialog(
                         }
                     }
                 }
-                Text(
-                    localizedString("Provider keys are managed on the server. This screen is read-only."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(localizedString("Done")) } },
@@ -2583,8 +2557,10 @@ private fun CreateProfileDialog(
                     singleLine = true,
                     label = { Text(localizedString("Base URL")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    supportingText = {
-                        Text(if (invalidBaseUrl) localizedString("Base URL must start with http:// or https://.") else localizedString("Optional"))
+                    supportingText = if (invalidBaseUrl) {
+                        { Text(localizedString("Base URL must start with http:// or https://.")) }
+                    } else {
+                        null
                     },
                     isError = invalidBaseUrl,
                     enabled = !state.isCreatingProfile,
@@ -2965,13 +2941,6 @@ private fun AddServerConnectionPage(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             enabled = !state.isAddingServer,
         )
-        if (!state.addServerDetection.showsDashboardPassword) {
-            Text(
-                localizedString("This server requires a password."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
     }
     ConnectionOptionsRow(
         changedOptionCount = AddServerConnectionOptions.changedOptionCount(
@@ -3042,11 +3011,6 @@ private fun AddServerConnectionOptionsPage(
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         enabled = !state.isAddingServer,
-    )
-    Text(
-        localizedString("Cloudflare Access: paste your service token’s Client ID and Client Secret as the values. Leave both empty if Access is off."),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary,
     )
     Text(
         localizedString("Connection Headers"),
@@ -3285,11 +3249,12 @@ private fun forcedUpdateTitle(outcome: ForcedUpdateCheckOutcome?): String =
         -> "Couldn't check for updates"
     }
 
-private fun forcedUpdateMessage(outcome: ForcedUpdateCheckOutcome?): String =
+private fun forcedUpdateMessage(outcome: ForcedUpdateCheckOutcome?): String? =
     when (outcome) {
         is ForcedUpdateCheckOutcome.UpdateAvailable -> "This pulls the latest Hermes server version and restarts it. Active chats may be interrupted briefly; the app reconnects when the server is back."
-        ForcedUpdateCheckOutcome.UpToDate -> "The Hermes server is running the latest version."
-        ForcedUpdateCheckOutcome.Disabled -> "Update checks are turned off on this server."
+        ForcedUpdateCheckOutcome.UpToDate,
+        ForcedUpdateCheckOutcome.Disabled,
+        -> null
         ForcedUpdateCheckOutcome.Error,
         null,
         -> "Something went wrong reaching the server. Try again in a moment."
@@ -3310,10 +3275,10 @@ private fun responseCompletionNotificationStatusText(
     context: Context,
 ): String? =
     state.responseCompletionNotificationStatusMessage
-        ?: when {
-            state.responseCompletionNotificationsEnabled && canPostAndroidNotifications(context) -> "Android notifications allowed."
-            state.hasRequestedResponseCompletionNotificationPermission && !canPostAndroidNotifications(context) -> "Android notifications disabled."
-            else -> null
+        ?: if (state.hasRequestedResponseCompletionNotificationPermission && !canPostAndroidNotifications(context)) {
+            "Android notifications disabled."
+        } else {
+            null
         }
 
 private fun openAndroidAppSettings(context: Context) {

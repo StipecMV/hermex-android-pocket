@@ -334,13 +334,6 @@ internal fun ScreenRoute(
         AlertDialog(
             onDismissRequest = { isConfirmingRemove = false },
             title = { Text(localizedString("Remove the plugin from this host?")) },
-            text = {
-                Text(
-                    localizedString(
-                        "This computer's screen stops being available in Hermex. You can install it again from here.",
-                    ),
-                )
-            },
             dismissButton = {
                 TextButton(onClick = { isConfirmingRemove = false }) {
                     Text(localizedString("Cancel"))
@@ -628,14 +621,6 @@ private fun LiveScreen(
             if (phase == ScreenSession.Phase.Reconnecting && control == ScreenSession.Control.Mine) {
                 Text(
                     text = localizedString("You still have control. The bot stays paused."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (control == ScreenSession.Control.Other) {
-                Text(
-                    text = localizedString("The bot is blocked until someone hands back."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     textAlign = TextAlign.Center,

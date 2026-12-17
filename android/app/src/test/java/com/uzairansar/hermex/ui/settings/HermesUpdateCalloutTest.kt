@@ -245,14 +245,13 @@ class HermesUpdateCalloutTest {
     }
 
     @Test
-    fun updateAvailableWithoutACountSaysANewerHermesIsAvailable() {
-        assertEquals(
-            "A newer Hermes is available.",
+    fun updateAvailableWithoutACountHasNoMessage() {
+        assertNull(
             card(
                 HermesUpdateUiState(
                     check = answered(check(offer = HermesUpdateOffer.Update, behind = -1, updateAvailable = true)),
                 ),
-            )?.message?.englishText(),
+            )?.message,
         )
     }
 
@@ -311,7 +310,6 @@ class HermesUpdateCalloutTest {
                 icon = HermesUpdateCardIcon.Check,
                 tint = HermesUpdateCardTint.Success,
                 title = HermesUpdateText("Up to date"),
-                message = HermesUpdateText("Hermes %@ is current. Checked today at %@.", listOf("0.21.6", "09:41")),
                 action = HermesUpdateCardAction.Check,
             ),
             card(
@@ -322,11 +320,8 @@ class HermesUpdateCalloutTest {
     }
 
     @Test
-    fun upToDateFallsBackToTheHostsCurrentVersion() {
-        assertEquals(
-            "Hermes 0.21.5 is current. Checked today at 09:41.",
-            card(HermesUpdateUiState(check = answered(check(behind = 0))))?.message?.englishText(),
-        )
+    fun upToDateHasNoHelperMessage() {
+        assertNull(card(HermesUpdateUiState(check = answered(check(behind = 0))))?.message)
     }
 
     @Test
@@ -393,11 +388,8 @@ class HermesUpdateCalloutTest {
     }
 
     @Test
-    fun startingWithoutACountShowsTheGenericInstallingMessage() {
-        assertEquals(
-            "Hermes is installing the update on your host.",
-            card(HermesUpdateUiState(run = HermesUpdateRun.Starting))?.message?.englishText(),
-        )
+    fun startingWithoutACountShowsNoMessage() {
+        assertNull(card(HermesUpdateUiState(run = HermesUpdateRun.Starting))?.message)
     }
 
     @Test
@@ -448,7 +440,6 @@ class HermesUpdateCalloutTest {
                 icon = HermesUpdateCardIcon.Progress,
                 tint = HermesUpdateCardTint.Secondary,
                 title = HermesUpdateText("Updating…"),
-                message = HermesUpdateText("Hermes is installing the update on your host."),
             ),
             cardOf(applying()),
         )
@@ -461,7 +452,6 @@ class HermesUpdateCalloutTest {
                 icon = HermesUpdateCardIcon.Progress,
                 tint = HermesUpdateCardTint.Secondary,
                 title = HermesUpdateText("Restarting Hermes…"),
-                message = HermesUpdateText("Waiting for Hermes to come back"),
             ),
             cardOf(recovering()),
         )
@@ -474,7 +464,6 @@ class HermesUpdateCalloutTest {
                 icon = HermesUpdateCardIcon.Check,
                 tint = HermesUpdateCardTint.Success,
                 title = HermesUpdateText("Updated to %@", listOf("0.22.0")),
-                message = HermesUpdateText("Hermes is back and Hermex reconnected."),
             ),
             cardOf(done(installed = "0.22.0")),
         )

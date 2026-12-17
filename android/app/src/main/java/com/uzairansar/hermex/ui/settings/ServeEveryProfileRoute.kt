@@ -136,9 +136,6 @@ fun ServeEveryProfileRoute(
         AlertDialog(
             onDismissRequest = { confirmingRemoval = false },
             title = { Text(localizedString("Remove Duplicate Tokens")) },
-            text = {
-                Text(localizedString("The tokens stay on the host in the Profiles that keep them. Hermex never reads their values."))
-            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -273,10 +270,6 @@ private fun PlanSections(
         HostCard {
             Text(
                 localizedString("The gateway restarts. Running work on every Profile stops."),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                localizedString("Bots reconnect once it’s back."),
                 style = MaterialTheme.typography.bodyMedium,
             )
             plan.movedListeners.forEach { notice ->

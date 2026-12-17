@@ -558,7 +558,7 @@ private fun WorkspaceSearchResultRow(match: ComposerFilePathMatch, onClick: () -
 @Composable
 private fun WorkspaceEntryRow(entry: WorkspaceEntry, onClick: () -> Unit) {
     val isDirectory = entry.type == "directory" || entry.type == "dir" || entry.type == "folder"
-    val entryPath = entry.path ?: entry.name
+    val entryPath = entry.path?.takeIf { it.trim().isNotEmpty() } ?: entry.name
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -622,11 +622,6 @@ private fun EmptyWorkspace(query: String, currentPath: String?) {
         )
         Spacer(Modifier.height(18.dp))
         Text(if (query.isBlank()) localizedString("No Files") else localizedString("No Matches"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(
-            if (query.isBlank()) "" else localizedString("Try a different file name or path."),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
     }
 }
 

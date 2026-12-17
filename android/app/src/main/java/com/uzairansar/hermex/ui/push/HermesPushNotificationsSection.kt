@@ -95,11 +95,6 @@ fun HermesPushNotificationsSection(
                         onCheckedChange = { checked -> onPreferenceChanged(toggle.preference, checked) },
                     )
                 }
-                Text(
-                    text = localizedString(preferences.footnoteKey),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
             is Preferences.PendingSync -> {
                 Text(
@@ -187,11 +182,6 @@ fun HermesPushNotificationsSection(
                 filled = false,
                 modifier = Modifier.padding(top = 2.dp),
                 outlinedContentColor = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = localizedString("Reaches every paired device; doesn’t test your host."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
             )
             when (val status = snapshot.testStatus) {
                 TestStatus.Sending -> Unit

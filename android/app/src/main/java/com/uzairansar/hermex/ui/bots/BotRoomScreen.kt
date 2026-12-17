@@ -270,9 +270,6 @@ fun BotRoomScreen(
         AlertDialog(
             onDismissRequest = { confirmingDiscard = null },
             title = { Text(localizedString("Discard this reply?")) },
-            text = {
-                Text(localizedString("The bot won’t finish it, and it isn’t retried. The group carries on."))
-            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -837,7 +834,7 @@ private fun GroupOptionsDialog(
                         label = { Text(localizedString("Group name")) },
                         modifier = Modifier.fillMaxWidth().testTag("room_rename_field"),
                     )
-                    if (!BotRoomRPC.validName(name)) {
+                    if (name.trim().isNotEmpty() && !BotRoomRPC.validName(name)) {
                         Text(
                             localizedString("Enter a name of up to 200 characters."),
                             style = MaterialTheme.typography.bodySmall,

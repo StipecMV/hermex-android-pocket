@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
@@ -114,11 +115,10 @@ fun WorkspaceManagerDialog(
                     state.workspaces.isEmpty() -> {
                         Spacer(Modifier.weight(1f))
                         Text(
-                            localizedString("Add a workspace to make it available when starting sessions."),
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(24.dp),
-                            color = MaterialTheme.colorScheme.secondary,
+                            localizedString("No Workspaces"),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(24.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.weight(1f))
                     }
@@ -142,12 +142,6 @@ fun WorkspaceManagerDialog(
                     }
                 }
 
-                Text(
-                    localizedString("Removing a workspace only unregisters its path from the server's list. No files are deleted."),
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
         }
     }

@@ -299,19 +299,17 @@ internal fun HermesDelegatedWorkSheet(
                             onSteer = { pendingSteer = onPrepareSteer(worker) },
                         )
                     }
-                    Text(
-                        text = if (work.omittedWorkerCount > 0) {
-                            localizedStringFormat(
+                    if (work.omittedWorkerCount > 0) {
+                        Text(
+                            text = localizedStringFormat(
                                 "Showing the first %lld workers. %lld more are active.",
                                 HermesDelegatedWork.MAXIMUM_WORKERS,
                                 work.omittedWorkerCount,
-                            )
-                        } else {
-                            localizedString("Tails load only when requested and are limited to 16 KB.")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -419,15 +417,13 @@ private fun DelegatedWorkEmptyState(isRefreshing: Boolean) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Text(
-            text = if (isRefreshing) {
-                localizedString("Refreshing delegated work\u2026")
-            } else {
-                localizedString("Workers appear here while the agent has delegated work in progress.")
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (isRefreshing) {
+            Text(
+                text = localizedString("Refreshing delegated work\u2026"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

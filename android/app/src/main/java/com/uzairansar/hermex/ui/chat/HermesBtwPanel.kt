@@ -371,11 +371,6 @@ private fun HermesBtwAnswer(
                 } else {
                     MarkdownText(markdown = state.text)
                 }
-                Text(
-                    text = localizedString("From a snapshot · no tools"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         HermesBtwState.Unavailable -> {

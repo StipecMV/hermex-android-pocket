@@ -46,6 +46,7 @@ LOCALE_DIRECTORIES = {
     "pt-BR": "values-pt-rBR",
     "ru": "values-ru",
     "tr": "values-tr",
+    "uk": "values-uk",
     "ur": "values-ur",
     "zh-HK": "values-zh-rHK",
     "zh-Hans": "values-zh-rCN",

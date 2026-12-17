@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Hermex Pocket</string>
+    <string name="share_target_label">Send to Hermex</string>
+    <string name="shortcut_sessions_short">Сеанси</string>
+    <string name="shortcut_sessions_long">Open Hermex sessions</string>
+    <string name="shortcut_new_session_short">Новий сеанс</string>
+    <string name="shortcut_new_session_long">Start a new Hermex session</string>
+    <string name="shortcut_new_voice_short">Voice Chat</string>
+    <string name="shortcut_new_voice_long">Start a new Hermex voice chat</string>
+    <string name="widget_description">Hermex quick actions</string>
+    <string name="widget_subtitle">Jump back into your agent workspace.</string>
+    <string name="widget_open_sessions">Сеанси</string>
+    <string name="widget_new_session">New</string>
+    <string name="widget_new_voice">Голос</string>
+    <string name="nav_tasks">Завдання</string>
+    <string name="nav_kanban">Kanban</string>
+    <string name="nav_skills">Навички</string>
+    <string name="nav_memory">Пам’ять</string>
+    <string name="nav_insights">Аналітика</string>
+    <string name="nav_active_profile">Активний профіль</string>
+    <string name="nav_projects">Проєкти</string>
+    <string name="sessions_title">Сеанси</string>
+    <string name="archived_sessions_title">Архівні сеанси</string>
+    <string name="new_chat">Новий чат</string>
+    <string name="search_sessions">Шукати сеанси</string>
+    <string name="close_search">Закрити пошук</string>
+    <string name="settings_title">Параметри</string>
+</resources>

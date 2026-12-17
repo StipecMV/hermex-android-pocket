@@ -186,6 +186,23 @@ class WorkspaceViewModelSearchTest {
         }
     }
 
+    @Test
+    fun openingAWorkspaceHitKeepsSpacesInThePathExact() = runBlocking {
+        val server = WorkspaceHostServer()
+        try {
+            val viewModel = viewModel(server = server, search = null)
+            awaitState { !viewModel.state.value.isLoading }
+
+            viewModel.openWorkspaceHit(hit(" report.txt "))
+
+            awaitState { viewModel.state.value.preview != null }
+            assertEquals(" report.txt ", viewModel.state.value.preview?.path)
+            assertEquals(listOf(" report.txt "), server.filePaths.toList())
+        } finally {
+            server.close()
+        }
+    }
+
     private fun viewModel(
         server: WorkspaceHostServer,
         search: WorkspaceFileSearch?,

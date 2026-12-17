@@ -1050,11 +1050,6 @@ private fun RegularWidthEmptyDetail(
                 localizedString("Select a Chat"),
                 style = MaterialTheme.typography.headlineSmall,
             )
-            Text(
-                localizedString("Choose a session from the sidebar or start a new chat."),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.secondary,
-            )
             Button(onClick = onNewChat) {
                 Text(localizedString("New Chat"))
             }

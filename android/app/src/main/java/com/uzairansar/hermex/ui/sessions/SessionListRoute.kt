@@ -2484,13 +2484,7 @@ private fun EmptySessionsRow(state: SessionListUiState? = null) {
         state.selectedProjectId != null -> localizedString("No sessions in this project")
         else -> localizedString("No sessions yet")
     }
-    val description = when {
-        state == null -> localizedString("Create a new chat or clear search filters.")
-        searchIsActive -> localizedString("Try another search or project filter.")
-        state.statusFilter != HermesSessionStatusFilter.All ->
-            localizedString("Only chats already loaded are filtered.")
-        else -> null
-    }
+    val description: String? = null
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3159,7 +3153,7 @@ private fun HermesPushUpdateCard(
             "A newer hermex-push is available. Your Hermes host runs %@.",
             kind.loaded.text,
         )
-        HermexPushUpdateOffer.Kind.Restart -> localizedString("Hermes loads the new plugin when it restarts.")
+        HermexPushUpdateOffer.Kind.Restart -> null
     }
     Column(
         modifier = Modifier
@@ -3186,7 +3180,7 @@ private fun HermesPushUpdateCard(
                 onClick = onDismiss,
             )
         }
-        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
         HermexPillButton(
             label = if (restart) localizedString("Open Notifications") else localizedString("Update plugin…"),
             onClick = onOpen,

@@ -85,6 +85,12 @@ class ServerRegistry(
     val loadFailure: Throwable? = loadResult.exceptionOrNull()
     private val _snapshot = MutableStateFlow(loadResult.getOrDefault(ServerRegistrySnapshot()))
     val snapshot: StateFlow<ServerRegistrySnapshot> = _snapshot
+    /** Legacy global headers still applied for this launch while their per-server copy failed (#1791). */
+    private val legacyHeadersFallback = mutableMapOf<String, List<CustomHeader>>()
+
+    init {
+        hydrateLegacyCustomHeaders()
+    }
 
     fun activeServer(): ServerAccount? = _snapshot.value.servers.firstOrNull { it.id == _snapshot.value.activeServerId }
 
@@ -227,14 +233,38 @@ class ServerRegistry(
         }
     }
 
-    fun customHeaders(serverId: String): List<CustomHeader> =
-        secretStore.getString(customHeadersKey(serverId))
-            ?.let { encoded -> HermesJson.decodeFromString<List<CustomHeader>>(encoded) }
+    fun customHeaders(serverId: String): List<CustomHeader> {
+        val encoded = secretStore.getString(customHeadersKey(serverId))
+            ?: legacyHeadersFallback[serverId]?.let { HermesJson.encodeToString(it) }
+        return encoded
+            ?.let { value -> HermesJson.decodeFromString<List<CustomHeader>>(value) }
             .orEmpty()
+    }
 
     fun saveCustomHeaders(serverId: String, headers: List<CustomHeader>) {
         ensureWritable()
-        secretStore.putString(customHeadersKey(serverId), HermesJson.encodeToString(headers.sanitized()))
+        try {
+            secretStore.putString(customHeadersKey(serverId), HermesJson.encodeToString(headers.sanitized()))
+        } finally {
+            legacyHeadersFallback.remove(serverId)
+            runCatching { secretStore.remove(LEGACY_CUSTOM_HEADERS_KEY) }
+        }
+    }
+
+    /**
+     * The pre-split global custom headers (iOS `AuthManager.hydrateCustomHeaders(for:)`, #1791):
+     * on first launch after the per-server split the legacy blob is copied to the active server's
+     * key and the global copy is deleted only after that write lands. If the write fails the
+     * headers still apply for this launch and the migration retries next launch.
+     */
+    private fun hydrateLegacyCustomHeaders() {
+        val activeId = _snapshot.value.activeServerId ?: return
+        if (secretStore.getString(customHeadersKey(activeId)) != null) return
+        val legacyEncoded = secretStore.getString(LEGACY_CUSTOM_HEADERS_KEY) ?: return
+        val headers = runCatching { HermesJson.decodeFromString<List<CustomHeader>>(legacyEncoded) }.getOrNull() ?: return
+        legacyHeadersFallback[activeId] = headers
+        val saved = runCatching { secretStore.putString(customHeadersKey(activeId), legacyEncoded) }.isSuccess
+        if (saved) runCatching { secretStore.remove(LEGACY_CUSTOM_HEADERS_KEY) }
     }
 
     private fun load(): Result<ServerRegistrySnapshot> = runCatching {
@@ -263,6 +293,7 @@ class ServerRegistry(
             var updated = current + (KEY to HermesJson.encodeToString(snapshot))
             customHeaders?.let { (serverId, headers) ->
                 updated = updated + (customHeadersKey(serverId) to HermesJson.encodeToString(headers))
+                updated = updated - LEGACY_CUSTOM_HEADERS_KEY
             }
             loggedOut?.let { (serverId, isLoggedOut) ->
                 updated = if (isLoggedOut) {
@@ -273,6 +304,7 @@ class ServerRegistry(
             }
             updated
         }
+        customHeaders?.let { (serverId) -> legacyHeadersFallback.remove(serverId) }
     }
 
     private fun customHeadersKey(serverId: String) = "custom_headers::$serverId"
@@ -280,6 +312,7 @@ class ServerRegistry(
 
     companion object {
         private const val KEY = "servers"
+        private const val LEGACY_CUSTOM_HEADERS_KEY = "custom_headers"
         private const val LOGGED_OUT_VALUE = "true"
 
         fun normalizedId(url: HttpUrl): String {

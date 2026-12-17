@@ -185,18 +185,6 @@ internal fun SourceFileReader(
     val estimatedWidth = gutterWidth + with(density) { (charWidthPx * (maxLineLength + 2)).toDp() }
 
     Column(modifier) {
-        if (isPlainText) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                Text(
-                    text = localizedString("Plain text").uppercase(Locale.ROOT),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         if (selectedRowIDs.isNotEmpty()) {
             ReviewCommentSelectionBar(
                 count = selectedRowIDs.size,

@@ -112,11 +112,6 @@ fun BotConnectionRoute(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    localizedString("Use your Hermes dashboard sign-in."),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
             if (state.isServerSignIn) {
                 Text(
@@ -204,11 +199,6 @@ fun BotConnectionRoute(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
-                Text(
-                    localizedString("Domains, Tailscale names and IP addresses work. You can include http:// or https://."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
             state.errorMessage?.let { error ->
                 val shown = when (val addressError = state.addressError) {

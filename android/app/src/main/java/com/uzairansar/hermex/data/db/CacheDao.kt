@@ -80,6 +80,12 @@ interface CacheDao {
     @Query("DELETE FROM cached_messages WHERE serverUrl = :serverUrl AND sessionId = :sessionId")
     suspend fun deleteCachedSessionMessages(serverUrl: String, sessionId: String)
 
+    @Query("SELECT sessionId FROM cached_sessions WHERE serverUrl = :serverUrl AND profile = :profile")
+    suspend fun sessionIdsForProfile(serverUrl: String, profile: String): List<String>
+
+    @Query("DELETE FROM cached_sessions WHERE serverUrl = :serverUrl AND profile = :profile")
+    suspend fun deleteCachedSessionsByProfile(serverUrl: String, profile: String)
+
     @Transaction
     suspend fun replaceSessions(
         serverUrl: String,
@@ -118,6 +124,15 @@ interface CacheDao {
     suspend fun purgeSession(serverUrl: String, sessionId: String) {
         deleteCachedSession(serverUrl, sessionId)
         deleteCachedSessionMessages(serverUrl, sessionId)
+    }
+
+    /** A Profile deleted elsewhere leaves the offline cache: its rows and transcripts (#1721). */
+    @Transaction
+    suspend fun purgeProfile(serverUrl: String, profile: String) {
+        sessionIdsForProfile(serverUrl, profile)
+            .chunked(BIND_CHUNK_SIZE)
+            .forEach { deleteMessagesBySessionIds(serverUrl, it) }
+        deleteCachedSessionsByProfile(serverUrl, profile)
     }
 
     @Transaction

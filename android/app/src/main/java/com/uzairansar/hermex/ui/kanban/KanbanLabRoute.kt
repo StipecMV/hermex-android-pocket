@@ -467,15 +467,13 @@ internal fun KanbanLabRoute(
                         singleLine = false,
                         modifier = Modifier.testTag("kanban_completion_note"),
                     )
-                    Text(
-                        if (running) {
-                            "${localizedString("Hermes saves this as the Card's result.")} ${localizedString("Leaving Running may clear the Card's claim and worker state.")}"
-                        } else {
-                            localizedString("Hermes saves this as the Card's result.")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
+                    if (running) {
+                        Text(
+                            localizedString("Leaving Running may clear the Card's claim and worker state."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -1672,7 +1670,6 @@ private fun KanbanDispatcherSheet(
                     modifier = Modifier.weight(1f).testTag("kanban_run_dispatcher"),
                 )
             }
-            Text(localizedString("Preview is advisory and may become stale. It never starts workers."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             dispatcherUnavailableReason(availability)?.takeIf { dispatch?.isInFlight != true }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
@@ -1896,11 +1893,6 @@ private fun KanbanBoardManagementSheet(
                         )
                     }
                 }
-                Text(
-                    localizedString("Browsing a Board stays local to Hermex. Making a Board active changes shared server state."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
                 Spacer(Modifier.size(10.dp))
             }
         }
@@ -2168,11 +2160,6 @@ private fun KanbanBoardEditorContent(
             enabled = !managementState.blocksWrites,
             singleLine = true,
         )
-        Text(
-            localizedString("Creating a Board does not make it active."),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-        )
         if (managementState.mutation?.kind?.slug == slug.trim()) {
             managementState.mutation.let { mutation ->
                 if (mutation.phase in setOf(KanbanCardMutationPhase.Failed, KanbanCardMutationPhase.OutcomeUncertain)) {
@@ -2180,7 +2167,9 @@ private fun KanbanBoardEditorContent(
                         if (mutation.phase == KanbanCardMutationPhase.Failed) localizedString("Failed") else localizedString("Outcome Uncertain"),
                         color = MaterialTheme.colorScheme.error,
                     )
-                    Text(localizedString("Refresh the Board before trying again."), style = MaterialTheme.typography.bodySmall)
+                    if (mutation.phase == KanbanCardMutationPhase.OutcomeUncertain) {
+                        Text(localizedString("Refresh the Board before trying again."), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }

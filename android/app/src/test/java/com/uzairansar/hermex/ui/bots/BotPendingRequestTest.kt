@@ -362,21 +362,6 @@ class BotPendingRequestTest {
         }
     }
 
-    /** The detail line names whoever carries on, the same subject the title does. */
-    @Test
-    fun aDesktopTaskDetailFollowsTheSubject() {
-        assertEquals(
-            "Hermes Desktop answers this by itself, and the bot carries on without it if it " +
-                "cannot. There is nothing to do here or at the Mac.",
-            BotDesktopTaskRequest.Kind.Tour.detail(BotDesktopTaskRequest.Subject.Bot),
-        )
-        assertEquals(
-            "Hermes Desktop answers this by itself, and Hermes carries on without it if it " +
-                "cannot. There is nothing to do here or at the Mac.",
-            BotDesktopTaskRequest.Kind.Tour.detail(BotDesktopTaskRequest.Subject.Hermes),
-        )
-    }
-
     /** A surface that names no subject reads as `.bot`, the Swift card's own default. */
     @Test
     fun aDesktopTaskWithoutASubjectNamesTheBot() {
