@@ -2445,3 +2445,20 @@ endpoint-parity baseline re-captured (142 iOS / 135 Android, 1 android-only, 8 i
 absent from v2.5.0 pinned in `ComposeLocalizedStringCatalogTest`; `AndroidSupportReportTest` follows. No behaviour port
 here; slices #497–#507 port the 2.3–2.5 changes against the new tree. Full suite 2714 / 0 failures; lint + androidTest
 compile + parity/parity_test/catalog/literals/UI copy/keys green; `ci/preflight.py` 9/9.
+
+### F10: Hermes agent 1.0 host support — batched socket tickets, per-Profile sockets, hidden queued admissions, URL-path hosts (issue #497)
+
+Ports upstream v2.5.0 #1906, #1907, #1905, #1890 (the #1913 pin arrived with #496). #1906: gateway ticket is
+`POST /api/webapp/socket-ticket?socket=gateway&profile=` with no body (Hermes 1.0.0 refuses `{}`); a 400 detail maps to
+`HostSocketTicketRefused`, surfaced unrecoverably as "The server rejected the request: <detail>". #1907:
+`/api/status` `session_relay` → `DetectedHost.relaysSessions`, persisted and re-probed per server; per-Profile sockets
+via `ProfileScopedChatHostTransport`/`HostChatSession.bind(profile)`; `HermesUpgrade` profile query + 45 s/75 s ready
+deadlines; relay closes 4513/4514 mapped; unrecoverable failures not retried. #1905: `display_kind=hidden` queued rows
+hidden but their admission ids tracked, cleared on turn start and cancelled on Stop. #1890: URL-path hosts keep the
+prefix in `BotConnection.address`/`canonical`/`normalizedId`, probes and stored records; invalid prefixes rejected with
+"… isn't a Hermes dashboard. Check the path."; names/redaction use host/path. Deltas (row 72): no `profileNotServed`
+card (surfaced as `gatewayUnavailable`, SSE fallback); no `servesWebapp` flag (404/405 falls back to the shared
+ws-ticket socket); copy in existing English constants.
+
+**Test.** Full suite 2731 / 0 failures; core transport 195 / 0; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green.
