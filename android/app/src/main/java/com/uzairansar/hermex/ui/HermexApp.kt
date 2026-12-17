@@ -474,6 +474,7 @@ fun HermexApp(
                                         reviewProgressStore = container.reviewProgressStore,
                                         consumeSharedDraft = selectedConsumesShare,
                                         autoStartVoice = selectedAutoStartsVoice,
+                                        appLocked = appLockState.isLocked,
                                         startingFolder = selectedStartingFolder,
                                         pushSessionFor = pushSessionFor,
                                         onOpenNotificationSettings = {
@@ -535,6 +536,7 @@ fun HermexApp(
                             reviewProgressStore = container.reviewProgressStore,
                             consumeSharedDraft = entry.arguments?.getBoolean("consumeShare") == true,
                             autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
+                            appLocked = appLockState.isLocked,
                             startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
                             pushSessionFor = pushSessionFor,
                             onOpenNotificationSettings = {
