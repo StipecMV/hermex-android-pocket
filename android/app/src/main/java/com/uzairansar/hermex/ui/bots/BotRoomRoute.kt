@@ -39,6 +39,7 @@ fun BotRoomRoute(
     rooms: BotRooms,
     hostFactory: () -> BotRoomHost?,
     onBack: () -> Unit,
+    initialDraft: String? = null,
 ) {
     var room by remember(roomId) { mutableStateOf<BotGroupRoom?>(null) }
     var resolving by remember(roomId) { mutableStateOf(true) }
@@ -73,7 +74,10 @@ fun BotRoomRoute(
             scope = scope,
         )
     }
-    LaunchedEffect(reader, current.id) { reader.open(current, owner) }
+    LaunchedEffect(reader, current.id) {
+        reader.open(current, owner)
+        if (!initialDraft.isNullOrBlank()) reader.setDraft(initialDraft)
+    }
     DisposableEffect(reader, owner) {
         onDispose { reader.leave(owner) }
     }

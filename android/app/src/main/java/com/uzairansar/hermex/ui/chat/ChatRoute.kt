@@ -323,6 +323,8 @@ fun ChatRoute(
     onOpenGit: () -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val viewModel: ChatViewModel = viewModel(key = viewModelKey, factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
@@ -597,43 +599,14 @@ fun ChatRoute(
         }
         uris.take(availableSlots).forEach { uri -> viewModel.attach(context, uri) }
     }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(SharedDraftPolicy.MAXIMUM_SHARED_ATTACHMENT_COUNT),
+    ) { uris ->
         val availableSlots = viewModel.remainingAttachmentSlots()
         if (uris.size > availableSlots) {
             Toast.makeText(context, "Attach up to ${SharedDraftPolicy.MAXIMUM_SHARED_ATTACHMENT_COUNT} photos per message.", Toast.LENGTH_LONG).show()
         }
         uris.take(availableSlots).forEach { uri -> viewModel.attach(context, uri) }
-    }
-    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-        val file = pendingCameraPath?.let(::File)
-        pendingCameraPath = null
-        if (captured && file?.isFile == true && file.length() > 0) {
-            viewModel.attachCapturedPhoto(file)
-        } else {
-            file?.delete()
-        }
-    }
-    val capturePhoto: () -> Unit = {
-        if (viewModel.remainingAttachmentSlots() <= 0) {
-            Toast.makeText(
-                context,
-                "Attach up to ${SharedDraftPolicy.MAXIMUM_SHARED_ATTACHMENT_COUNT} files per message.",
-                Toast.LENGTH_LONG,
-            ).show()
-        } else {
-            runCatching {
-                val directory = File(context.cacheDir, "camera").apply { mkdirs() }
-                val file = File.createTempFile("hermex-camera-", ".jpg", directory)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                pendingCameraPath = file.absolutePath
-                cameraPicker.launch(uri)
-            }.onFailure { error ->
-                pendingCameraPath?.let(::File)?.delete()
-                pendingCameraPath = null
-                Toast.makeText(context, error.message ?: "Could not open the camera.", Toast.LENGTH_LONG).show()
-            }
-        }
     }
     var pendingVoicePermissionAction by rememberSaveable { mutableStateOf<VoicePermissionAction?>(null) }
     var isVoiceDictating by remember { mutableStateOf(false) }
@@ -766,6 +739,7 @@ fun ChatRoute(
     var showsWorkspacePicker by rememberSaveable { mutableStateOf(false) }
     var showsWorkspaceManager by rememberSaveable { mutableStateOf(false) }
     var showsAttachmentOptions by rememberSaveable { mutableStateOf(false) }
+    var showsCameraCapture by rememberSaveable { mutableStateOf(false) }
     var selectedTextContext by remember { mutableStateOf<MessageActionContext?>(null) }
     var editingMessageContext by remember { mutableStateOf<MessageActionContext?>(null) }
     var editDiscardContext by remember { mutableStateOf<MessageActionContext?>(null) }
@@ -2317,11 +2291,25 @@ fun ChatRoute(
             },
             onPhotos = {
                 showsAttachmentOptions = false
+                // iOS 1896: opening Photos releases composer focus so the picker has the screen.
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             },
             onCamera = {
                 showsAttachmentOptions = false
-                capturePhoto()
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                showsCameraCapture = true
+            },
+        )
+    }
+    if (showsCameraCapture) {
+        CameraCaptureScreen(
+            onBack = { showsCameraCapture = false },
+            onCaptured = { file ->
+                showsCameraCapture = false
+                viewModel.attachCapturedPhoto(file)
             },
         )
     }

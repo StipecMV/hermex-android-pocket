@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"봇이 턴을 처리하고 있습니다."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"고급"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"항상"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"첨부 선택지로 돌아가기"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"????? ??? ??? ??? ? ????."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"보드 작업"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"봇 모드는 미리보기입니다. 봇은 호스트의 프로필이며, 탭하면 채팅이 열립니다."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"봇 활동"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"카메라 옵션"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"카메라를 사용할 수 없음"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"선택 항목 커밋"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale을 통해 자체 호스팅 Web UI에 연결하세요."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"에이전트가 반환한 HTTPS Tailscale Serve URL을 정확히 입력하세요. 예: `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"필터"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"마무리 중"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"플래시"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 응답 완료"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex? ???? ?? ???? ? ? ????. ????? ? ??? ??? ??, ??? ?? ? ??? ?? ??? ?????."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"카메라 옵션 숨기기"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git 버튼, 커밋 컨트롤, 채팅의 파일 변경 요약을 숨겨요."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"호환되지 않는 Kanban 응답"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"더 이상 구성되어 있지 않아 채팅을 이동할 수 없어요."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"중지하는 중..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"스트리밍 텍스트 애니메이션"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"전환"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"카메라 전환"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"연결 테스트"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"어시스턴트가 응답을 마쳤습니다."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"전송된 내용의 기록을 신뢰할 수 없으므로 여기서 더 이상 전송되지 않습니다. "</string>

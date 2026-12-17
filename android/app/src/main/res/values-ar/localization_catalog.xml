@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"بوت يعمل على دورة."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"متقدم"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"دائمًا"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"الرجوع إلى خيارات المرفقات"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"???? ??? ??????? ???? ?? ???????."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"إجراءات اللوحة"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"وضع البوت معاينة. البوتات هي ملفات تعريف المضيف؛ اضغط على أحدها لفتح محادثته."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"نشاط البوت"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"خيارات الكاميرا"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"الكاميرا غير متاحة"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"تثبيت المحدد"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"اتصل بـ Web UI ذاتي الاستضافة عبر Tailscale."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"أدخل عنوان HTTPS Tailscale Serve URL الدقيق الذي أعاده وكيلك، على سبيل المثال `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"عوامل التصفية"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"جارٍ الإنهاء"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"فلاش"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"اكتمل رد Hermes"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"???? ??? Hermex ??? ?????? ?????? ???????. ????? ????? ????? ??? ????? ??????? ???????? ?????? ????? ?????? ????? ?????? ??????? ??????? ?? ??? ??????."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"إخفاء خيارات الكاميرا"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"يخفي زر Git وأدوات الالتزام وملخص تغييرات الملفات في المحادثة."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"استجابة Kanban غير متوافقة"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"لا يمكن نقل محادثاته لأنه لم يعد مُهيأ."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"جارٍ الإيقاف..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"تحريك النص المتدفق"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبديل"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"تبديل الكاميرا"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"اختبار الاتصال"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"أنهى المساعد الرد."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"لا يمكن الوثوق بسجل ما أُرسل، لذا لن يُرسل منه شيء آخر. "</string>

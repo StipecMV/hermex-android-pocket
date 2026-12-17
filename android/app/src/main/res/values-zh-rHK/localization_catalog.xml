@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"機器人正在處理一個回合。"</string>
     <string name="l10n_4d064726954a1748" formatted="false">"進階"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"永遠"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"返回附件選項"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"???????????"</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"看板動作"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"機器人模式是預覽。機器人是主機的設定檔；點一下即可開啟其對話。"</string>
     <string name="l10n_5a0914d043263682" formatted="false">"機器人活動"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"相機選項"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"相機無法使用"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"提交所選項目"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"透過 Tailscale 連線至你自行託管的 Web UI。"</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"請輸入你的代理回傳的確切 HTTPS Tailscale Serve URL，例如 `https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"篩選條件"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"正在完成"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"閃光燈"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 回應已完成"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????? Cookie ??????"</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"隱藏相機選項"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"隱藏 Git 按鈕、提交控制項，以及聊天中的檔案變更摘要。"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"不相容的 Kanban 回應"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"由於它已不再設定，其聊天無法移動。"</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"正在停止..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"串流文字動畫"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"切換"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"切換相機"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"測試連線"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"助理已完成回覆。"</string>
     <string name="l10n_ae84123484680e85" formatted="false">"已傳送內容的記錄不可信，因此不會再從中傳送任何內容。 "</string>

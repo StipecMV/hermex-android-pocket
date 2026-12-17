@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"A bot is working on a turn."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"Advanced"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Always"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"Back to attachment choices"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"Background stream recovery could not start."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Board Actions"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Bot activity"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"Camera options"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"Camera unavailable"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Commit selected"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Connect to your self-hosted Web UI over Tailscale."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Finishing"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"Flash"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes response complete"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex could not open its encrypted account data. Resetting removes saved servers, sign-in cookies, and custom headers from this device."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"Hide camera options"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Hides the git button, the commit controls, and the file changes recap in chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Incompatible Kanban response"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Its chats can't be moved because it is no longer configured."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"Stopping..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Streamed Text Animation"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Switch"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"Switch camera"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"Test Connection"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"The assistant finished responding."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"The record of what was sent can’t be trusted, so nothing more will be sent from it. "</string>

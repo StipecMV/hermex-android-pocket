@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"ایک بوٹ ایک مرحلے پر کام کر رہا ہے۔"</string>
     <string name="l10n_4d064726954a1748" formatted="false">"جدید"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"ہمیشہ"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"منسلکہ آپشنز پر واپس جائیں"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ?? ????? ???? ???? ?? ????"</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"بورڈ کے اعمال"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"بوٹ موڈ ایک پیش نظارہ ہے۔ بوٹس ہوسٹ کے پروفائلز ہیں؛ اس کی چیٹ کھولنے کے لیے ایک پر ٹیپ کریں۔"</string>
     <string name="l10n_5a0914d043263682" formatted="false">"بوٹ کی سرگرمی"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"کیمرہ آپشنز"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"کیمرہ دستیاب نہیں"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"منتخب کو کمٹ کریں"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale کے ذریعے اپنے سیلف ہوسٹڈ Web UI سے منسلک ہوں۔"</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"اپنے ایجنٹ کی واپس کردہ درست HTTPS Tailscale Serve URL درج کریں، مثلاً `https://server.tailnet-name.ts.net`۔"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"فلٹرز"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"تکمیل"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"فلیش"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes کا جواب مکمل ہو گیا"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ????? ?????? ???? ???? ???? ???? ?? ??? ???? ?? ?? ??? ?? ????? ???? ?????? ???? ??? ????? ??? ??? ????? ????? ?? ????? ???"</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"کیمرہ آپشنز چھپائیں"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git بٹن، کمٹ کنٹرولز اور چیٹ میں فائل تبدیلیوں کا خلاصہ چھپاتا ہے۔"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"غیر موافق Kanban جواب"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"اس کی چیٹس منتقل نہیں کی جا سکتیں کیونکہ یہ اب کنفیگر نہیں ہے۔"</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"رکا رہا ہے..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"اسٹریم شدہ متن کی اینیمیشن"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"تبدیل کریں"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"کیمرہ تبدیل کریں"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"کنکشن کی جانچ کریں"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"اسسٹنٹ نے جواب مکمل کر لیا۔"</string>
     <string name="l10n_ae84123484680e85" formatted="false">"جو بھیجا گیا اس کے ریکارڈ پر بھروسہ نہیں کیا جا سکتا، اس لیے اس میں سے مزید کچھ نہیں بھیجا جائے گا۔ "</string>

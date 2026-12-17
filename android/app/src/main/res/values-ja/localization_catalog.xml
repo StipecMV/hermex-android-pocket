@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"ボットがターンに取り組んでいます。"</string>
     <string name="l10n_4d064726954a1748" formatted="false">"詳細"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"常に"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"添付の選択肢に戻る"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?????????????????????????????"</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"ボードの操作"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"ボットモードはプレビューです。ボットはホストのプロフィールです。タップするとチャットを開きます。"</string>
     <string name="l10n_5a0914d043263682" formatted="false">"ボットのアクティビティ"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"カメラのオプション"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"カメラを使えません"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"選択項目をコミット"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale 経由でセルフホストの Web UI に接続します。"</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"エージェントが返した HTTPS Tailscale Serve URL を正確に入力してください。例：`https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"フィルター"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"完了中"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"フラッシュ"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes の応答が完了しました"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????????????????????????????? Cookie?????????????????"</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"カメラのオプションを隠す"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Git ボタン、コミット操作、チャット内のファイル変更の概要を非表示にします。"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"互換性のない Kanban 応答"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"設定されなくなったため、そのチャットを移動できません。"</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"停止しています..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"ストリーミングテキストのアニメーション"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"切り替え"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"カメラを切り替え"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"接続をテスト"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"アシスタントが応答を終えました。"</string>
     <string name="l10n_ae84123484680e85" formatted="false">"送信された内容の記録は信頼できないため、そこからこれ以上送信されることはありません。 "</string>
