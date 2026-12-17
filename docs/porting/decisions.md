@@ -2582,3 +2582,15 @@ it under its own week; widget New Chat/Voice links carry `source=control` and co
 `AuthRepositoryTest`, `BrowserAndOpenDashboardSignInTest`, `SessionListUiStateTest`, `ShortcutDestinationTest`.
 Full suite 2869 / 0 failures; core transport 198 / 0; lint + androidTest compile + parity/parity_test/catalog
 (3 580 keys / 18 locales)/literals/UI copy/keys green.
+### F10: share-intake/camera group — share into a session/Bot Chat/group room, launcher shortcuts, camera controls, Photos picker fixes (issue #506)
+
+Ports upstream v2.5.0 #1918, #1887, #1897, #1811/#1914/#1896 with Android idioms. Share sheet over Sessions (New Session,
+eligible recent/searchable sessions, Bot Chats via canonical resolve, text-only group rooms with draft handoff; room
+initial draft navigation wired). New Chat / New Chat with Voice as Android launcher shortcuts (`res/xml/shortcuts.xml`)
+in place of iOS system shortcuts. In-app Camera2 capture composable (continuous focus + logical multi-lens preference,
+pinch zoom, flash Auto/On/Off, flip, capture rotation) replacing the external camera intent. Photo Picker without
+permission prompt, keyboard/focus dropped, `maxItems` fixed.
+
+**Test.** `ShareDestinationPolicyTest` (5), `CameraCapturePolicyTest` (5) + `ShortcutDestinationTest`/`ProfileShortcutPolicyTest`
+(18 targeted). Full suite 2864 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/
+keys green.
