@@ -292,7 +292,7 @@ private fun NameStep(
                 modifier = Modifier.fillMaxWidth().testTag("room_create_name_field"),
             )
         }
-        if (!BotRoomRPC.validName(state.name)) {
+        if (state.name.trim().isNotEmpty() && !BotRoomRPC.validName(state.name)) {
             item(key = "room_create_name_invalid") {
                 Text(
                     localizedString("Enter a name of up to 200 characters."),

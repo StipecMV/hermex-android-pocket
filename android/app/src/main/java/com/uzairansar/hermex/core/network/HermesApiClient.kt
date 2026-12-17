@@ -53,6 +53,8 @@ class HermesApiClient(
     private val onProfileChanged: suspend (HttpUrl, String) -> Unit = { _, _ -> },
     private val publicMediaDns: Dns = PublicNetworkDns,
     private val credentialProvider: () -> ServerCredential? = { null },
+    /** True for a Hermes dashboard whose workspace file routes strip trailing whitespace (#1780). */
+    private val isHermesHost: () -> Boolean = { false },
 ) {
     private val jsonMediaType = "application/json".toMediaType()
     @OptIn(ExperimentalSerializationApi::class)
@@ -87,6 +89,7 @@ class HermesApiClient(
         onProfileChanged = onProfileChanged,
         publicMediaDns = publicMediaDns,
         credentialProvider = { credential },
+        isHermesHost = isHermesHost,
     )
 
     suspend fun health(): HealthResponse = get(Endpoint.Health)
@@ -550,10 +553,23 @@ class HermesApiClient(
         post(Endpoint.WorkspaceRename, RenameWorkspaceRequest(path, name))
     suspend fun reorderWorkspaces(paths: List<String>): WorkspaceMutationResponse =
         post(Endpoint.WorkspaceReorder, ReorderWorkspacesRequest(paths))
-    suspend fun directoryList(sessionId: String, path: String?): DirectoryListResponse = get(Endpoint.DirectoryList(sessionId, path))
-    suspend fun file(sessionId: String, path: String): FileResponse = get(Endpoint.File(sessionId, path))
-    suspend fun rawFile(sessionId: String, path: String): ByteArray =
-        data(Endpoint.RawFile(sessionId, path), "GET", maxResponseBytes = MAX_PREVIEW_RESPONSE_BYTES)
+    suspend fun directoryList(sessionId: String, path: String?): DirectoryListResponse {
+        requireHostSafeWorkspacePath(path)
+        return get(Endpoint.DirectoryList(sessionId, path))
+    }
+    suspend fun file(sessionId: String, path: String): FileResponse {
+        requireHostSafeWorkspacePath(path)
+        return get(Endpoint.File(sessionId, path))
+    }
+    suspend fun rawFile(sessionId: String, path: String): ByteArray {
+        requireHostSafeWorkspacePath(path)
+        return data(Endpoint.RawFile(sessionId, path), "GET", maxResponseBytes = MAX_PREVIEW_RESPONSE_BYTES)
+    }
+
+    private fun requireHostSafeWorkspacePath(path: String?) {
+        if (path == null || !isHermesHost() || !HermesWorkspacePathPolicy.hostWouldTrim(path)) return
+        throw ApiError.InvalidResponse("This file is unavailable.")
+    }
     suspend fun media(
         sessionId: String,
         path: String,

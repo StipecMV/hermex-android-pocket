@@ -493,11 +493,6 @@ private fun BotDesktopTaskBody(
         identity = identity,
     )
     Text(localizedString(task.kind.title(task.subject)), style = MaterialTheme.typography.bodyMedium)
-    Text(
-        localizedString(task.kind.detail(task.subject)),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     // Nobody types an answer to these: Desktop's own renderer holds it, or the deadline
     // passes and the bot carries on. Stopping the work is the one thing the phone owns.
     OutlinedButton(

@@ -12,7 +12,7 @@ enum class SlashAutocompleteSuggestionKind {
 data class SlashAutocompleteSuggestion(
     val key: String,
     val label: String,
-    val detail: String,
+    val detail: String?,
     val replacement: String,
     val kind: SlashAutocompleteSuggestionKind,
     val argumentHint: String? = null,
@@ -245,7 +245,7 @@ object SlashAutocompletePolicy {
                         SlashAutocompleteSuggestion(
                             key = "server:$normalizedName",
                             label = "/$name",
-                            detail = serverCommand.description?.trim()?.takeIf(String::isNotEmpty) ?: "Agent command",
+                            detail = serverCommand.description?.trim()?.takeIf(String::isNotEmpty),
                             replacement = "/$name ",
                             kind = SlashAutocompleteSuggestionKind.ServerCommand,
                             argumentHint = serverCommand.argumentHint?.trim()?.takeIf(String::isNotEmpty),
@@ -289,7 +289,7 @@ object SlashAutocompletePolicy {
         SlashAutocompleteSuggestion(
             key = "skill:${skill.slug}",
             label = "/${skill.slug}",
-            detail = skill.description ?: "Skill",
+            detail = skill.description,
             replacement = "/${skill.slug} ",
             kind = SlashAutocompleteSuggestionKind.Skill,
             argumentHint = skill.category,

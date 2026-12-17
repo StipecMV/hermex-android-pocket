@@ -646,15 +646,6 @@ data class BotDesktopTaskRequest(
             }
         }
 
-        /** What happens next, naming the same subject the title does. */
-        fun detail(subject: Subject): String = when (subject) {
-            Subject.Bot -> "Hermes Desktop answers this by itself, and the bot carries on " +
-                "without it if it cannot. There is nothing to do here or at the Mac."
-
-            Subject.Hermes -> "Hermes Desktop answers this by itself, and Hermes carries on " +
-                "without it if it cannot. There is nothing to do here or at the Mac."
-        }
-
         companion object {
             fun fromWire(value: String): Kind? = entries.firstOrNull { it.wire == value }
         }

@@ -49,7 +49,6 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
     )
     ScreenSession.Phase.Starting -> ScreenNoticeState(
         title = "Starting the screen",
-        message = "This takes a few seconds. You can leave and come back.",
     )
     is ScreenSession.Phase.Blocked -> ScreenNoticeState(
         title = "This screen can't start",
@@ -80,7 +79,6 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
     )
     ScreenSession.Phase.PluginBusy -> ScreenNoticeState(
         title = "Setting up this host",
-        message = "This can take a moment. You can leave and come back.",
     )
     is ScreenSession.Phase.PluginNeedsRestart -> ScreenNoticeState(
         title = "Restart Hermes to finish",
@@ -122,7 +120,6 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
     )
     ScreenSession.Phase.Failed -> ScreenNoticeState(
         title = "Couldn't show the screen",
-        message = "The connection to the screen was refused or broke.",
         canCheckAgain = true,
     )
 }

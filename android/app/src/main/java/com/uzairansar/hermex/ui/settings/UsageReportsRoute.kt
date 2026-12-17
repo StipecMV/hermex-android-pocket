@@ -289,7 +289,6 @@ private fun UsageReportSections(report: UsageReport, isExample: Boolean) {
 
     UsageSection(
         title = localizedString("Servers"),
-        footer = localizedString("Kinds, gateways and release numbers only. A custom version string shows as other."),
     ) {
         UsageValueRow(localizedString("Hermes"), report.servers.hermes.toString())
         UsageValueRow("webui", report.servers.webui.toString())

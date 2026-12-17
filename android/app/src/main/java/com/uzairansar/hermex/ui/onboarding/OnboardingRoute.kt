@@ -438,28 +438,7 @@ private fun WelcomeCopy(
             color = Color.White.copy(alpha = 0.58f),
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (stacksBadges) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WelcomeBadges()
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WelcomeBadges()
-            }
-        }
     }
-}
-
-@Composable
-private fun WelcomeBadges() {
-    HeroBadge(
-        icon = R.drawable.ic_hermex_exclamation_triangle,
-        title = "Password protected",
-    )
-    HeroBadge(
-        icon = R.drawable.ic_hermex_git_branch,
-        title = "Tailscale ready",
-    )
 }
 
 @Composable

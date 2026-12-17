@@ -213,11 +213,7 @@ private fun updating(state: HermesUpdateUiState): HermesUpdateCard {
         icon = HermesUpdateCardIcon.Progress,
         tint = HermesUpdateCardTint.Secondary,
         title = HermesUpdateText("Updating…"),
-        message = if (behind != null) {
-            HermesUpdateText("Hermes is installing %lld commits on your host.", listOf(behind))
-        } else {
-            HermesUpdateText("Hermes is installing the update on your host.")
-        },
+        message = behind?.let { HermesUpdateText("Hermes is installing %lld commits on your host.", listOf(it)) },
     )
 }
 
@@ -255,13 +251,11 @@ private fun runCard(
             icon = HermesUpdateCardIcon.Progress,
             tint = HermesUpdateCardTint.Secondary,
             title = HermesUpdateText("Restarting Hermes…"),
-            message = HermesUpdateText("Waiting for Hermes to come back"),
         )
         is HermesUpdateMachine.State.Done -> HermesUpdateCard(
             icon = HermesUpdateCardIcon.Check,
             tint = HermesUpdateCardTint.Success,
             title = HermesUpdateText("Updated to %@", listOf(machineState.version ?: version ?: "")),
-            message = HermesUpdateText("Hermes is back and Hermex reconnected."),
         )
         is HermesUpdateMachine.State.Partial -> HermesUpdateCard(
             icon = warning,
@@ -339,15 +333,17 @@ private fun checkCard(
                 host.updateAvailable -> {
                     val behind = host.behind?.takeIf { it > 0 }?.let { count ->
                         HermesUpdateText("%lld commits behind.", listOf(count))
-                    } ?: HermesUpdateText("A newer Hermes is available.")
+                    }
                     if (!host.canApply) {
+                        val message = listOfNotNull(
+                            behind,
+                            HermesUpdateText("This install updates on your host, not from Hermex. Run:"),
+                        ).reduceOrNull { combined, part -> combined + part }
                         HermesUpdateCard(
                             icon = HermesUpdateCardIcon.ArrowUp,
                             tint = HermesUpdateCardTint.Accent,
                             title = HermesUpdateText("Update available"),
-                            message = behind + HermesUpdateText(
-                                "This install updates on your host, not from Hermex. Run:",
-                            ),
+                            message = message,
                             command = host.hostCommand,
                         )
                     } else {
@@ -364,10 +360,6 @@ private fun checkCard(
                     icon = HermesUpdateCardIcon.Check,
                     tint = HermesUpdateCardTint.Success,
                     title = HermesUpdateText("Up to date"),
-                    message = HermesUpdateText(
-                        "Hermes %@ is current. Checked today at %@.",
-                        listOf(version ?: host.currentVersion ?: "", checkedAtTime(check.checkedAtEpochMillis)),
-                    ),
                     action = HermesUpdateCardAction.Check,
                 )
                 // An install the dashboard can't update (Docker, a package manager, a managed

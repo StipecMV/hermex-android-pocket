@@ -7783,8 +7783,8 @@ private fun File.isInside(directory: File): Boolean {
                 val normalized = name.lowercase()
                 if (normalized in BUILTIN_SLASH_COMMAND_NAMES) return@mapNotNull null
                 val args = command.displayArgsHint?.let { " $it" }.orEmpty()
-                val description = command.displayDescription ?: "Agent command"
-                normalized to "- `/$name$args` - $description"
+                val description = command.displayDescription
+                normalized to if (description == null) "- `/$name$args`" else "- `/$name$args` - $description"
             }
             .distinctBy { it.first }
             .map { it.second }

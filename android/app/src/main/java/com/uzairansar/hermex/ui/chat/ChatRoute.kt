@@ -2761,7 +2761,14 @@ private fun ChatTopBar(
                 )
             }
         }
-        Row(
+        if (ChatToolbarActionsPolicy.showsTrailingCluster(
+                showsFilesButton = showsFilesButton,
+                showsGitControls = showsGitControls,
+                hasRepository = hasRepository,
+                showsSessionActions = true,
+                showsDelegatedWork = delegatedWorkCount > 0,
+            )
+        ) Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3104,30 +3111,7 @@ private fun ChatTranscriptErrorState(
 
 @Composable
 private fun ChatTranscriptEmptyState() {
-    val emptyDescription = localizedString("Send a message to start the conversation.")
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp)
-            .semantics { contentDescription = emptyDescription },
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(
-            painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_chat_bubbles),
-            contentDescription = null,
-            modifier = Modifier.size(52.dp),
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary.copy(alpha = 0.86f)),
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            localizedString("Send a message to start the conversation."),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.secondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
+    Box(Modifier.fillMaxSize())
 }
 
 @Composable
@@ -3263,18 +3247,20 @@ private fun SlashAutocompleteSurface(
                                 )
                             }
                         }
-                        Text(
-                            text = if (suggestion.isSelected) localizedString("Current") else suggestion.detail,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (suggestion.isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 144.dp),
-                        )
+                        (if (suggestion.isSelected) localizedString("Current") else suggestion.detail)?.let { detail ->
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (suggestion.isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 144.dp),
+                            )
+                        }
                     }
                     if (index < result.suggestions.lastIndex) {
                         HorizontalDivider(
@@ -4834,11 +4820,6 @@ private fun WorkspacePickerDialog(
                         singleLine = true,
                         shape = HermexCardShape,
                     )
-                    Text(
-                        localizedString("Suggestions are limited to trusted workspace roots from the server."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
@@ -4907,11 +4888,6 @@ private fun WorkspacePickerDialog(
                         color = MaterialTheme.colorScheme.outlineVariant,
                         modifier = Modifier.padding(start = 52.dp),
                     )
-                }
-            }
-            if (savedRows.isEmpty() && suggestionRows.isEmpty()) {
-                item("empty-workspaces") {
-                    EmptyPickerMessage("Try typing a path under your home folder or an existing workspace root.")
                 }
             }
         }
@@ -5098,7 +5074,6 @@ private fun ApprovalCard(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        if (count > 1) Text(localizedStringFormat("Pending approvals: %lld", count), style = MaterialTheme.typography.bodySmall)
         if (target != null) {
             Box(Modifier.padding(top = 6.dp)) {
                 ApprovalTargetDetails(
@@ -6144,11 +6119,6 @@ private fun TranscriptMediaVideoTileContent(
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
         )
-        Text(
-            localizedString("Video"),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -6285,11 +6255,6 @@ private fun TranscriptMediaFileDownloadView(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
-            )
-            Text(
-                localizedString("Tap to download"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         TranscriptMediaDownloadButton(
@@ -9225,13 +9190,13 @@ private fun AttachmentTextPreview(
                 )
             }
         }
-        else -> AttachmentPreviewUnavailable(localizedString("Preview is not available for this attachment."), path ?: "Unavailable")
+        else -> AttachmentPreviewUnavailable(message = null, path = path ?: "Unavailable")
     }
 }
 
 @Composable
 private fun AttachmentPreviewUnavailable(
-    message: String,
+    message: String?,
     path: String,
 ) {
     Column(
@@ -9248,11 +9213,13 @@ private fun AttachmentPreviewUnavailable(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        Text(
-            message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        message?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SelectionContainer {
             Text(
                 path,

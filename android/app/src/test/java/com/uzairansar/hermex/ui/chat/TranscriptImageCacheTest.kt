@@ -190,6 +190,32 @@ class TranscriptImageCacheTest {
     }
 
     @Test
+    fun onlyAHermesHostedImageWaitsForTheChatToAttach() {
+        val remote = com.uzairansar.hermex.core.model.TranscriptMediaReference("https://example.com/cat.png")
+        val hosted = com.uzairansar.hermex.core.model.TranscriptMediaReference("/tmp/hermes/cat.png")
+        assertTrue(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader = true, attachKey = null))
+        assertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(remote, hasHermesLoader = true, attachKey = null))
+        assertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader = true, attachKey = 1))
+        assertFalse(TranscriptMediaImageLoadPolicy.waitsForAttach(hosted, hasHermesLoader = false, attachKey = null))
+    }
+
+    @Test
+    fun aFailedImageLoadsAgainWhenTheChatAttachesAndALoadedOneDoesNot() {
+        val remote = com.uzairansar.hermex.core.model.TranscriptMediaReference("https://example.com/cat.png")
+        val key = TranscriptMediaImageCacheKey("chat", remote)
+        assertFalse(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage = false, loadedKey = null, key = key))
+        assertTrue(TranscriptMediaImageLoadPolicy.reusesLoadedImage(hasImage = true, loadedKey = key, key = key))
+        org.junit.Assert.assertNotEquals(
+            TranscriptMediaImageLoadID(key, attach = null),
+            TranscriptMediaImageLoadID(key, attach = 1),
+        )
+        org.junit.Assert.assertNotEquals(
+            TranscriptMediaImageLoadID(key, attach = 1),
+            TranscriptMediaImageLoadID(key, attach = 2),
+        )
+    }
+
+    @Test
     fun scrollReachSeparatesVisibleNearbyAndFar() {
         assertEquals(ScrollReach.Visible, ScrollReach.of(100f, 200f, 0f, 1_000f))
         assertEquals(ScrollReach.Nearby, ScrollReach.of(2_900f, 3_000f, 0f, 1_000f))

@@ -650,11 +650,6 @@ fun BotsPreviewScreen(
                         label = { Text(localizedString("Section name")) },
                         singleLine = true,
                     )
-                    Text(
-                        localizedString("Move “%@” into a new section.", candidate.name),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             },
             confirmButton = {

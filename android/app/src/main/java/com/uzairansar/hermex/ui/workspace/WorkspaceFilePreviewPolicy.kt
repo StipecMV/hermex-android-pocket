@@ -47,13 +47,13 @@ object WorkspaceFilePreviewPolicy {
             .substringAfterLast('.', missingDelimiterValue = "")
             .lowercase()
 
-    fun displayName(path: String?): String =
-        path.orEmpty()
-            .trim()
+    fun displayName(path: String?): String {
+        val name = path.orEmpty()
             .trimEnd('/', '\\')
             .substringAfterLast('/')
             .substringAfterLast('\\')
-            .ifBlank { "Hermex File" }
+        return if (name.trim().isEmpty()) "Hermex File" else name
+    }
 
     fun isRasterImage(path: String?): Boolean = extension(path) in rasterImageExtensions
 

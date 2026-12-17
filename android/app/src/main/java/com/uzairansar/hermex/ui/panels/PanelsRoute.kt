@@ -317,7 +317,7 @@ fun PanelsRoute(
                             } else if (taskSections.isEmpty()) {
                                 item {
                                     PanelEmptyCard(
-                                        localizedString("No tasks match this filter."),
+                                        message = null,
                                         title = localizedString("No Matching Tasks"),
                                     )
                                 }
@@ -400,7 +400,7 @@ fun PanelsRoute(
                             }
                             when {
                                 state.skills.isEmpty() -> item {
-                                    PanelEmptyCard(localizedString("Skills from the Hermes server will appear here."), title = "No Skills")
+                                    PanelEmptyCard(message = null, title = "No Skills")
                                 }
                                 state.skillSearchText.isNotBlank() && state.filteredSkillGroups.isEmpty() -> item {
                                     PanelEmptyCard(
@@ -431,7 +431,6 @@ fun PanelsRoute(
                                     Spacer(Modifier.height(10.dp))
                                     if (state.skills.isEmpty()) {
                                         Text(localizedString("No Skills"), fontWeight = FontWeight.SemiBold)
-                                        Text(localizedString("Skills from the Hermes server will appear here."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                     } else if (state.skillSearchText.isNotBlank() && state.filteredSkillGroups.isEmpty()) {
                                         Text(localizedString("No Results"), fontWeight = FontWeight.SemiBold)
                                         Text(
@@ -726,12 +725,7 @@ private fun FocusedInsightsPanel(
                 local.topSessions.take(10).forEach { TopSessionPanelRow(it) }
             }
         }
-        Text(
-            insightsSourceDescription(dataSource, insights?.periodDays ?: selectedTimeframe.serverDays, fallbackReason),
-            style = MaterialTheme.typography.labelSmall,
-            color = PanelSecondaryText,
-        )
-    }
+            }
 
 }
 
@@ -1070,7 +1064,7 @@ private fun PanelSectionLabel(title: String) {
 
 @Composable
 private fun PanelEmptyCard(
-    message: String,
+    message: String?,
     title: String? = null,
 ) {
     Column(
@@ -1087,7 +1081,9 @@ private fun PanelEmptyCard(
         title?.let {
             Text(localizedString(it), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
-        Text(localizedString(message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        message?.let {
+            Text(localizedString(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
     }
 }
 
@@ -1786,11 +1782,6 @@ private fun CronRunOutputSheet(
                         localizedString("Empty Output"),
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        localizedString("No output for this run."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
                 }
             }
         }
@@ -1968,12 +1959,7 @@ private fun InsightsPanel(
         if (!hasLoadedAnalytics) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(localizedString("No Data"), fontWeight = FontWeight.SemiBold)
-                Text(
-                    localizedString("Session usage data will appear here once you have conversations."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
+                            }
         } else {
             Text(
                 insights?.periodTitle(selectedTimeframe) ?: selectedTimeframe.title,
@@ -2029,16 +2015,7 @@ private fun InsightsPanel(
                 }
             }
 
-            Text(
-                insightsSourceDescription(
-                    source = dataSource,
-                    periodDays = insights?.periodDays ?: selectedTimeframe.serverDays,
-                    fallbackReason = fallbackReason,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
+                    }
     }
 }
 
@@ -2047,24 +2024,6 @@ private fun InsightsResponse.periodTitle(timeframe: AnalyticsTimeframe): String 
         "Last ${periodDays ?: timeframe.serverDays} Days"
     } else {
         timeframe.title
-    }
-
-private fun insightsSourceDescription(
-    source: InsightsDataSource,
-    periodDays: Int,
-    fallbackReason: String?,
-): String =
-    when (source) {
-        InsightsDataSource.Server -> "Source: server insights from the last $periodDays days."
-        InsightsDataSource.LocalFallback -> {
-            val reason = fallbackReason?.takeIf { it.isNotBlank() }
-            if (reason == null) {
-                "Source: local session metadata fallback."
-            } else {
-                "Source: local session metadata fallback. Server insights failed: $reason"
-            }
-        }
-        InsightsDataSource.Local -> "Source: local session metadata."
     }
 
 @Composable
@@ -2743,11 +2702,6 @@ private fun SkillDetailPanel(
             !skill.error.isNullOrBlank() -> Text(skill.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             else -> {
                 Text(localizedString("No Content"), fontWeight = FontWeight.SemiBold)
-                Text(
-                    localizedString("This skill has no content."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
         }
 
@@ -2845,7 +2799,7 @@ private fun SkillDetailSheet(
                         Text(skill.error, color = MaterialTheme.colorScheme.error)
                     }
                     else -> item("skill-empty") {
-                        Text(localizedString("This skill has no content."), color = PanelSecondaryText)
+                        Text(localizedString("No Content"), color = PanelSecondaryText)
                     }
                 }
                 if (skill.linkedFileNames.isNotEmpty()) {
@@ -2915,7 +2869,7 @@ private fun SkillLinkedFileDialog(
                 when {
                     isLoading -> CircularProgressIndicator(strokeWidth = 2.dp)
                     !content.isNullOrBlank() -> MarkdownText(content)
-                    else -> Text(localizedString("This file appears to be empty."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    else -> Text(localizedString("No Content"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         },

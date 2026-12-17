@@ -1543,9 +1543,17 @@ class SessionListViewModel(
             runSuspendCatching { panelsRepository.profiles() }
                 .onSuccess { response ->
                     if (generation != profilesGeneration) return@onSuccess
+                    val previous = _state.value.profileOptions
+                        .mapNotNull { it.name?.takeIf(String::isNotBlank) }
+                        .toSet()
+                    val fresh = response.profiles.orEmpty()
+                    val present = fresh.mapNotNull { it.name?.takeIf(String::isNotBlank) }.toSet()
+                    for (departed in previous - present) {
+                        runSuspendCatching { repository.removeCachedProfile(departed) }
+                    }
                     _state.update {
                         it.copy(
-                            profileOptions = response.profiles.orEmpty(),
+                            profileOptions = fresh,
                             activeProfileName = response.active ?: it.activeProfileName,
                             isSingleProfileMode = response.singleProfileMode == true,
                             isLoadingProfiles = false,
@@ -2172,7 +2180,9 @@ class SessionListViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
             try {
-                val error = repository.delete(id).mutationError("The server could not delete the session.")
+                val relatedRoot = session.hermes?.lineageRoot?.takeIf { it.isNotBlank() && it != id }
+                val error = repository.delete(id, relatedRoot = relatedRoot)
+                    .mutationError("The server could not delete the session.")
                 if (error == null) {
                     _state.update { current ->
                         current.copy(

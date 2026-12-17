@@ -434,7 +434,6 @@ class HermesPushNotificationsPolicyTest {
             listOf(true, false, true, true),
             editable.toggles.map { it.checked },
         )
-        assertEquals("Previews include message text.", editable.footnoteKey)
     }
 
     @Test

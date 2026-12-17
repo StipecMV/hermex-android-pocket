@@ -214,7 +214,6 @@ private fun EditorFields(
         )
     }
 
-    SectionLabel(localizedString("Description"))
     OutlinedTextField(
         value = ui.description,
         onValueChange = state::setDescription,
@@ -239,12 +238,6 @@ private fun EditorFields(
         label = { Text(localizedString("Instructions")) },
     )
     FieldOutcome(ui.outcomes[BotProfileEditorState.Field.Instructions])
-    // iOS says so on the same card: `soul` is written whole, never merged.
-    Text(
-        localizedString("Saving replaces this Profile’s complete instructions."),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 
     SectionLabel(localizedString("Model"))
     // iOS `navigationRow(..., value: editor.draft.model?.displayName ?? "—")`: the describe-read

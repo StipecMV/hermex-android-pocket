@@ -18,6 +18,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -187,6 +188,57 @@ class RepositoryCacheSafetyTest {
 
             assertEquals(0, dao.replacedSessionBatches.size)
             assertEquals(listOf("session-1"), dao.purgedSessionIds)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun deletingAnArchivedBotChatPurgesItsRootedCacheOnly() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val dao = RecordingCacheDao()
+            val repository = SessionRepository(
+                client = HermesApiClient(server.url("/"), OkHttpClient()),
+                cacheDao = dao,
+                cacheOwnership = ServerCacheOwnership(),
+            )
+            server.enqueue(json("""{"ok":true}"""))
+
+            repository.delete("archived-bot", relatedRoot = "bot-root")
+
+            assertEquals(listOf("archived-bot", "bot-root"), dao.purgedSessionIds)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aProfileTheRosterNoLongerListsLeavesTheOfflineCache() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            val serverUrl = server.url("/").toString()
+            val dao = RecordingCacheDao()
+            dao.cachedSessionResult = listOf(
+                requireNotNull(CachedSessionEntity.from(serverUrl, SessionSummary(sessionId = "gone-chat", profile = "gone"))),
+                requireNotNull(CachedSessionEntity.from(serverUrl, SessionSummary(sessionId = "kept-chat", profile = "keep"))),
+            )
+            val ownership = ServerCacheOwnership()
+            val repository = SessionRepository(
+                client = HermesApiClient(server.url("/"), OkHttpClient()),
+                cacheDao = dao,
+                cacheOwnership = ownership,
+            )
+            val staleGeneration = ownership.generation(serverUrl)
+
+            repository.removeCachedProfile("gone")
+
+            assertEquals(listOf("gone"), dao.purgedProfiles)
+            assertEquals(listOf("kept-chat"), dao.cachedSessionResult.map { it.sessionId })
+            assertNull(dao.sessionIdsForProfile(serverUrl, "gone").firstOrNull())
+            assertFalse(ownership.writeIfCurrent(serverUrl, staleGeneration) {})
         } finally {
             server.close()
         }
@@ -580,6 +632,7 @@ internal class RecordingCacheDao : CacheDao {
     var cachedMessageResult: List<CachedMessageEntity> = emptyList()
     var cachedMessageLimit: Int? = null
     val purgedSessionIds = mutableListOf<String>()
+    val purgedProfiles = mutableListOf<String>()
     var clearServerCount = 0
 
     override suspend fun cachedSessions(serverUrl: String, now: Long, includeArchived: Boolean): List<CachedSessionEntity> =
@@ -614,6 +667,15 @@ internal class RecordingCacheDao : CacheDao {
         purgedSessionIds += sessionId
     }
     override suspend fun deleteCachedSessionMessages(serverUrl: String, sessionId: String) = Unit
+    override suspend fun sessionIdsForProfile(serverUrl: String, profile: String): List<String> =
+        cachedSessionResult.filter { it.profile == profile }.map { it.sessionId }
+    override suspend fun deleteCachedSessionsByProfile(serverUrl: String, profile: String) {
+        cachedSessionResult = cachedSessionResult.filterNot { it.profile == profile }
+    }
+    override suspend fun purgeProfile(serverUrl: String, profile: String) {
+        purgedProfiles += profile
+        cachedSessionResult = cachedSessionResult.filterNot { it.profile == profile }
+    }
 
     override suspend fun replaceSessions(serverUrl: String, sessions: List<CachedSessionEntity>, now: Long, authoritative: Boolean) {
         replacedSessionBatches += sessions

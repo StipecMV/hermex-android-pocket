@@ -146,7 +146,6 @@ fun MoveToHermesRoute(
                         .checkingRows(state.checking, MoveToHermesPresentation.name(state.source), destinationName(state))
                         .forEach { MoveStepLine(it) }
                 }
-                MoveFooterText(localizedString("Nothing has been changed yet. Cancel leaves both servers as they are."))
                 if (state.checking.hostError != null || state.checking.sourceFailed) {
                     HermexPillButton(
                         label = localizedString("Try Again"),
@@ -224,15 +223,9 @@ fun MoveToHermesRoute(
             is MoveToHermesScreen.CouldNotStart -> MoveNoticeScreen(
                 tint = MaterialTheme.colorScheme.error,
                 title = localizedString("Couldn’t start the move"),
-                message = buildString {
-                    append(
-                        MoveToHermesPresentation
-                            .couldNotStartReason(screen.failure, MoveToHermesPresentation.name(state.source))
-                            .resolved(),
-                    )
-                    append(' ')
-                    append(localizedString("Nothing was changed."))
-                },
+                message = MoveToHermesPresentation
+                    .couldNotStartReason(screen.failure, MoveToHermesPresentation.name(state.source))
+                    .resolved(),
                 actions = {
                     HermexPillButton(
                         label = localizedString("OK"),

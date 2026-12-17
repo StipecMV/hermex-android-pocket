@@ -374,11 +374,6 @@ private fun ColumnScope.BranchScopeContent(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                localizedString("Git actions are unavailable for this workspace."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
         }
         else -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -420,14 +415,6 @@ private fun BranchReviewSummaryCard(review: GitBranchReview) {
             Spacer(Modifier.width(8.dp))
             Text("-${review.totalDeletions}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
         }
-        if (review.base != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                localizedString("Compared with branch base"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
     }
 }
 
@@ -451,11 +438,6 @@ private fun BranchEmptyState(review: GitBranchReview) {
                     localizedString("No Changes"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    localizedString("No committed changes against the branch base."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -646,7 +628,6 @@ private fun CleanTreeCard() {
         }
         Column {
             Text(localizedString("Working tree clean"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(localizedString("No changed files in this session workspace."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -1057,7 +1038,11 @@ private fun GitDialogs(state: GitUiState, viewModel: GitViewModel) {
         AlertDialog(
             onDismissRequest = viewModel::dismissPushConfirm,
             title = { Text(localizedString("Push branch?")) },
-            text = { Text(localizedString("Push the current branch to its configured upstream remote?")) },
+            text = if (state.isHermes) {
+                { Text(localizedStringFormat("Push %@ to its upstream remote, or to origin as a new upstream branch if it has none?", state.branch.orEmpty())) }
+            } else {
+                null
+            },
             confirmButton = { TextButton(onClick = viewModel::confirmPush, enabled = !state.isMutating) { Text(localizedString("Push")) } },
             dismissButton = { TextButton(onClick = viewModel::dismissPushConfirm) { Text(localizedString("Cancel")) } },
         )

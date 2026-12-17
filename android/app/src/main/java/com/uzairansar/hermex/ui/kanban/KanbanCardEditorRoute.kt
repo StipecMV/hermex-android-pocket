@@ -322,12 +322,6 @@ internal fun KanbanCardEditorContent(
                         onSelect = { selected -> onDraft { it.copy(prerequisiteId = selected) } },
                     )
                 }
-                if (mode is KanbanCardEditorMode.Edit) {
-                    Text(
-                        localizedString("Workspace, Skills, Maximum Runtime, and Prerequisite are set when the Card is created and cannot be edited here."),
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
             }
         }
         item("submission") {

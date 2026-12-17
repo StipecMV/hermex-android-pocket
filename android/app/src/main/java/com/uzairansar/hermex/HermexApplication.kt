@@ -346,6 +346,7 @@ class AppContainer(private val application: Application) {
                 cacheOwnership.invalidateAndClear(serverUrl) { database.cacheDao().clearServer(serverUrl) }
             },
             credentialProvider = { authRepository.credentialFor(baseUrl) },
+            isHermesHost = { registry.kindOf(ServerRegistry.normalizedId(baseUrl)) == ServerKind.Dashboard },
         )
     }
 

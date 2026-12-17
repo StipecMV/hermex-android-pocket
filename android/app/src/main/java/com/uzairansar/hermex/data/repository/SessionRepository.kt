@@ -166,14 +166,28 @@ class SessionRepository(
         return response
     }
 
-    suspend fun delete(sessionId: String): SessionMutationResponse {
+    suspend fun delete(sessionId: String, relatedRoot: String? = null): SessionMutationResponse {
         val response = client.deleteSession(sessionId)
         if (response.isConfirmedMutation()) {
             cacheOwnership.invalidateAndClear(serverUrl) {
                 cacheDao.purgeSession(serverUrl, sessionId)
+                val root = relatedRoot?.takeIf { it.isNotBlank() && it != sessionId }
+                if (root != null) cacheDao.purgeSession(serverUrl, root)
             }
         }
         return response
+    }
+
+    /**
+     * A Profile the host roster no longer lists leaves the offline cache (#1721, iOS
+     * `BotInbox.reload` -> `CacheStore.removeHermesBotChats`): its cached sessions and transcripts
+     * go and writers already attached are revoked, so a first history read can't write back.
+     */
+    suspend fun removeCachedProfile(profile: String) {
+        if (profile.isBlank()) return
+        cacheOwnership.invalidateAndClear(serverUrl) {
+            cacheDao.purgeProfile(serverUrl, profile)
+        }
     }
 
     suspend fun pin(sessionId: String, pinned: Boolean): SessionMutationResponse {

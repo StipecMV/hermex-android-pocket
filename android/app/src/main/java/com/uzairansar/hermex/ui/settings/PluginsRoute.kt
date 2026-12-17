@@ -981,18 +981,6 @@ private fun PluginInstallDialog(
                             enabled = !isInstalling,
                         )
                     }
-                    Text(
-                        localizedString("Makes it available to new sessions on %@.", profile),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                if (isInstalling) {
-                    Text(
-                        localizedString("The host is downloading it, which can take a few minutes."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
                 }
             }
         },
@@ -1026,13 +1014,11 @@ private fun PluginInstallDialog(
             onDismissRequest = { isConfirmingReplace = false },
             title = { Text(localizedString("Replace the copy on %@?", profile)) },
             text = {
-                Text(
-                    if (repoSource) {
-                        localizedString("This overwrites the installed plugin. Replacing also lets through anything Hermes's security scan marks as caution, without showing it to you. A dangerous result is still blocked.")
-                    } else {
-                        localizedString("This overwrites the installed plugin with the commit shown here.")
-                    },
-                )
+                if (repoSource) {
+                    Text(
+                        localizedString("This overwrites the installed plugin. Replacing also lets through anything Hermes's security scan marks as caution, without showing it to you. A dangerous result is still blocked."),
+                    )
+                }
             },
             confirmButton = {
                 TextButton(

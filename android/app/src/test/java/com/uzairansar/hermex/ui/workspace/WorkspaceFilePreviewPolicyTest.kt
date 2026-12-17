@@ -115,6 +115,8 @@ class WorkspaceFilePreviewPolicyTest {
     @Test
     fun resolvesDisplayNameAndLineCount() {
         assertEquals("file.txt", WorkspaceFilePreviewPolicy.displayName("/tmp/workspace/file.txt"))
+        assertEquals(" report.txt ", WorkspaceFilePreviewPolicy.displayName("/tmp/workspace/ report.txt "))
+        assertEquals(" notes.md", WorkspaceFilePreviewPolicy.displayName("docs/ notes.md"))
         assertEquals("Hermex File", WorkspaceFilePreviewPolicy.displayName("  "))
         assertEquals(0, WorkspaceFilePreviewPolicy.lineCount(""))
         assertEquals(2, WorkspaceFilePreviewPolicy.lineCount("one\ntwo"))

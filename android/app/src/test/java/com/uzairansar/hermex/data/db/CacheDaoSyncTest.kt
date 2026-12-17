@@ -53,4 +53,6 @@ private class SyncRecordingCacheDao(
     override suspend fun updateSessionProject(serverUrl: String, sessionId: String, projectId: String?) = Unit
     override suspend fun deleteCachedSession(serverUrl: String, sessionId: String) = Unit
     override suspend fun deleteCachedSessionMessages(serverUrl: String, sessionId: String) = Unit
+    override suspend fun sessionIdsForProfile(serverUrl: String, profile: String) = emptyList<String>()
+    override suspend fun deleteCachedSessionsByProfile(serverUrl: String, profile: String) = Unit
 }

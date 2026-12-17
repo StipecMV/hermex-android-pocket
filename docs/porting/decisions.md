@@ -2594,3 +2594,18 @@ permission prompt, keyboard/focus dropped, `maxItems` fixed.
 **Test.** `ShareDestinationPolicyTest` (5), `CameraCapturePolicyTest` (5) + `ShortcutDestinationTest`/`ProfileShortcutPolicyTest`
 (18 targeted). Full suite 2864 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/
 keys green.
+
+### F10: i18n/cleanup group — Ukrainian, calmer screens, small fixes; iOS-only items N/A (issue #507)
+
+Ports upstream v2.5.0 #1818, #1838–#1841, #1780, #1721/#1722, #1791, #1718, #1817. Ukrainian becomes the 19th locale
+(catalog generator + `values-uk` + supplementary `uk`, Android-only keys use the English text as `uk` — #507's
+convention). Calmer screens remove helper/meta copy across Settings, Notifications, Sessions, Chat, Bots, Tasks,
+Skills, Kanban, Git, Workspace, Move to Hermes, Screen, Onboarding. Files names keep spaces (#1780); deleted Profile
+and archived Bot Chat leave the offline cache (#1721/#1722); legacy custom-header fallback when the migration write
+fails (#1791); no empty chat toolbar cluster (#1718); picture reply renders after reopen (#1817). Recorded N/A on
+Android: #1813 (iPad composer), #1800/#1802/#1866/#1867/#1882 (Live Activity / APNs). Rebase with #505/#506:
+catalog 3 586 keys / 19 locales; 6 stale UI-copy baseline and 6 stale key-baseline entries pruned.
+
+**Test.** Targeted tests across Settings/Notifications/Sessions/Chat/Bots/Tasks/Skills/Kanban/Git/Workspace/Move/
+Screen/Onboarding + path/offline-cache/header/toolbar/picture-reply tests. Full suite 2890 / 0 failures; lint +
+androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

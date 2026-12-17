@@ -147,7 +147,9 @@ class WorkspaceViewModel(
     }
 
     fun open(entry: WorkspaceEntry) {
-        val path = entry.path ?: entry.name ?: return
+        val path = entry.path?.takeIf { it.trim().isNotEmpty() }
+            ?: entry.name?.takeIf { it.trim().isNotEmpty() }
+            ?: return
         val isDirectory = entry.type == "directory" || entry.type == "dir" || entry.type == "folder"
         if (isDirectory) {
             loadPath(path)
