@@ -2432,3 +2432,16 @@ listener's `302 hermexsignin://done` bounce bring Hermex back to the foreground 
 watched that scheme itself). Issue #493: the session row draws a real pin icon (`ic_lucide_pin.xml`) at 12 dp, tinted
 primary, where iOS draws `pin.fill` (`SessionRowView.swift:262`); the previous `●` text bullet is gone. Full suite 2714
 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F10: re-vendor HermesMobile to v2.5.0 and recapture the parity baselines (issue #496, epic #495)
+
+First slice of the v2.2.0 → v2.5.0 port wave (120 commits, 934 files upstream). The vendored `HermesMobile/` tree is
+replaced by upstream tag `v2.5.0` byte-for-byte (upstream #1789 deleted every Swift comment — the diff is large;
+read-only reference), `UPSTREAM_PARITY_TAG` → `v2.5.0`, `HERMES_AGENT_TESTED_SHA` → `2e0157dd…` / `1.0.0`
+(`HermesAgentVersion.TESTED_RELEASE` 1.0.0). Generated state recaptured: catalogue 3 370 iOS entries → 3 578 Android
+keys / 18 locales; `localizedString`-key baseline pins 13 keys v2.5.0 dropped or reworded (no invented translations);
+UI-copy baseline `--update-baseline` (41/41/0; the 5 `localizedStringFormat` literals added, 17 stale entries pruned);
+endpoint-parity baseline re-captured (142 iOS / 135 Android, 1 android-only, 8 iOS-pending); two `SettingsRoute` keys now
+absent from v2.5.0 pinned in `ComposeLocalizedStringCatalogTest`; `AndroidSupportReportTest` follows. No behaviour port
+here; slices #497–#507 port the 2.3–2.5 changes against the new tree. Full suite 2714 / 0 failures; lint + androidTest
+compile + parity/parity_test/catalog/literals/UI copy/keys green; `ci/preflight.py` 9/9.
