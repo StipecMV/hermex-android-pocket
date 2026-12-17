@@ -2420,3 +2420,15 @@ throttle with per-connection re-arm and `CLOCK_TICK` haptic).
 
 **Test.** `AppLockTest` (11), `StreamingPulsePolicyTest` (2), `LocalSettingsKeysTest` (1) = 14 new. Full suite 2714 / 0
 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green; `ci/preflight.py` 9/9.
+
+### F8: 2.2.0 fixes — browser sign-in main-thread bind and the pinned-session pin icon (issues #492, #493)
+
+Issue #492: `HermesBrowserSignIn.authorize` bound the loopback `ServerSocket` on the calling thread; the ViewModel
+callers run on `Dispatchers.Main`, so Android threw `NetworkOnMainThreadException` inside the `catch (_: Throwable)`
+and raised `BrowserSignInFailedException` before `presenter.present(url)` — the browser tab never opened (JVM tests
+cannot see the BlockGuard check; written reason instead of a new unit test). Fix: the bind runs in
+`withContext(Dispatchers.IO)`; an intent filter for the `hermexsignin` scheme on `.MainActivity` lets the loopback
+listener's `302 hermexsignin://done` bounce bring Hermex back to the foreground (iOS's `ASWebAuthenticationSession`
+watched that scheme itself). Issue #493: the session row draws a real pin icon (`ic_lucide_pin.xml`) at 12 dp, tinted
+primary, where iOS draws `pin.fill` (`SessionRowView.swift:262`); the previous `●` text bullet is gone. Full suite 2714
+/ 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.

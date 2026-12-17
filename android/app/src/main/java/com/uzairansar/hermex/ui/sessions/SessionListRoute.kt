@@ -2340,11 +2340,12 @@ private fun SessionRow(
                         modifier = Modifier.weight(1f),
                     )
                     if (session.pinned == true) {
-                        Text(
-                            "●",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(start = 6.dp),
+                        // iOS `SessionRowView.swift:262`: the accent-coloured pin.fill next to the title.
+                        Image(
+                            painter = painterResource(R.drawable.ic_lucide_pin),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.padding(start = 6.dp).size(12.dp),
                         )
                     }
                     session.relativeDate?.let {

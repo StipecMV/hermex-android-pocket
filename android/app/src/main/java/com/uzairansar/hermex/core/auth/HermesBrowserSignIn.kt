@@ -2,6 +2,8 @@ package com.uzairansar.hermex.core.auth
 
 import com.uzairansar.hermex.core.model.SignInCopy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 
 /** Shows the host's authorize page; the loopback listener receives the redirect, not the presenter. */
@@ -43,8 +45,11 @@ object HermesBrowserSignIn {
         val verifier = Pkce.randomUrlSafe(32)
         val state = Pkce.randomUrlSafe(16)
         val listener = HermesLoopbackListener(bounce = CallbackBounce, state = state)
+        // The caller is a ViewModel on Dispatchers.Main; binding a ServerSocket on Android's main
+        // thread throws NetworkOnMainThreadException, which used to surface as a browser sign-in
+        // that never opened its tab. Bind off-main like the HTTP calls do.
         val port = try {
-            listener.start()
+            withContext(Dispatchers.IO) { listener.start() }
         } catch (_: Throwable) {
             throw BrowserSignInFailedException()
         }
