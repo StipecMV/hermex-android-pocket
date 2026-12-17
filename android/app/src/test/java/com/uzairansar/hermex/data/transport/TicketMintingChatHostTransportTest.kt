@@ -104,7 +104,6 @@ class TicketMintingChatHostTransportTest {
         assertEquals(emptyList<Pair<String, FakeChatHostTransport>>(), built)
     }
 
-    /** A 404, a 401 or a timeout all read the same way: no socket on this address. */
     @Test
     fun aFailedMintIsAlsoNoTicket() {
         ticketAnswer = { throw IllegalStateException("404") }
@@ -113,6 +112,22 @@ class TicketMintingChatHostTransportTest {
         transport.open(listener)
 
         assertEquals(listOf(TicketMintingChatHostTransport.NO_TICKET_REASON), listener.failures)
+    }
+
+    /** Hermes 1.0.0's batch-ticket refusal (#1906) is the host's words, not "no socket here". */
+    @Test
+    fun aRefusedTicketCarriesTheHostsDetailAndIsNotRetried() {
+        ticketAnswer = { throw com.uzairansar.hermex.core.network.HostSocketTicketRefused("Batch ticket needs {sockets: [...]} or {socket, count}") }
+        val transport = transport()
+
+        transport.open(listener)
+
+        assertEquals(
+            listOf("The server rejected the request: Batch ticket needs {sockets: [...]} or {socket, count}"),
+            listener.unrecoverable,
+        )
+        assertEquals(emptyList<Pair<String, FakeChatHostTransport>>(), built)
+        assertEquals(HermesTransportState.Disconnected, transport.state)
     }
 
     @Test
@@ -159,6 +174,7 @@ class TicketMintingChatHostTransportTest {
 
     private class RecordingListener : ChatHostTransport.Listener {
         val failures = mutableListOf<String>()
+        val unrecoverable = mutableListOf<String>()
         val states = mutableListOf<HermesTransportState>()
 
         override fun onState(state: HermesTransportState) {
@@ -169,6 +185,10 @@ class TicketMintingChatHostTransportTest {
 
         override fun onFailure(message: String) {
             failures += message
+        }
+
+        override fun onUnrecoverableFailure(message: String) {
+            unrecoverable += message
         }
     }
 }

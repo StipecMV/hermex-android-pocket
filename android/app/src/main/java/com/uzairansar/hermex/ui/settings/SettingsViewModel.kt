@@ -1527,6 +1527,11 @@ class SettingsViewModel(
                 if (host != null) {
                     return AddServerOutcome.Detected(AddServerProbe.detected(host, snapshot.addServerUrl))
                 }
+                // An address with a path that is not a Hermes dashboard stops here instead of
+                // trying the webui at the root (iOS AddServerView, #1890).
+                AuthRepository.pathNotDashboardMessage(snapshot.addServerUrl)?.let { message ->
+                    throw IllegalArgumentException(message)
+                }
             }
             return when (
                 val result = authRepository.addServer(

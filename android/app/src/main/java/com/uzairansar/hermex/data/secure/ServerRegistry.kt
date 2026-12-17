@@ -5,6 +5,7 @@ import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.network.CustomHeader
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.sanitized
+import com.uzairansar.hermex.data.connection.serverLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -40,6 +41,13 @@ data class ServerAccount(
     val oauth: DashboardOAuth? = null,
     /** True for a dashboard with no sign-in (`auth_required: false`, #1314) whose page token signs it in. */
     val openDashboard: Boolean = false,
+    /**
+     * True when the public `/api/status` carries a `session_relay` object (iOS
+     * `HermesConnection.relaysSessions`, #1907): a 1.0.0 `hermes serve` / `hermes dashboard`
+     * relays `/api/ws` to the gateway, so each Profile's chats get their own socket via the
+     * plain ws-ticket and `/api/ws?profile=`. False for an older or `legacy` host.
+     */
+    val relaysSessions: Boolean = false,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
     val updatedAtEpochMillis: Long = createdAtEpochMillis,
 )
@@ -79,6 +87,8 @@ class ServerRegistry(
         oauth: DashboardOAuth? = null,
         /** An open dashboard (`auth_required: false`, #1314); never cleared by a later activate. */
         openDashboard: Boolean = false,
+        /** The host relays its sessions (`session_relay` on `/api/status`, #1907); null keeps the stored value. */
+        relaysSessions: Boolean? = null,
     ): ServerAccount {
         ensureWritable()
         val id = normalizedId(url)
@@ -96,6 +106,7 @@ class ServerRegistry(
                 kind = kind ?: existing.kind,
                 oauth = oauth ?: existing.oauth,
                 openDashboard = openDashboard || existing.openDashboard,
+                relaysSessions = relaysSessions ?: existing.relaysSessions,
                 updatedAtEpochMillis = System.currentTimeMillis(),
             )
             result = updated
@@ -107,13 +118,14 @@ class ServerRegistry(
             val account = ServerAccount(
                 id = id,
                 urlString = id,
-                displayName = displayName?.trim()?.takeIf { it.isNotBlank() } ?: url.host,
+                displayName = displayName?.trim()?.takeIf { it.isNotBlank() } ?: url.serverLabel(),
                 initials = initials?.trim()?.takeIf { it.isNotBlank() } ?: url.host.take(2).uppercase(),
                 headerLogoColorHex = headerLogoColorHex?.trim()?.takeIf { it.isNotBlank() } ?: "#FFD700",
                 serverVersion = reportedVersion,
                 kind = kind,
                 oauth = oauth,
                 openDashboard = openDashboard,
+                relaysSessions = relaysSessions == true,
             )
             result = account
             current.copy(servers = current.servers + account, activeServerId = id)
@@ -247,8 +259,9 @@ class ServerRegistry(
         private const val LOGGED_OUT_VALUE = "true"
 
         fun normalizedId(url: HttpUrl): String {
+            val path = url.encodedPath.trimEnd('/').ifEmpty { "/" }
             val builder = url.newBuilder()
-                .encodedPath("/")
+                .encodedPath(path)
                 .encodedQuery(null)
                 .fragment(null)
             return builder.build().toString()

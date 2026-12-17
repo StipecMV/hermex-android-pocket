@@ -88,6 +88,13 @@ class HostChatSession(
     private var opening: CompletableDeferred<HostSessionOpenResult>? = null
     private var reconnectScheduled = false
 
+    /**
+     * The socket ended for a reason a reconnect would only repeat (iOS
+     * `BotFailure.gatewayUnavailable`): reported without scheduling the reconnect policy, until
+     * the next [open].
+     */
+    private var terminalFailure = false
+
     private val replay = HermesReplayWindow()
     private val subscriptions = HermesSubscriptionRegistry()
 
@@ -156,6 +163,12 @@ class HostChatSession(
         // another chat opened) is joined rather than closed.
         if (held != null) close(silent = true)
 
+        // The Profile chooses the ticket route and, on a relayed host, `/api/ws?profile=`
+        // (iOS `HermesConnection.gateway(profile:)`, #1907) before the socket dials. Bound while
+        // the session is still closing, so the replaced delegate's Disconnected never reads as
+        // this open's loss.
+        transport.bind(profile)
+
         val deferred = CompletableDeferred<HostSessionOpenResult>()
         synchronized(lock) {
             target = request
@@ -163,6 +176,7 @@ class HostChatSession(
             closing = false
             attempts = 1
             reconnectScheduled = false
+            terminalFailure = false
             canonical = (transport.state as? HermesTransportState.Ready)?.canonicalSessions == true
             replay.reset()
             opening = deferred
@@ -351,6 +365,11 @@ class HostChatSession(
         lost(message.ifBlank { LOST_REASON })
     }
 
+    override fun onUnrecoverableFailure(message: String) {
+        synchronized(lock) { terminalFailure = true }
+        lost(message.ifBlank { LOST_REASON })
+    }
+
     /** Writes the resume for the held session; the reply settles the open and the state. */
     private fun resume() {
         val request: Target
@@ -453,10 +472,11 @@ class HostChatSession(
         var retrying = false
         synchronized(lock) {
             if (closing) return
+            if (terminalFailure && _state.value is HostSessionState.Lost) return
             request = target ?: return
             attached = false
             settle = opening.also { opening = null }
-            if (!reconnectScheduled && HermesReconnectPolicy.shouldRetry(attempts, maximumAttempts)) {
+            if (!terminalFailure && !reconnectScheduled && HermesReconnectPolicy.shouldRetry(attempts, maximumAttempts)) {
                 waits = HermesReconnectPolicy.delayMillis(attempts)
                 attempts += 1
                 reconnectScheduled = true

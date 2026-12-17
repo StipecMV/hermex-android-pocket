@@ -200,6 +200,27 @@ class HostChatSessionReconnectTest {
     }
 
     @Test
+    fun anUnrecoverableFailureDoesNotScheduleAReconnect() {
+        val host = harness()
+        host.collect()
+        host.open()
+        host.transport.ready(canonical = true)
+
+        host.transport.listeners.last().onUnrecoverableFailure(
+            "Hermes couldn’t reach its gateway on the host, so chats can’t open.",
+        )
+
+        assertEquals("a gatewayUnavailable failure must not re-dial", 1, host.transport.opened)
+        assertEquals(
+            HostSessionState.Lost(
+                "Hermes couldn’t reach its gateway on the host, so chats can’t open.",
+                retrying = false,
+            ),
+            host.session.state.value,
+        )
+    }
+
+    @Test
     fun anUnwritableSocketFailsTheOpenWithTheUnsentReason() {
         val transport = UnwritableTransport()
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())

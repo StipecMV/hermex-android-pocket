@@ -194,5 +194,10 @@ class BotWidgetTest {
         assertEquals("Server", BotWidgetServerTitle.resolve("  ", hermes))
         assertEquals("Server", BotWidgetServerTitle.resolve("hermes.example", hermes))
         assertEquals("Server", BotWidgetServerTitle.resolve(hermes, hermes))
+        assertEquals(
+            "a host and its URL path are both redacted from the widget title",
+            "Server",
+            BotWidgetServerTitle.resolve("hermes.example/hermes", "https://hermes.example/hermes"),
+        )
     }
 }

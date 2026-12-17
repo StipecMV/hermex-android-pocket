@@ -2,6 +2,7 @@ package com.uzairansar.hermex.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The public `GET /api/status` fields the Add Server probe reads (iOS `BotHostStatus`). Every
@@ -15,6 +16,13 @@ data class HostStatusResponse(
     @SerialName("auth_flows") val authFlows: List<String>? = null,
     val version: String? = null,
     @SerialName("install_id") val installId: String? = null,
+    /**
+     * Present on a hermes-agent 1.0.0 `hermes serve` / `hermes dashboard` that relays `/api/ws`
+     * to its gateway (`{mode, state, reason, since, local_sockets}`) and absent on an older or
+     * `legacy` host (iOS `HermesConnection.relaysSessions`, #1907). Kept as raw JSON: only its
+     * presence is read, and a host that adds fields to it keeps decoding.
+     */
+    @SerialName("session_relay") val sessionRelay: JsonObject? = null,
 )
 
 /**

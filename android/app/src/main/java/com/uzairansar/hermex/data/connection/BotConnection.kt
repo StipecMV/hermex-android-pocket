@@ -48,12 +48,15 @@ data class BotConnection(
         internal val dashboardPaths = setOf("login", "auth", "api", "chat", "sessions")
 
         /**
-         * Parses the connection form's text into the dashboard root every request is built from
-         * (iOS `BotConnection.address(_:)`). A pasted link is reduced to its root: `ws`/`wss`
-         * become `http`/`https`, query and fragment are dropped, and a path starting with a
-         * `dashboardPaths` segment is cleared. Any other path throws [BotAddressError.Path];
-         * credentials, other schemes and bad hosts or ports throw [BotAddressError.Invalid]. A
-         * missing scheme becomes HTTPS, or HTTP for private and local hosts.
+         * Parses the connection form's text into the dashboard address every request is built from
+         * (iOS `BotConnection.address(_:)`, #1890). A pasted link becomes its address: `ws`/`wss`
+         * become `http`/`https`, query and fragment are dropped, and the path keeps only what comes
+         * before its first [dashboardPaths] segment as the proxy prefix, without trailing slashes
+         * and with its case, so `https://host/hermes/sessions/abc` saves as `https://host/hermes`.
+         * A prefix upstream's `normalise_prefix` would refuse (`//`, `..`, quotes, `<`, `>`,
+         * whitespace, over 256 characters) and credentials, other schemes or bad hosts or ports
+         * throw [BotAddressError.Invalid]. A missing scheme becomes HTTPS, or HTTP for private and
+         * local hosts. Root addresses parse exactly as before.
          */
         fun address(text: String): HttpUrl = BotConnectionAddress.parse(text)
     }
@@ -61,27 +64,26 @@ data class BotConnection(
 
 /** Why the connection form's address can't be used (iOS `BotAddressError`). */
 sealed class BotAddressError(message: String) : Exception(message) {
-    /** A path that isn't a dashboard page, as typed without trailing slashes. */
-    data class Path(val path: String) : BotAddressError(pathErrorMessage(path))
-
-    /** No usable HTTP or HTTPS host, or the address carries a username or password. */
+    /** No usable HTTP or HTTPS host, a refused prefix, or the address carries credentials. */
     data object Invalid : BotAddressError(invalidMessage)
 
     val englishMessage: String
-        get() = when (this) {
-            is Path -> pathErrorMessage(path)
-            Invalid -> invalidMessage
-        }
+        get() = invalidMessage
 
     companion object {
-        const val pathTemplate =
-            "Remove “%@” from the address. Hermex needs the dashboard's main address, like https://example.com:9119, and can't use a dashboard served under a path yet."
         const val invalidMessage =
             "Enter the dashboard's HTTP or HTTPS address, like https://example.com:9119, without a username or password."
-
-        private fun pathErrorMessage(path: String): String =
-            "Remove “\u2068$path\u2069” from the address. Hermex needs the dashboard's main address, like https://example.com:9119, and can't use a dashboard served under a path yet."
     }
+}
+
+/**
+ * The host and path as a server is labelled (iOS `URL.serverLabel`, #1890): `127.0.0.1/hermes`
+ * for a host served under a URL path, so two prefixes on one host read differently and the root
+ * form is unchanged (`127.0.0.1`).
+ */
+fun HttpUrl.serverLabel(): String {
+    val path = encodedPath.trimEnd('/')
+    return host + if (path == "/" || path.isEmpty()) "" else path
 }
 
 /**
@@ -96,13 +98,15 @@ object BotConnectionAddress {
         return if (root.encodedPath == "/") text.removeSuffix("/") else text
     }
 
-    /** The persisted key of [url]: lower-cased scheme/host, root path, no query or fragment. */
-    fun canonical(url: HttpUrl): HttpUrl =
-        url.newBuilder()
-            .encodedPath("/")
+    /** The persisted key of [url]: lower-cased scheme/host, its path prefix, no query or fragment. */
+    fun canonical(url: HttpUrl): HttpUrl {
+        val path = url.encodedPath.trimEnd('/').ifEmpty { "/" }
+        return url.newBuilder()
+            .encodedPath(path)
             .encodedQuery(null)
             .fragment(null)
             .build()
+    }
 
     fun canonicalKey(url: HttpUrl): String = canonical(url).toString()
 
@@ -171,10 +175,10 @@ object BotConnectionAddress {
         if (plainHost.all { it.isDigit() || it == '.' } && !isValidIPv4(plainHost)) {
             throw BotAddressError.Invalid
         }
-        while (path.endsWith("/")) path = path.dropLast(1)
-        val first = path.split('/').firstOrNull { it.isNotEmpty() }
-        if (first != null && first.lowercase() !in BotConnection.dashboardPaths) {
-            throw BotAddressError.Path(path)
+        val prefix = try {
+            prefixOf(path)
+        } catch (_: Throwable) {
+            throw BotAddressError.Invalid
         }
         val effectiveScheme = if (!hasScheme && defaultsToHTTP(plainHost.lowercase())) "http" else scheme
         val rebuilt = buildString {
@@ -186,10 +190,34 @@ object BotConnectionAddress {
                 append(host.lowercase())
             }
             if (port != null) append(':').append(port)
+            append(prefix)
         }
         val url = rebuilt.toHttpUrlOrNull() ?: throw BotAddressError.Invalid
         return canonical(url)
     }
+
+    /**
+     * The path prefix before the first dashboard segment, without trailing slashes (iOS
+     * `BotConnection.prefix(of:)`, #1890): `/hermes/sessions/abc` -> `/hermes`; `/api/status` -> ``.
+     * Refuses what upstream's `normalise_prefix` refuses: over 256 characters, `//`, `..`,
+     * whitespace, quotes, `<` or `>`.
+     */
+    private fun prefixOf(path: String): String {
+        if (path.isEmpty()) return ""
+        val prefix = path.split('/').takeWhile { segment ->
+            val decoded = percentDecode(segment)
+            decoded.lowercase() !in BotConnection.dashboardPaths
+        }.joinToString("/").trimEnd('/')
+        val decoded = percentDecode(prefix)
+        if (decoded.length > 256) throw BotAddressError.Invalid
+        if (decoded.contains("//") || decoded.contains("..")) throw BotAddressError.Invalid
+        if (decoded.any { it.isWhitespace() || it in "\"'<>" }) throw BotAddressError.Invalid
+        return prefix
+    }
+
+    private fun percentDecode(text: String): String =
+        runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name()) }
+            .getOrDefault(text)
 
     private fun parsePort(text: String): Int? {
         if (text.isEmpty() || !text.all { it.isDigit() }) throw BotAddressError.Invalid

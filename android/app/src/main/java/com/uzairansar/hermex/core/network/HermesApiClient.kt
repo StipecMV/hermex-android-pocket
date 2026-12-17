@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.core.network
 
 import com.uzairansar.hermex.core.model.*
+import com.uzairansar.hermex.transport.HermesTicketRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -211,6 +212,43 @@ class HermesApiClient(
      */
     suspend fun wsTicket(): WsTicketResponse =
         requestPath(WS_TICKET_PATH, "POST", EMPTY_JSON.toRequestBody(jsonMediaType))
+
+    /**
+     * `POST /api/webapp/socket-ticket?socket=gateway&profile=<profile>` with **no body** (iOS
+     * `HermesREST.profileTicket(profile:)`, #1906): the Webapp's gateway ticket bound to one
+     * Profile (#1606). Hermes 1.0.0 reads any non-empty body as a batched-ticket request and
+     * refuses `{}` with `400 Batch ticket needs {sockets: [...]} or {socket, count}`, so the
+     * request must stay body-less, the single-ticket form both 0.23.1 and 1.0.0 accept
+     * (`Self.bare("POST", url)` in iOS).
+     *
+     * A 400 whose `detail` is not the `Invalid Host header` refusal throws
+     * [HostSocketTicketRefused] carrying the host's words; any other failed status stays
+     * [ApiError.Http].
+     */
+    suspend fun webappSocketTicket(profile: String): WsTicketResponse {
+        val request = Request.Builder()
+            .url(pathUrl(WEBAPP_SOCKET_TICKET_PATH, listOf("socket" to "gateway", "profile" to profile)))
+            .method("POST", ByteArray(0).toRequestBody())
+            .header("Accept", "application/json")
+            .build()
+        return try {
+            executeAndDecode(client.newCall(request))
+        } catch (error: ApiError.Http) {
+            val refusal = socketTicketRefusal(error.statusCode, error.body)
+            if (refusal != null) throw refusal
+            throw error
+        }
+    }
+
+    /**
+     * The ticket route a Profile's socket mints (iOS `HermesConnection.gatewayUpgrade(profile:)`):
+     * the plain ticket for a shared or relayed socket, the Webapp's Profile ticket otherwise.
+     */
+    suspend fun socketTicket(route: HermesTicketRoute): WsTicketResponse =
+        when (route) {
+            HermesTicketRoute.WsTicket -> wsTicket()
+            is HermesTicketRoute.WebappTicket -> webappSocketTicket(route.profile)
+        }
 
     /** Client that never follows a redirect on its own, so credentials stay on one origin. */
     private val noRedirectClient: OkHttpClient = client.newBuilder()
@@ -1250,6 +1288,23 @@ class HermesApiClient(
 
         /** `HermesUpgrade.TICKET_PATH`: the single-use ticket a dashboard hands out. */
         private const val WS_TICKET_PATH = "/api/auth/ws-ticket"
+
+        /** `HermesREST.profileTicket`: the Webapp's Profile-bound gateway ticket (#1606/#1906). */
+        private const val WEBAPP_SOCKET_TICKET_PATH = "/api/webapp/socket-ticket"
+
+        /**
+         * iOS `HermesConnection.upgrade`: a 400 without the `Invalid Host header` detail is a
+         * ticket refusal carrying the host's words; the host-header refusal keeps its own advice.
+         */
+        private fun socketTicketRefusal(status: Int, body: String?): HostSocketTicketRefused? {
+            if (status != 400) return null
+            val parsed = body?.let { runCatching { HermesJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+            val detail = (parsed?.get("detail") as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.content
+            val refusal = HostSocketTicketRefused(detail)
+            return if (refusal.isInvalidHostHeader) null else refusal
+        }
 
         /**
          * The settings pages' REST routes (#374/#375), built in iOS `HermesREST.swift` rather than

@@ -23,7 +23,22 @@ interface ChatHostTransport {
         fun onFrame(frame: HermesServerFrame)
 
         fun onFailure(message: String)
+
+        /**
+         * A failure a reconnect would only repeat, such as a ticket the host refused (#1906) or
+         * a relay whose gateway is down (#1907, iOS `BotFailure.gatewayUnavailable`). Defaults
+         * to [onFailure] for transports that cannot tell the two apart.
+         */
+        fun onUnrecoverableFailure(message: String) = onFailure(message)
     }
+
+    /**
+     * Binds the socket this transport opens to one Profile (iOS
+     * `HermesConnection.gateway(profile:)`): the Profile chooses the ticket route and, on a
+     * relayed host, `/api/ws?profile=`. Called by [HostChatSession.open] before dialing; a
+     * transport that carries one shared socket ignores it.
+     */
+    fun bind(profile: String) {}
 
     val state: HermesTransportState
 

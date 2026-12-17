@@ -21,6 +21,37 @@ object HermesUpgrade {
     const val SUBPROTOCOL = "hermes-gateway-v1"
     const val TICKET_PREFIX = "hermes-gateway-ticket."
 
+    /** iOS `HermesGateway.silenceDeadline`: the first frame of a shared or Webapp socket gets 45 s. */
+    const val SILENCE_DEADLINE_MILLIS = 45_000L
+
+    /** iOS `HermesGateway.relaySettleDeadline`: a relayed host may spend 60 s + 10 s dial before `gateway.ready`. */
+    const val RELAY_SETTLE_DEADLINE_MILLIS = 75_000L
+
+    /**
+     * Whether a Profile's ticket names the Profile (iOS `HermesConnection.gatewayUpgrade(profile:)`):
+     * a Webapp binds its ticket to the Profile (`/api/webapp/socket-ticket`); a relayed host
+     * (`session_relay`) has no such route and takes the plain `/api/auth/ws-ticket` instead. A
+     * shared socket (no Profile) always takes the plain ticket.
+     */
+    fun usesProfileTicket(profile: String?, relaysSessions: Boolean): Boolean =
+        profile != null && !relaysSessions
+
+    /**
+     * The Profile a relayed host's `/api/ws?profile=` carries (`SessionRelay._home_for`); nil for a
+     * Webapp socket, whose ticket already names the Profile (iOS `relayedProfile`).
+     */
+    fun relayedProfile(profile: String?, relaysSessions: Boolean): String? =
+        if (relaysSessions) profile else null
+
+    /** The ticket route a Profile's socket mints (iOS `HermesREST.profileTicket` vs `.ticket`). */
+    fun ticketRoute(profile: String?, relaysSessions: Boolean): HermesTicketRoute =
+        if (usesProfileTicket(profile, relaysSessions)) HermesTicketRoute.WebappTicket(profile!!)
+        else HermesTicketRoute.WsTicket
+
+    /** The first-frame deadline a host's socket gets (iOS `relaySettleDeadline` vs `silenceDeadline`). */
+    fun readyDeadlineMillis(relaysSessions: Boolean): Long =
+        if (relaysSessions) RELAY_SETTLE_DEADLINE_MILLIS else SILENCE_DEADLINE_MILLIS
+
     /** A bot's own desktop stream (iOS `HermesREST.screenUpgrade`, `HermesREST.swift:861-869`). */
     const val SCREEN_PATH = "/api/display/ws"
 
@@ -63,18 +94,23 @@ object HermesUpgrade {
             httpUrl.removePrefix("https://").removePrefix("http://")
     }
 
-    /** The `ws`/`wss` URL for the gateway socket, carrying a page token when that is the pass. */
-    fun gatewayUrl(baseUrl: String, pass: HermesUpgradePass): String {
+    /**
+     * The `ws`/`wss` URL for the gateway socket, carrying a page token when that is the pass and
+     * the Profile when a relayed host binds the socket by URL (iOS `HermesREST.gatewayUpgrade`,
+     * #1907): `/api/ws?profile=<p>`, or `?token=<t>&profile=<p>` for an open dashboard.
+     */
+    fun gatewayUrl(baseUrl: String, pass: HermesUpgradePass, profile: String? = null): String {
         val base = baseUrl.trimEnd('/')
         val socket = base + SOCKET_PATH
         val secure = base.startsWith("https://", ignoreCase = true)
         val scheme = if (secure) "wss://" else "ws://"
         val host = socket.removePrefix("https://").removePrefix("http://")
         val url = scheme + host
-        return when (pass) {
-            is HermesUpgradePass.Ticket -> url
-            is HermesUpgradePass.PageToken -> "$url?token=${encode(pass.token)}"
+        val query = buildList {
+            if (pass is HermesUpgradePass.PageToken) add("token=${encode(pass.token)}")
+            if (profile != null) add("profile=${encode(profile)}")
         }
+        return if (query.isEmpty()) url else "$url?${query.joinToString("&")}"
     }
 
     /** Headers that must accompany the upgrade; empty for a page token. */

@@ -892,6 +892,13 @@ class ChatViewModel internal constructor(
      * (iOS `queuedImages`).
      */
     private val queuedImages = mutableMapOf<String, List<MessageAttachment>>()
+
+    /**
+     * Queued admissions the host marks `display_kind: "hidden"` (iOS `hiddenQueuedAdmissions`,
+     * #1905): no bubble is drawn for them, but Stop cancels them with the visible queue so they
+     * cannot run after the interrupt.
+     */
+    private val hiddenQueuedAdmissions = mutableListOf<String>()
     /** The admission the running turn started with (`message.start`), so a send's own receipt
      * landing after its frames is not counted as a follow-up (iOS `runningAdmission`). */
     private var runningAdmission: String? = null
@@ -1588,6 +1595,7 @@ class ChatViewModel internal constructor(
                     // the saved row carries its own notes from here on.
                     startedPrompt?.let { queuedImages.remove(it.admissionId) }
                     if (change.admissionId != null) queuedImages.remove(change.admissionId)
+                    change.admissionId?.let { admission -> hiddenQueuedAdmissions.remove(admission) }
                     val queuedPrompts = when {
                         change.admissionId != null ->
                             current.queuedPrompts.filterNot { it.admissionId == change.admissionId }
@@ -3439,6 +3447,8 @@ class ChatViewModel internal constructor(
      */
     fun applyHostPending(pending: kotlinx.serialization.json.JsonElement?) {
         val projection = HermesPendingAdmissions.read(pending, queuedImages) ?: return
+        hiddenQueuedAdmissions.clear()
+        hiddenQueuedAdmissions += projection.hiddenQueuedAdmissionIds
         val lost = projection.lostTurn?.let { row ->
             LostTurn(
                 // Its bubble only when the transcript doesn't already end on that prompt.
@@ -4625,6 +4635,7 @@ class ChatViewModel internal constructor(
                     btwPanel.forgetChat()
                     delegatedWork.disconnect()
                     queuedSlashMessages.clear()
+                    hiddenQueuedAdmissions.clear()
                     persistQueuedDrafts()
                     draftAttachments.values.forEach { record -> draftAttachmentStore?.delete(record.fileName) }
                     draftAttachments.clear()
@@ -4672,16 +4683,18 @@ class ChatViewModel internal constructor(
             val profile = _state.value.hostSessionProfile
             val runtime = _state.value.hostSessionId
             if (profile != null && runtime != null) {
-                for (queued in _state.value.queuedPrompts) {
+                for (admission in _state.value.queuedPrompts.map { it.admissionId } + hiddenQueuedAdmissions.toList()) {
                     repository.sendOnHostSocket(
                         HermesMethod.PromptCancel,
-                        HermesCalls.promptCancel(profile, runtime, queued.admissionId),
+                        HermesCalls.promptCancel(profile, runtime, admission),
                     )
-                    queuedImages.remove(queued.admissionId)
+                    hiddenQueuedAdmissions.remove(admission)
+                    queuedImages.remove(admission)
                 }
             } else {
                 _state.value.queuedPrompts.forEach { queuedImages.remove(it.admissionId) }
             }
+            hiddenQueuedAdmissions.clear()
             _state.update { it.copy(queuedPrompts = emptyList()) }
         }
         val streamId = _state.value.activeStreamId
