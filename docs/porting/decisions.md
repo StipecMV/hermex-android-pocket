@@ -2462,3 +2462,16 @@ ws-ticket socket); copy in existing English constants.
 
 **Test.** Full suite 2731 / 0 failures; core transport 195 / 0; lint + androidTest compile + parity/parity_test/catalog/
 literals/UI copy/keys green.
+
+### F10: sessions working state, Working/Unread/Draft filters, mark all read, auto-updating lists (issue #498)
+
+Ports upstream v2.5.0 #1766, #1767, #1885, #1719. #1766: `subagent.roster` background-work state matched by lineage
+root. #1767: Working / Unread / Draft filters + Mark All as Read (host `PATCH` unread writes; phone-local
+`SessionDraftIndex` for drafts). #1885: Hermes host change feed (`sessions.changed`, `projects.changed`, `cron.changed`,
+`skills.changed`) refreshes Tasks/Skills quietly and reloads session-list project lanes. #1719: pull-to-refresh keeps
+rows while connecting. Wired into `SessionListViewModel`/`SessionListRoute`, `PanelsViewModel`/`PanelsRoute`,
+`HermexApp`/`HermexApplication`, transport `HermesMethod`.
+
+**Test.** `SessionListUiStateTest`, `HermesRosterReplyTest`, `HermesSocketSessionRosterTest`,
+`HermesSocketChangeFeedTest`. Full suite 2743 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/
+literals/UI copy/keys green.
