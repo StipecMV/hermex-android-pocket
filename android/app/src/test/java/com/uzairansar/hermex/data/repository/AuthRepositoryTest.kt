@@ -871,6 +871,7 @@ class AuthRepositoryTest {
                     .build(),
             )
             server.enqueue(json("""{"provider":"basic","user_id":"ada"}"""))
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"0.23.5","install_id":"webapp-1"}"""))
             val secretStore = InMemorySecretStore()
             val registry = ServerRegistry(secretStore)
             val cookieJar = PersistentCookieJar(secretStore)
@@ -888,7 +889,12 @@ class AuthRepositoryTest {
                 login.body?.utf8(),
             )
             assertEquals("/api/auth/me", server.takeRequest().url.encodedPath)
+            assertEquals("/api/status", server.takeRequest().url.encodedPath)
             assertEquals("0.23.5", registry.activeServer()?.serverVersion)
+            assertEquals(
+                com.uzairansar.hermex.data.secure.HermesGatewayKind.Webapp,
+                registry.activeServer()?.hermesGateway,
+            )
             assertEquals(
                 "dashboard",
                 cookieJar.loadForRequest(server.url("/")).single { it.name == "session" }.value,
@@ -1269,6 +1275,10 @@ class AuthRepositoryTest {
 
             val saved = requireNotNull(registry.activeServer())
             assertTrue("the saved server keeps the relay for per-Profile sockets", saved.relaysSessions)
+            assertEquals(
+                com.uzairansar.hermex.data.secure.HermesGatewayKind.Dashboard,
+                saved.hermesGateway,
+            )
             assertEquals("http://localhost:${server.port}/hermes", saved.id)
             assertEquals("localhost/hermes", saved.displayName)
             assertEquals("/hermes/api/status", server.takeRequest().url.encodedPath)

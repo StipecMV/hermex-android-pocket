@@ -3,6 +3,8 @@ package com.uzairansar.hermex.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,9 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,9 +47,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.uzairansar.hermex.MainActivity
 import com.uzairansar.hermex.R
 import com.uzairansar.hermex.core.model.HermesUpdateOffer
+import com.uzairansar.hermex.core.model.HermesUpdateWait
+import com.uzairansar.hermex.core.model.HermesUpdateWork
 import com.uzairansar.hermex.core.network.HermesUpdateHost
+import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 
@@ -62,7 +71,7 @@ import com.uzairansar.hermex.ui.localization.localizedStringFormat
  * makes the card mapping testable without a Compose test host. A card's copy can be several
  * parts, joined the way iOS joins them with a space.
  */
-internal data class HermesUpdateText(val parts: List<Part>) {
+data class HermesUpdateText(val parts: List<Part>) {
     constructor(english: String, arguments: List<Any> = emptyList()) : this(listOf(Part(english, arguments)))
 
     operator fun plus(other: HermesUpdateText): HermesUpdateText = HermesUpdateText(parts + other.parts)
@@ -100,13 +109,19 @@ internal enum class HermesUpdateCardIcon {
 
     /** `circle.dashed`: the host is working on it. */
     Progress,
+
+    /** `hourglass`: the update waits for running work (#1910). */
+    Hourglass,
+
+    /** `xmark.circle`: the update was cancelled (#1910). */
+    Xmark,
 }
 
 /** The card's tint (iOS `.blue`/secondary/`.green`/`.orange`/`.red`). */
 internal enum class HermesUpdateCardTint { Accent, Secondary, Success, Warning, Danger }
 
 /** The card's one action (iOS `HermesUpdateCallout.Action`). */
-internal enum class HermesUpdateCardAction { Check, LookAgain, Update, MoveBack, Retry, CheckAgain }
+internal enum class HermesUpdateCardAction { Check, LookAgain, Update, MoveBack, Retry, CheckAgain, ShowWork }
 
 /** One card's copy, unresolved until it is drawn. */
 internal data class HermesUpdateCard(
@@ -116,6 +131,8 @@ internal data class HermesUpdateCard(
     val message: HermesUpdateText? = null,
     val command: String? = null,
     val action: HermesUpdateCardAction? = null,
+    /** A wait request's refusal, shown in orange on the card (#1910). */
+    val notice: HermesUpdateText? = null,
 )
 
 /** What the callout shows: the card, or nothing when the host has not answered its check. */
@@ -123,6 +140,8 @@ internal data class HermesUpdateCallout(
     val card: HermesUpdateCard?,
     /** Whether the confirmation says the update moves Hermes back. */
     val movesBack: Boolean,
+    /** Whether the host pauses updates for running work, so the confirmation says so (#1910). */
+    val waitsForWork: Boolean = false,
 )
 
 /**
@@ -135,7 +154,7 @@ internal fun hermesUpdateCallout(
     version: String?,
     checkedAtTime: (Long) -> String,
 ): HermesUpdateCallout {
-    val card = when (val run = state.run) {
+    val baseCard = when (val run = state.run) {
         HermesUpdateRun.Starting -> updating(state)
         is HermesUpdateRun.Refused -> HermesUpdateCard(
             icon = HermesUpdateCardIcon.ArrowUp,
@@ -154,7 +173,12 @@ internal fun hermesUpdateCallout(
         is HermesUpdateRun.Following -> runCard(run.machine.state, state, version)
         null -> checkCard(state, version, checkedAtTime)
     }
-    return HermesUpdateCallout(card = card, movesBack = movesBack(state))
+    val card = if (state.run is HermesUpdateRun.Following && state.waitFailure != null) {
+        baseCard?.copy(notice = state.waitFailure)
+    } else {
+        baseCard
+    }
+    return HermesUpdateCallout(card = card, movesBack = movesBack(state), waitsForWork = state.waitsForWork)
 }
 
 /** Whether what the host offers is an older release, so the confirmation says so. */
@@ -177,6 +201,7 @@ internal fun hermesUpdateActionLabel(
     HermesUpdateCardAction.Retry -> HermesUpdateText("Try again…")
     HermesUpdateCardAction.CheckAgain ->
         if (state.isWorking) HermesUpdateText("Checking…") else HermesUpdateText("Check again")
+    HermesUpdateCardAction.ShowWork -> HermesUpdateText("")
 }
 
 /** The host's own advice when a manually started dashboard was stopped by the update. */
@@ -204,6 +229,28 @@ private fun runCard(
     val warning = HermesUpdateCardIcon.Warning
     return when (machineState) {
         HermesUpdateMachine.State.Applying -> updating(state)
+        is HermesUpdateMachine.State.Waiting -> HermesUpdateCard(
+            icon = HermesUpdateCardIcon.Hourglass,
+            tint = HermesUpdateCardTint.Warning,
+            title = HermesUpdateText("Waiting for running work"),
+            message = hermesUpdateWaitTimeLeft(machineState.wait),
+            action = HermesUpdateCardAction.ShowWork,
+        )
+        HermesUpdateMachine.State.Cancelling -> HermesUpdateCard(
+            icon = HermesUpdateCardIcon.Progress,
+            tint = HermesUpdateCardTint.Secondary,
+            title = HermesUpdateText("Cancelling…"),
+        )
+        HermesUpdateMachine.State.Cancelled -> {
+            val behind = (state.check as? HermesUpdateCheckState.Answered)?.check?.behind?.takeIf { it > 0 }
+            HermesUpdateCard(
+                icon = HermesUpdateCardIcon.Xmark,
+                tint = HermesUpdateCardTint.Secondary,
+                title = HermesUpdateText("Update cancelled"),
+                message = behind?.let { HermesUpdateText("%lld commits behind.", listOf(it)) },
+                action = HermesUpdateCardAction.Update,
+            )
+        }
         HermesUpdateMachine.State.Recovering -> HermesUpdateCard(
             icon = HermesUpdateCardIcon.Progress,
             tint = HermesUpdateCardTint.Secondary,
@@ -359,6 +406,61 @@ private fun failureText(failure: HermesUpdateFailure): HermesUpdateText = when (
     HermesUpdateFailure.NotConnected -> HermesUpdateText("Connect to this Hermes host first.")
 }
 
+/** The wait's minutes left in words, or null when the host named no time (#1910). */
+internal fun hermesUpdateWaitTimeLeft(wait: HermesUpdateWait): HermesUpdateText? {
+    val seconds = wait.secondsLeft ?: return null
+    if (seconds <= 0) return null
+    val left = hermesUpdateDuration(maxOf(60, ((seconds + 59) / 60) * 60))
+    return HermesUpdateText("Updates when it finishes, or in about %@.", listOf(left))
+}
+
+/** A duration the way the wait sheet writes minutes (#1910, iOS `HermesUpdateWaitSheet.minutes`). */
+internal fun hermesUpdateDuration(seconds: Int): String {
+    val totalMinutes = maxOf(0, seconds) / 60
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return when {
+        hours > 0 && minutes > 0 -> "$hours hr $minutes min"
+        hours > 0 -> "$hours hr"
+        else -> "${maxOf(1, minutes)} min"
+    }
+}
+
+/** One work row's title and detail copy, unresolved until drawn (iOS `HermesUpdateWaitSheet.row`). */
+internal data class HermesUpdateWorkText(
+    val title: HermesUpdateText,
+    val detail: List<HermesUpdateText>,
+)
+
+private fun hermesUpdateWorkKind(work: HermesUpdateWork): String? = when (work.kind) {
+    "chat", "managed", "session" -> "Chat"
+    "cron" -> "Task"
+    else -> null
+}
+
+internal fun hermesUpdateWorkText(work: HermesUpdateWork): HermesUpdateWorkText {
+    val titled = work.title?.takeIf { it.isNotEmpty() }
+    val kind = hermesUpdateWorkKind(work)
+    val title = titled?.let(::HermesUpdateText) ?: HermesUpdateText(kind ?: "Running")
+    val activity = if (work.waitsForUser) {
+        HermesUpdateText("Waiting for your answer")
+    } else {
+        work.currentTool?.takeIf { it.isNotEmpty() }?.let(::HermesUpdateText)
+    }
+    val elapsed = work.elapsedSeconds?.takeIf { it >= 60 }?.let {
+        HermesUpdateText(hermesUpdateDuration(it / 60 * 60))
+    }
+    val parts = listOfNotNull(titled?.let { kind?.let(::HermesUpdateText) }, activity, elapsed)
+    return HermesUpdateWorkText(title, parts)
+}
+
+/** The chat link a waiting work row opens, when it waits for the user (#1910). */
+internal fun hermesUpdateWorkLink(work: HermesUpdateWork): String? {
+    if (!work.waitsForUser) return null
+    val session = work.sessionID?.takeIf { it.isNotEmpty() } ?: return null
+    return ShortcutDestination.sessionUri(session)
+}
+
 /**
  * The production entry point: creates the server's update model, drives `appear()`/`leaveSettings()`
  * the way iOS's server page does, and renders the card. Nothing is shown without [host].
@@ -394,8 +496,12 @@ internal fun HermesUpdateSection(
     }
     val callout = hermesUpdateCallout(state, version, checkedAtTime)
     var isConfirmingUpdate by rememberSaveable { mutableStateOf(false) }
+    var isShowingWork by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.wait == null) {
+        if (state.wait == null) isShowingWork = false
+    }
     val card = callout.card ?: return
-    val disabled = state.isWorking || state.isChecking
+    val disabled = card.action != HermesUpdateCardAction.ShowWork && (state.isWorking || state.isChecking)
 
     HermesUpdateCalloutCard(
         card = card,
@@ -409,6 +515,7 @@ internal fun HermesUpdateSection(
                 HermesUpdateCardAction.Retry,
                 -> isConfirmingUpdate = true
                 HermesUpdateCardAction.CheckAgain -> updateViewModel.checkAgain()
+                HermesUpdateCardAction.ShowWork -> isShowingWork = true
             }
         },
         onCopy = { command -> copyToClipboard(context, command) },
@@ -422,10 +529,15 @@ internal fun HermesUpdateSection(
             },
             text = {
                 Text(
-                    if (callout.movesBack) {
-                        localizedString("Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back.")
-                    } else {
-                        localizedString("Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone.")
+                    when {
+                        callout.movesBack && callout.waitsForWork ->
+                            localizedString("Hermes moves back to an older release and restarts once running work finishes.")
+                        !callout.movesBack && callout.waitsForWork ->
+                            localizedString("Hermes restarts once running work finishes. This can’t be undone.")
+                        callout.movesBack ->
+                            localizedString("Hermes moves back to an older release. Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back.")
+                        else ->
+                            localizedString("Running turns on this host stop and Hermes restarts. Hermex reconnects when it’s back. This can’t be undone.")
                     },
                 )
             },
@@ -442,6 +554,166 @@ internal fun HermesUpdateSection(
             },
             dismissButton = {
                 TextButton(onClick = { isConfirmingUpdate = false }) { Text(localizedString("Cancel")) }
+            },
+        )
+    }
+
+    val wait = state.wait
+    if (isShowingWork && wait != null) {
+        HermesUpdateWaitSheet(
+            wait = wait,
+            waitRequest = state.waitRequest,
+            waitFailure = state.waitFailure,
+            onCancel = updateViewModel::cancelUpdate,
+            onForce = updateViewModel::forceUpdate,
+            onClose = { isShowingWork = false },
+        )
+    }
+}
+
+/**
+ * The waiting update's work sheet (#1910, iOS `HermesUpdateWaitSheet`): the running work, a
+ * Cancel that stays Cancelling until the host confirms, and a confirmed Force Update.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HermesUpdateWaitSheet(
+    wait: HermesUpdateWait,
+    waitRequest: HermesUpdateWaitRequest?,
+    waitFailure: HermesUpdateText?,
+    onCancel: () -> Unit,
+    onForce: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    var isConfirmingForce by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = localizedString("Update waiting"),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = onClose) { Text(localizedString("Close")) }
+            }
+            Text(
+                text = localizedString("Running"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            wait.work.forEach { work ->
+                val text = hermesUpdateWorkText(work)
+                val link = hermesUpdateWorkLink(work)
+                val rowModifier = if (link != null) {
+                    Modifier.fillMaxWidth().clickable {
+                        onClose()
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java),
+                        )
+                    }
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                Row(
+                    modifier = rowModifier.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = text.title.localized(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (text.detail.isNotEmpty()) {
+                            val resolved = ArrayList<String>(text.detail.size)
+                            for (part in text.detail) resolved += part.localized()
+                            Text(
+                                text = resolved.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
+                    if (link != null) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_hermex_chevron_right),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)),
+                        )
+                    }
+                }
+            }
+            hermesUpdateWaitTimeLeft(wait)?.let { left ->
+                Text(
+                    text = left.localized(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            TextButton(
+                onClick = onCancel,
+                enabled = wait.canCancel && waitRequest == null,
+            ) {
+                Text(
+                    if (waitRequest == HermesUpdateWaitRequest.Cancel) {
+                        localizedString("Cancelling…")
+                    } else {
+                        localizedString("Cancel Update")
+                    },
+                )
+            }
+            TextButton(
+                onClick = { isConfirmingForce = true },
+                enabled = waitRequest == null,
+            ) {
+                Text(
+                    text = localizedString("Force Update…"),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            waitFailure?.let { failure ->
+                Text(
+                    text = failure.localized(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFF9500),
+                )
+            }
+        }
+    }
+    if (isConfirmingForce) {
+        AlertDialog(
+            onDismissRequest = { isConfirmingForce = false },
+            title = { Text(localizedString("Force the update now?")) },
+            text = { Text(localizedString("Running work stops now and Hermes restarts.")) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        isConfirmingForce = false
+                        onForce()
+                    },
+                ) {
+                    Text(localizedString("Force Update"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { isConfirmingForce = false }) { Text(localizedString("Cancel")) }
             },
         )
     }
@@ -481,7 +753,7 @@ private fun HermesUpdateCalloutCard(
             verticalAlignment = Alignment.Top,
         ) {
             HermesUpdateIcon(card.icon, tintFor(card.tint))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                 Text(
                     text = card.title.localized(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -493,6 +765,13 @@ private fun HermesUpdateCalloutCard(
                         text = message.localized(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                card.notice?.let { notice ->
+                    Text(
+                        text = notice.localized(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFF9500),
                     )
                 }
                 card.command?.let { command ->
@@ -517,7 +796,7 @@ private fun HermesUpdateCalloutCard(
                         TextButton(onClick = { onCopy(command) }) { Text(localizedString("Copy")) }
                     }
                 }
-                if (action != null && actionLabel != null) {
+                if (action != null && actionLabel != null && action != HermesUpdateCardAction.ShowWork) {
                     if (card.command == null) {
                         Text(
                             text = actionLabel,
@@ -531,6 +810,14 @@ private fun HermesUpdateCalloutCard(
                         }
                     }
                 }
+            }
+            if (action == HermesUpdateCardAction.ShowWork) {
+                Image(
+                    painter = painterResource(R.drawable.ic_hermex_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)),
+                )
             }
         }
     }
@@ -551,6 +838,8 @@ private fun HermesUpdateIcon(icon: HermesUpdateCardIcon, tint: Color) {
         HermesUpdateCardIcon.ArrowUp, HermesUpdateCardIcon.TurnBack -> R.drawable.ic_hermex_arrow_up
         HermesUpdateCardIcon.Check -> R.drawable.ic_hermex_check_circle
         HermesUpdateCardIcon.Warning -> R.drawable.ic_hermex_exclamation_triangle
+        HermesUpdateCardIcon.Hourglass -> R.drawable.ic_hermex_clock
+        HermesUpdateCardIcon.Xmark -> R.drawable.ic_hermex_xmark
         HermesUpdateCardIcon.Progress -> error("handled above")
     }
     Image(

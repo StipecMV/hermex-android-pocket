@@ -27,6 +27,8 @@ object HermesMethod {
     const val SessionDetach = "session.detach"
     const val SessionActiveList = "session.active_list"
     const val SessionMostRecent = "session.most_recent"
+    /** iOS `HermesCall.setupStatus` (#1893): whether a Profile has a working model provider. */
+    const val SetupStatus = "setup.status"
     const val SessionTitle = "session.title"
     const val SessionClose = "session.close"
     const val SessionDelete = "session.delete"

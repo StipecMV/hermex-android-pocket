@@ -70,4 +70,22 @@ class ShortcutDestinationTest {
         assertNull(ShortcutDestination.sessionUri(null))
         assertNull(ShortcutDestination.sessionUri("  "))
     }
+
+    @Test
+    fun controlLinksCarryTheSourceMarkerThatCountsWidgetUse() {
+        val newChat = ShortcutDestination.fromControl(ShortcutDestination.NewSessionUri)
+        assertEquals("hermes-agent://sessions?shortcutAction=new&source=control", newChat)
+        assertEquals(true, ShortcutDestination.isFromControl(newChat))
+
+        val voice = ShortcutDestination.fromControl(ShortcutDestination.NewVoiceSessionUri)
+        assertEquals("hermes-agent://new-chat-voice?source=control", voice)
+        assertEquals(true, ShortcutDestination.isFromControl(voice))
+
+        assertEquals(
+            false,
+            ShortcutDestination.isFromControl(ShortcutDestination.NewSessionUri),
+        )
+        assertEquals(false, ShortcutDestination.isFromControl("https://example.com/new-chat?source=control"))
+        assertNull(ShortcutDestination.fromControl(null))
+    }
 }

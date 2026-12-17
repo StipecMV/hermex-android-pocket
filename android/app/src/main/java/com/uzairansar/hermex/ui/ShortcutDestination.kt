@@ -17,6 +17,31 @@ object ShortcutDestination {
     const val ShareUri = "hermes-agent://share"
     const val SettingsUri = "hermes-agent://settings"
     const val PanelsUri = "hermes-agent://panels"
+    const val ControlSource = "control"
+
+    /**
+     * The control's link with the `source=control` marker (#1894, iOS `HermesDeepLink.fromControl`):
+     * a home-screen widget's New Chat button, like iOS's Control Center controls, counts as
+     * [com.uzairansar.hermex.data.usage.UsageFeature.HomeWidget] when it opens.
+     */
+    fun fromControl(uri: String?): String? {
+        val target = uri?.takeIf { it.isNotBlank() } ?: return null
+        val beforeFragment = target.substringBefore('#')
+        val marked = if (beforeFragment.contains('?')) {
+            "$beforeFragment&source=$ControlSource"
+        } else {
+            "$beforeFragment?source=$ControlSource"
+        }
+        return if (target.contains('#')) marked + "#" + target.substringAfter('#') else marked
+    }
+
+    /** Whether [uri] is a Hermex link carrying the control marker (iOS `HermesDeepLink.isFromControl`). */
+    fun isFromControl(uri: String?): Boolean {
+        val target = uri ?: return false
+        if (!target.startsWith("hermes-agent://", ignoreCase = true)) return false
+        val query = target.substringBefore('#').substringAfter('?', "")
+        return query.split('&').any { it == "source=$ControlSource" }
+    }
 
     fun sessionUri(sessionId: String?): String? {
         val normalized = sessionId?.trim()?.takeIf { it.isNotEmpty() } ?: return null

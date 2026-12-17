@@ -36,11 +36,19 @@ class HermexWidgetProvider : AppWidgetProvider() {
             )
             setOnClickPendingIntent(
                 R.id.widget_new_session,
-                launchIntent(context, ShortcutDestination.NewSessionUri, REQUEST_NEW_SESSION),
+                launchIntent(
+                    context,
+                    ShortcutDestination.fromControl(ShortcutDestination.NewSessionUri)!!,
+                    REQUEST_NEW_SESSION,
+                ),
             )
             setOnClickPendingIntent(
                 R.id.widget_new_voice,
-                launchIntent(context, ShortcutDestination.NewVoiceSessionUri, REQUEST_NEW_VOICE_SESSION),
+                launchIntent(
+                    context,
+                    ShortcutDestination.fromControl(ShortcutDestination.NewVoiceSessionUri)!!,
+                    REQUEST_NEW_VOICE_SESSION,
+                ),
             )
         }
         appWidgetManager.updateAppWidget(appWidgetId, views)

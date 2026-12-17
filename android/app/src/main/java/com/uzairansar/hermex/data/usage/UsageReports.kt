@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.data.usage
 
 import com.uzairansar.hermex.core.model.ServerKind
+import com.uzairansar.hermex.data.secure.HermesGatewayKind
 import com.uzairansar.hermex.data.secure.ServerAccount
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,7 +60,7 @@ enum class UsageFeature(val wireValue: String, val titleKey: String) {
     ShareExtension("share_extension", "Share extension"),
 
     @SerialName("home_widget")
-    HomeWidget("home_widget", "Home Screen widget"),
+    HomeWidget("home_widget", "Widgets and controls"),
 
     @SerialName("live_activity")
     LiveActivity("live_activity", "Live Activity"),
@@ -213,7 +214,19 @@ data class UsageReport(
     data class Version(
         val kind: ServerKind,
         val version: String,
+        /** From format 2; null, and so absent from the JSON, in format 1. */
+        val gateway: Gateway? = null,
     )
+
+    /**
+     * What a server's last sign-in reached (#1725); [Unknown] for a webui server or a Hermes
+     * server not signed in since this was recorded.
+     */
+    enum class Gateway(val wireValue: String) {
+        Webapp("webapp"),
+        Dashboard("dashboard"),
+        Unknown("unknown"),
+    }
 
     data class Features(val used: Set<UsageFeature>)
 
@@ -252,7 +265,11 @@ data class UsageReport(
             hermes = minOf(servers.count { it.kind == ServerKind.Dashboard }, 99),
             webui = minOf(servers.count { it.kind != ServerKind.Dashboard }, 99),
             versions = servers.take(20).map { server ->
-                Version(kind = server.kind ?: ServerKind.Webui, version = reportedVersion(server))
+                Version(
+                    kind = server.kind ?: ServerKind.Webui,
+                    version = reportedVersion(server),
+                    gateway = if (version >= 2) reportedGateway(server) else null,
+                )
             },
         ),
         completedResponses = minOf(tallies.completedResponses, 100_000),
@@ -284,6 +301,7 @@ data class UsageReport(
                             buildJsonObject {
                                 put("kind", if (server.kind == ServerKind.Dashboard) "hermes" else "webui")
                                 put("version", server.version)
+                                server.gateway?.let { put("gateway", it.wireValue) }
                             },
                         )
                     }
@@ -318,10 +336,11 @@ data class UsageReport(
 
     companion object {
         /** The newest format this build can encode. Each user's reports use the version they accepted. */
-        const val currentVersion = 1
+        const val currentVersion = 2
 
-        /** The fields each later format added, which the re-prompt names. Version 1 is the first. */
-        fun fieldsAdded(after: Int): List<String> = emptyList()
+        /** The fields each later format added, which the re-prompt names. Version 2 added each server's `gateway`. */
+        fun fieldsAdded(after: Int): List<String> =
+            if (after < 2) listOf("whether each Hermes server is a Webapp or a dashboard") else emptyList()
 
         private val RELEASE_PATTERN = Regex("[0-9]+(\\.[0-9]+){1,3}")
 
@@ -333,6 +352,16 @@ data class UsageReport(
             if (server.kind != ServerKind.Dashboard) return "unknown"
             val version = server.serverVersion ?: return "unknown"
             return if (RELEASE_PATTERN.matches(version)) version else "other"
+        }
+
+        /** What a server's last sign-in reached; `unknown` for a webui server or one not signed in yet. */
+        fun reportedGateway(server: ServerAccount): Gateway {
+            if (server.kind != ServerKind.Dashboard) return Gateway.Unknown
+            return when (server.hermesGateway) {
+                HermesGatewayKind.Webapp -> Gateway.Webapp
+                HermesGatewayKind.Dashboard -> Gateway.Dashboard
+                null -> Gateway.Unknown
+            }
         }
 
         private fun canonicalize(element: JsonElement): JsonObject = when (element) {
@@ -539,19 +568,14 @@ class UsageReports(
     }
 
     /**
-     * Sets aside tallies from the week that just ended for the next send, discards anything
-     * older, and returns this week's.
+     * Sets aside tallies from any earlier week for the next send and returns this week's.
      */
     private fun rollOverLocked(now: Long): UsageTallies {
         val week = UsageWeekID.containing(now)
         val stored: UsageTallies? = load(Keys.week)
         if (stored != null && stored.week != week) {
             defaults.remove(Keys.week)
-            if (stored.week == week.previous) save(stored, Keys.endedWeek)
-        }
-        val ended: UsageTallies? = load(Keys.endedWeek)
-        if (ended != null && ended.week != week.previous) {
-            defaults.remove(Keys.endedWeek)
+            if (stored.week.monday < week.monday) save(stored, Keys.endedWeek)
         }
         return load(Keys.week) ?: UsageTallies(week = week)
     }
@@ -581,7 +605,8 @@ class UsageReports(
         val body = synchronized(lock) {
             val ended: UsageTallies = load(Keys.endedWeek) ?: return
             defaults.remove(Keys.endedWeek)
-            if (lastAttemptedWeekLocked() == ended.week) return
+            val lastAttempted = lastAttemptedWeekLocked()
+            if (lastAttempted != null && lastAttempted.monday >= ended.week.monday) return
             val firstOfMonth = isFirstReportLocked(ended.week)
             defaults.putLong(Keys.lastAttemptedWeek, ended.week.monday)
             if (!buildSends || !isRecordingLocked()) return
@@ -599,8 +624,11 @@ class UsageReports(
         }
     }
 
-    /** The report for the week in progress, as it would be sent; the example before consent. */
-    suspend fun preview(now: Long = nowMillis()): UsageReport {
+    /**
+     * The report for the week in progress, as it would be sent; the example before consent.
+     * [asking] builds it in the newest format, as the consent card's re-prompt asks for it.
+     */
+    suspend fun preview(now: Long = nowMillis(), asking: Boolean = false): UsageReport {
         val week = UsageWeekID.containing(now)
         val acceptedVersion = synchronized(lock) { readConsentLocked().acceptedVersion }
         if (acceptedVersion == null) {
@@ -614,7 +642,7 @@ class UsageReports(
         // Roll over before the await: resuming in a later week with this `now` would discard that week's tallies.
         val tallies = synchronized(lock) { rollOverLocked(now) }
         val firstOfMonth = synchronized(lock) { isFirstReportLocked(week) }
-        return buildReport(acceptedVersion, tallies, firstOfMonth, device())
+        return buildReport(if (asking) currentVersion else acceptedVersion, tallies, firstOfMonth, device())
     }
 
     private fun buildReport(

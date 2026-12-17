@@ -27,6 +27,8 @@ import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
 import com.uzairansar.hermex.data.repository.BotRooms
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
+import com.uzairansar.hermex.data.repository.HermesHostSetup
+import com.uzairansar.hermex.data.repository.HermesHostSetupResult
 import com.uzairansar.hermex.data.repository.HermesRosterResult
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
 import com.uzairansar.hermex.data.repository.HermesSessionActivity
@@ -257,6 +259,11 @@ data class SessionListUiState(
     val isLoadingProfiles: Boolean = false,
     val isSwitchingProfile: Boolean = false,
     val profileError: String? = null,
+    /**
+     * The Profile the host last said has no working model provider (#1893); null when the host
+     * has one or has not answered. [providerMissing] compares it with the list's Profile.
+     */
+    val providerMissingProfile: String? = null,
     val renameSession: SessionSummary? = null,
     val renameDraft: String = "",
     val deleteSession: SessionSummary? = null,
@@ -274,6 +281,10 @@ data class SessionListUiState(
     val notice: String? = null,
     val error: String? = null,
 ) {
+    /** The host says the list's current Profile has no model provider yet (#1893). */
+    val providerMissing: Boolean
+        get() = providerMissingProfile != null && providerMissingProfile == activeProfileName
+
     val visibleSessions: List<SessionSummary>
         get() {
             val query = searchQuery.normalizedSearchQuery()
@@ -557,6 +568,8 @@ class SessionListViewModel(
     private val sessionRoster: HermesSessionRoster? = null,
     /** The host's `session.active_list` read (#1874); null on a host with no `/api/ws` gateway. */
     private val sessionActivity: HermesSessionActivity? = null,
+    /** The host's `setup.status` read (#1893); null on a host with no `/api/ws` gateway. */
+    private val hostSetup: HermesHostSetup? = null,
     /** The phone-local draft index the Draft filter reads (#1767). */
     private val draftLookup: SessionDraftLookup? = null,
 ) : ViewModel() {
@@ -616,6 +629,9 @@ class SessionListViewModel(
     private var hermesRosterSerial = 0L
     private var hermesRosterJob: Job? = null
     private var hermesReadsRoster = true
+    private var hermesReadsSetup = true
+    private var hermesSetupSerial = 0L
+    private var hermesSetupJob: Job? = null
     /** When each optimistic host read mark settles: past this list serial the host wins. */
     private val hermesUnreadSettledAt = mutableMapOf<String, Long>()
 
@@ -864,6 +880,7 @@ class SessionListViewModel(
             )
             refreshAttentionStates()
             startHermesRosterRead(profiles)
+            readHermesSetup()
             if (_state.value.statusFilter == HermesSessionStatusFilter.Draft) refreshDraftKeys()
             scheduleRemoteSearch(
                 query = _state.value.searchQuery.normalizedSearchQuery(),
@@ -1301,6 +1318,33 @@ class SessionListViewModel(
             if (serial != hermesRosterSerial) return@launch
             hermesRosterJob = null
             setHermesBackgroundWork(if (allFailed) emptySet() else ids)
+        }
+    }
+
+    /**
+     * Asks `setup.status` for the list's current Profile (#1893, iOS `readHermesSetup`): a
+     * host that says `provider_configured: false` shows the provider banner. A missing field,
+     * a failure or `-32601` shows nothing; `-32601` stops reads for this socket.
+     */
+    fun readHermesSetup() {
+        val source = hostSetup ?: return
+        if (!hermesReadsSetup || !isHermesHost) return
+        val profile = _state.value.activeProfileName?.takeIf { it.isNotBlank() } ?: return
+        hermesSetupJob?.cancel()
+        val serial = ++hermesSetupSerial
+        hermesSetupJob = viewModelScope.launch {
+            val result = runSuspendCatching { source.read(profile) }.getOrNull()
+            if (serial != hermesSetupSerial || _state.value.activeProfileName != profile) return@launch
+            hermesSetupJob = null
+            if (result is HermesHostSetupResult.Unsupported) hermesReadsSetup = false
+            val missing = if (result is HermesHostSetupResult.Ready && result.providerConfigured == false) {
+                profile
+            } else {
+                null
+            }
+            _state.update { current ->
+                if (current.providerMissingProfile == missing) current else current.copy(providerMissingProfile = missing)
+            }
         }
     }
 

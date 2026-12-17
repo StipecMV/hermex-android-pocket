@@ -27,6 +27,7 @@ import com.uzairansar.hermex.data.connection.serverLabel
 import com.uzairansar.hermex.data.connection.SavedHermesSignIn
 import com.uzairansar.hermex.data.connection.SavedHermesSignIns
 import com.uzairansar.hermex.data.secure.BotConnectionStore
+import com.uzairansar.hermex.data.secure.HermesGatewayKind
 import com.uzairansar.hermex.data.secure.ServerAccount
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import java.util.UUID
@@ -239,6 +240,7 @@ class AuthRepository(
                     SignInMethod.Browser -> oauth = signInBrowserDashboard(client, url, generation, browser)
                     SignInMethod.Open -> openDashboard = signInOpenDashboard(client, url, generation)
                 }
+                val gateway = signedInGateway(client, url, host)
                 accountSelectionGeneration.incrementAndGet()
                 val account = withSecureStorage {
                     botConnectionStore.save(
@@ -260,6 +262,7 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = host.version,
+                        hermesGateway = gateway,
                         // The probe said dashboard, so chat may open the `/api/ws` gateway (#158).
                         kind = ServerKind.Dashboard,
                         oauth = oauth,
@@ -326,6 +329,7 @@ class AuthRepository(
                     SignInMethod.Browser -> oauth = signInBrowserDashboard(client, url, generation, browser)
                     SignInMethod.Open -> openDashboard = signInOpenDashboard(client, url, generation)
                 }
+                val gateway = signedInGateway(client, url, host)
                 ensureCurrentAuthGeneration(url, generation)
                 // As `forget` removes a server (iOS `removeServer`): its cached data, record,
                 // custom headers and bot hooks. Its cookies already went above.
@@ -354,6 +358,7 @@ class AuthRepository(
                         customHeaders = customHeaders,
                         loggedOut = false,
                         serverVersion = host.version,
+                        hermesGateway = gateway,
                         kind = ServerKind.Dashboard,
                         oauth = oauth,
                         openDashboard = openDashboard,
@@ -401,6 +406,26 @@ class AuthRepository(
             throw IllegalStateException(unsupported)
         }
         return host
+    }
+
+    /**
+     * What this sign-in reached (#1725, iOS `HermesConnection.servesWebapp`): a dashboard that
+     * names its install in the public status is the dashboard; one that leaves it out is
+     * re-read signed in, where a gateway Webapp names its own install. A failed re-read keeps
+     * the dashboard answer rather than inventing a Webapp.
+     */
+    private suspend fun signedInGateway(
+        client: HermesApiClient,
+        url: okhttp3.HttpUrl,
+        host: DetectedHost,
+    ): HermesGatewayKind {
+        if (host.installId != null) return HermesGatewayKind.Dashboard
+        val reply = runCatching { client.withCredential(credentialFor(url)).hostStatus() }.getOrNull()
+            ?: return HermesGatewayKind.Dashboard
+        if (reply.statusCode !in 200..299) return HermesGatewayKind.Dashboard
+        val status = decodeHostStatus(reply.body) ?: return HermesGatewayKind.Dashboard
+        val installId = status.installId?.trim()?.takeIf { it.isNotEmpty() }
+        return if (installId != null) HermesGatewayKind.Webapp else HermesGatewayKind.Dashboard
     }
 
     /**
