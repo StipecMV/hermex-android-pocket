@@ -460,6 +460,11 @@ fun HermexApp(
                             onOpenRoom = { roomId ->
                                 navController.navigateSingleTop("room/${Uri.encode(roomId)}")
                             },
+                            onOpenRoomWithDraft = { roomId, draft ->
+                                navController.navigateSingleTop(
+                                    "room/${Uri.encode(roomId)}?draft=${Uri.encode(draft)}",
+                                )
+                            },
                             sharedViewModel = sharedSessionList,
                         )
                     }
@@ -635,8 +640,15 @@ fun HermexApp(
                     }
                 }
                 composable(
-                    route = "room/{roomId}",
-                    arguments = listOf(navArgument("roomId") { type = NavType.StringType }),
+                    route = "room/{roomId}?draft={draft}",
+                    arguments = listOf(
+                        navArgument("roomId") { type = NavType.StringType },
+                        navArgument("draft") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
                 ) { entry ->
                     val loggedIn = authState as? AuthState.LoggedIn
                     val rooms = loggedIn?.let { container.botRooms(it.server) }
@@ -645,6 +657,7 @@ fun HermexApp(
                             roomId = requireNotNull(entry.arguments?.getString("roomId")),
                             rooms = rooms,
                             hostFactory = { container.botRoomHost(loggedIn.server) },
+                            initialDraft = entry.arguments?.getString("draft"),
                             onBack = { navController.popBackStack() },
                         )
                     } else {

@@ -123,6 +123,7 @@ import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
@@ -141,6 +142,9 @@ import com.uzairansar.hermex.ui.bots.BotRowActionCallbacks
 import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
 import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
+import com.uzairansar.hermex.ui.share.ShareDestination
+import com.uzairansar.hermex.ui.share.ShareDestinationPolicy
+import com.uzairansar.hermex.ui.share.ShareDestinationSheet
 import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
@@ -241,6 +245,8 @@ fun SessionListRoute(
     onNeedsOnboarding: () -> Unit,
     /** Opens a group room (#225 S2): one room's screen over its own socket. */
     onOpenRoom: (String) -> Unit = {},
+    /** Opens a group room with the shared text already in its composer (#1918). */
+    onOpenRoomWithDraft: (String, String) -> Unit = { roomId, _ -> onOpenRoom(roomId) },
     /** Activity-scoped list model shared with the chat's cross-chat banner (#1874). */
     sharedViewModel: SessionListViewModel? = null,
 ) {
@@ -346,6 +352,7 @@ fun SessionListRoute(
     val shortcutKey = listOfNotNull(shortcutAction, shortcutNonce).joinToString(":")
     var shortcutConsumed by rememberSaveable(shortcutKey) { mutableStateOf(false) }
     var pendingShortcutAction by rememberSaveable(shortcutKey) { mutableStateOf<String?>(null) }
+    var pendingShareDraft by remember { mutableStateOf<SharedDraft?>(null) }
     var expandedActionsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var profilesExpanded by rememberSaveable { mutableStateOf(false) }
     var projectsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -620,8 +627,11 @@ fun SessionListRoute(
     LaunchedEffect(shortcutKey, shortcutAction, shortcutProfile, shortcutConsumed) {
         if (!shortcutConsumed && shortcutAction == ShortcutDestination.ShareAction) {
             shortcutConsumed = true
-            if (container.sharedDraftStore.hasPendingDraft()) {
-                viewModel.createSession(destination = SessionOpenDestination.SharedDraft)
+            val draft = container.sharedDraftStore.loadPendingDraft(removeAfterLoad = false)
+            if (draft != null) {
+                pendingShareDraft = draft
+                viewModel.refreshBotChats()
+                viewModel.refreshBotRooms()
             }
         } else if (!shortcutConsumed && shortcutAction != null && pendingShortcutAction == null) {
             pendingShortcutAction = shortcutAction
@@ -997,6 +1007,41 @@ fun SessionListRoute(
                 },
             )
         }
+    }
+    pendingShareDraft?.let { draft ->
+        ShareDestinationSheet(
+            draft = draft,
+            sessions = ShareDestinationPolicy.eligibleSessions(state.sessions),
+            bots = BotRoster.fromProfiles(state.profileOptions),
+            rooms = state.botRooms,
+            roomCapabilities = state.botRoomCapabilities,
+            onCancel = { pendingShareDraft = null },
+            onPick = { destination ->
+                when (destination) {
+                    ShareDestination.NewSession -> {
+                        pendingShareDraft = null
+                        viewModel.createSession(destination = SessionOpenDestination.SharedDraft)
+                    }
+                    is ShareDestination.Session -> {
+                        pendingShareDraft = null
+                        viewModel.openSession(destination.session, destination = SessionOpenDestination.SharedDraft)
+                    }
+                    is ShareDestination.BotChat -> {
+                        pendingShareDraft = null
+                        viewModel.openBotChat(destination.bot, destination = SessionOpenDestination.SharedDraft)
+                    }
+                    is ShareDestination.Room -> {
+                        if (!ShareDestinationPolicy.roomsTakeShare(draft.attachments.isNotEmpty())) {
+                            return@ShareDestinationSheet
+                        }
+                        val text = ShareDestinationPolicy.roomText(draft.text)
+                        container.sharedDraftStore.loadPendingDraft(removeAfterLoad = true)
+                        pendingShareDraft = null
+                        onOpenRoomWithDraft(destination.room.id, text)
+                    }
+                }
+            },
+        )
     }
     pendingShortcutAction?.let { action ->
         val isVoice = action == ShortcutDestination.NewVoiceSessionAction

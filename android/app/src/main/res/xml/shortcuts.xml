@@ -22,7 +22,7 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.uzairansar.hermex"
             android:targetClass="com.uzairansar.hermex.MainActivity"
-            android:data="hermes-agent://sessions?shortcutAction=new" />
+            android:data="hermes-agent://new-chat" />
     </shortcut>
 
     <shortcut

@@ -1768,7 +1768,10 @@ class SessionListViewModel(
      * `missingChat` refusal (#205): the message shows and no session is created. The row is
      * marked seen first, so the roster the user comes back to never shows activity they just read.
      */
-    fun openBotChat(bot: BotSummary) {
+    fun openBotChat(
+        bot: BotSummary,
+        destination: SessionOpenDestination = SessionOpenDestination.Chat,
+    ) {
         val seen = BotSeen.opened(bot, _state.value.botSeen)
         _state.update { it.copy(botSeen = seen, returnedFromBotId = bot.id) }
         persistBotSeen(seen)
@@ -1777,7 +1780,7 @@ class SessionListViewModel(
             _state.update { it.copy(error = null) }
             when (val open = resolveBotChat(bot, botCanonicalSessions)) {
                 is BotChatOpen.Session ->
-                    eventChannel.send(SessionListEvent.OpenSession(open.sessionId, SessionOpenDestination.Chat))
+                    eventChannel.send(SessionListEvent.OpenSession(open.sessionId, destination))
                 BotChatOpen.MissingChat ->
                     _state.update { it.copy(error = BOT_MISSING_CHAT_MESSAGE) }
             }

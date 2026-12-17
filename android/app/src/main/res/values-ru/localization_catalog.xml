@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"Бот выполняет ход."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"Дополнительно"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Всегда"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"Назад к вариантам вложения"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ??????? ????????? ??????? ?????????????? ??????."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Действия доски"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"Режим ботов — предварительный просмотр. Боты — это профили хоста; нажмите на бота, чтобы открыть его чат."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Активность бота"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"Параметры камеры"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"Камера недоступна"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Зафиксировать выбранное"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Подключитесь к своей Web UI на своём хостинге через Tailscale."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"Введите точный URL HTTPS Tailscale Serve, который вернул ваш агент, например `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Фильтры"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Завершение"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"Вспышка"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Ответ Hermes готов"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ??????? ??????? ????????????? ?????? ??????? ??????. ????? ?????? ? ????? ?????????? ??????????? ???????, ????? cookie ????? ? ???????????????? ?????????."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"Скрыть параметры камеры"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Скрывает кнопку Git, элементы управления коммитами и сводку изменений файлов в чате."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Несовместимый ответ Kanban"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Его чаты нельзя перенести, потому что он больше не настроен."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"Остановка..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Анимация потокового текста"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Переключить"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"Сменить камеру"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"Проверить подключение"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"Ассистент закончил отвечать."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"Записи о том, что было отправлено, нельзя доверять, поэтому из неё больше ничего не будет отправлено. "</string>

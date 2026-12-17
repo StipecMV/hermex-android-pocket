@@ -3,10 +3,10 @@
     <string name="share_target_label">Send to Hermex</string>
     <string name="shortcut_sessions_short">Sessions</string>
     <string name="shortcut_sessions_long">Open Hermex sessions</string>
-    <string name="shortcut_new_session_short">New Session</string>
-    <string name="shortcut_new_session_long">Start a new Hermex session</string>
-    <string name="shortcut_new_voice_short">Voice Chat</string>
-    <string name="shortcut_new_voice_long">Start a new Hermex voice chat</string>
+    <string name="shortcut_new_session_short">New Chat</string>
+    <string name="shortcut_new_session_long">Start a new Hermex chat</string>
+    <string name="shortcut_new_voice_short">New Chat with Voice</string>
+    <string name="shortcut_new_voice_long">Start a new Hermex chat with voice</string>
     <string name="widget_description">Hermex quick actions</string>
     <string name="widget_subtitle">Jump back into your agent workspace.</string>
     <string name="widget_open_sessions">Sessions</string>

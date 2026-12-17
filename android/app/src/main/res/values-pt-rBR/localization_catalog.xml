@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"Um bot está trabalhando em um turno."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"Avançado"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"Sempre"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"Voltar às opções de anexos"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"N?o foi poss?vel iniciar a recupera??o do fluxo em segundo plano."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Ações do quadro"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"O modo bot é uma prévia. Os bots são os perfis do host; toque em um para abrir seu chat."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Atividade do bot"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"Opções da câmera"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"Câmera indisponível"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Commitar selecionados"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Conecte-se à sua Web UI auto-hospedada via Tailscale."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"Digite a URL HTTPS Tailscale Serve exata que seu agente retornou, por exemplo `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtros"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Finalizando"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"Flash"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Resposta do Hermes concluída"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"O Hermex n?o conseguiu abrir os dados criptografados da conta. A redefini??o remover? deste dispositivo os servidores salvos, cookies de login e cabe?alhos personalizados."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"Ocultar opções da câmera"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"Oculta o botão do Git, os controles de commit e o resumo das alterações de arquivos no chat."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"Resposta Kanban incompatível"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"Os chats dele não podem ser movidos porque ele não está mais configurado."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"Parando..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"Animação do texto em streaming"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"Alternar"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"Trocar câmera"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"Testar conexão"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"O assistente terminou de responder."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"Não dá para confiar no registro do que foi enviado, então nada mais será enviado a partir dele. "</string>

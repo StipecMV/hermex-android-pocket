@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"机器人正在处理一个回合。"</string>
     <string name="l10n_4d064726954a1748" formatted="false">"高级"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"始终"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"返回附件选项"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"??????????"</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"看板操作"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"机器人模式是预览版。机器人就是主机的配置文件；点按一个即可打开其聊天。"</string>
     <string name="l10n_5a0914d043263682" formatted="false">"机器人活动"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"相机选项"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"相机不可用"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"提交所选项"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"通过 Tailscale 连接到自托管的 Web UI。"</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"请输入你的代理返回的确切 HTTPS Tailscale Serve URL，例如 `https://server.tailnet-name.ts.net`。"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"筛选条件"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"正在完成"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"闪光灯"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"Hermes 响应已完成"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ??????????????????????????????? Cookie ???????"</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"隐藏相机选项"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"隐藏 Git 按钮、提交控件，以及聊天中的文件变更摘要。"</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"不兼容的 Kanban 响应"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"由于它已不再配置，其聊天无法移动。"</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"正在停止..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"流式文本动画"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"切换"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"切换摄像头"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"测试连接"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"助手已完成回复。"</string>
     <string name="l10n_ae84123484680e85" formatted="false">"已发送内容的记录不可信，因此不会再从中发送任何内容。 "</string>

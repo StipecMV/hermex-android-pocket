@@ -3954,10 +3954,13 @@
     <string name="l10n_1e4fab0ffcf108e8" formatted="false">"בוט עובד על תור."</string>
     <string name="l10n_4d064726954a1748" formatted="false">"מתקדם"</string>
     <string name="l10n_a91bcce893b5de90" formatted="false">"תמיד"</string>
+    <string name="l10n_1ecebdc6c5e280e3" formatted="false">"חזרה לאפשרויות הצירוף"</string>
     <string name="l10n_9d0de6c0ee2fc2e7" formatted="false">"?? ???? ??? ?????? ????? ??? ????."</string>
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"פעולות הלוח"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"מצב בוט הוא תצוגה מקדימה. בוטים הם הפרופילים של המארח; הקישו על אחד כדי לפתוח את הצ'אט שלו."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"פעילות הבוט"</string>
+    <string name="l10n_41558224d7124cf3" formatted="false">"אפשרויות מצלמה"</string>
+    <string name="l10n_d9827fbedae2e2c8" formatted="false">"המצלמה לא זמינה"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"בצע Commit לנבחרים"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"התחבר אל ה-Web UI המתארח בעצמך דרך Tailscale."</string>
@@ -3968,10 +3971,12 @@
     <string name="l10n_6332c9abaf956af9" formatted="false">"הזן את כתובת ה-URL המדויקת של HTTPS Tailscale Serve שהסוכן שלך החזיר, לדוגמה `https://server.tailnet-name.ts.net`."</string>
     <string name="l10n_96e578211aa29531" formatted="false">"מסננים"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"סיום"</string>
+    <string name="l10n_b62482236f533b5e" formatted="false">"פלאש"</string>
     <string name="l10n_da68b612ec36051d" formatted="false">"Google Play"</string>
     <string name="l10n_9f738ce8457f291b" formatted="false">"HTML"</string>
     <string name="l10n_4f56108f827cebaf" formatted="false">"תגובת Hermes הושלמה"</string>
     <string name="l10n_1ce5eec83a4626a6" formatted="false">"Hermex ?? ????? ????? ?? ????? ?????? ????????. ?????? ???? ??????? ????? ??????, ????? Cookie ?????? ??????? ??????? ?????."</string>
+    <string name="l10n_05d63c11ac498399" formatted="false">"הסתר אפשרויות מצלמה"</string>
     <string name="l10n_d9b5bd39bf29908c" formatted="false">"מסתיר את כפתור Git, פקדי הביצוע וסיכום שינויי הקבצים בצ׳אט."</string>
     <string name="l10n_7f896a7c24b031ad" formatted="false">"תגובת Kanban לא תואמת"</string>
     <string name="l10n_3524e7b91af60749" formatted="false">"אי אפשר להעביר את הצ׳אטים שלו כי הוא כבר לא מוגדר."</string>
@@ -4010,6 +4015,7 @@
     <string name="l10n_edd6acf86c1b90c7" formatted="false">"עוצר..."</string>
     <string name="l10n_eac6de9d559c1148" formatted="false">"אנימציית טקסט בזרימה"</string>
     <string name="l10n_3e44c920427e845d" formatted="false">"החלף"</string>
+    <string name="l10n_481df2ecdf701f84" formatted="false">"החלף מצלמה"</string>
     <string name="l10n_580f6ab716ab4ca9" formatted="false">"בדיקת חיבור"</string>
     <string name="l10n_15ea0a61edd4c28f" formatted="false">"העוזר סיים להשיב."</string>
     <string name="l10n_ae84123484680e85" formatted="false">"לא ניתן לסמוך על התיעוד של מה שנשלח, ולכן לא יישלח ממנו עוד דבר. "</string>
