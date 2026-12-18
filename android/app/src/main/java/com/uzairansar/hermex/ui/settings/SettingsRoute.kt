@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -2917,7 +2918,13 @@ private fun AddServerConnectionPage(
             singleLine = true,
             label = { Text(localizedString("Username")) },
             placeholder = { Text(localizedString("Dashboard username")) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            // iOS `SettingsTextFieldRow(... autocapitalization: .never)`: Hermes compares the
+            // username exactly, so the keyboard must not capitalise or autocorrect it.
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+            ),
             enabled = !state.isAddingServer,
         )
     }
@@ -2938,7 +2945,11 @@ private fun AddServerConnectionPage(
                 )
             },
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+            ),
             enabled = !state.isAddingServer,
         )
     }
@@ -2999,7 +3010,11 @@ private fun AddServerConnectionOptionsPage(
         modifier = Modifier.fillMaxWidth().testTag("add_server_access_client_id"),
         singleLine = true,
         label = { Text(localizedString("Client ID")) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii,
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+        ),
         enabled = !state.isAddingServer,
     )
     OutlinedTextField(
@@ -3009,7 +3024,11 @@ private fun AddServerConnectionOptionsPage(
         singleLine = true,
         label = { Text(localizedString("Client Secret")) },
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+        ),
         enabled = !state.isAddingServer,
     )
     Text(

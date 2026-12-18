@@ -66,6 +66,9 @@ object SignInMethods {
  * `HermesSignInMethod.openWarning` (`HermesMobile` v2.2.0) so a translator reads one text.
  */
 object SignInCopy {
+    /** iOS `APIError.unauthorized`: the host rejected the dashboard username or password (401). */
+    const val PasswordRejected = "The password was rejected. Check the server password and try again."
+
     /** iOS `BotFailure.browserSignIn`: a password sign-in met a host that only offers a browser. */
     const val BrowserOnly =
         "This Hermes host only offers sign-in with a browser, which Hermex doesn't support yet. " +

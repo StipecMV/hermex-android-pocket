@@ -936,6 +936,40 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun addDashboardServerSaysThePasswordWasRejectedOnA401() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"auth_required":true,"auth_providers":["basic"],"version":"1.0.6"}"""))
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(401)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"detail":"Invalid credentials"}""")
+                    .build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val cookieJar = PersistentCookieJar(secretStore)
+            val repository = authRepository(registry, secretStore, cookieJar)
+
+            val error = runCatching {
+                repository.addDashboardServer(server.url("/").toString(), "admin", "wrong")
+            }.exceptionOrNull()
+
+            assertTrue("expected the rejected-password copy, got $error", error is ApiError.InvalidResponse)
+            assertEquals(
+                "The password was rejected. Check the server password and try again.",
+                error?.message,
+            )
+            assertTrue(registry.snapshot.value.servers.isEmpty())
+            assertTrue(repository.state.value is AuthState.Unconfigured)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun addDashboardServerRefusesABrowserOnlyHostWithoutSigningIn() = runBlocking {
         val server = MockWebServer()
         try {
@@ -1146,7 +1180,11 @@ class AuthRepositoryTest {
                     .build(),
             )
             val refused = runCatching { repository.replaceWebuiServer(url.toString(), "me", "secret") }.exceptionOrNull()
-            assertTrue("expected ApiError.Unauthorized, got $refused", refused is ApiError.Unauthorized)
+            assertTrue("expected the rejected-password copy, got $refused", refused is ApiError.InvalidResponse)
+            assertEquals(
+                "The password was rejected. Check the server password and try again.",
+                refused?.message,
+            )
             assertEquals(listOf(ServerKind.Webui), registry.snapshot.value.servers.map { it.kind })
             assertEquals("Studio Mac", registry.activeServer()?.displayName)
             assertEquals(listOf(CustomHeader("X-Webui", "token")), repository.customHeaders(webui.id))
