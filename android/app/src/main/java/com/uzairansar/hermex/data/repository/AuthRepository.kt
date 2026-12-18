@@ -505,8 +505,14 @@ class AuthRepository(
         username: String,
         password: String,
     ) {
-        val login = client.dashboardLogin(username.trim(), password)
-        if (login.ok != true) throw ApiError.Unauthorized
+        val login = try {
+            client.dashboardLogin(username.trim(), password)
+        } catch (_: ApiError.Unauthorized) {
+            // iOS `APIError.unauthorized.localizedDescription` (AuthManager login): the host said
+            // 401 to `/auth/password-login`. Say what to check instead of a bare "Unauthorized."
+            throw ApiError.InvalidResponse(SignInCopy.PasswordRejected)
+        }
+        if (login.ok != true) throw ApiError.InvalidResponse(SignInCopy.PasswordRejected)
         ensureCurrentAuthGeneration(url, generation)
         val identity = client.authIdentity()
         if (identity.provider != "basic") {

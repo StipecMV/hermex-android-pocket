@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -885,8 +886,13 @@ private fun OnboardingConnectPage(
                     value = state.username,
                     onValueChange = onUsernameChange,
                     placeholder = localizedString("Dashboard username"),
+                    // iOS `SettingsTextFieldRow(... autocapitalization: .never)`: Gboard would
+                    // otherwise capitalise the first letter and Hermes compares the username
+                    // exactly ("Admin" is not "admin").
                     keyboardOptions = KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
                     ),
                     enabled = !state.isBusy,
                 )
@@ -905,6 +911,8 @@ private fun OnboardingConnectPage(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
                     ),
                     enabled = !state.isBusy,
                 )

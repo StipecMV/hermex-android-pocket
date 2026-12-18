@@ -2609,3 +2609,17 @@ catalog 3 586 keys / 19 locales; 6 stale UI-copy baseline and 6 stale key-baseli
 **Test.** Targeted tests across Settings/Notifications/Sessions/Chat/Bots/Tasks/Skills/Kanban/Git/Workspace/Move/
 Screen/Onboarding + path/offline-cache/header/toolbar/picture-reply tests. Full suite 2890 / 0 failures; lint +
 androidTest compile + parity/parity_test/catalog/literals/UI copy/keys green.
+
+### F10: dashboard sign-in parity — credential keyboards off, 401 copy (post-2.5.0 login report)
+
+A 2.5.0 login report (desktop.richtar.bratislava, password + browser) matched `login_failure invalid_credentials` in
+the host's `dashboard-auth.log` (a 401 on `/auth/password-login`), and no `/auth/native/authorize` request arrived from
+the phone. Fixes that keep the sign-in path honest: username/password/Client ID/Client Secret fields in Onboarding and
+Settings Add Server now set `KeyboardCapitalization.None` + `autoCorrectEnabled = false` (iOS
+`SettingsTextFieldRow(... autocapitalization: .never)` — Hermes compares the username exactly, so a Gboard-capitalised
+`Admin` is a 401), and a 401 password login surfaces iOS `APIError.unauthorized`'s copy through
+`SignInCopy.PasswordRejected` instead of a bare `Unauthorized.`. (Row 83.)
+
+**Test.** `addDashboardServerSaysThePasswordWasRejectedOnA401` (+ updated `replaceWebuiServer` refused-sign-in
+expectation). Full suite 2891 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
+green.
