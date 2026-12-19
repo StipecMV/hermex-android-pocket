@@ -156,6 +156,14 @@ class SessionRepository(
         return response
     }
 
+    /** Mirrors a rename the host confirmed over the socket into the offline cache. */
+    suspend fun cacheSessionTitle(sessionId: String, title: String) {
+        val cacheGeneration = cacheOwnership.generation(serverUrl)
+        cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
+            cacheDao.updateSessionTitle(serverUrl, sessionId, title)
+        }
+    }
+
     suspend fun clear(sessionId: String): SessionClearResponse {
         val response = client.clearSession(sessionId)
         if (response.isConfirmedMutation()) {
@@ -168,14 +176,17 @@ class SessionRepository(
 
     suspend fun delete(sessionId: String, relatedRoot: String? = null): SessionMutationResponse {
         val response = client.deleteSession(sessionId)
-        if (response.isConfirmedMutation()) {
-            cacheOwnership.invalidateAndClear(serverUrl) {
-                cacheDao.purgeSession(serverUrl, sessionId)
-                val root = relatedRoot?.takeIf { it.isNotBlank() && it != sessionId }
-                if (root != null) cacheDao.purgeSession(serverUrl, root)
-            }
-        }
+        if (response.isConfirmedMutation()) cacheDeletedSession(sessionId, relatedRoot)
         return response
+    }
+
+    /** Mirrors a delete the host confirmed over the socket into the offline cache. */
+    suspend fun cacheDeletedSession(sessionId: String, relatedRoot: String? = null) {
+        cacheOwnership.invalidateAndClear(serverUrl) {
+            cacheDao.purgeSession(serverUrl, sessionId)
+            val root = relatedRoot?.takeIf { it.isNotBlank() && it != sessionId }
+            if (root != null) cacheDao.purgeSession(serverUrl, root)
+        }
     }
 
     /**

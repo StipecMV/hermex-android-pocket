@@ -64,6 +64,8 @@ import com.uzairansar.hermex.data.transport.HermesSocketSessionRoster
 import com.uzairansar.hermex.data.transport.HermesSocketSessionActivity
 import com.uzairansar.hermex.data.transport.HermesSocketHostSetup
 import com.uzairansar.hermex.data.transport.HermesSocketProjectLanes
+import com.uzairansar.hermex.data.transport.HermesSocketSessionWrites
+import com.uzairansar.hermex.data.transport.HermesSessionWriteWire
 import com.uzairansar.hermex.data.repository.HermesChangeFeed
 import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
@@ -603,6 +605,19 @@ class AppContainer(private val application: Application) {
         val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
         if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
         return HermesSocketHostSetup(
+            openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
+        )
+    }
+
+    /**
+     * The session list's writes (`session.create` / `session.title` / `session.delete` /
+     * `session.branch`) over the host socket (iOS `HermesSessionActions`): a Hermes host has
+     * no webui `/api/session/…` routes. Null on a host with no `/api/ws` gateway.
+     */
+    fun sessionWrites(baseUrl: HttpUrl): HermesSessionWriteWire? {
+        val kind = registry.kindOf(ServerRegistry.normalizedId(baseUrl))
+        if (ChatHostSessionPolicy.forKind(kind) !is ChatHostDecision.HostSocket) return null
+        return HermesSocketSessionWrites(
             openTransport = { hostSocketTransport(apiClient(baseUrl), baseUrl) },
         )
     }
