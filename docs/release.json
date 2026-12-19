@@ -1,4 +1,4 @@
 {
-  "tag": "android-v2.5.1",
-  "name": "Hermex Pocket v2.5.1 (sign-in fix \u2014 username/password keyboards off, rejected-password copy; iOS v2.5.0 parity)"
+  "tag": "android-v2.5.2",
+  "name": "Hermex Pocket v2.5.2 (attachment crash fix \u2014 androidx.fragment 1.9.2; sign-in keyboard fixes)"
 }
