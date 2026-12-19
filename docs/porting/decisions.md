@@ -2623,3 +2623,13 @@ Settings Add Server now set `KeyboardCapitalization.None` + `autoCorrectEnabled 
 **Test.** `addDashboardServerSaysThePasswordWasRejectedOnA401` (+ updated `replaceWebuiServer` refused-sign-in
 expectation). Full suite 2891 / 0 failures; lint + androidTest compile + parity/parity_test/catalog/literals/UI copy/keys
 green.
+
+### F10: fragment bump for the ActivityResult request-code crash (post-2.5.1 device report)
+
+A 2.5.1 crash report (`java.lang.IllegalArgumentException` in
+`FragmentActivity.checkForValidRequestCode` ← `ActivityCompat.requestPermissions` ←
+`ManagedActivityResultLauncher.launch` ← `CameraCapture.kt:639`) showed the classpath mixed
+`androidx.activity 1.12.2` (request codes ≥ 0x10000) with the `androidx.fragment 1.2.5` that
+`androidx.biometric 1.1.0` pulled in. `androidx.fragment:fragment` 1.9.2 is now pinned explicitly
+(its `validateRequestPermissionsRequestCode` is a no-op). Dependency graph after the change:
+`fragment 1.1.0/1.2.5 -> 1.9.2`; full suite 2891 / 0 failures, lint + androidTest compile green. (Row 84.)

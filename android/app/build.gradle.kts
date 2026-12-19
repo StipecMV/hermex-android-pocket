@@ -122,6 +122,12 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.browser)
+    // androidx.activity 1.12 mints ActivityResult request codes >= 0x10000, while the fragment 1.2.5
+    // pulled in transitively by androidx.biometric 1.1.0 rejected them in
+    // FragmentActivity.checkForValidRequestCode -> IllegalArgumentException on every permission
+    // request (2.5.1 crashed the app when the composer asked for CAMERA). Fragment 1.9.2's
+    // validator is a no-op, so the activity's codes are accepted.
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
