@@ -1,0 +1,1 @@
+Fixes the crash when attaching a photo from the composer (the camera permission request crashed the app because of an androidx.fragment version mismatch). Includes the 2.5.1 sign-in fixes (username/password keyboards off, rejected-password message) and all Hermex Pocket 2.5.0 features: iOS 2.5.0 parity.
