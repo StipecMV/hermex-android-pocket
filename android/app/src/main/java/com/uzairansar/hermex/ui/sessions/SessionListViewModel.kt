@@ -20,7 +20,7 @@ import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.SessionMutationResponse
 import com.uzairansar.hermex.core.model.SessionSummary
 import com.uzairansar.hermex.core.model.isConfirmedMutation
-import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
+import com.uzairansar.hermex.data.preferences.SessionListSettingsStore
 import com.uzairansar.hermex.data.preferences.SessionDraftLookup
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
@@ -40,6 +40,12 @@ import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.SessionPage
 import com.uzairansar.hermex.data.repository.SessionRepository
 import com.uzairansar.hermex.data.repository.userMessage
+import com.uzairansar.hermex.data.transport.HermesSessionWriteReply
+import com.uzairansar.hermex.data.transport.HermesSessionWriteWire
+import com.uzairansar.hermex.transport.HermesHostCallFailure
+import com.uzairansar.hermex.transport.HermesSessionRefusal
+import com.uzairansar.hermex.transport.HermesSessionWrite
+import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.ui.bots.BOT_MISSING_CHAT_MESSAGE
 import com.uzairansar.hermex.ui.bots.BotChatOpen
 import com.uzairansar.hermex.ui.bots.BotGroupRoom
@@ -62,12 +68,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.Serializable
 
 internal data class ProjectColorOption(
@@ -537,7 +547,7 @@ private data class SessionListSavedState(
 class SessionListViewModel(
     private val repository: SessionRepository,
     private val panelsRepository: PanelsRepository,
-    private val localSettingsRepository: LocalSettingsRepository,
+    private val localSettingsRepository: SessionListSettingsStore,
     private val serverId: String,
     private val savedStateHandle: SavedStateHandle? = null,
     /**
@@ -570,6 +580,12 @@ class SessionListViewModel(
     private val sessionActivity: HermesSessionActivity? = null,
     /** The host's `setup.status` read (#1893); null on a host with no `/api/ws` gateway. */
     private val hostSetup: HermesHostSetup? = null,
+    /**
+     * The `session.create` / `session.title` / `session.delete` / `session.branch` writes over
+     * the host socket (iOS `HermesSessionActions`); null on a host with no `/api/ws` gateway or
+     * a webui host, which keep the REST routes.
+     */
+    private val sessionWrites: HermesSessionWriteWire? = null,
     /** The phone-local draft index the Draft filter reads (#1767). */
     private val draftLookup: SessionDraftLookup? = null,
 ) : ViewModel() {
@@ -634,6 +650,12 @@ class SessionListViewModel(
     private var hermesSetupJob: Job? = null
     /** When each optimistic host read mark settles: past this list serial the host wins. */
     private val hermesUnreadSettledAt = mutableMapOf<String, Long>()
+    /**
+     * The Hermes Profile the user chose for this server (iOS `hermesProfile`), persisted in
+     * [localSettingsRepository]; null until a choice or saved preference exists, when the host's
+     * own active Profile is the scope.
+     */
+    private var chosenHermesProfile: String? = null
 
     init {
         viewModelScope.launch {
@@ -695,6 +717,17 @@ class SessionListViewModel(
                 // either order; the newest write wins because both sides persist first.
                 if (watermarks != _state.value.seenWatermarks) {
                     _state.update { it.copy(seenWatermarks = watermarks) }
+                }
+            }
+        }
+        if (isHermesHost) {
+            // iOS keeps the All Profiles choice on the client (`HermesProfilePreference`); the
+            // stored flag seeds the list before the host answers.
+            viewModelScope.launch {
+                localSettingsRepository.hermesShowsAllProfiles(serverId).collectLatest { showsAll ->
+                    if (_state.value.showsAllProfiles != showsAll) {
+                        _state.update { it.copy(showsAllProfiles = showsAll) }
+                    }
                 }
             }
         }
@@ -1089,10 +1122,18 @@ class SessionListViewModel(
     }
 
     /**
-     * The Profile the host list shows: the active one, or the host's roster answer when the list
-     * opened before `refreshProfiles` landed (iOS `resolveHermesProfile` / `profilesActive`).
+     * The Profile the host list shows: the Profile the user chose (iOS `hermesProfile`), else
+     * the active one, or the host's roster answer when the list opened before `refreshProfiles`
+     * landed (iOS `resolveHermesProfile` / `profilesActive`).
      */
     private suspend fun resolveHermesListProfile(): String? {
+        val chosen = chosenHermesProfile()
+        if (chosen != null) {
+            if (_state.value.activeProfileName != chosen) {
+                _state.update { it.copy(activeProfileName = chosen) }
+            }
+            return chosen
+        }
         _state.value.activeProfileName?.takeIf { it.isNotBlank() }?.let { return it }
         val response = runSuspendCatching { panelsRepository.profiles() }.getOrNull() ?: return null
         val profiles = response.profiles.orEmpty()
@@ -1108,6 +1149,29 @@ class SessionListViewModel(
             )
         }
         return active
+    }
+
+    /**
+     * The Profile the user chose for this server, else the saved preference (iOS
+     * `HermesProfilePreference`). Null means no choice: the host's active Profile is the scope.
+     */
+    private suspend fun chosenHermesProfile(): String? {
+        val chosen = chosenHermesProfile
+            ?: runSuspendCatching { localSettingsRepository.hermesSelectedProfile(serverId).first() }
+                .getOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+        chosenHermesProfile = chosen
+        return chosen
+    }
+
+    private fun persistHermesProfile(profile: String?) {
+        chosenHermesProfile = profile?.trim()?.takeIf { it.isNotBlank() }
+        viewModelScope.launch { localSettingsRepository.saveHermesSelectedProfile(serverId, chosenHermesProfile) }
+    }
+
+    private fun persistHermesShowsAllProfiles(showsAll: Boolean) {
+        viewModelScope.launch { localSettingsRepository.saveHermesShowsAllProfiles(serverId, showsAll) }
     }
 
     fun refreshAll() {
@@ -1551,10 +1615,32 @@ class SessionListViewModel(
                     for (departed in previous - present) {
                         runSuspendCatching { repository.removeCachedProfile(departed) }
                     }
+                    val nextActive = if (isHermesHost) {
+                        val chosen = chosenHermesProfile()?.takeIf { saved ->
+                            present.isEmpty() || saved in present
+                        }
+                        if (chosen == null && chosenHermesProfile != null) {
+                            // The saved Profile left the host's roster: forget it (iOS
+                            // `HermesProfilePreference.resolve`), back to the host's active one.
+                            persistHermesProfile(null)
+                        }
+                        val retained = _state.value.activeProfileName?.takeIf { current ->
+                            current.isNotBlank() && (present.isEmpty() || current in present)
+                        }
+                        val hostActive = response.active?.takeIf { it.isNotBlank() }
+                            ?: fresh.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+                            ?: fresh.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
+                            ?: present.firstOrNull()
+                        // The host's sticky active must not override the client-side scope the
+                        // user picked (iOS `hermesProfile` / `hermesShowsAllProfiles`).
+                        chosen ?: retained ?: hostActive
+                    } else {
+                        response.active
+                    }
                     _state.update {
                         it.copy(
                             profileOptions = fresh,
-                            activeProfileName = response.active ?: it.activeProfileName,
+                            activeProfileName = nextActive ?: it.activeProfileName,
                             isSingleProfileMode = response.singleProfileMode == true,
                             isLoadingProfiles = false,
                         )
@@ -1707,6 +1793,10 @@ class SessionListViewModel(
 
     fun switchProfile(profile: ProfileSummary) {
         val profileName = profile.name?.takeIf { it.isNotBlank() } ?: return
+        if (isHermesHost) {
+            switchHermesProfile(profile, profileName)
+            return
+        }
         if (profileName == _state.value.activeProfileName) return
         if (_state.value.isSwitchingProfile || _state.value.isMutating) return
         profilesJob?.cancel()
@@ -1761,6 +1851,91 @@ class SessionListViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * Picks a Hermes Profile on the client only (iOS `selectHermesProfile`,
+     * `SessionListViewModel.swift:1797-1803`): the host's `/api/profile/switch` does not exist
+     * on hermes-agent, so the choice is persisted for this server and the list reloads for it.
+     */
+    private fun switchHermesProfile(profile: ProfileSummary, profileName: String) {
+        if (profileName == _state.value.activeProfileName && !_state.value.showsAllProfiles) return
+        if (_state.value.isSwitchingProfile || _state.value.isMutating) return
+        profilesJob?.cancel()
+        profilesGeneration += 1
+        persistHermesProfile(profileName)
+        persistHermesShowsAllProfiles(false)
+        resetHermesScope(
+            activeProfileName = profileName,
+            showsAllProfiles = false,
+            notice = "Profile set to ${profile.displayName?.takeIf { name -> name.isNotBlank() } ?: profileName}.",
+        )
+        refresh(clearNotice = false)
+    }
+
+    /**
+     * Shows every Hermes Profile's sessions at once (iOS `showAllHermesProfiles`,
+     * `SessionListViewModel.swift:1805-1811`): a client-side scope, persisted per server.
+     */
+    fun showAllHermesProfiles() {
+        if (!isHermesHost) return
+        if (_state.value.isSwitchingProfile || _state.value.isMutating || _state.value.showsAllProfiles) return
+        persistHermesShowsAllProfiles(true)
+        resetHermesScope(
+            activeProfileName = _state.value.activeProfileName?.takeIf { it.isNotBlank() } ?: chosenHermesProfile,
+            showsAllProfiles = true,
+            notice = null,
+        )
+        refresh(clearNotice = false)
+    }
+
+    /**
+     * Clears the Hermes-host list state for a new client-side Profile scope (iOS
+     * `showHermesProfile`, `SessionListViewModel.swift:2093-2111`): pages, rows, projects,
+     * search matches and background work belong to the old scope, so none of them carry over.
+     */
+    private fun resetHermesScope(
+        activeProfileName: String?,
+        showsAllProfiles: Boolean,
+        notice: String?,
+    ) {
+        remoteSearchJob?.cancel()
+        clearHermesBackgroundWork()
+        hermesUnreadSettledAt.clear()
+        hermesReadSerial += 1
+        hermesPages = HermesProfilePages()
+        hermesScheduledPages = HermesProfilePages()
+        hermesPagesProfile = null
+        hermesPagesArchived = null
+        _state.update {
+            it.copy(
+                sessions = emptyList(),
+                projects = emptyList(),
+                archivedCount = null,
+                hasMoreSessions = false,
+                hasMoreScheduledSessions = false,
+                hermesScheduledTotal = null,
+                isLoadingMoreSessions = false,
+                isLoadingMoreScheduledSessions = false,
+                activeProfileName = activeProfileName ?: it.activeProfileName,
+                showsAllProfiles = showsAllProfiles,
+                isSwitchingProfile = false,
+                isViewingCachedData = false,
+                profileError = null,
+                notice = notice,
+                error = null,
+                remoteSearchQuery = null,
+                remoteContentSearchSessionIds = emptyList(),
+                remoteContentSearchExcerpts = emptyMap(),
+                hermesSearchSnippets = emptyMap(),
+                hermesSearchRows = emptyList(),
+                isSearchingRemoteSessions = false,
+                searchError = null,
+                statusFilter = HermesSessionStatusFilter.All,
+                draftKeys = emptySet(),
+                hermesUnreadOverrides = emptyMap(),
+            )
         }
     }
 
@@ -1857,6 +2032,11 @@ class SessionListViewModel(
         } else {
             null
         }
+        val writes = sessionWrites
+        if (isHermesHost && writes != null) {
+            createHermesSession(profile, destination, startingFolder, writes)
+            return
+        }
         viewModelScope.launch {
             runSuspendCatching { repository.createSession(profile) }
                 .onSuccess { response ->
@@ -1880,6 +2060,56 @@ class SessionListViewModel(
                     }
                 }
                 .onFailure { error -> _state.update { it.copy(isMutating = false, error = error.message ?: "Could not create session.") } }
+        }
+    }
+
+    /**
+     * New Session on a Hermes host (iOS `HermesConversation` target `.new(profile:)`):
+     * `session.create` over `/api/ws`, then the chat opens on the stored session id the host
+     * returns. The webui's `POST /api/session/new` does not exist on hermes-agent.
+     */
+    private fun createHermesSession(
+        profile: String?,
+        destination: SessionOpenDestination,
+        startingFolder: String?,
+        writes: HermesSessionWriteWire,
+    ) {
+        viewModelScope.launch {
+            val targetProfile = profile?.trim()?.takeIf { it.isNotBlank() }
+                ?: _state.value.activeProfileName?.trim()?.takeIf { it.isNotBlank() }
+                ?: HermesSessionWrites.DEFAULT_PROFILE
+            val request = runCatching {
+                HermesSessionWrites.request(HermesSessionWrite.Create(profile = targetProfile))
+            }.getOrNull()
+            if (request == null) {
+                _state.update { it.copy(isMutating = false, error = "Could not create session.") }
+                return@launch
+            }
+            when (val reply = writes.call(request)) {
+                is HermesSessionWriteReply.Answered -> {
+                    val id = hermesCreatedSessionId(reply.result)
+                    if (id.isNullOrBlank()) {
+                        _state.update {
+                            it.copy(
+                                isMutating = false,
+                                error = "The server did not return the new session ID.",
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(isMutating = false, notice = "Session created.") }
+                        refresh(clearNotice = false)
+                        eventChannel.send(SessionListEvent.OpenSession(id, destination, startingFolder))
+                    }
+                }
+
+                is HermesSessionWriteReply.Refused -> _state.update {
+                    it.copy(isMutating = false, error = hermesSessionWriteError(reply.failure))
+                }
+
+                HermesSessionWriteReply.NotConnected -> _state.update {
+                    it.copy(isMutating = false, error = "Not connected to the host.")
+                }
+            }
         }
     }
 
@@ -2161,6 +2391,12 @@ class SessionListViewModel(
             return
         }
         _state.update { it.copy(renameSession = null, renameDraft = "") }
+        if (isHermesHost && sessionWrites != null) {
+            hermesMutate("Session renamed.", HermesSessionWrite.Rename(id, title)) {
+                repository.cacheSessionTitle(id, title)
+            }
+            return
+        }
         mutate("Session renamed.") { repository.rename(id, title).mutationError("The server could not rename the session.") }
     }
 
@@ -2177,6 +2413,19 @@ class SessionListViewModel(
         val session = _state.value.deleteSession ?: return
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
+        val writes = sessionWrites
+        if (isHermesHost && writes != null) {
+            val relatedRoot = session.hermes?.lineageRoot?.takeIf { it.isNotBlank() && it != id }
+            val profile = _state.value.activeProfileName?.trim()?.takeIf { it.isNotBlank() }
+                ?: HermesSessionWrites.DEFAULT_PROFILE
+            hermesMutate("Session deleted.", HermesSessionWrite.Delete(profile = profile, sessionId = id)) {
+                repository.cacheDeletedSession(id, relatedRoot)
+                _state.update { current ->
+                    current.copy(deleteSession = current.deleteSession?.takeUnless { it.sessionId == id })
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
             try {
@@ -2223,6 +2472,11 @@ class SessionListViewModel(
         val title = _state.value.branchTitleDraft.trim().ifBlank { null }
         _state.update { it.copy(branchSession = null, branchTitleDraft = "") }
         invalidateSessionOpening()
+        val writes = sessionWrites
+        if (isHermesHost && writes != null) {
+            branchHermesSession(id, title, writes)
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
             runSuspendCatching { repository.branch(id, title) }
@@ -2243,6 +2497,49 @@ class SessionListViewModel(
                     eventChannel.send(SessionListEvent.OpenSession(branchedId, SessionOpenDestination.Chat))
                 }
                 .onFailure { error -> _state.update { it.copy(isMutating = false, error = error.message ?: "Could not branch session.") } }
+        }
+    }
+
+    /** `session.branch` on a Hermes host (iOS `sessionBranch`), then opens the new branch. */
+    private fun branchHermesSession(
+        sessionId: String,
+        title: String?,
+        writes: HermesSessionWriteWire,
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(isMutating = true, error = null, notice = null) }
+            val request = runCatching {
+                HermesSessionWrites.request(HermesSessionWrite.Branch(sessionId = sessionId, name = title))
+            }.getOrNull()
+            if (request == null) {
+                _state.update { it.copy(isMutating = false, error = "Could not branch session.") }
+                return@launch
+            }
+            when (val reply = writes.call(request)) {
+                is HermesSessionWriteReply.Answered -> {
+                    val branchedId = hermesCreatedSessionId(reply.result)
+                    if (branchedId.isNullOrBlank()) {
+                        _state.update {
+                            it.copy(
+                                isMutating = false,
+                                error = "The server did not return the branched session ID.",
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(isMutating = false, notice = "Session branched.") }
+                        refresh(clearNotice = false)
+                        eventChannel.send(SessionListEvent.OpenSession(branchedId, SessionOpenDestination.Chat))
+                    }
+                }
+
+                is HermesSessionWriteReply.Refused -> _state.update {
+                    it.copy(isMutating = false, error = hermesSessionWriteError(reply.failure))
+                }
+
+                HermesSessionWriteReply.NotConnected -> _state.update {
+                    it.copy(isMutating = false, error = "Not connected to the host.")
+                }
+            }
         }
     }
 
@@ -2441,6 +2738,38 @@ class SessionListViewModel(
         }
     }
 
+    /**
+     * One session write over the Hermes host socket with [mutate]'s state contract: the success
+     * notice and reload on the host's answer, the refusal's copy when it refused the write.
+     */
+    private fun hermesMutate(success: String, write: HermesSessionWrite, afterSuccess: suspend () -> Unit = {}) {
+        if (_state.value.isMutating || _state.value.isSwitchingProfile) return
+        val writes = sessionWrites ?: return
+        _state.update { it.copy(isMutating = true, error = null, notice = null) }
+        viewModelScope.launch {
+            val request = runCatching { HermesSessionWrites.request(write) }.getOrNull()
+            if (request == null) {
+                _state.update { it.copy(isMutating = false, error = "Session action failed.") }
+                return@launch
+            }
+            when (val reply = writes.call(request)) {
+                is HermesSessionWriteReply.Answered -> {
+                    runSuspendCatching { afterSuccess() }
+                    _state.update { it.copy(isMutating = false, notice = success) }
+                    refresh(clearNotice = false)
+                }
+
+                is HermesSessionWriteReply.Refused -> _state.update {
+                    it.copy(isMutating = false, error = hermesSessionWriteError(reply.failure))
+                }
+
+                HermesSessionWriteReply.NotConnected -> _state.update {
+                    it.copy(isMutating = false, error = "Not connected to the host.")
+                }
+            }
+        }
+    }
+
     private fun scheduleRemoteSearch(query: String, delayMillis: Long) {
         remoteSearchJob?.cancel()
         if (query.isEmpty()) return
@@ -2578,6 +2907,47 @@ class SessionListViewModel(
 }
 
 private const val REMOTE_SEARCH_DEBOUNCE_MILLIS = 350L
+
+/**
+ * The session id a `session.create` / `session.branch` answer opens. `stored_session_id` is
+ * the stored row `/api/sessions` lists as `id` and the key `session.resume` resumes (iOS
+ * `HermesConversation` targets `.session(profile:, key: stored_session_id)` and requires a
+ * non-empty runtime `session_id` alongside it); an older host that sends only `session_id`
+ * (or `session_key`) falls back to that id.
+ */
+internal fun hermesCreatedSessionId(result: JsonObject): String? {
+    val stored = result.hermesText("stored_session_id")
+    val runtime = result.hermesText("session_id")
+    if (stored != null && runtime != null) return stored
+    return stored ?: runtime ?: result.hermesText("session_key")
+}
+
+/**
+ * A refused session write's copy: the host's own words for a rejection, and a clear sentence
+ * for each fence refusal the canonical host names (iOS `HermesSessionFenceRefusal`).
+ */
+internal fun hermesSessionWriteError(failure: HermesHostCallFailure): String {
+    val refusal = HermesSessionWrites.refusal(
+        code = failure.code,
+        reason = failure.reason,
+        detail = failure.detail,
+    )
+    return when (refusal) {
+        is HermesSessionRefusal.Rejected -> refusal.message
+        HermesSessionRefusal.Changed -> "This chat changed while you were editing it. Reload and try again."
+        HermesSessionRefusal.Busy -> "This chat is still responding. Try again when it finishes."
+        HermesSessionRefusal.UpdateRequired -> "Update the host or the app to make this change."
+        HermesSessionRefusal.HeldElsewhere -> "Another device is running this chat. Try again there."
+        HermesSessionRefusal.Refused -> "The host refused that change."
+        null -> failure.detail?.trim()?.takeIf { it.isNotBlank() }
+            ?: failure.reason?.trim()?.takeIf { it.isNotBlank() }
+            ?: failure.message?.trim()?.takeIf { it.isNotBlank() }
+            ?: "The host refused that change."
+    }
+}
+
+private fun JsonObject.hermesText(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
 private fun SessionMutationResponse.mutationError(fallback: String): String? =
     error?.trim()?.takeIf { it.isNotBlank() } ?: fallback.takeUnless { isConfirmedMutation() }

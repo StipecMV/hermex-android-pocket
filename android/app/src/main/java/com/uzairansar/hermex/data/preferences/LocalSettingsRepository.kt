@@ -97,7 +97,36 @@ object LocalSettingsKeys {
     const val HAPTICS_ENABLED = "appHaptics.isEnabled"
 }
 
-class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, AppAppearanceStore {
+/**
+ * The local settings the Sessions screen reads and writes: the row and section display flags,
+ * the per-server seen marks and room flags, and the Hermes host's client-side Profile scope
+ * (iOS `HermesProfilePreference`). Extracted so the list's ViewModel can be exercised with an
+ * in-memory store in JVM tests; [LocalSettingsRepository] is the app's only implementation.
+ */
+interface SessionListSettingsStore {
+    fun showCliSessions(serverId: String): Flow<Boolean>
+    fun showClaudeCodeSessions(serverId: String): Flow<Boolean>
+    val sessionRowDisplaySettings: Flow<SessionRowDisplaySettings>
+    val mainPageDisplaySettings: Flow<MainPageDisplaySettings>
+    val tintPrimaryActionsWithThemeColor: Flow<Boolean>
+    val botModeEnabled: Flow<Boolean>
+    fun botSeen(serverId: String): Flow<Map<String, Double>>
+    fun botRoomFlags(serverId: String): Flow<BotRosterRoomLayoutFlags>
+    fun botSectionOrder(serverId: String): Flow<List<String>>
+    fun sessionSeen(serverId: String): Flow<Map<String, Double>>
+    suspend fun saveBotSeen(serverId: String, watermarks: Map<String, Double>)
+    suspend fun saveBotRoomFlags(serverId: String, flags: BotRosterRoomLayoutFlags)
+    suspend fun saveBotSectionOrder(serverId: String, ids: List<String>)
+    suspend fun saveSessionSeen(serverId: String, watermarks: Map<String, Double>)
+
+    /** The Hermes Profile the user picked for [serverId]; null means the host's active one. */
+    fun hermesSelectedProfile(serverId: String): Flow<String?>
+    suspend fun saveHermesSelectedProfile(serverId: String, profile: String?)
+    fun hermesShowsAllProfiles(serverId: String): Flow<Boolean>
+    suspend fun saveHermesShowsAllProfiles(serverId: String, showsAll: Boolean)
+}
+
+class LocalSettingsRepository(context: Context) : SessionListSettingsStore, KanbanBoardSelectionStore, AppAppearanceStore {
     private val dataStore = context.applicationContext.localSettingsDataStore
 
     val themeMode: Flow<AppThemeMode> = dataStore.data.map { preferences ->
@@ -130,7 +159,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         )
     }
 
-    val tintPrimaryActionsWithThemeColor: Flow<Boolean> = dataStore.data.map { preferences ->
+    override val tintPrimaryActionsWithThemeColor: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[TINTS_PRIMARY_ACTIONS_WITH_THEME_COLOR] ?: false
     }
 
@@ -152,7 +181,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
      * Bot Mode preview flag (iOS `BotModeGate`, commit `2edc8166`): app-wide, default off,
      * persisted under the same key iOS uses.
      */
-    val botModeEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+    override val botModeEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         BotModeGate.isEnabled(preferences[BOT_MODE_ENABLED])
     }
 
@@ -191,7 +220,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         )
     }
 
-    val sessionRowDisplaySettings: Flow<SessionRowDisplaySettings> = dataStore.data.map { preferences ->
+    override val sessionRowDisplaySettings: Flow<SessionRowDisplaySettings> = dataStore.data.map { preferences ->
         SessionRowDisplaySettings(
             showMessageCount = preferences[SESSION_ROW_SHOW_MESSAGE_COUNT] ?: true,
             showWorkspace = preferences[SESSION_ROW_SHOW_WORKSPACE] ?: true,
@@ -200,7 +229,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         )
     }
 
-    val mainPageDisplaySettings: Flow<MainPageDisplaySettings> = dataStore.data.map { preferences ->
+    override val mainPageDisplaySettings: Flow<MainPageDisplaySettings> = dataStore.data.map { preferences ->
         MainPageDisplaySettings(
             showTasks = preferences[MAIN_PAGE_SHOW_TASKS] ?: true,
             showKanban = preferences[MAIN_PAGE_SHOW_KANBAN] ?: true,
@@ -324,7 +353,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         }
     }
 
-    fun showCliSessions(serverId: String): Flow<Boolean> =
+    override fun showCliSessions(serverId: String): Flow<Boolean> =
         dataStore.data.map { preferences ->
             preferences[showCliSessionsKey(serverId)] ?: true
         }
@@ -357,7 +386,7 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         }
     }
 
-    fun showClaudeCodeSessions(serverId: String): Flow<Boolean> =
+    override fun showClaudeCodeSessions(serverId: String): Flow<Boolean> =
         dataStore.data.map { preferences ->
             preferences[showClaudeCodeSessionsKey(serverId)] ?: true
         }
@@ -587,10 +616,10 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
      * has read (iOS `BotInbox.seen`, `BotInbox.swift:336-355`). Keyed by server like the other
      * per-host preferences, so two hosts' `default` bot never share a watermark.
      */
-    fun botSeen(serverId: String): Flow<Map<String, Double>> =
+    override fun botSeen(serverId: String): Flow<Map<String, Double>> =
         dataStore.data.map { preferences -> decodeBotSeen(preferences[botSeenKey(serverId)]) }
 
-    suspend fun saveBotSeen(serverId: String, watermarks: Map<String, Double>) {
+    override suspend fun saveBotSeen(serverId: String, watermarks: Map<String, Double>) {
         dataStore.edit { preferences ->
             if (watermarks.isEmpty()) {
                 preferences.remove(botSeenKey(serverId))
@@ -606,10 +635,10 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
      * its plugin storage and is never read or written from here. Keyed by server like the
      * other per-host preferences; an empty order removes the key, back to A–Z.
      */
-    fun botSectionOrder(serverId: String): Flow<List<String>> =
+    override fun botSectionOrder(serverId: String): Flow<List<String>> =
         dataStore.data.map { preferences -> decodeBotSectionOrder(preferences[botSectionOrderKey(serverId)]) }
 
-    suspend fun saveBotSectionOrder(serverId: String, ids: List<String>) {
+    override suspend fun saveBotSectionOrder(serverId: String, ids: List<String>) {
         dataStore.edit { preferences ->
             if (ids.isEmpty()) {
                 preferences.remove(botSectionOrderKey(serverId))
@@ -626,10 +655,10 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
      * preferences; the iOS key names only the connection, and the Android equivalent of one
      * connection is this server's roster.
      */
-    fun botRoomFlags(serverId: String): Flow<BotRosterRoomLayoutFlags> =
+    override fun botRoomFlags(serverId: String): Flow<BotRosterRoomLayoutFlags> =
         dataStore.data.map { preferences -> decodeBotRoomFlags(preferences[botRoomFlagsKey(serverId)]) }
 
-    suspend fun saveBotRoomFlags(serverId: String, flags: BotRosterRoomLayoutFlags) {
+    override suspend fun saveBotRoomFlags(serverId: String, flags: BotRosterRoomLayoutFlags) {
         dataStore.edit { preferences ->
             preferences[botRoomFlagsKey(serverId)] = encodeBotRoomFlags(flags)
         }
@@ -640,15 +669,52 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
      * shown (iOS `SessionUnreadStore`, `SessionListViewModel.swift:271,790`). Keyed by server
      * like the other per-host preferences, so two hosts' rows never share a mark.
      */
-    fun sessionSeen(serverId: String): Flow<Map<String, Double>> =
+    override fun sessionSeen(serverId: String): Flow<Map<String, Double>> =
         dataStore.data.map { preferences -> decodeBotSeen(preferences[sessionSeenKey(serverId)]) }
 
-    suspend fun saveSessionSeen(serverId: String, watermarks: Map<String, Double>) {
+    override suspend fun saveSessionSeen(serverId: String, watermarks: Map<String, Double>) {
         dataStore.edit { preferences ->
             if (watermarks.isEmpty()) {
                 preferences.remove(sessionSeenKey(serverId))
             } else {
                 preferences[sessionSeenKey(serverId)] = MODEL_KEY_JSON.encodeToString(watermarks)
+            }
+        }
+    }
+
+    /**
+     * The Hermes Profile the user picked for [serverId], under iOS
+     * `HermesProfilePreference.key(for:)`'s name (`hermes.selectedProfile|<server>`). Absent
+     * means the host's own active Profile, the behaviour before client-side scope existed.
+     */
+    override fun hermesSelectedProfile(serverId: String): Flow<String?> =
+        dataStore.data.map { preferences ->
+            preferences[hermesSelectedProfileKey(serverId)]?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+    override suspend fun saveHermesSelectedProfile(serverId: String, profile: String?) {
+        val normalized = profile?.trim()?.takeIf { it.isNotEmpty() }
+        dataStore.edit { preferences ->
+            if (normalized != null) {
+                preferences[hermesSelectedProfileKey(serverId)] = normalized
+            } else {
+                preferences.remove(hermesSelectedProfileKey(serverId))
+            }
+        }
+    }
+
+    /** Whether the Hermes list shows every Profile at once for [serverId] (iOS `sessionsShowAllProfiles`). */
+    override fun hermesShowsAllProfiles(serverId: String): Flow<Boolean> =
+        dataStore.data.map { preferences ->
+            preferences[hermesShowsAllProfilesKey(serverId)] ?: false
+        }
+
+    override suspend fun saveHermesShowsAllProfiles(serverId: String, showsAll: Boolean) {
+        dataStore.edit { preferences ->
+            if (showsAll) {
+                preferences[hermesShowsAllProfilesKey(serverId)] = true
+            } else {
+                preferences.remove(hermesShowsAllProfilesKey(serverId))
             }
         }
     }
@@ -730,6 +796,11 @@ class LocalSettingsRepository(context: Context) : KanbanBoardSelectionStore, App
         fun botRoomFlagsKey(serverId: String) = stringPreferencesKey("bots.rooms.flags::$serverId")
 
         fun sessionSeenKey(serverId: String) = stringPreferencesKey("sessions.seen::$serverId")
+
+        // iOS `HermesProfilePreference.key(for:)` / `showsAllKey(for:)`.
+        fun hermesSelectedProfileKey(serverId: String) = stringPreferencesKey("hermes.selectedProfile|$serverId")
+
+        fun hermesShowsAllProfilesKey(serverId: String) = booleanPreferencesKey("hermes.sessionsShowAllProfiles|$serverId")
 
         fun decodeBotSeen(value: String?): Map<String, Double> =
             value

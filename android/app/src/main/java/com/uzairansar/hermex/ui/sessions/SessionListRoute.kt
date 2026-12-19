@@ -209,6 +209,7 @@ fun rememberSharedSessionListViewModel(
                 sessionRoster = container.sessionRoster(loggedIn.server),
                 sessionActivity = container.sessionActivity(loggedIn.server),
                 hostSetup = container.hostSetup(loggedIn.server),
+                sessionWrites = container.sessionWrites(loggedIn.server),
                 draftLookup = container.sessionDraftIndex,
             ) as T
         }
@@ -272,6 +273,7 @@ fun SessionListRoute(
                     sessionRoster = container.sessionRoster(loggedIn.server),
                     sessionActivity = container.sessionActivity(loggedIn.server),
                 hostSetup = container.hostSetup(loggedIn.server),
+                    sessionWrites = container.sessionWrites(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }
@@ -291,6 +293,7 @@ fun SessionListRoute(
                     sessionRoster = container.sessionRoster(loggedIn.server),
                     sessionActivity = container.sessionActivity(loggedIn.server),
                 hostSetup = container.hostSetup(loggedIn.server),
+                    sessionWrites = container.sessionWrites(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
                 ) as T
             }
@@ -833,6 +836,7 @@ fun SessionListRoute(
                                     expanded = profilesExpanded,
                                     onToggleExpanded = { profilesExpanded = !profilesExpanded },
                                     onSelectProfile = viewModel::switchProfile,
+                                    onShowAllProfiles = viewModel::showAllHermesProfiles,
                                 )
                             }
                         }
@@ -1810,6 +1814,7 @@ private fun ActiveProfileSection(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onSelectProfile: (ProfileSummary) -> Unit,
+    onShowAllProfiles: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1850,15 +1855,75 @@ private fun ActiveProfileSection(
                 state.isLoadingProfiles && state.profileOptions.isEmpty() -> ProfileStatusRow("Loading profiles...")
                 state.profileError != null && state.profileOptions.isEmpty() -> ProfileStatusRow("Could not load profiles")
                 state.profileOptions.isEmpty() -> ProfileStatusRow("No profiles")
-                else -> state.profileOptions.forEach { profile ->
-                    ProfileOptionRow(
-                        profile = profile,
-                        selected = profile.name == state.activeProfileName,
-                        enabled = !state.isSwitchingProfile && !state.isViewingCachedData,
-                        onClick = { onSelectProfile(profile) },
-                    )
+                else -> {
+                    if (state.isHermesHost) {
+                        AllProfilesOptionRow(
+                            selected = state.showsAllProfiles,
+                            enabled = !state.isSwitchingProfile && !state.isViewingCachedData,
+                            onClick = onShowAllProfiles,
+                        )
+                    }
+                    state.profileOptions.forEach { profile ->
+                        ProfileOptionRow(
+                            profile = profile,
+                            selected = !state.showsAllProfiles && profile.name == state.activeProfileName,
+                            enabled = !state.isSwitchingProfile && !state.isViewingCachedData,
+                            onClick = { onSelectProfile(profile) },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The Hermes host's "All Profiles" scope row (iOS `hermesShowsAllProfiles`): only Hermes hosts
+ * list it, so a webui keeps today's Profile rows alone.
+ */
+@Composable
+private fun AllProfilesOptionRow(
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 42.dp, end = 24.dp)
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f), shape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(enabled = enabled && !selected, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = 56.dp)
+            .padding(start = 18.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
+            .testTag("profile_option_all"),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SidebarUtilityIcon(
+            iconRes = R.drawable.ic_lucide_user_round_cog,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            localizedString("All Profiles"),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) {
+            SelectedSubrowIndicator()
         }
     }
 }

@@ -1,0 +1,345 @@
+package com.uzairansar.hermex.ui.sessions
+
+import com.uzairansar.hermex.MainDispatcherRule
+import com.uzairansar.hermex.core.model.ProfileSummary
+import com.uzairansar.hermex.core.model.SessionSummary
+import com.uzairansar.hermex.core.network.HermesApiClient
+import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
+import com.uzairansar.hermex.data.preferences.SessionListSettingsStore
+import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
+import com.uzairansar.hermex.data.repository.PanelsRepository
+import com.uzairansar.hermex.data.repository.RecordingCacheDao
+import com.uzairansar.hermex.data.repository.SessionRepository
+import com.uzairansar.hermex.data.transport.HermesSessionWriteReply
+import com.uzairansar.hermex.data.transport.HermesSessionWriteWire
+import com.uzairansar.hermex.transport.HermesHostCallFailure
+import com.uzairansar.hermex.transport.HermesHostRequest
+import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * A Hermes host (dashboard/webapp) session list: Profile scope stays on the client (iOS
+ * `selectHermesProfile` / `showAllHermesProfiles`), and `createSession` / rename / delete /
+ * branch travel over the `/api/ws` wire rather than hermes-webui's missing REST routes.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HermesHostSessionsTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(UnconfinedTestDispatcher())
+
+    private lateinit var server: MockWebServer
+    private val requests = CopyOnWriteArrayList<RecordedRequest>()
+    private val settings = FakeSessionListSettings()
+    private val dao = RecordingCacheDao()
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                return when (request.url.encodedPath) {
+                    "/api/profiles" -> json(
+                        """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
+                    )
+                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/projects" -> json("""{"projects":[]}""")
+                    "/api/profile/switch" -> json("""{"active":"personal"}""")
+                    "/api/session/new" -> json("""{"session":{"session_id":"webui-1"}}""")
+                    else -> json("{}")
+                }
+            }
+        }
+        server.start()
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+    }
+
+    @Test
+    fun hermesHostSwitchProfileStaysLocalAndReloadsTheChosenProfile() = runTest {
+        val wire = FakeSessionWriteWire { error("no write expected") }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "default" }
+
+        viewModel.switchProfile(ProfileSummary(name = "personal", displayName = "Personal"))
+
+        awaitUntil {
+            viewModel.state.value.activeProfileName == "personal" &&
+                requests.any {
+                    it.url.encodedPath == "/api/sessions" && it.url.queryParameter("profile") == "personal"
+                }
+        }
+        val state = viewModel.state.value
+        assertEquals("personal", state.activeProfileName)
+        assertFalse(state.showsAllProfiles)
+        assertEquals("Profile set to Personal.", state.notice)
+        assertEquals("personal", settings.selectedProfile.value)
+        assertFalse(requests.any { it.url.encodedPath == "/api/profile/switch" })
+        assertTrue(wire.requests.isEmpty())
+    }
+
+    @Test
+    fun hermesHostCreateSessionWritesSessionCreateAndOpensTheStoredId() = runTest {
+        val wire = FakeSessionWriteWire {
+            HermesSessionWriteReply.Answered(
+                buildJsonObject {
+                    put("session_id", "rt-1")
+                    put("stored_session_id", "key-1")
+                },
+            )
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "default" }
+
+        viewModel.createSession()
+
+        awaitUntil { wire.requests.isNotEmpty() && viewModel.state.value.notice == "Session created." }
+        val sent = wire.requests.single()
+        assertEquals("session.create", sent.method)
+        assertEquals("default", sent.params["profile"]?.jsonPrimitive?.contentOrNull)
+        val event = withTimeout(1_000) { viewModel.events.first() }
+        assertEquals(SessionListEvent.OpenSession("key-1", SessionOpenDestination.Chat), event)
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/new" })
+    }
+
+    @Test
+    fun webuiHostKeepsRestCreateAndProfileSwitch() = runTest {
+        val wire = FakeSessionWriteWire { error("no wire expected on a webui") }
+        val viewModel = viewModel(isHermesHost = false, wire = wire)
+
+        viewModel.createSession()
+        awaitUntil { requests.any { it.url.encodedPath == "/api/session/new" } }
+        awaitUntil { viewModel.state.value.notice == "Session created." }
+        assertTrue(wire.requests.isEmpty())
+
+        viewModel.switchProfile(ProfileSummary(name = "personal"))
+        awaitUntil { requests.any { it.url.encodedPath == "/api/profile/switch" } }
+        assertTrue(wire.requests.isEmpty())
+    }
+
+    @Test
+    fun showAllHermesProfilesReadsEveryListedProfile() = runTest {
+        val wire = FakeSessionWriteWire { error("no write expected") }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "default" }
+
+        viewModel.showAllHermesProfiles()
+
+        awaitUntil {
+            viewModel.state.value.showsAllProfiles &&
+                requests.any { request ->
+                    request.url.encodedPath == "/api/sessions" &&
+                        request.url.queryParameter("profile") == "personal"
+                }
+        }
+        val profilesRead = requests
+            .filter { it.url.encodedPath == "/api/sessions" && it.url.queryParameter("sources") == null }
+            .mapNotNull { it.url.queryParameter("profile") }
+            .toSet()
+        assertTrue(profilesRead.containsAll(setOf("default", "personal")))
+        assertTrue(settings.showsAll.value)
+    }
+
+    @Test
+    fun hermesHostRenameAndDeleteGoOverTheSocket() = runTest {
+        val wire = FakeSessionWriteWire {
+            HermesSessionWriteReply.Answered(buildJsonObject {})
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "default" }
+        val session = SessionSummary(sessionId = "key-1", title = "Old title")
+
+        viewModel.requestRename(session)
+        viewModel.updateRenameDraft("New title")
+        viewModel.confirmRename()
+
+        awaitUntil { wire.requests.any { it.method == "session.title" } }
+        val rename = wire.requests.first { it.method == "session.title" }
+        assertEquals("key-1", rename.params["session_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("New title", rename.params["title"]?.jsonPrimitive?.contentOrNull)
+        awaitUntil { viewModel.state.value.notice == "Session renamed." }
+        assertTrue(wire.requests.none { it.method == "session.create" })
+
+        viewModel.requestDelete(session)
+        viewModel.confirmDelete()
+
+        awaitUntil { wire.requests.any { it.method == "session.delete" } }
+        val delete = wire.requests.first { it.method == "session.delete" }
+        assertEquals("key-1", delete.params["session_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("default", delete.params["profile"]?.jsonPrimitive?.contentOrNull)
+        awaitUntil { viewModel.state.value.notice == "Session deleted." }
+    }
+
+    @Test
+    fun refreshProfilesDoesNotOverwriteTheChosenHermesProfile() = runTest {
+        val wire = FakeSessionWriteWire { error("no write expected") }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "default" }
+
+        viewModel.switchProfile(ProfileSummary(name = "personal"))
+        awaitUntil {
+            viewModel.state.value.activeProfileName == "personal" &&
+                requests.any {
+                    it.url.encodedPath == "/api/sessions" && it.url.queryParameter("profile") == "personal"
+                }
+        }
+        val profilesBefore = requests.count { it.url.encodedPath == "/api/profiles" }
+
+        viewModel.refreshProfiles()
+        awaitUntil {
+            requests.count { it.url.encodedPath == "/api/profiles" } > profilesBefore &&
+                !viewModel.state.value.isLoadingProfiles
+        }
+
+        assertEquals("personal", viewModel.state.value.activeProfileName)
+    }
+
+    @Test
+    fun refusalCopyCoversHostRejectionsAndFenceReasons() {
+        assertEquals(
+            "Pick another title.",
+            hermesSessionWriteError(HermesHostCallFailure(code = 4022, detail = "Pick another title.")),
+        )
+        assertEquals(
+            "This chat changed while you were editing it. Reload and try again.",
+            hermesSessionWriteError(HermesHostCallFailure(reason = "revision_conflict")),
+        )
+        assertEquals(
+            "This chat is still responding. Try again when it finishes.",
+            hermesSessionWriteError(HermesHostCallFailure(reason = "session_busy")),
+        )
+        assertEquals(
+            "Update the host or the app to make this change.",
+            hermesSessionWriteError(HermesHostCallFailure(reason = "mutation_identity_required")),
+        )
+        assertEquals(
+            "Another device is running this chat. Try again there.",
+            hermesSessionWriteError(HermesHostCallFailure(code = 4023)),
+        )
+        assertEquals(
+            "The host refused that change.",
+            hermesSessionWriteError(HermesHostCallFailure(reason = "permission_denied")),
+        )
+    }
+
+    private fun viewModel(isHermesHost: Boolean, wire: HermesSessionWriteWire): SessionListViewModel {
+        val url = server.url("/")
+        val client = HermesApiClient(url, OkHttpClient())
+        return SessionListViewModel(
+            repository = SessionRepository(client, dao, ServerCacheOwnership()),
+            panelsRepository = PanelsRepository(client),
+            localSettingsRepository = settings,
+            serverId = url.toString(),
+            isHermesHost = isHermesHost,
+            sessionWrites = wire,
+        ).also { mainDispatcherRule.trackViewModel(it) }
+    }
+
+    private fun awaitUntil(condition: () -> Boolean) {
+        val scheduler = mainDispatcherRule.dispatcher.scheduler
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            scheduler.runCurrent()
+            Thread.sleep(5)
+        }
+        scheduler.runCurrent()
+        assertTrue("the awaited state did not arrive", condition())
+    }
+
+    private fun json(body: String): MockResponse = MockResponse.Builder()
+        .code(200)
+        .setHeader("Content-Type", "application/json")
+        .body(body)
+        .build()
+}
+
+private class FakeSessionWriteWire(
+    private val respond: (HermesHostRequest) -> HermesSessionWriteReply,
+) : HermesSessionWriteWire {
+    val requests = CopyOnWriteArrayList<HermesHostRequest>()
+    override suspend fun call(request: HermesHostRequest): HermesSessionWriteReply {
+        requests += request
+        return respond(request)
+    }
+}
+
+/** In-memory [SessionListSettingsStore] mirroring the two Hermes preference keys. */
+private class FakeSessionListSettings : SessionListSettingsStore {
+    private val cli = MutableStateFlow(true)
+    private val claudeCode = MutableStateFlow(true)
+    private val rowSettings = MutableStateFlow(SessionRowDisplaySettings())
+    private val mainSettings = MutableStateFlow(MainPageDisplaySettings())
+    private val tint = MutableStateFlow(false)
+    private val botMode = MutableStateFlow(false)
+    private val botSeenFlow = MutableStateFlow<Map<String, Double>>(emptyMap())
+    private val roomFlags = MutableStateFlow(BotRosterRoomLayoutFlags())
+    private val sectionOrder = MutableStateFlow<List<String>>(emptyList())
+    private val seenFlow = MutableStateFlow<Map<String, Double>>(emptyMap())
+
+    val selectedProfile = MutableStateFlow<String?>(null)
+    val showsAll = MutableStateFlow(false)
+
+    override fun showCliSessions(serverId: String): Flow<Boolean> = cli
+    override fun showClaudeCodeSessions(serverId: String): Flow<Boolean> = claudeCode
+    override val sessionRowDisplaySettings: Flow<SessionRowDisplaySettings> = rowSettings
+    override val mainPageDisplaySettings: Flow<MainPageDisplaySettings> = mainSettings
+    override val tintPrimaryActionsWithThemeColor: Flow<Boolean> = tint
+    override val botModeEnabled: Flow<Boolean> = botMode
+    override fun botSeen(serverId: String): Flow<Map<String, Double>> = botSeenFlow
+    override fun botRoomFlags(serverId: String): Flow<BotRosterRoomLayoutFlags> = roomFlags
+    override fun botSectionOrder(serverId: String): Flow<List<String>> = sectionOrder
+    override fun sessionSeen(serverId: String): Flow<Map<String, Double>> = seenFlow
+    override suspend fun saveBotSeen(serverId: String, watermarks: Map<String, Double>) {
+        botSeenFlow.value = watermarks
+    }
+
+    override suspend fun saveBotRoomFlags(serverId: String, flags: BotRosterRoomLayoutFlags) {
+        roomFlags.value = flags
+    }
+
+    override suspend fun saveBotSectionOrder(serverId: String, ids: List<String>) {
+        sectionOrder.value = ids
+    }
+
+    override suspend fun saveSessionSeen(serverId: String, watermarks: Map<String, Double>) {
+        seenFlow.value = watermarks
+    }
+
+    override fun hermesSelectedProfile(serverId: String): Flow<String?> = selectedProfile
+    override suspend fun saveHermesSelectedProfile(serverId: String, profile: String?) {
+        selectedProfile.value = profile
+    }
+
+    override fun hermesShowsAllProfiles(serverId: String): Flow<Boolean> = showsAll
+    override suspend fun saveHermesShowsAllProfiles(serverId: String, showsAll: Boolean) {
+        this.showsAll.value = showsAll
+    }
+}

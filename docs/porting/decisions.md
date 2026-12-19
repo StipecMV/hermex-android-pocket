@@ -2633,3 +2633,18 @@ A 2.5.1 crash report (`java.lang.IllegalArgumentException` in
 `androidx.biometric 1.1.0` pulled in. `androidx.fragment:fragment` 1.9.2 is now pinned explicitly
 (its `validateRequestPermissionsRequestCode` is a no-op). Dependency graph after the change:
 `fragment 1.1.0/1.2.5 -> 1.9.2`; full suite 2891 / 0 failures, lint + androidTest compile green. (Row 84.)
+\n
+### F10: Hermes-host session paths on the gateway wire (2.5.2 device report)
+
+On a Hermes host (desktop.richtar.bratislava / dashboard.richtar.bratislava, Hermes 1.0.6) the Sessions screen still called
+hermes-webui-only REST: `POST /api/profile/switch` (profile picker stuck at 404) and `POST /api/session/new` (new chat
+404), and the rename/delete/branch writes too — hermes-agent 1.0.6 has no `/api/profile/switch` and no `/api/session/*`.
+The Hermes host is driven by `GET /api/sessions?profile=` + the `/api/ws` JSON-RPC gateway, and iOS switches its profile
+scope client-side (`selectHermesProfile` / `showAllHermesProfiles`).
+
+Implemented: `HermesSocketSessionWrites` (a `ChatHostTransport` adapter like `HermesSocketProfileCalls`, container
+`sessionWrites()` HostSocket-only) + `SessionListViewModel` Hermes branches: local profile scope (per-server DataStore
+prefs, `refreshProfiles` never overwrites a chosen scope), `showAllHermesProfiles` + "All Profiles" row (Hermes only),
+`createSession` → `session.create` (`stored_session_id`, fallbacks `session_id`/`session_key`), rename/delete/branch →
+`session.title`/`session.delete`/`session.branch` with `HermesSessionWrites.refusal` copy. Webui paths unchanged.
+Tests: `HermesHostSessionsTest`, `HermesSocketSessionWritesTest`; suite 2902 / 0, transport 198 / 0, lint + gates green. (Row 85.)
