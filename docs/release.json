@@ -1,4 +1,4 @@
 {
-  "tag": "android-v2.5.2",
-  "name": "Hermex Pocket v2.5.2 (attachment crash fix \u2014 androidx.fragment 1.9.2; sign-in keyboard fixes)"
+  "tag": "android-v2.5.3",
+  "name": "Hermex Pocket v2.5.3 (Hermes host session fixes \u2014 profile scope, new chat via session.create, rename/delete/branch over /api/ws)"
 }
