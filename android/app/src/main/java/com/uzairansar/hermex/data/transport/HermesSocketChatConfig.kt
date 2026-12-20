@@ -1,0 +1,231 @@
+package com.uzairansar.hermex.data.transport
+
+import com.uzairansar.hermex.core.model.AgentCommand
+import com.uzairansar.hermex.core.model.ModelSummary
+import com.uzairansar.hermex.core.model.ProfilesResponse
+import com.uzairansar.hermex.core.model.SkillSummary
+import com.uzairansar.hermex.core.model.WorkspaceRoot
+import com.uzairansar.hermex.core.model.WorkspacesResponse
+import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.data.repository.HermesProjectTree
+import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.transport.HermesSessionWrites
+import com.uzairansar.hermex.transport.HermesTransportState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * The chat composer's host data: the Profile roster, workspace folders, slash commands and model
+ * catalog a Hermes host answers over `/api/ws` (iOS `HermesChatSettings` / `HermesSlashCommands` /
+ * `BotChatControls`). Every field may be empty: a failed or unsupported call degrades silently and
+ * never stops the chat from attaching or showing its transcript.
+ */
+data class HermesComposerSnapshot(
+    val profiles: ProfilesResponse? = null,
+    val workspaces: WorkspacesResponse? = null,
+    val commands: List<AgentCommand> = emptyList(),
+    val models: List<ModelSummary> = emptyList(),
+    val skills: List<SkillSummary> = emptyList(),
+)
+
+/**
+ * The composer's host reads on a Hermes dashboard. Null/empty answers are allowed; only
+ * cancellation escapes.
+ */
+interface HermesChatConfigWire {
+    suspend fun read(profileHint: String?, sessionId: String): HermesComposerSnapshot
+}
+
+/**
+ * [HermesChatConfigWire] over the host's `/api/ws` gateway: one fresh socket per config load,
+ * then `profiles.list`, `projects.tree`, `commands.catalog` and `model.options` — the reads iOS
+ * makes on its chat socket (`HermesChatSettings.swift:148`, `HermesChatTurnCoordinator.swift:587`,
+ * `HermesSlashCommands.swift:259`, `BotChatControls.swift:128`).
+ *
+ * Each call is best-effort: a refusal, a timeout or a method this host does not have leaves that
+ * piece empty while the rest of the snapshot still lands. A socket that never becomes ready
+ * returns an empty snapshot rather than an error.
+ */
+class HermesSocketChatConfig(
+    private val openTransport: () -> ChatHostTransport,
+    private val timeoutMillis: Long = READ_TIMEOUT_MILLIS,
+    private val callTimeoutMillis: Long = CALL_TIMEOUT_MILLIS,
+) : HermesChatConfigWire {
+
+    override suspend fun read(profileHint: String?, sessionId: String): HermesComposerSnapshot =
+        withTimeoutOrNull(timeoutMillis) {
+            val transport = openTransport()
+            try {
+                val ready = CompletableDeferred<Boolean>()
+                transport.open(
+                    object : ChatHostTransport.Listener {
+                        override fun onState(state: HermesTransportState) {
+                            if (state is HermesTransportState.Ready) ready.complete(true)
+                        }
+
+                        override fun onFrame(frame: HermesServerFrame) = Unit
+
+                        override fun onFailure(message: String) {
+                            ready.complete(false)
+                        }
+                    },
+                )
+                val isReady = transport.state is HermesTransportState.Ready || ready.await()
+                if (!isReady) return@withTimeoutOrNull HermesComposerSnapshot()
+
+                val profilesReply = call(
+                    transport,
+                    HermesMethod.ProfilesList,
+                    buildJsonObject { put("include_sessions", false) },
+                ) as? JsonObject
+                val profiles = profilesReply?.let(::parseProfiles)
+                val profile = profileHint?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: profiles?.active?.takeIf { it.isNotBlank() }
+                    ?: profiles?.profiles?.firstOrNull { it.isActive == true }?.name
+                    ?: profiles?.profiles?.firstOrNull { it.isDefault == true }?.name
+                    ?: profiles?.profiles?.firstOrNull()?.name
+                    ?: HermesSessionWrites.DEFAULT_PROFILE
+
+                val projectsReply = call(
+                    transport,
+                    HermesMethod.ProjectsTree,
+                    buildJsonObject { put("profile", profile) },
+                ) as? JsonObject
+                val workspaces = projectsReply?.let(::parseWorkspaces)
+
+                val commandsReply = if (sessionId.isNotBlank()) {
+                    call(
+                        transport,
+                        HermesMethod.CommandsCatalog,
+                        buildJsonObject { put("session_id", sessionId) },
+                    ) as? JsonObject
+                } else {
+                    null
+                }
+                val commands = commandsReply?.let(::parseCommands).orEmpty()
+
+                val modelsReply = if (sessionId.isNotBlank()) {
+                    call(
+                        transport,
+                        HermesMethod.ModelOptions,
+                        buildJsonObject {
+                            put("session_id", sessionId)
+                            put("profile", profile)
+                        },
+                    ) as? JsonObject
+                } else {
+                    null
+                }
+                val models = modelsReply?.let(::parseModels).orEmpty()
+
+                HermesComposerSnapshot(
+                    profiles = profiles,
+                    workspaces = workspaces,
+                    commands = commands,
+                    models = models,
+                )
+            } finally {
+                transport.close(CLOSE_REASON)
+            }
+        } ?: HermesComposerSnapshot()
+
+    /** One call on the socket this read owns; null for a refusal, no answer, or nothing sent. */
+    private suspend fun call(
+        transport: ChatHostTransport,
+        method: String,
+        params: JsonObject,
+    ): JsonElement? = withTimeoutOrNull(callTimeoutMillis) {
+        val pending = CompletableDeferred<JsonElement?>()
+        val sent = transport.send(method, params) { frame ->
+            when (frame) {
+                is HermesServerFrame.Response -> pending.complete(frame.result)
+                is HermesServerFrame.Failure -> pending.complete(null)
+                is HermesServerFrame.Event -> Unit
+                is HermesServerFrame.ServerRequest -> Unit
+            }
+        }
+        if (sent == null) {
+            pending.complete(null)
+            return@withTimeoutOrNull null
+        }
+        pending.await()
+    }
+
+    private fun parseProfiles(reply: JsonObject): ProfilesResponse? {
+        val decoded = runCatching {
+            HermesJson.decodeFromString<ProfilesResponse>(reply.toString())
+        }.getOrNull() ?: return null
+        val rows = decoded.profiles.orEmpty()
+        val active = decoded.active?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: rows.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+            ?: rows.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
+            ?: rows.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+        return decoded.copy(active = active)
+    }
+
+    private fun parseWorkspaces(reply: JsonObject): WorkspacesResponse {
+        val roots = HermesProjectTree.fromReply(reply).projects
+            .mapNotNull { project ->
+                val folder = project.hermes?.folder?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                WorkspaceRoot(path = folder, name = project.name, exists = true)
+            }
+            .distinctBy { it.path }
+        return WorkspacesResponse(workspaces = roots, last = roots.firstOrNull()?.path)
+    }
+
+    private fun parseCommands(reply: JsonObject): List<AgentCommand> {
+        val pairs = reply["pairs"] as? JsonArray ?: return emptyList()
+        val seen = mutableSetOf<String>()
+        return pairs.mapNotNull { row ->
+            val cells = row as? JsonArray ?: return@mapNotNull null
+            val rawName = (cells.firstOrNull() as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val name = rawName.removePrefix("/").trim()
+            if (name.isEmpty() || !seen.add(name.lowercase())) return@mapNotNull null
+            val description = (cells.drop(1).firstOrNull() as? JsonPrimitive)?.contentOrNull?.trim()
+            AgentCommand(name = name, description = description?.takeIf { it.isNotEmpty() })
+        }
+    }
+
+    private fun parseModels(reply: JsonObject): List<ModelSummary> {
+        val providers = reply["providers"] as? JsonArray ?: return emptyList()
+        val seen = mutableSetOf<String>()
+        val models = mutableListOf<ModelSummary>()
+        for (element in providers) {
+            val row = element as? JsonObject ?: continue
+            val slug = row.text("slug") ?: continue
+            if (row["authenticated"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == false) continue
+            val unavailable = (row["unavailable_models"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                .toSet()
+            val values = row["models"] as? JsonArray ?: continue
+            for (value in values) {
+                val id = when (value) {
+                    is JsonPrimitive -> value.contentOrNull?.trim()
+                    is JsonObject -> value.text("id") ?: value.text("name")
+                    else -> null
+                }?.takeIf { it.isNotEmpty() && it !in unavailable } ?: continue
+                if (!seen.add("$slug\u001f$id")) continue
+                models += ModelSummary(id = id, name = id, label = id, provider = slug)
+            }
+        }
+        return models
+    }
+
+    private fun JsonObject.text(key: String): String? =
+        (get(key) as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+
+    private companion object {
+        const val CLOSE_REASON = "chat config read finished"
+        const val READ_TIMEOUT_MILLIS = 10_000L
+        const val CALL_TIMEOUT_MILLIS = 3_000L
+    }
+}

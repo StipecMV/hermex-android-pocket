@@ -90,6 +90,32 @@ sealed class Endpoint(
             }
         },
     )
+    /**
+     * One page of a stored session's transcript on a Hermes host, `GET
+     * /api/sessions/{key}/messages?profile=&order=latest&limit=&offset=&include_compacted=` with
+     * `before_cursor` for an older page (iOS `HermesREST.sessionMessages`, `HermesREST.swift:253-267`):
+     * the key travels as a path segment, never spliced into a string.
+     */
+    data class HermesSessionMessages(
+        val key: String,
+        val profile: String,
+        val order: String = "latest",
+        val limit: Int = 100,
+        val offset: Int? = null,
+        val includeCompacted: Boolean = true,
+        val beforeCursor: String? = null,
+    ) : Endpoint(
+        "/api/sessions",
+        buildList {
+            add("profile" to profile)
+            add("order" to order)
+            add("limit" to limit.toString())
+            if (offset != null) add("offset" to offset.toString())
+            if (includeCompacted) add("include_compacted" to "true")
+            if (!beforeCursor.isNullOrBlank()) add("before_cursor" to beforeCursor)
+        },
+        pathSegments = listOf("api", "sessions", key, "messages"),
+    )
     data class SessionsSearch(val query: String, val content: Boolean, val depth: Int) : Endpoint(
         "/api/sessions/search",
         listOf("q" to query, "content" to content.asIosQueryFlag(), "depth" to depth.toString()),

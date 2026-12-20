@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -62,8 +63,8 @@ class HermesApiClient(
     private val isHermesHost: () -> Boolean = { false },
 ) {
     private val jsonMediaType = "application/json".toMediaType()
-    /** True for a Hermes dashboard (not hermes-webui): the Panels endpoints branch on this. */
-    val isHermesDashboard: Boolean get() = isHermesHost()
+    /** Whether this client talks to a Hermes dashboard (iOS `ServerKind.hermes`) rather than a webui. */
+    val isHermesDashboard: Boolean = isHermesHost()
     @OptIn(ExperimentalSerializationApi::class)
     private val projectMutationJson = Json(json) { explicitNulls = true }
     @OptIn(ExperimentalSerializationApi::class)
@@ -431,6 +432,36 @@ class HermesApiClient(
         get<HermesSessionSearch>(
             Endpoint.HermesSessionsSearch(query, profile, limit, scheduled),
         ).results
+    suspend fun hermesSessionMessages(
+        key: String,
+        profile: String,
+        limit: Int = HERMES_TRANSCRIPT_PAGE_SIZE,
+        offset: Int? = null,
+        beforeCursor: String? = null,
+        order: String = "latest",
+        includeCompacted: Boolean = true,
+    ): HermesSessionMessagePage =
+        get(
+            Endpoint.HermesSessionMessages(
+                key = key,
+                profile = profile,
+                order = order,
+                limit = limit,
+                offset = offset,
+                includeCompacted = includeCompacted,
+                beforeCursor = beforeCursor,
+            ),
+        )
+
+    /** `GET /api/profiles/active` decoded as the profile the running dashboard is scoped to. */
+    suspend fun hermesActiveProfile(): String? {
+        val body = runCatching { profilesActive() }.getOrNull() ?: return null
+        val obj = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+        fun text(key: String): String? =
+            (obj[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        return text("current") ?: text("active")
+    }
+
     suspend fun session(id: String, includeMessages: Boolean = true, limit: Int? = 50, before: Int? = null): SessionResponse =
         get(Endpoint.Session(id, includeMessages, limit, before))
     suspend fun sessionStatus(id: String): SessionStatusResponse = get(Endpoint.SessionStatus(id))
