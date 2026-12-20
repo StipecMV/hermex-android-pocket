@@ -1,0 +1,1 @@
+Fixes on the Hermes dashboard host: chat transcripts load again (no more Could Not Load Messages) with composer data and session writes over the host socket; Tasks, Skills, Memory and Usage screens use the host endpoints (no more 404 banners, bare-array parse errors or all-zero analytics).

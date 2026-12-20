@@ -1,1 +1,1 @@
-Fixes sign-in on the dashboard host: Connect and Sign In with Browser no longer reopen a stale saved server — the app signs in again with the typed credentials (or opens the browser). Includes 2.5.3 Hermes-host session fixes, 2.5.2 attachment crash fix and 2.5.1 sign-in fixes.
+Fixes on the Hermes dashboard host: chat transcripts load again (no more Could Not Load Messages) with composer data and session writes over the host socket; Tasks, Skills, Memory and Usage screens use the host endpoints (no more 404 banners, bare-array parse errors or all-zero analytics).
