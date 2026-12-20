@@ -1,1 +1,1 @@
-Hermes host fixes: profile switching in Sessions now works on Hermes hosts (local scope + All Profiles), New chat opens again (session.create over the gateway), and rename/delete/branch of chats use the host's own calls. Keeps 2.5.2 attachment crash fix and 2.5.1 sign-in fixes.
+Fixes sign-in on the dashboard host: Connect and Sign In with Browser no longer reopen a stale saved server — the app signs in again with the typed credentials (or opens the browser). Includes 2.5.3 Hermes-host session fixes, 2.5.2 attachment crash fix and 2.5.1 sign-in fixes.
