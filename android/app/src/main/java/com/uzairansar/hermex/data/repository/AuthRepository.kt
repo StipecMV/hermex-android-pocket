@@ -307,7 +307,9 @@ class AuthRepository(
             ensureCurrentAuthGeneration(url, generation)
             val serverId = ServerRegistry.normalizedId(url)
             val saved = registry.snapshot.value.servers.firstOrNull { it.id == serverId }
-            if (saved == null || saved.kind == ServerKind.Dashboard) {
+            // A saved dashboard also comes through here: a fresh sign-in replaces its expired
+            // session (the onboarding only offers Replace… for a saved webui).
+            if (saved == null) {
                 throw IllegalArgumentException("This server is already configured.")
             }
             val webuiCookies = cookieJar.loadForRequest(url)

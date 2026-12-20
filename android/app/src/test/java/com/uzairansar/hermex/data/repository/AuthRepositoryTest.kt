@@ -1234,21 +1234,29 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun replaceWebuiServerRefusesASavedHermesServerWithoutTouchingItOrTheNetwork() = runBlocking {
+    fun replaceWebuiServerSignsInASavedHermesDashboardAgain() = runBlocking {
         val server = MockWebServer()
         try {
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    "/api/status" -> json("""{"auth_required":true,"auth_providers":["basic"],"version":"1.0.6"}""")
+                    "/auth/password-login" -> json("""{"ok":true,"next":"/"}""").newBuilder()
+                        .addHeader("Set-Cookie", "session=dashboard; Path=/").build()
+                    "/api/auth/me" -> json("""{"provider":"basic","user_id":"admin"}""")
+                    else -> json("""{}""")
+                }
+            }
             server.start()
             val secretStore = InMemorySecretStore()
             val registry = ServerRegistry(secretStore)
             registry.activate(server.url("/"), kind = ServerKind.Dashboard)
             val repository = authRepository(registry, secretStore)
 
-            val error = runCatching {
-                repository.replaceWebuiServer(server.url("/").toString(), "me", "other")
-            }.exceptionOrNull()
+            val result = repository.replaceWebuiServer(server.url("/").toString(), "admin", "secret")
 
-            assertEquals("This server is already configured.", error?.message)
-            assertEquals(0, server.requestCount)
+            assertTrue("expected the sign-in to run, got $result", result is AddServerResult.Added)
+            val paths = (1..server.requestCount).map { server.takeRequest().url.encodedPath }
+            assertTrue(paths.contains("/auth/password-login"))
             assertEquals(listOf(ServerKind.Dashboard), registry.snapshot.value.servers.map { it.kind })
         } finally {
             server.close()

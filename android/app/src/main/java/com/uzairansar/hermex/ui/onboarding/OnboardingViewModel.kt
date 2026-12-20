@@ -242,7 +242,10 @@ class OnboardingViewModel(
 
     private fun connect(replacingWebuiServer: Boolean, browser: BrowserSignInPresenter?) {
         val snapshot = _state.value
-        if (openSavedDashboard(snapshot.serverUrl)) return
+        // A detected dashboard (Test Connection answered) signs in with what the screen holds:
+        // opening a saved server here skipped the typed credentials and the Browser method and
+        // bounced to onboarding again when that server's old session had expired.
+        if (!snapshot.detection.isDashboard && openSavedDashboard(snapshot.serverUrl)) return
         val headers = parseHeadersOrShowMessage(snapshot.customHeadersText) ?: return
         viewModelScope.launch {
             _state.update {
@@ -320,7 +323,10 @@ class OnboardingViewModel(
         // saved check, #1027): a webui server offers Replace…, a Hermes server says it is
         // configured and is never replaced.
         val saved = WebuiReplacePolicy.savedServer(snapshot.serverUrl, authRepository.servers.value.servers)
-        if (saved != null && !WebuiReplacePolicy.canReplace(saved, replacingWebuiServer)) {
+        // Only a saved webui server stops the add (Replace… offer). A saved dashboard at the
+        // address is signed in again with the typed credentials: its old session may have
+        // expired, and "already configured" left the screen with no way forward.
+        if (saved != null && WebuiReplacePolicy.isWebui(saved) && !WebuiReplacePolicy.canReplace(saved, replacingWebuiServer)) {
             return if (WebuiReplacePolicy.offersReplace(saved)) {
                 OnboardingConnectOutcome.SavedAtAddress(WebuiReplacePolicy.OfferMessage, offersReplace = true)
             } else {
