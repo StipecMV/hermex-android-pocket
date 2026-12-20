@@ -2648,3 +2648,14 @@ prefs, `refreshProfiles` never overwrites a chosen scope), `showAllHermesProfile
 `createSession` → `session.create` (`stored_session_id`, fallbacks `session_id`/`session_key`), rename/delete/branch →
 `session.title`/`session.delete`/`session.branch` with `HermesSessionWrites.refusal` copy. Webui paths unchanged.
 Tests: `HermesHostSessionsTest`, `HermesSocketSessionWritesTest`; suite 2902 / 0, transport 198 / 0, lint + gates green. (Row 85.)
+
+### F10: onboarding signs a detected dashboard in again over its saved record (2.5.3 device report)
+
+Connect and "Sign In with Browser" on `dashboard.richtar.bratislava` silently did nothing: the registry holds a saved
+dashboard at that address from an earlier sign-in, so `connect()` activated it instead of signing in (stale session →
+onboarding again; no request, no Custom Tab), and the second guard returned "This server is already configured."
+(`replaceWebuiServer` also rejected a saved Dashboard). Now a detected dashboard always signs in with the typed
+credentials: the saved shortcut is skipped for `detection.isDashboard`, the saved check only stops for a saved webui
+(Replace… offer), and `replaceWebuiServer` re-signs a saved dashboard (guard only for a missing record).
+Device repro via ADB (Test Connection → admin+password → Connect: no `/auth/password-login`, no crash). Tests
+`OnboardingViewModelSavedDashboardConnectTest`, rewritten `replaceWebuiServerSignsInASavedHermesDashboardAgain`. (Row 86.)
