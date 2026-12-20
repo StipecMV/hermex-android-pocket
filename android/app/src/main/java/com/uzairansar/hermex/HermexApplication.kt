@@ -60,6 +60,7 @@ import com.uzairansar.hermex.data.transport.HermesSocketBotCanonicalSessions
 import com.uzairansar.hermex.data.transport.HermesSocketBotModelCalls
 import com.uzairansar.hermex.data.transport.HermesSocketBotRooms
 import com.uzairansar.hermex.data.transport.HermesSocketChangeFeed
+import com.uzairansar.hermex.data.transport.HermesSocketChatConfig
 import com.uzairansar.hermex.data.transport.HermesSocketSessionRoster
 import com.uzairansar.hermex.data.transport.HermesSocketSessionActivity
 import com.uzairansar.hermex.data.transport.HermesSocketHostSetup
@@ -384,6 +385,17 @@ class AppContainer(private val application: Application) {
             hostTransport = if (hostSocket) profileScopedHostSocketTransport(client, baseUrl) else null,
             hostSocketsEnabled = hostSocket,
             networkPaths = networkPaths.paths(),
+            isHermesHost = registry.kindOf(ServerRegistry.normalizedId(baseUrl)) == ServerKind.Dashboard,
+            sessionWrites = if (hostSocket) {
+                HermesSocketSessionWrites(openTransport = { hostSocketTransport(client, baseUrl) })
+            } else {
+                null
+            },
+            chatConfig = if (hostSocket) {
+                HermesSocketChatConfig(openTransport = { hostSocketTransport(client, baseUrl) })
+            } else {
+                null
+            },
         )
     }
 

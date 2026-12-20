@@ -17,6 +17,7 @@ import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.MessageAttachment
 import com.uzairansar.hermex.core.model.HermesReferences
 import com.uzairansar.hermex.data.transport.FileAttachReply
+import com.uzairansar.hermex.data.transport.HermesComposerSnapshot
 import com.uzairansar.hermex.transport.HermesAttachment
 import com.uzairansar.hermex.core.model.MessageActionContext
 import com.uzairansar.hermex.core.model.MessageActionContextResolver
@@ -2288,7 +2289,7 @@ class ChatViewModel internal constructor(
                         }
                     }
             }
-            when (val result = repository.loadSessionSnapshot(sessionId)) {
+            when (val result = repository.loadSessionSnapshot(sessionId, profile = profileFromState())) {
                 is ResultState.Data -> {
                     if (generation != loadGeneration) return@launch
                     // A reload of the stream run this transcript already shows does not carry the
@@ -2323,6 +2324,9 @@ class ChatViewModel internal constructor(
                     resumeAuxiliaryTasks()
                     deliverWaitingSendIfReady()
                     drainQueuedSlashMessageIfIdle()
+                    // The transcript's Profile is known now, so a Hermes host can attach even if
+                    // the composer config has not landed (or failed) yet.
+                    openHostSessionIfSupported()
                 }
                 is ResultState.Error -> if (generation == loadGeneration) {
                     _state.update { current ->
@@ -2447,6 +2451,7 @@ class ChatViewModel internal constructor(
                     sessionId = sessionId,
                     before = before,
                     currentMessages = currentMessages,
+                    profile = profileFromState(),
                 )
             }
                 .onSuccess { snapshot ->
@@ -2485,11 +2490,11 @@ class ChatViewModel internal constructor(
      */
     private fun openHostSessionIfSupported() {
         if (!repository.canOpenHostSession || hostSessionAttempted) return
-        val profile = _state.value.selectedProfile?.name
-            ?: _state.value.selectedProfile?.displayName
-            ?: _state.value.sessionProfile
-            ?: _state.value.activeProfileName
-            ?: return
+        val knownProfile = profileFromState()
+        // A webui keeps waiting for the composer roster before opening; a Hermes host also
+        // resolves its Profile from the host when the composer config failed or hasn't landed,
+        // so the socket attach never depends on the composer's REST/WS reads.
+        if (knownProfile == null && !repository.isHermesHost) return
         hostSessionAttempted = true
         hostEventsJob?.cancel()
         hostEventsJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -2515,6 +2520,11 @@ class ChatViewModel internal constructor(
                     applyOpenRequests(projected["open_requests"])
                     applyQueueHoldSnapshot(projected["queue_held"])
                     (projected["info"] as? JsonObject)?.let(::applyPromptCache)
+                    // The resume reply carries the stored transcript unless the host was asked to
+                    // omit it (iOS reads the REST page then); apply it when this chat has no rows
+                    // yet (a failed transcript read, a fresh chat), so the attach itself can fill
+                    // the screen.
+                    applyHostSnapshotMessages(projected["messages"])
                 }
             },
             viewModelScope.launch {
@@ -2575,7 +2585,12 @@ class ChatViewModel internal constructor(
                 }
             },
         )
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val profile = knownProfile ?: repository.resolveHostProfile()
+            if (profile.isNullOrBlank()) {
+                hostSessionAttempted = false
+                return@launch
+            }
             val result = repository.openHostSession(
                 sessionId = sessionId,
                 profile = profile,
@@ -2590,11 +2605,71 @@ class ChatViewModel internal constructor(
         }
     }
 
+    private fun profileFromState(): String? =
+        _state.value.selectedProfile?.name?.nonBlank()
+            ?: _state.value.selectedProfile?.displayName?.nonBlank()
+            ?: _state.value.sessionProfile?.nonBlank()
+            ?: _state.value.activeProfileName?.nonBlank()
+
+    /**
+     * Rows from a `session.resume` snapshot as transcript rows. Only applied while the transcript
+     * has none (or still shows a load error): the chat may already hold the REST page, a cached
+     * page or a live streaming turn that must not be clobbered by an older snapshot.
+     */
+    private fun applyHostSnapshotMessages(element: Any?) {
+        val array = element as? JsonArray ?: return
+        if (array.isEmpty()) return
+        val rows = array.mapNotNull { row ->
+            runCatching { HermesJson.decodeFromString<ChatMessage>(row.toString()) }.getOrNull()
+        }
+        if (rows.isEmpty()) return
+        _state.update { current ->
+            if (current.isStreaming) return@update current
+            if (current.messages.isNotEmpty() && current.error == null) return@update current
+            current.copy(
+                messages = rows,
+                hasPersistedConversation = true,
+                messagesOffset = 0,
+                hasOlderMessages = false,
+                isLoading = false,
+                error = null,
+            ).withPlanState()
+        }
+        reconcilePlanPromptId(rows)
+    }
+
     fun loadComposerConfig() {
         val generation = ++composerConfigGeneration
         composerConfigJob?.cancel()
         composerConfigJob = viewModelScope.launch {
             _state.update { it.copy(isLoadingComposerConfig = true) }
+            if (repository.isHermesHost) {
+                val snapshot = runSuspendCatching {
+                    repository.loadHermesComposerConfig(profileFromState(), sessionId)
+                }.getOrNull() ?: HermesComposerSnapshot()
+                if (generation != composerConfigGeneration) return@launch
+                applyComposerConfig(
+                    ComposerConfig(
+                        models = snapshot.models,
+                        profiles = snapshot.profiles ?: ProfilesResponse(profiles = emptyList()),
+                        workspaces = snapshot.workspaces ?: WorkspacesResponse(workspaces = emptyList()),
+                        skillSuggestions = SlashSkillFormatter.suggestions(
+                            snapshot.skills.map { skill ->
+                                SlashSkillDefinition(
+                                    name = skill.name,
+                                    category = skill.category,
+                                    description = skill.description,
+                                    enabled = skill.enabled,
+                                    disabled = skill.disabled,
+                                )
+                            },
+                        ),
+                        agentCommands = snapshot.commands,
+                    ),
+                    generation,
+                )
+                return@launch
+            }
             runSuspendCatching {
                 coroutineScope {
                     val models = async { repository.models() }
@@ -2629,57 +2704,63 @@ class ChatViewModel internal constructor(
                         agentCommands = commands.await(),
                     )
                 }
-            }.onSuccess { config ->
-                if (generation != composerConfigGeneration) return@onSuccess
-                val workspaceRoots = config.workspaces.normalizedRoots
-                val profileOptions = config.profiles.profiles.orEmpty()
-                val activeProfileName = config.profiles.active.nonBlank()
-                _state.update {
-                    val sessionModelSelection = config.models.firstMatchingCatalogModel(it.sessionModel, it.sessionModelProvider)
-                    val selectedCatalogModel = config.models.firstMatchingCatalogModel(
-                        it.selectedModel?.id ?: it.selectedModel?.name,
-                        it.selectedModel?.provider,
-                    )
-                    it.copy(
-                        modelOptions = config.models,
-                        agentCommands = config.agentCommands,
-                        profileOptions = profileOptions,
-                        activeProfileName = activeProfileName,
-                        isSingleProfileMode = config.profiles.singleProfileMode == true,
-                        workspaceRoots = workspaceRoots,
-                        workspaceSuggestions = workspaceRoots.mapNotNull { root -> root.path },
-                        skillSuggestions = config.skillSuggestions,
-                        selectedModel = when {
-                            it.pendingExplicitModelPick -> selectedCatalogModel ?: it.selectedModel ?: sessionModelSelection ?: config.models.firstOrNull()
-                            sessionModelSelection != null -> sessionModelSelection
-                            selectedCatalogModel != null -> selectedCatalogModel
-                            it.sessionModel != null -> ModelSummary(
-                                id = it.sessionModel,
-                                name = it.sessionModel,
-                                label = it.sessionModel,
-                                provider = it.sessionModelProvider,
-                            )
-                            else -> config.models.firstOrNull()
-                        },
-                        selectedProfile = it.selectedProfile
-                            ?: profileOptions.firstMatchingProfile(it.sessionProfile)
-                            ?: profileOptions.firstMatchingProfile(activeProfileName)
-                            ?: profileOptions.firstOrNull(),
-                        sessionProfile = it.sessionProfile ?: activeProfileName,
-                        selectedWorkspacePath = it.selectedWorkspacePath
-                            ?: config.workspaces.last.nonBlank()
-                            ?: workspaceRoots.firstNotNullOfOrNull { root -> root.path.nonBlank() },
-                        isLoadingComposerConfig = false,
-                    )
+            }.onSuccess { config -> applyComposerConfig(config, generation) }
+                .onFailure { error ->
+                    if (error is CancellationException || generation != composerConfigGeneration) return@onFailure
+                    _state.update { current -> current.copy(isLoadingComposerConfig = false) }
                 }
-                refreshReasoningForModel(_state.value.selectedModel, reportError = false)
-                // The profile is known now, so the socket can resume this session on it (#158).
-                openHostSessionIfSupported()
-            }.onFailure { error ->
-                if (error is CancellationException || generation != composerConfigGeneration) return@onFailure
-                _state.update { current -> current.copy(isLoadingComposerConfig = false) }
-            }
         }
+    }
+
+    private suspend fun applyComposerConfig(config: ComposerConfig, generation: Long) {
+        if (generation != composerConfigGeneration) return
+        val workspaceRoots = config.workspaces.normalizedRoots
+        val profileOptions = config.profiles.profiles.orEmpty()
+        val activeProfileName = config.profiles.active.nonBlank()
+        _state.update {
+            val sessionModelSelection = config.models.firstMatchingCatalogModel(it.sessionModel, it.sessionModelProvider)
+            val selectedCatalogModel = config.models.firstMatchingCatalogModel(
+                it.selectedModel?.id ?: it.selectedModel?.name,
+                it.selectedModel?.provider,
+            )
+            it.copy(
+                modelOptions = config.models,
+                agentCommands = config.agentCommands,
+                profileOptions = profileOptions,
+                activeProfileName = activeProfileName,
+                isSingleProfileMode = config.profiles.singleProfileMode == true,
+                workspaceRoots = workspaceRoots,
+                workspaceSuggestions = workspaceRoots.mapNotNull { root -> root.path },
+                skillSuggestions = config.skillSuggestions,
+                selectedModel = when {
+                    it.pendingExplicitModelPick -> selectedCatalogModel ?: it.selectedModel ?: sessionModelSelection ?: config.models.firstOrNull()
+                    sessionModelSelection != null -> sessionModelSelection
+                    selectedCatalogModel != null -> selectedCatalogModel
+                    it.sessionModel != null -> ModelSummary(
+                        id = it.sessionModel,
+                        name = it.sessionModel,
+                        label = it.sessionModel,
+                        provider = it.sessionModelProvider,
+                    )
+                    else -> config.models.firstOrNull()
+                },
+                selectedProfile = it.selectedProfile
+                    ?: profileOptions.firstMatchingProfile(it.sessionProfile)
+                    ?: profileOptions.firstMatchingProfile(activeProfileName)
+                    ?: profileOptions.firstOrNull(),
+                sessionProfile = it.sessionProfile ?: activeProfileName,
+                selectedWorkspacePath = it.selectedWorkspacePath
+                    ?: config.workspaces.last.nonBlank()
+                    ?: workspaceRoots.firstNotNullOfOrNull { root -> root.path.nonBlank() },
+                isLoadingComposerConfig = false,
+            )
+        }
+        if (!repository.isHermesHost) {
+            refreshReasoningForModel(_state.value.selectedModel, reportError = false)
+        }
+        // The profile is known now, so the socket can resume this session on it (#158). A Hermes
+        // host also tries its own Profile resolution when the config read left none.
+        openHostSessionIfSupported()
     }
 
     fun cycleModel() {
@@ -2746,7 +2827,11 @@ class ChatViewModel internal constructor(
         modelSwitchJob = viewModelScope.launch {
             runSuspendCatching {
                 if (isExplicitPick) {
-                    repository.updateSessionConfiguration(sessionId, snapshot.selectedWorkspacePath, model)
+                    if (repository.isHermesHost) {
+                        repository.updateHostSessionModel(sessionId, model, profileFromState())
+                    } else {
+                        repository.updateSessionConfiguration(sessionId, snapshot.selectedWorkspacePath, model)
+                    }
                 } else {
                     null
                 }
@@ -3139,7 +3224,11 @@ class ChatViewModel internal constructor(
         resetFileChipReferences()
         workspaceSwitchJob = viewModelScope.launch {
             runSuspendCatching {
-                repository.updateSessionConfiguration(sessionId, workspace, snapshot.selectedModel)
+                if (repository.isHermesHost) {
+                    repository.updateHostSessionWorkspace(sessionId, workspace, profileFromState())
+                } else {
+                    repository.updateSessionConfiguration(sessionId, workspace, snapshot.selectedModel)
+                }
             }.onSuccess { config ->
                 if (generation != workspaceSwitchGeneration) return@onSuccess
                 val resolvedWorkspace = config.workspace ?: workspace
