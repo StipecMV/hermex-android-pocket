@@ -688,12 +688,19 @@ private fun KanbanUnavailable(availability: KanbanAvailability, onRetry: () -> U
         KanbanAvailability.AuthenticationRequired -> "🔒"
         KanbanAvailability.NetworkUnavailable -> "⌁"
         KanbanAvailability.IncompatibleContract -> "⚠"
+        KanbanAvailability.Unavailable -> "🧩"
         else -> "!"
+    }
+    val title = when (availability) {
+        KanbanAvailability.Unavailable -> localizedString("Kanban isn’t available on this server.")
+        else -> localizedString("Kanban")
     }
     val detail = when (availability) {
         KanbanAvailability.AuthenticationRequired -> localizedString("Your session expired. Sign in again.")
         KanbanAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
         KanbanAvailability.IncompatibleContract -> localizedString("Incompatible Kanban response")
+        KanbanAvailability.Unavailable ->
+            localizedString("Turn on the Kanban plugin on the Hermes host, then try again.")
         else -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
     }
     Box(
@@ -702,7 +709,7 @@ private fun KanbanUnavailable(availability: KanbanAvailability, onRetry: () -> U
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(symbol, style = MaterialTheme.typography.headlineMedium)
-            Text(localizedString("Kanban"), style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             Text(detail, color = MaterialTheme.colorScheme.secondary)
             HermexPillButton(localizedString("Retry"), onRetry, filled = true)
         }

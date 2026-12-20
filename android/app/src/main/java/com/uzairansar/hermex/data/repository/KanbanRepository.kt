@@ -2,6 +2,7 @@ package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.KanbanCompatibilityReport
 import com.uzairansar.hermex.core.model.KanbanCompatibilityWarning
+import com.uzairansar.hermex.core.model.KanbanConfiguration
 import com.uzairansar.hermex.core.model.KanbanContractViolation
 import com.uzairansar.hermex.core.model.KanbanEventsEnvelope
 import com.uzairansar.hermex.core.model.KanbanBoardSnapshot
@@ -118,12 +119,39 @@ class KanbanRepository(
     private val client: HermesApiClient,
     private val streamingClient: KanbanEventStreamingClient? = null,
 ) : KanbanBrowseDataSource {
-    override suspend fun compatibilityHandshake(): KanbanCompatibilityReport {
-        val configuration = client.kanbanConfiguration()
-        val configuredColumns = configuration.columns.orEmpty().map(String::trim).filter(String::isNotEmpty)
-        if (configuredColumns.isEmpty()) throw KanbanContractViolation.MissingConfigurationColumns
+    /**
+     * Whether the connected host is a Hermes dashboard (whose bundled Kanban plugin is mounted
+     * at `/api/plugins/kanban`), false for hermes-webui (iOS `HermesKanbanClient.backend`).
+     * Mirrors the [KanbanBackend] the screens pass; the client records the same server kind.
+     */
+    private val isHermesHost: Boolean get() = client.isHermesDashboard
 
-        val boardsResponse = client.kanbanBoards()
+    /** Hermes omits `read_only` on every Kanban response; the host is writable (iOS adapted). */
+    private fun KanbanConfiguration.hostNormalized(): KanbanConfiguration =
+        if (isHermesHost) copy(readOnly = readOnly ?: false) else this
+
+    /** The plugin's board rows carry no `read_only`; default each to writable on Hermes. */
+    private fun KanbanBoardsResponse.hostNormalized(): KanbanBoardsResponse =
+        if (isHermesHost) {
+            copy(
+                boards = boards?.map { board -> board.copy(readOnly = board.readOnly ?: false) },
+                readOnly = readOnly ?: false,
+            )
+        } else {
+            this
+        }
+
+    private fun KanbanBoardSnapshot.hostNormalized(): KanbanBoardSnapshot =
+        if (isHermesHost) copy(readOnly = readOnly ?: false) else this
+
+    override suspend fun compatibilityHandshake(): KanbanCompatibilityReport {
+        val configuration = client.kanbanConfiguration().hostNormalized()
+        val configuredColumns = configuration.columns.orEmpty().map(String::trim).filter(String::isNotEmpty)
+        // Hermes's /config has no columns (iOS reads them from the first snapshot); webui's
+        // config must still name them before the handshake goes on.
+        if (!isHermesHost && configuredColumns.isEmpty()) throw KanbanContractViolation.MissingConfigurationColumns
+
+        val boardsResponse = client.kanbanBoards().hostNormalized()
         val boards = boardsResponse.boards.orEmpty()
         if (boards.any { it.slug.isNullOrBlank() }) throw KanbanContractViolation.MissingBoardIdentity
         val currentSlug = boardsResponse.current?.trim()?.takeIf(String::isNotEmpty)
@@ -131,20 +159,42 @@ class KanbanRepository(
         val currentBoard = boards.firstOrNull { it.slug?.trim() == currentSlug }
             ?: throw KanbanContractViolation.MissingCurrentBoard
 
-        val snapshot = client.kanbanBoard(currentSlug)
+        val snapshot = client.kanbanBoard(currentSlug).hostNormalized()
         validateSnapshot(snapshot)
 
+        val configuredStatuses: List<String>
+        val effectiveConfiguration: KanbanConfiguration
+        if (isHermesHost) {
+            // The plugin's /board gives the columns; iOS `adoptingColumns(of:)` adopts them so
+            // the status picker and editor see the host's real lanes (`Kanban.swift:420`).
+            configuredStatuses = snapshot.columns.orEmpty()
+                .mapNotNull { it.name?.trim()?.takeIf(String::isNotEmpty) }
+            if (configuredStatuses.isEmpty()) throw KanbanContractViolation.MissingBoardSnapshot
+            effectiveConfiguration = configuration.copy(columns = configuredStatuses)
+        } else {
+            configuredStatuses = configuredColumns
+            effectiveConfiguration = configuration
+        }
+
         val warnings = compatibilityWarnings(
-            configurationReadOnly = configuration.readOnly,
+            configurationReadOnly = effectiveConfiguration.readOnly,
             boardsReadOnly = boardsResponse.readOnly,
             boardReadOnly = currentBoard.readOnly,
             snapshot = snapshot,
-            configuredColumns = configuredColumns,
+            configuredColumns = configuredStatuses,
         )
-        return KanbanCompatibilityReport(configuration, boards, currentBoard, snapshot, warnings, boardsResponse.readOnly)
+        return KanbanCompatibilityReport(
+            configuration = effectiveConfiguration,
+            boards = boards,
+            currentBoard = currentBoard,
+            snapshot = snapshot,
+            warnings = warnings,
+            boardsReadOnly = boardsResponse.readOnly,
+        )
     }
 
-    override suspend fun boards(): KanbanBoardsResponse = client.kanbanBoards().also(::validateBoardsResponse)
+    override suspend fun boards(): KanbanBoardsResponse =
+        client.kanbanBoards().hostNormalized().also(::validateBoardsResponse)
 
     override suspend fun boardSnapshot(board: String, filters: KanbanBrowseFilters): KanbanBoardSnapshot =
         client.kanbanBoard(
@@ -153,12 +203,26 @@ class KanbanRepository(
             assignee = filters.profile,
             includeArchived = filters.includeArchived,
             onlyMine = filters.onlyMine,
-        ).also(::validateSnapshot)
+        ).hostNormalized().also(::validateSnapshot)
 
     override suspend fun stats(board: String): KanbanStats = client.kanbanStats(board)
     override suspend fun assignees(board: String): KanbanAssigneeHistory = client.kanbanAssignees(board)
     override suspend fun events(board: String, since: Int, limit: Int): KanbanEventsEnvelope =
-        client.kanbanEvents(board, since, limit)
+        if (isHermesHost) {
+            // The plugin's event feed is WebSocket-only (`/api/plugins/kanban/events`); on the
+            // polling fallback, re-read the board snapshot and offer its `latest_event_id` as
+            // the cursor so the screen reconciles instead of polling a route that does not exist.
+            val snapshot = boardSnapshot(board, KanbanBrowseFilters())
+            val latest = snapshot.latestEventId
+            KanbanEventsEnvelope(
+                events = emptyList(),
+                cursor = maxOf(since, latest ?: since),
+                latestEventId = latest,
+                readOnly = snapshot.readOnly,
+            )
+        } else {
+            client.kanbanEvents(board, since, limit)
+        }
     override fun eventStream(board: String, since: Int): Flow<KanbanStreamFrame> =
         streamingClient?.stream(eventsStreamUrl(board, since)) ?: super.eventStream(board, since)
 
@@ -271,9 +335,13 @@ class KanbanRepository(
 
     private fun validateSnapshot(snapshot: KanbanBoardSnapshot) {
         val columns = snapshot.columns
-        if (snapshot.changed != true || columns.isNullOrEmpty()) throw KanbanContractViolation.MissingBoardSnapshot
-        if (columns.any { it.name.isNullOrBlank() }) throw KanbanContractViolation.MissingColumnStatus
-        val cards = columns.flatMap { it.cards.orEmpty() }
+        // Hermes's plugin /board has no `changed` flag and always returns the full lane set
+        // (iOS accepts its snapshot without `changed == true`, `Kanban.swift:1242-1252`).
+        val complete = !columns.isNullOrEmpty() && (isHermesHost || snapshot.changed == true)
+        if (!complete) throw KanbanContractViolation.MissingBoardSnapshot
+        val lanes = columns.orEmpty()
+        if (lanes.any { it.name.isNullOrBlank() }) throw KanbanContractViolation.MissingColumnStatus
+        val cards = lanes.flatMap { it.cards.orEmpty() }
         if (cards.any { it.cardId.isNullOrBlank() }) throw KanbanContractViolation.MissingCardIdentity
         if (cards.any { it.status.isNullOrBlank() }) throw KanbanContractViolation.MissingCardStatus
     }

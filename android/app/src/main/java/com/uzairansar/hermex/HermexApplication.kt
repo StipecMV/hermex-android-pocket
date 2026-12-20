@@ -9,6 +9,7 @@ import com.uzairansar.hermex.data.usage.UsageReports
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.core.network.HermesKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
 import com.uzairansar.hermex.core.network.SseStreamClient
@@ -749,18 +750,36 @@ class AppContainer(private val application: Application) {
     }
     fun kanbanRepository(baseUrl: HttpUrl): KanbanRepository {
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)
+        val client = apiClient(baseUrl)
+        val hermesHost = isHermesHost(baseUrl)
         return KanbanRepository(
-            client = apiClient(baseUrl),
-            streamingClient = HttpKanbanEventStreamingClient(
-                baseUrl = baseUrl,
-                client = okHttpClient,
-                onUnauthorized = { server ->
-                    applicationScope.launch { authRepository.handleUnauthorized(server, authGeneration) }
-                },
-                customHeaders = {
-                    registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
-                },
-            ),
+            client = client,
+            streamingClient = if (hermesHost) {
+                // The Hermes dashboard's bundled Kanban plugin streams over its own WebSocket,
+                // gated by the same single-use ws-ticket the chat socket mints (#532).
+                HermesKanbanEventStreamingClient(
+                    baseUrl = baseUrl,
+                    client = okHttpClient,
+                    onUnauthorized = { server ->
+                        applicationScope.launch { authRepository.handleUnauthorized(server, authGeneration) }
+                    },
+                    customHeaders = {
+                        registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
+                    },
+                    mintTicket = { client.wsTicket().ticket?.takeIf { it.isNotBlank() } },
+                )
+            } else {
+                HttpKanbanEventStreamingClient(
+                    baseUrl = baseUrl,
+                    client = okHttpClient,
+                    onUnauthorized = { server ->
+                        applicationScope.launch { authRepository.handleUnauthorized(server, authGeneration) }
+                    },
+                    customHeaders = {
+                        registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
+                    },
+                )
+            },
         )
     }
     fun gitRepository(baseUrl: HttpUrl): GitRepository = GitRepository(apiClient(baseUrl))
