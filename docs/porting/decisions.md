@@ -2659,3 +2659,11 @@ credentials: the saved shortcut is skipped for `detection.isDashboard`, the save
 (Replace… offer), and `replaceWebuiServer` re-signs a saved dashboard (guard only for a missing record).
 Device repro via ADB (Test Connection → admin+password → Connect: no `/auth/password-login`, no crash). Tests
 `OnboardingViewModelSavedDashboardConnectTest`, rewritten `replaceWebuiServerSignsInASavedHermesDashboardAgain`. (Row 86.)
+
+### F10: Hermes-host chat transcript + composer (2.5.4 device report, row 87)
+
+On hermes-agent 1.0.6 the chat opened from a REST `GET /api/session` (webui-only) and the composer config `/api/models`+`/api/workspaces` blocked the WS host attach. Now: transcript via `GET /api/sessions/{key}/messages` (profile, order, limit, offset, include_compacted, before_cursor) with cursor paging; `session.resume` decoupled from composer config and its messages applied; composer reads over WS (`profiles.list`, `projects.tree`, `commands.catalog`, `model.options`); create/branch/model/workspace writes over `/api/ws`. Tests HermesHostChatTest.
+
+### F10: Hermes-host panels (2.5.4 device report, row 88)
+
+Tasks/Skills/Memory/Usage called webui contracts (bare-array mismatch, 404s, zero fallback). Now Hermes routes: `/api/cron/jobs` CRUD + delivery-targets (running derived from latestExecution/liveExecution), `/api/skills` array + toggle/content, memory via config + files + soul, `/api/analytics/usage` + `/models` (+ WS insights.get) mapped to InsightsResponse. Tests HermesPanelsRepositoryTest + HermesPanelsViewModelTest.
