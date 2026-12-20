@@ -7,6 +7,7 @@ import com.uzairansar.hermex.core.model.CompressionAnchorResolver
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
 import com.uzairansar.hermex.core.model.HermesSessionSearchResult
+import com.uzairansar.hermex.core.model.HERMES_TRANSCRIPT_PAGE_SIZE
 import com.uzairansar.hermex.core.model.ApprovalChoice
 import com.uzairansar.hermex.core.model.ApprovalPendingResponse
 import com.uzairansar.hermex.core.model.ApprovalRespondResponse
@@ -33,6 +34,7 @@ import com.uzairansar.hermex.core.model.TranscribeResponse
 import com.uzairansar.hermex.core.model.TranscriptMediaReference
 import com.uzairansar.hermex.core.model.UploadResponse
 import com.uzairansar.hermex.core.model.WorkspacesResponse
+import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.model.compressionAnchorMetadata
 import com.uzairansar.hermex.core.model.contextWindowSnapshot
 import com.uzairansar.hermex.core.model.hasOlderMessages
@@ -40,6 +42,7 @@ import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.core.model.resolvedMessagesOffset
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.ApiError
+import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.SseReplayCursor
 import com.uzairansar.hermex.core.network.SseStreamClient
@@ -50,15 +53,25 @@ import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.transport.ChatHostSessionPolicy
 import com.uzairansar.hermex.data.transport.ChatHostTransport
 import com.uzairansar.hermex.data.transport.FileAttachReply
+import com.uzairansar.hermex.data.transport.HermesChatConfigWire
+import com.uzairansar.hermex.data.transport.HermesComposerSnapshot
+import com.uzairansar.hermex.data.transport.HermesSessionWriteReply
+import com.uzairansar.hermex.data.transport.HermesSessionWriteWire
 import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.data.transport.HostChatSession
 import com.uzairansar.hermex.data.transport.HostSessionOpenResult
 import com.uzairansar.hermex.data.transport.HostSessionSnapshot
 import com.uzairansar.hermex.data.transport.HostSessionState
 import com.uzairansar.hermex.data.transport.ServerRequestReply
+import com.uzairansar.hermex.transport.HermesCalls
 import com.uzairansar.hermex.transport.HermesEvent
+import com.uzairansar.hermex.transport.HermesHostCallFailure
+import com.uzairansar.hermex.transport.HermesHostRequest
+import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesNetworkPath
 import com.uzairansar.hermex.transport.HermesServerFrame
+import com.uzairansar.hermex.transport.HermesSessionWrite
+import com.uzairansar.hermex.transport.HermesSessionWrites
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +81,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -135,8 +151,17 @@ class ChatRepository(
      * socket instead of waiting out the heartbeat. Empty when the platform cannot report one.
      */
     private val networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
+    /** True for a Hermes dashboard host (iOS `ServerKind.hermes`), false for a webui. */
+    isHermesHost: Boolean = client.isHermesDashboard,
+    /** The session writes over `/api/ws` on a Hermes host; null keeps the webui REST routes. */
+    private val sessionWrites: HermesSessionWriteWire? = null,
+    /** The composer reads over `/api/ws` on a Hermes host; null degrades to empty composer data. */
+    private val chatConfig: HermesChatConfigWire? = null,
 ) {
     val serverUrl: String = client.baseUrl.toString()
+    val isHermesHost: Boolean = isHermesHost
+    private val hermesCursors = ConcurrentHashMap<String, String>()
+    @Volatile private var lastHostProfile: String? = null
     private val streamEventIds = ConcurrentHashMap<String, String>()
     private val streamCacheGenerations = ConcurrentHashMap<String, Long>()
 
@@ -169,10 +194,13 @@ class ChatRepository(
                 ?.toSummary()
         }
 
-    suspend fun loadSessionSnapshot(sessionId: String): ResultState<ChatSessionSnapshot> {
+    suspend fun loadSessionSnapshot(sessionId: String, profile: String? = null): ResultState<ChatSessionSnapshot> {
         val operationGeneration = cacheOwnership.generation(serverUrl)
         val now = System.currentTimeMillis()
         return try {
+            if (isHermesHost && sessionId.isNotBlank()) {
+                return loadHermesSessionSnapshot(sessionId, profile, now, operationGeneration)
+            }
             val session = client.session(sessionId).session
                 ?: throw ApiError.InvalidResponse("The server did not return this conversation.")
             val messages = session.messages.orEmpty()
@@ -192,6 +220,109 @@ class ChatRepository(
                 ?: return ResultState.Error(error.userMessage(), error)
             ResultState.Data(cached, fromCache = true)
         }
+    }
+
+    /**
+     * One transcript page from a Hermes host (`GET /api/sessions/{key}/messages`, iOS
+     * `HermesREST.sessionMessages`). The host's page is newest-first in `order=latest` paging but
+     * chronological inside the page; `next_cursor` is remembered for the older-page read.
+     */
+    private suspend fun loadHermesSessionSnapshot(
+        sessionId: String,
+        profile: String?,
+        now: Long,
+        operationGeneration: Long,
+    ): ResultState<ChatSessionSnapshot> {
+        val resolvedProfile = resolveHostProfileForChat(profile)
+        val page = client.hermesSessionMessages(
+            key = sessionId,
+            profile = resolvedProfile,
+            limit = HERMES_TRANSCRIPT_PAGE_SIZE,
+            offset = 0,
+            order = "latest",
+            includeCompacted = true,
+        )
+        val messages = page.messages.orEmpty()
+        val nextCursor = page.pagination?.nextCursor?.trim()?.takeIf { it.isNotEmpty() }
+        if (nextCursor != null) hermesCursors[sessionId] = nextCursor else hermesCursors.remove(sessionId)
+        val hasMore = page.pagination?.hasMore ?: (messages.size >= HERMES_TRANSCRIPT_PAGE_SIZE)
+        replaceCachedMessages(sessionId, messages, now, operationGeneration)
+        val cached = cachedSession(sessionId)
+        return ResultState.Data(
+            ChatSessionSnapshot(
+                messages = messages,
+                messagesOffset = if (hasMore) messages.size else 0,
+                hasOlderMessages = hasMore,
+                title = cached?.title,
+                workspace = cached?.workspace,
+                model = cached?.model,
+                modelProvider = cached?.modelProvider,
+                profile = page.profile?.trim()?.takeIf { it.isNotBlank() } ?: resolvedProfile,
+                sessionSource = cached?.sessionSource,
+                parentSessionId = cached?.parentSessionId,
+            ),
+        )
+    }
+
+    /**
+     * The Profile a Hermes host call travels under: the caller's choice, else the last one this
+     * repository resolved, else `/api/profiles/active`, else the roster's active/default row.
+     * Never null, so a transcript read always reaches the host.
+     */
+    suspend fun resolveHostProfile(requested: String? = null): String? {
+        requested?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+            lastHostProfile = name
+            return name
+        }
+        lastHostProfile?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+        val active = runSuspendCatching { client.hermesActiveProfile() }.getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        if (active != null) {
+            lastHostProfile = active
+            return active
+        }
+        val roster = runSuspendCatching { client.profiles() }.getOrNull()
+        val name = roster?.active?.trim()?.takeIf { it.isNotBlank() }
+            ?: roster?.profiles?.firstOrNull { it.isActive == true }?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: roster?.profiles?.firstOrNull { it.isDefault == true }?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: roster?.profiles?.firstOrNull()?.name?.trim()?.takeIf { it.isNotBlank() }
+        return name
+    }
+
+    private suspend fun resolveHostProfileForChat(requested: String?): String =
+        resolveHostProfile(requested)?.takeIf { it.isNotBlank() } ?: HermesSessionWrites.DEFAULT_PROFILE
+
+    /**
+     * The chat composer's host data on a Hermes dashboard: `/api/ws` `profiles.list`,
+     * `projects.tree`, `commands.catalog` and `model.options` when the socket wire is wired,
+     * with every piece optional. The REST `/api/profiles` roster is the one fallback because it
+     * exists on hermes-agent 1.0; models, workspaces and commands never touch the webui routes.
+     */
+    suspend fun loadHermesComposerConfig(
+        profileHint: String? = null,
+        sessionId: String = "",
+    ): HermesComposerSnapshot {
+        val wire = chatConfig
+        val snapshot = if (wire != null) {
+            runSuspendCatching {
+                wire.read(profileHint?.trim()?.takeIf { it.isNotBlank() }, sessionId)
+            }.getOrNull() ?: HermesComposerSnapshot()
+        } else {
+            HermesComposerSnapshot()
+        }
+        val profiles = snapshot.profiles
+            ?: runSuspendCatching { client.profiles() }.getOrNull()
+            ?: ProfilesResponse(profiles = emptyList(), active = null)
+        val active = profiles.active?.trim()?.takeIf { it.isNotBlank() }
+            ?: profiles.profiles?.firstOrNull { it.isActive == true }?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: profiles.profiles?.firstOrNull { it.isDefault == true }?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: profiles.profiles?.firstOrNull()?.name?.trim()?.takeIf { it.isNotBlank() }
+        active?.let { lastHostProfile = it }
+        return snapshot.copy(
+            profiles = if (profiles.active.isNullOrBlank() && active != null) profiles.copy(active = active) else profiles,
+            workspaces = snapshot.workspaces ?: WorkspacesResponse(workspaces = emptyList()),
+        )
     }
 
     suspend fun snapshotFromCompletedSession(
@@ -393,12 +524,54 @@ class ChatRepository(
         return response
     }
     suspend fun branchSession(sessionId: String, title: String? = null, keepCount: Int? = null): SessionDuplicateResult {
+        if (isHermesHost) {
+            return branchHermesSession(sessionId, title, keepCount)
+        }
         val response = client.branchSession(sessionId, keepCount = keepCount, title = title)
         val branchId = response.sessionId?.takeIf { it.isNotBlank() }
             ?: return SessionDuplicateResult(errorMessage = response.error ?: "The server did not return the forked session ID.")
         val branch = client.session(branchId, includeMessages = false, limit = null).session
             ?: return SessionDuplicateResult(errorMessage = "The server did not return the forked session.")
         return SessionDuplicateResult(session = branch.toSummary())
+    }
+
+    private suspend fun branchHermesSession(
+        sessionId: String,
+        title: String?,
+        keepCount: Int?,
+    ): SessionDuplicateResult {
+        val writes = sessionWrites
+            ?: return SessionDuplicateResult(errorMessage = "Not connected to the host.")
+        val request = runCatching {
+            HermesSessionWrites.request(
+                HermesSessionWrite.Branch(
+                    sessionId = sessionId,
+                    name = title?.trim()?.takeIf { it.isNotBlank() },
+                    count = keepCount?.takeIf { it > 0 },
+                ),
+            )
+        }.getOrNull() ?: return SessionDuplicateResult(errorMessage = "Could not branch the session.")
+        return when (val reply = writes.call(request)) {
+            is HermesSessionWriteReply.Answered -> {
+                val branchId = hermesSessionIdFrom(reply.result)
+                    ?: return SessionDuplicateResult(errorMessage = "The server did not return the forked session ID.")
+                SessionDuplicateResult(
+                    session = SessionSummary(
+                        sessionId = branchId,
+                        title = title?.trim()?.takeIf { it.isNotBlank() },
+                        profile = lastHostProfile,
+                    ),
+                )
+            }
+
+            is HermesSessionWriteReply.Refused -> SessionDuplicateResult(
+                errorMessage = hermesWriteFailureMessage(reply.failure),
+            )
+
+            HermesSessionWriteReply.NotConnected -> SessionDuplicateResult(
+                errorMessage = "Not connected to the host.",
+            )
+        }
     }
 
     /**
@@ -467,11 +640,79 @@ class ChatRepository(
         )
     }
 
+    /** A model pick on a Hermes chat: `config.set {key: model}` over the host socket (iOS `BotChatControls`). */
+    suspend fun updateHostSessionModel(
+        sessionId: String,
+        model: ModelSummary,
+        profile: String? = null,
+    ): ChatSessionConfiguration {
+        val writes = sessionWrites ?: throw ApiError.InvalidResponse("Not connected to the host.")
+        val profileName = resolveHostProfileForChat(profile)
+        val modelId = (model.id ?: model.name)?.trim()?.takeIf { it.isNotBlank() }
+            ?: throw ApiError.InvalidResponse("The server did not provide a model.")
+        val provider = (model.provider ?: model.providerId)?.trim()?.takeIf { it.isNotBlank() }
+        val value = if (provider != null) "$modelId --provider $provider --session" else modelId
+        val request = HermesHostRequest(
+            HermesMethod.ConfigSet,
+            HermesCalls.configSet(sessionId = sessionId, profile = profileName, key = "model", value = value),
+        )
+        return when (val reply = writes.call(request)) {
+            is HermesSessionWriteReply.Answered -> {
+                val result = reply.result
+                val confirmRequired = (result["confirm_required"] as? JsonPrimitive)?.booleanOrNull == true
+                if (confirmRequired) {
+                    val message = result.textField("confirm_message")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Confirm this model change on the host."
+                    throw ApiError.InvalidResponse(message)
+                }
+                ChatSessionConfiguration(model = modelId, modelProvider = provider)
+            }
+
+            is HermesSessionWriteReply.Refused -> throw ApiError.InvalidResponse(
+                hermesWriteFailureMessage(reply.failure),
+            )
+
+            HermesSessionWriteReply.NotConnected -> throw ApiError.InvalidResponse("Not connected to the host.")
+        }
+    }
+
+    /** A workspace pick on a Hermes chat: `session.workspace.move` over the host socket (iOS `moveFolder`). */
+    suspend fun updateHostSessionWorkspace(
+        sessionId: String,
+        workspace: String,
+        profile: String? = null,
+    ): ChatSessionConfiguration {
+        val writes = sessionWrites ?: throw ApiError.InvalidResponse("Not connected to the host.")
+        val profileName = resolveHostProfileForChat(profile)
+        val cwd = workspace.trim().takeIf { it.isNotBlank() }
+            ?: throw ApiError.InvalidResponse("The server did not provide a workspace.")
+        val request = runCatching {
+            HermesCalls.workspaceMoveRequest(profile = profileName, sessionKey = sessionId, cwd = cwd)
+        }.getOrNull() ?: throw ApiError.InvalidResponse("Could not change workspace.")
+        return when (val reply = writes.call(request)) {
+            is HermesSessionWriteReply.Answered -> {
+                val resolved = reply.result.textField("cwd") ?: cwd
+                ChatSessionConfiguration(workspace = resolved)
+            }
+
+            is HermesSessionWriteReply.Refused -> throw ApiError.InvalidResponse(
+                hermesWriteFailureMessage(reply.failure),
+            )
+
+            HermesSessionWriteReply.NotConnected -> throw ApiError.InvalidResponse("Not connected to the host.")
+        }
+    }
+
     suspend fun loadOlderSessionSnapshot(
         sessionId: String,
         before: Int,
         currentMessages: List<ChatMessage>,
+        profile: String? = null,
     ): ChatSessionSnapshot {
+        if (isHermesHost) {
+            return loadOlderHermesSessionSnapshot(sessionId, before, currentMessages, profile)
+        }
         val operationGeneration = cacheOwnership.generation(serverUrl)
         val session = client.session(
             id = sessionId,
@@ -490,18 +731,106 @@ class ChatRepository(
         return snapshotFromSession(session, messagesOverride = messages)
     }
 
+    /**
+     * One older page of a Hermes transcript: the host's `before_cursor` when the newest page
+     * returned one, else `offset` at the number of rows already loaded (iOS
+     * `HermesChatTurnCoordinator.loadOlder` / `HermesREST.sessionMessages`).
+     */
+    private suspend fun loadOlderHermesSessionSnapshot(
+        sessionId: String,
+        before: Int,
+        currentMessages: List<ChatMessage>,
+        profile: String?,
+    ): ChatSessionSnapshot {
+        val operationGeneration = cacheOwnership.generation(serverUrl)
+        val resolvedProfile = resolveHostProfileForChat(profile)
+        val cursor = hermesCursors[sessionId]?.takeIf { it.isNotBlank() }
+        val page = client.hermesSessionMessages(
+            key = sessionId,
+            profile = resolvedProfile,
+            limit = HERMES_TRANSCRIPT_PAGE_SIZE,
+            offset = if (cursor == null) before.coerceAtLeast(0) else null,
+            beforeCursor = cursor,
+            order = "latest",
+            includeCompacted = true,
+        )
+        val olderMessages = page.messages.orEmpty()
+        val nextCursor = page.pagination?.nextCursor?.trim()?.takeIf { it.isNotEmpty() }
+        if (nextCursor != null) hermesCursors[sessionId] = nextCursor else hermesCursors.remove(sessionId)
+        val messages = ChatMessagePageMerger.prependOlderMessages(
+            olderMessages = olderMessages,
+            currentMessages = currentMessages,
+        )
+        val hasMore = page.pagination?.hasMore ?: (olderMessages.size >= HERMES_TRANSCRIPT_PAGE_SIZE)
+        val now = System.currentTimeMillis()
+        replaceCachedMessages(sessionId, messages, now, operationGeneration)
+        return ChatSessionSnapshot(
+            messages = messages,
+            messagesOffset = if (hasMore) messages.size else 0,
+            hasOlderMessages = hasMore,
+            profile = page.profile?.trim()?.takeIf { it.isNotBlank() } ?: resolvedProfile,
+        )
+    }
+
     suspend fun createSession(
         workspace: String?,
         model: ModelSummary?,
         profile: ProfileSummary?,
-    ): SessionSummary? = client.newSession(
-        NewSessionRequest(
-            workspace = workspace?.trim()?.takeIf { it.isNotBlank() },
-            model = model?.id ?: model?.name,
-            modelProvider = model?.provider,
-            profile = profile?.name,
-        ),
-    ).session
+    ): SessionSummary? {
+        if (isHermesHost) return createHermesSession(workspace, model, profile)
+        return client.newSession(
+            NewSessionRequest(
+                workspace = workspace?.trim()?.takeIf { it.isNotBlank() },
+                model = model?.id ?: model?.name,
+                modelProvider = model?.provider,
+                profile = profile?.name,
+            ),
+        ).session
+    }
+
+    /** New chat on a Hermes host: `session.create` over `/api/ws` (iOS `HermesConversation` `.new`). */
+    private suspend fun createHermesSession(
+        workspace: String?,
+        model: ModelSummary?,
+        profile: ProfileSummary?,
+    ): SessionSummary? {
+        val writes = sessionWrites ?: throw ApiError.InvalidResponse("Not connected to the host.")
+        val profileName = resolveHostProfileForChat(
+            profile?.name?.trim()?.takeIf { it.isNotBlank() } ?: profile?.displayName,
+        )
+        val modelId = (model?.id ?: model?.name)?.trim()?.takeIf { it.isNotBlank() }
+        val provider = (model?.provider ?: model?.providerId)?.trim()?.takeIf { it.isNotBlank() }
+        val cwd = workspace?.trim()?.takeIf { it.isNotBlank() }
+        val request = runCatching {
+            HermesSessionWrites.request(
+                HermesSessionWrite.Create(
+                    profile = profileName,
+                    cwd = cwd,
+                    modelId = if (provider != null) modelId else null,
+                    modelProvider = provider,
+                ),
+            )
+        }.getOrNull() ?: throw ApiError.InvalidResponse("Could not create the session.")
+        return when (val reply = writes.call(request)) {
+            is HermesSessionWriteReply.Answered -> {
+                val id = hermesSessionIdFrom(reply.result)
+                    ?: throw ApiError.InvalidResponse("The server did not return the new session.")
+                SessionSummary(
+                    sessionId = id,
+                    workspace = cwd,
+                    model = modelId,
+                    modelProvider = provider,
+                    profile = profileName,
+                )
+            }
+
+            is HermesSessionWriteReply.Refused -> throw ApiError.InvalidResponse(
+                hermesWriteFailureMessage(reply.failure),
+            )
+
+            HermesSessionWriteReply.NotConnected -> throw ApiError.InvalidResponse("Not connected to the host.")
+        }
+    }
 
     suspend fun approvalPending(sessionId: String): ApprovalPendingResponse = client.approvalPending(sessionId)
     suspend fun respondApproval(sessionId: String, choice: ApprovalChoice, approvalId: String?): ApprovalRespondResponse =
@@ -558,6 +887,13 @@ class ChatRepository(
     suspend fun switchProfile(profile: ProfileSummary): ProfileSwitchResponse {
         val name = requireNotNull(profile.name?.takeIf { it.isNotBlank() }) {
             "The server did not provide a profile name."
+        }
+        if (isHermesHost) {
+            // A Hermes dashboard scopes each chat's calls to the Profile it names; there is no
+            // webui `/api/profile/switch` mutation to send (iOS `selectHermesProfile` is local).
+            lastHostProfile = name
+            val roster = runSuspendCatching { client.profiles() }.getOrNull()
+            return ProfileSwitchResponse(profiles = roster?.profiles, active = name)
         }
         val response = client.switchProfile(name)
         require(response.error.isNullOrBlank()) { response.error ?: "Could not switch profile." }
@@ -709,6 +1045,28 @@ private fun Throwable.isChatCacheFallbackEligible(): Boolean = when (this) {
     is ApiError.Http -> statusCode in setOf(408, 502, 503, 504)
     else -> false
 }
+
+/** The stored/runtime id a `session.create` or `session.branch` reply names (iOS `storedSessionID`). */
+internal fun hermesSessionIdFrom(result: JsonObject): String? {
+    val stored = result.textField("stored_session_id")
+    val runtime = result.textField("session_id")
+    return when {
+        stored != null && runtime != null -> stored
+        stored != null -> stored
+        runtime != null -> runtime
+        else -> result.textField("session_key") ?: result.textField("branch_session_id")
+    }
+}
+
+/** A refused host write's own words, preferring the dashboard's `detail`. */
+internal fun hermesWriteFailureMessage(failure: HermesHostCallFailure): String =
+    failure.detail?.trim()?.takeIf { it.isNotBlank() }
+        ?: failure.reason?.trim()?.takeIf { it.isNotBlank() }
+        ?: failure.message?.trim()?.takeIf { it.isNotBlank() }
+        ?: "The host refused that change."
+
+internal fun JsonObject.textField(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
 private fun SessionDetail.toSummary(): SessionSummary = SessionSummary(
     sessionId = sessionId,
