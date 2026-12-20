@@ -1,4 +1,4 @@
 {
-  "tag": "android-v2.5.3",
-  "name": "Hermex Pocket v2.5.3 (Hermes host session fixes \u2014 profile scope, new chat via session.create, rename/delete/branch over /api/ws)"
+  "tag": "android-v2.5.4",
+  "name": "Hermex Pocket v2.5.4 (onboarding sign-in fix over a saved dashboard; browser sign-in / Connect)"
 }
