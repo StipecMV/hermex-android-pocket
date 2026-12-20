@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.settings
 
+import com.uzairansar.hermex.core.model.HermesUpdateCheck
+import com.uzairansar.hermex.core.model.HermesUpdateOffer
 import com.uzairansar.hermex.core.model.UpdatesApplyResponse
 import com.uzairansar.hermex.core.model.UpdatesCheckResponse
 
@@ -41,6 +43,22 @@ fun UpdatesCheckResponse.forcedCheckOutcome(): ForcedUpdateCheckOutcome {
         ForcedUpdateCheckOutcome.UpToDate
     }
 }
+
+fun HermesUpdateCheck.forcedCheckOutcome(): ForcedUpdateCheckOutcome =
+    if (offer == HermesUpdateOffer.MoveBack || updateAvailable) {
+        ForcedUpdateCheckOutcome.UpdateAvailable(behind?.takeIf { it > 0 } ?: 1)
+    } else {
+        ForcedUpdateCheckOutcome.UpToDate
+    }
+
+fun HermesUpdateCheck.webUiUpdateState(): WebUiUpdateState =
+    when (val outcome = forcedCheckOutcome()) {
+        is ForcedUpdateCheckOutcome.UpdateAvailable -> WebUiUpdateState.UpdateAvailable(outcome.behind)
+        ForcedUpdateCheckOutcome.UpToDate -> WebUiUpdateState.UpToDate
+        ForcedUpdateCheckOutcome.Disabled,
+        ForcedUpdateCheckOutcome.Error,
+        -> WebUiUpdateState.Unavailable
+    }
 
 fun UpdatesCheckResponse.webUiUpdateState(): WebUiUpdateState =
     when (val outcome = forcedCheckOutcome()) {

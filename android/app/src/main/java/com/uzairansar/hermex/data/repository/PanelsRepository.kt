@@ -167,18 +167,61 @@ class PanelsRepository(
     suspend fun writeMemory(section: String, content: String): MemoryWriteResponse =
         if (isHermesHost) hermesWriteMemory(section, content) else client.writeMemory(section, content)
 
-    suspend fun settings(): SettingsResponse = client.settings()
+    suspend fun settings(): SettingsResponse =
+        if (isHermesHost) hermesSettingsFromConfig(client.hermesConfigJson(hermesActiveProfile()))
+        else client.settings()
     suspend fun updateSettings(showCliSessions: Boolean): SettingsResponse = client.updateSettings(showCliSessions)
     suspend fun updateClaudeCodeSessionVisibility(enabled: Boolean): SettingsResponse =
         client.updateClaudeCodeSessionVisibility(enabled)
-    suspend fun updatesCheck(): UpdatesCheckResponse = client.updatesCheck()
-    suspend fun updatesCheckForced(): UpdatesCheckResponse = client.updatesCheckForced()
-    suspend fun applyUpdate(target: String = "webui"): UpdatesApplyResponse = client.applyUpdate(target)
+    suspend fun updatesCheck(): UpdatesCheckResponse =
+        if (isHermesHost) UpdatesCheckResponse() else client.updatesCheck()
+    suspend fun updatesCheckForced(): UpdatesCheckResponse =
+        if (isHermesHost) hermesUpdateCheckResponse(updateHost().check(force = true))
+        else client.updatesCheckForced()
+    suspend fun applyUpdate(target: String = "webui"): UpdatesApplyResponse =
+        if (isHermesHost) hermesApplyUpdate() else client.applyUpdate(target)
     /** The host update flow (#211), on this connection's sign-in (iOS `HermesUpdateClient`). */
     fun updateHost(): HermesUpdateHost = HermesUpdateClient(client)
-    suspend fun models(): ModelCatalogResponse = client.models()
-    override suspend fun providers(): ProvidersResponse = client.providers()
-    suspend fun modelsLive(): ModelsLiveResponse = client.modelsLive()
+    suspend fun models(): ModelCatalogResponse =
+        if (isHermesHost) hermesModelOptionsCatalog(hermesModelOptionsJson())
+        else client.models()
+    override suspend fun providers(): ProvidersResponse =
+        if (isHermesHost) hermesModelOptionsProvidersResponse(hermesModelOptionsJson())
+        else client.providers()
+    suspend fun modelsLive(): ModelsLiveResponse =
+        if (isHermesHost) {
+            val catalog = models()
+            ModelsLiveResponse(models = catalog.models, count = catalog.models?.size)
+        } else {
+            client.modelsLive()
+        }
+
+    /** One-shot `model.options` on the host gateway, scoped to the active Profile (#533). */
+    private suspend fun hermesModelOptionsJson(): JsonObject {
+        val rpc = hostRpc
+            ?: throw ApiError.InvalidResponse("The Hermes host socket is not available.")
+        return rpc.call(
+            HermesMethod.ModelOptions,
+            buildJsonObject {
+                hermesActiveProfile()?.let { put("profile", it) }
+            },
+        )
+    }
+
+    /** Starts the host update through `POST /api/hermes/update` instead of webui's route. */
+    private suspend fun hermesApplyUpdate(): UpdatesApplyResponse {
+        val reply = updateHost().start()
+        return when (reply) {
+            is com.uzairansar.hermex.core.model.HermesUpdateStart.Started ->
+                UpdatesApplyResponse(ok = true, target = "hermes")
+            is com.uzairansar.hermex.core.model.HermesUpdateStart.Refused ->
+                UpdatesApplyResponse(
+                    ok = false,
+                    target = "hermes",
+                    message = reply.message ?: reply.hostCommand,
+                )
+        }
+    }
     suspend fun saveDefaultModel(model: String, provider: String? = null): DefaultModelResponse = client.defaultModel(model, provider)
     suspend fun profiles(): ProfilesResponse = client.profiles()
     suspend fun switchProfile(profile: String): ProfileSwitchResponse = client.switchProfile(profile)
