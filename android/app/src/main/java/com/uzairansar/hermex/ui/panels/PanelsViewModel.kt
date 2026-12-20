@@ -325,27 +325,29 @@ class PanelsViewModel(
                             // editor's free-text field rather than failing all panels.
                         }
                     }
-                    launch {
-                        try {
-                            val runningCrons = repository.cronStatus().runningJobDurations
-                            if (refreshGeneration != generation) return@launch
-                            _state.update { state ->
-                                val merged = runningElapsedWithLive(state.crons, runningCrons)
-                                val sorted = state.crons.sortedForTasks(merged)
-                                val currentDetailId = state.selectedCronDetail?.stableId
-                                state.copy(
-                                    crons = sorted,
-                                    runningCrons = merged,
-                                    selectedCronDetail = currentDetailId?.let { id ->
-                                        sorted.firstOrNull { it.stableId == id }
-                                    },
-                                    refreshErrors = state.refreshErrors - "Task status",
-                                )
+                    if (!repository.isHermesHost) {
+                        launch {
+                            try {
+                                val runningCrons = repository.cronStatus().runningJobDurations
+                                if (refreshGeneration != generation) return@launch
+                                _state.update { state ->
+                                    val merged = runningElapsedWithLive(state.crons, runningCrons)
+                                    val sorted = state.crons.sortedForTasks(merged)
+                                    val currentDetailId = state.selectedCronDetail?.stableId
+                                    state.copy(
+                                        crons = sorted,
+                                        runningCrons = merged,
+                                        selectedCronDetail = currentDetailId?.let { id ->
+                                            sorted.firstOrNull { it.stableId == id }
+                                        },
+                                        refreshErrors = state.refreshErrors - "Task status",
+                                    )
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Throwable) {
+                                recordRefreshError("Task status", error, "Could not load running task status.", generation)
                             }
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (error: Throwable) {
-                            recordRefreshError("Task status", error, "Could not load running task status.", generation)
                         }
                     }
                     launch {
@@ -377,6 +379,12 @@ class PanelsViewModel(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (insightsError: Throwable) {
+                            if (repository.isHermesHost) {
+                                // A Hermes host's sessions carry no token fields and its list is
+                                // capped: never replace real analytics with a zero local fallback.
+                                recordRefreshError("Insights", insightsError, "Could not load insights.", generation)
+                                return@launch
+                            }
                             try {
                                 val sessions = repository.sessions()
                                 if (refreshGeneration != generation) return@launch

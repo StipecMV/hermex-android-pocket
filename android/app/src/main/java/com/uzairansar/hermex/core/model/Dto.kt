@@ -2693,9 +2693,11 @@ data class InsightsResponse(
 @Serializable
 data class InsightsModelBreakdown(
     val model: String? = null,
+    val provider: String? = null,
     val sessions: Int? = null,
     @SerialName("input_tokens") val inputTokens: Int? = null,
     @SerialName("output_tokens") val outputTokens: Int? = null,
+    @SerialName("cache_read_tokens") val cacheReadTokens: Int? = null,
     @SerialName("total_tokens") val totalTokens: Int? = null,
     val cost: Double? = null,
     @SerialName("cache_hit_percent") val cacheHitPercent: Double? = null,
@@ -2709,6 +2711,7 @@ data class InsightsDailyToken(
     val date: String? = null,
     @SerialName("input_tokens") val inputTokens: Int? = null,
     @SerialName("output_tokens") val outputTokens: Int? = null,
+    @SerialName("cache_read_tokens") val cacheReadTokens: Int? = null,
     val sessions: Int? = null,
     val cost: Double? = null,
 )

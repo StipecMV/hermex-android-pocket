@@ -647,7 +647,8 @@ class AppContainer(private val application: Application) {
         return HermesSocketRoomHost(hostSocketTransport(apiClient(baseUrl), baseUrl))
     }
 
-    fun panelsRepository(baseUrl: HttpUrl): PanelsRepository = PanelsRepository(apiClient(baseUrl))
+    fun panelsRepository(baseUrl: HttpUrl): PanelsRepository =
+        PanelsRepository(apiClient(baseUrl), settingsRpc(baseUrl))
 
     /**
      * The dashboard-only Settings pages' clients (#374/#375), on the active server's own sign-in

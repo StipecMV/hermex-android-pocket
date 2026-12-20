@@ -14,6 +14,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
 import okhttp3.Call
@@ -57,6 +62,8 @@ class HermesApiClient(
     private val isHermesHost: () -> Boolean = { false },
 ) {
     private val jsonMediaType = "application/json".toMediaType()
+    /** True for a Hermes dashboard (not hermes-webui): the Panels endpoints branch on this. */
+    val isHermesDashboard: Boolean get() = isHermesHost()
     @OptIn(ExperimentalSerializationApi::class)
     private val projectMutationJson = Json(json) { explicitNulls = true }
     @OptIn(ExperimentalSerializationApi::class)
@@ -770,6 +777,294 @@ class HermesApiClient(
         post(Endpoint.DefaultModel, DefaultModelRequest(model, provider))
     suspend fun insights(days: Int): InsightsResponse = get(Endpoint.Insights(days))
 
+    // --- Hermes dashboard Panels endpoints (iOS HermesCronClient / HermesSkillsClient /
+    // HermesInsightsClient / HermesMemoryClient). Paths live here, not in Endpoint, because the
+    // vendored iOS Endpoints.swift does not list them and endpoint parity compares Endpoint.kt. ---
+
+    suspend fun hermesActiveProfileName(): String? {
+        val element = hermesRequestJson(pathUrl(PROFILES_ACTIVE_PATH), "GET")
+        val row = element as? JsonObject ?: return null
+        return row["current"].hermesTextOrNull() ?: row["active"].hermesTextOrNull()
+    }
+
+    suspend fun hermesCronJobsJson(): JsonElement =
+        hermesRequestJson(pathUrl(HERMES_CRON_JOBS_PATH), "GET")
+
+    suspend fun hermesCreateCronJson(request: CronCreateRequest, profile: String?): JsonElement {
+        val payload = buildJsonObject {
+            put("schedule", request.schedule)
+            put("prompt", request.prompt)
+            put("name", request.name ?: "")
+            put("deliver", request.deliver ?: "local")
+            put("skills", JsonArray(request.skills.map { JsonPrimitive(it) }))
+            request.model?.let { put("model", it) }
+            request.provider?.let { put("provider", it) }
+            request.catchUp?.let { put("catch_up", it) }
+        }
+        return hermesRequestJson(
+            segmentsUrl(
+                listOf("api", "cron", "jobs"),
+                profile?.takeIf { it.isNotBlank() }?.let { listOf("profile" to it) }.orEmpty(),
+            ),
+            "POST",
+            payload,
+        )
+    }
+
+    suspend fun hermesUpdateCronJson(request: CronUpdateRequest, profile: String?): JsonElement {
+        val updates = buildJsonObject {
+            request.prompt?.let { put("prompt", it) }
+            request.schedule?.let { put("schedule", it) }
+            request.name?.let { put("name", it) }
+            request.deliver?.let { put("deliver", it) }
+            request.skills?.let { skills ->
+                put("skills", JsonArray(skills.map { JsonPrimitive(it) }))
+            }
+            request.model?.let { put("model", it) }
+            request.provider?.let { put("provider", it) }
+            if (request.sendsCatchUp) {
+                val catchUp = request.catchUp
+                if (catchUp != null) put("catch_up", catchUp) else put("catch_up", JsonNull)
+            }
+        }
+        val payload = buildJsonObject { put("updates", updates) }
+        return hermesCronJobJson(request.jobId, action = null, method = "PUT", profile = profile, payload = payload)
+    }
+
+    suspend fun hermesPauseCronJson(jobId: String, profile: String?): JsonElement =
+        hermesCronJobJson(jobId, "pause", "POST", profile, payload = null)
+
+    suspend fun hermesResumeCronJson(jobId: String, profile: String?): JsonElement =
+        hermesCronJobJson(jobId, "resume", "POST", profile, payload = null)
+
+    suspend fun hermesRunCronJson(jobId: String, profile: String?): JsonElement =
+        hermesCronJobJson(jobId, "trigger", "POST", profile, payload = null)
+
+    suspend fun hermesDeleteCronJson(jobId: String, profile: String?): JsonElement =
+        hermesCronJobJson(jobId, action = null, method = "DELETE", profile = profile, payload = null)
+
+    suspend fun hermesCancelCronJson(jobId: String, profile: String?): JsonElement =
+        hermesCronJobJson(jobId, "cancel", "POST", profile, payload = null)
+
+    suspend fun hermesCronHistoryJson(
+        jobId: String,
+        profile: String?,
+        offset: Int?,
+        limit: Int?,
+    ): JsonElement {
+        val query = buildList {
+            add("limit" to (limit ?: 100).coerceIn(1, 100).toString())
+            profile?.takeIf { it.isNotBlank() }?.let { add("profile" to it) }
+        }
+        return hermesRequestJson(hermesCronJobUrl(jobId, "runs", query), "GET")
+    }
+
+    suspend fun hermesCronDeliveryTargetsJson(profile: String?): JsonElement =
+        hermesRequestJson(
+            pathUrl(
+                HERMES_CRON_DELIVERY_TARGETS_PATH,
+                profile?.takeIf { it.isNotBlank() }?.let { listOf("profile" to it) }.orEmpty(),
+            ),
+            "GET",
+        )
+
+    suspend fun hermesSkillsJson(profile: String?): JsonElement =
+        hermesRequestJson(
+            pathUrl(
+                Endpoint.Skills.path,
+                profile?.takeIf { it.isNotBlank() }?.let { listOf("profile" to it) }.orEmpty(),
+            ),
+            "GET",
+        )
+
+    suspend fun hermesSkillContentJson(name: String, file: String?, profile: String?): JsonElement {
+        val query = buildList {
+            add("name" to name)
+            profile?.takeIf { it.isNotBlank() }?.let { add("profile" to it) }
+        }
+        val element = hermesRequestJson(pathUrl(Endpoint.SkillContent(name).path, query), "GET")
+        if (file.isNullOrBlank()) return element
+        val contentPath = (element as? JsonObject)?.get("path").hermesTextOrNull() ?: return element
+        val folder = contentPath.removeSuffix("/SKILL.md").removeSuffix("\\SKILL.md")
+        val parts = file.split('/', '\\')
+        if (parts.isEmpty() || parts.any { it.isEmpty() || it == "." || it == ".." }) return element
+        val fullPath = folder.trimEnd('/', '\\') + "/" + parts.joinToString("/")
+        val fileElement = hermesRequestJson(
+            plusSafeUrl(pathUrl(HERMES_FS_READ_TEXT_PATH, listOf("path" to fullPath))),
+            "GET",
+        )
+        val row = fileElement as? JsonObject ?: return element
+        val binary = row["binary"].hermesBooleanOrNull() == true
+        val truncated = row["truncated"].hermesBooleanOrNull() == true
+        return buildJsonObject {
+            put("name", name)
+            if (!binary) put("content", row["text"].hermesTextOrNull().orEmpty())
+            if (truncated) put("truncated", true)
+        }
+    }
+
+    suspend fun hermesToggleSkillJson(name: String, enabled: Boolean, profile: String?): JsonElement {
+        val payload = buildJsonObject {
+            put("name", name)
+            put("enabled", enabled)
+            profile?.takeIf { it.isNotBlank() }?.let { put("profile", it) }
+        }
+        return hermesRequestJson(pathUrl(Endpoint.ToggleSkill.path), "PUT", payload)
+    }
+
+    suspend fun hermesConfigJson(profile: String?): JsonObject {
+        val element = hermesRequestJson(
+            pathUrl(
+                HERMES_CONFIG_PATH,
+                profile?.takeIf { it.isNotBlank() }?.let { listOf("profile" to it) }.orEmpty(),
+            ),
+            "GET",
+        )
+        return element as? JsonObject
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected JSON object from /api/config."))
+    }
+
+    suspend fun hermesProfileSoulContent(profile: String): String {
+        val element = hermesRequestJson(
+            segmentsUrl(listOf("api", "profiles", profile, "soul")),
+            "GET",
+        )
+        return (element as? JsonObject)?.get("content").hermesTextOrNull().orEmpty()
+    }
+
+    suspend fun hermesSetProfileSoul(profile: String, content: String) {
+        hermesRequestJson(
+            segmentsUrl(listOf("api", "profiles", profile, "soul")),
+            "PUT",
+            buildJsonObject { put("content", content) },
+        )
+    }
+
+    suspend fun hermesReadFile(path: String): String? {
+        val element = try {
+            hermesRequestJson(
+                plusSafeUrl(pathUrl(HERMES_FILES_READ_PATH, listOf("path" to path))),
+                "GET",
+            )
+        } catch (error: ApiError.Http) {
+            if (error.statusCode == 404) return null
+            throw error
+        }
+        val dataUrl = (element as? JsonObject)?.get("data_url").hermesTextOrNull()
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected data_url from /api/files/read."))
+        val comma = dataUrl.indexOf(',')
+        if (comma < 0) throw ApiError.Decoding(IllegalArgumentException("Invalid data_url from /api/files/read."))
+        val bytes = try {
+            java.util.Base64.getDecoder().decode(dataUrl.substring(comma + 1))
+        } catch (error: Throwable) {
+            throw ApiError.Decoding(error)
+        }
+        return bytes.decodeToString()
+    }
+
+    suspend fun hermesWriteFile(path: String, content: String) {
+        val encoded = java.util.Base64.getEncoder().encodeToString(content.toByteArray(Charsets.UTF_8))
+        val payload = buildJsonObject {
+            put("path", path)
+            put("overwrite", true)
+            put("data_url", "data:text/plain;base64,$encoded")
+        }
+        hermesRequestJson(plusSafeUrl(pathUrl(HERMES_FILES_UPLOAD_PATH)), "POST", payload)
+    }
+
+    suspend fun hermesAnalyticsUsageJson(days: Int, profile: String?): JsonObject =
+        hermesAnalyticsJson(HERMES_ANALYTICS_USAGE_PATH, days, profile)
+
+    suspend fun hermesAnalyticsModelsJson(days: Int, profile: String?): JsonObject =
+        hermesAnalyticsJson(HERMES_ANALYTICS_MODELS_PATH, days, profile)
+
+    private suspend fun hermesAnalyticsJson(path: String, days: Int, profile: String?): JsonObject {
+        val query = buildList {
+            add("days" to days.toString())
+            profile?.takeIf { it.isNotBlank() }?.let { add("profile" to it) }
+        }
+        val element = hermesRequestJson(pathUrl(path, query), "GET")
+        return element as? JsonObject
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected JSON object from $path."))
+    }
+
+    private suspend fun hermesCronJobJson(
+        jobId: String,
+        action: String?,
+        method: String,
+        profile: String?,
+        payload: JsonObject?,
+    ): JsonElement = hermesRequestJson(
+        hermesCronJobUrl(
+            jobId,
+            action,
+            profile?.takeIf { it.isNotBlank() }?.let { listOf("profile" to it) }.orEmpty(),
+        ),
+        method,
+        payload,
+    )
+
+    private fun hermesCronJobUrl(
+        jobId: String,
+        action: String?,
+        query: List<Pair<String, String?>> = emptyList(),
+    ): HttpUrl {
+        val segments = buildList {
+            add("api")
+            add("cron")
+            add("jobs")
+            add(jobId)
+            if (!action.isNullOrBlank()) add(action)
+        }
+        return segmentsUrl(segments, query)
+    }
+
+    private suspend fun hermesRequestJson(
+        url: HttpUrl,
+        method: String,
+        payload: JsonObject? = null,
+    ): JsonElement {
+        val body = when {
+            payload != null -> json.encodeToString(JsonObject.serializer(), payload).toRequestBody(jsonMediaType)
+            method == "POST" || method == "PUT" || method == "PATCH" -> ByteArray(0).toRequestBody()
+            else -> null
+        }
+        val request = Request.Builder()
+            .url(url)
+            .method(method, body)
+            .header("Accept", "application/json")
+            .build()
+        val bytes = executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+        val text = bytes.decodeToString()
+        if (text.isBlank()) return JsonNull
+        return try {
+            json.parseToJsonElement(text)
+        } catch (error: Throwable) {
+            throw ApiError.Decoding(error)
+        }
+    }
+
+    private fun segmentsUrl(
+        segments: List<String>,
+        query: List<Pair<String, String?>> = emptyList(),
+    ): HttpUrl {
+        val basePath = baseUrl.encodedPath.trimEnd('/')
+        val builder = baseUrl.newBuilder().encodedQuery(null)
+        builder.encodedPath(basePath.ifEmpty { "/" })
+        segments.forEach(builder::addPathSegment)
+        query.forEach { (name, value) ->
+            if (!value.isNullOrBlank()) builder.addQueryParameter(name, value)
+        }
+        return plusSafeUrl(builder.build())
+    }
+
+    private fun plusSafeUrl(url: HttpUrl): HttpUrl {
+        val encoded = url.encodedQuery ?: return url
+        if ('+' !in encoded) return url
+        return url.newBuilder().encodedQuery(encoded.replace("+", "%2B")).build()
+    }
+
+
     /** One provider's quota, iOS `APIClient.providerQuota` (#415/#433). */
     suspend fun providerQuota(provider: String, refresh: Boolean = false): ProviderQuotaResponse =
         get(Endpoint.ProviderQuota(provider, refresh))
@@ -1440,6 +1735,16 @@ class HermesApiClient(
         private const val GATEWAY_MIGRATE_PLAN_PATH = "/api/gateway/migrate/plan"
         private const val GATEWAY_MIGRATE_PATH = "/api/gateway/migrate"
 
+        /** Hermes dashboard panel routes absent from iOS `Endpoints.swift` (HermesREST.swift). */
+        private const val HERMES_CONFIG_PATH = "/api/config"
+        private const val HERMES_CRON_JOBS_PATH = "/api/cron/jobs"
+        private const val HERMES_CRON_DELIVERY_TARGETS_PATH = "/api/cron/delivery-targets"
+        private const val HERMES_ANALYTICS_USAGE_PATH = "/api/analytics/usage"
+        private const val HERMES_ANALYTICS_MODELS_PATH = "/api/analytics/models"
+        private const val HERMES_FILES_READ_PATH = "/api/files/read"
+        private const val HERMES_FILES_UPLOAD_PATH = "/api/files/upload"
+        private const val HERMES_FS_READ_TEXT_PATH = "/api/fs/read-text"
+
         /** `HermesREST.sessionSearchLimit`: the page size iOS searches every Profile at. */
         private const val HERMES_SESSION_SEARCH_LIMIT = 50
 
@@ -1453,6 +1758,23 @@ class HermesApiClient(
         private const val MAX_BINARY_RESPONSE_BYTES = 64L * 1024L * 1024L
         private const val MAX_ERROR_RESPONSE_BYTES = 64L * 1024L
         private const val MAX_LOGIN_REDIRECTS = 3
+    }
+}
+
+private fun JsonElement?.hermesTextOrNull(): String? {
+    val primitive = this as? JsonPrimitive ?: return null
+    if (primitive is JsonNull) return null
+    return primitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+private fun JsonElement?.hermesBooleanOrNull(): Boolean? {
+    val primitive = this as? JsonPrimitive ?: return null
+    if (primitive is JsonNull) return null
+    primitive.booleanOrNull?.let { return it }
+    return when (primitive.contentOrNull?.trim()?.lowercase()) {
+        "true", "1", "yes", "on" -> true
+        "false", "0", "no", "off" -> false
+        else -> null
     }
 }
 
