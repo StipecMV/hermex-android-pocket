@@ -7,7 +7,10 @@ import com.uzairansar.hermex.ui.SavedStatePolicy
 import com.uzairansar.hermex.ui.WebuiReplacePolicy
 import com.uzairansar.hermex.ui.setBoundedEncodedState
 import com.uzairansar.hermex.core.runSuspendCatching
+import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.core.network.HermesUpdateHost
+import com.uzairansar.hermex.core.model.HermesUpdateStart
 import com.uzairansar.hermex.core.model.ModelSummary
 import com.uzairansar.hermex.core.model.ModelCatalogResponse
 import com.uzairansar.hermex.core.model.ProfileSummary
@@ -66,6 +69,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.Serializable
 
 private data class ServerSettingsResults(
@@ -558,7 +563,9 @@ class SettingsViewModel(
                     activeProfile = profilesResult.getOrNull()?.effectiveDefaultProfileName(),
                     isSingleProfileMode = profilesResult.getOrNull()?.singleProfileMode == true,
                     serverSettings = settings,
-                    serverUpdateState = updatesResult.getOrNull()?.webUiUpdateState() ?: current.serverUpdateState,
+                    serverUpdateState = if (repository.isHermesHost) null else {
+                        updatesResult.getOrNull()?.webUiUpdateState() ?: current.serverUpdateState
+                    },
                     showCliSessions = serverCliSessions ?: cachedCliSessions,
                     cliSessionsServerSynced = serverCliSessions != null,
                     cliSessionsError = null,
@@ -1655,6 +1662,29 @@ class SettingsViewModel(
                     notice = null,
                 )
             }
+            if (repository.isHermesHost) {
+                runSuspendCatching { repository.updateHost().check(force = true) }
+                    .onSuccess { check ->
+                        _state.update {
+                            it.copy(
+                                isCheckingForUpdates = false,
+                                serverUpdateState = check.webUiUpdateState(),
+                                forcedUpdateCheckOutcome = check.forcedCheckOutcome(),
+                                showForcedUpdateCheckResult = true,
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update {
+                            it.copy(
+                                isCheckingForUpdates = false,
+                                forcedUpdateCheckOutcome = ForcedUpdateCheckOutcome.Error,
+                                showForcedUpdateCheckResult = true,
+                            )
+                        }
+                    }
+                return@launch
+            }
             runSuspendCatching { repository.updatesCheckForced() }
                 .onSuccess { response ->
                     _state.update {
@@ -1705,6 +1735,10 @@ class SettingsViewModel(
         }
 
         viewModelScope.launch {
+            if (repository.isHermesHost) {
+                followHermesHostUpdate(repository)
+                return@launch
+            }
             val previousVersion = _state.value.serverSettings?.webuiVersion
             _state.update {
                 it.copy(
@@ -1749,6 +1783,177 @@ class SettingsViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * A Hermes host's update started from Settings (#533): `POST /api/hermes/update`, then the
+     * host followed through its restart with [HermesUpdateMachine] and `HermesUpdateHost`
+     * (never the webui `/api/updates/…` routes the host does not serve).
+     */
+    private suspend fun followHermesHostUpdate(repository: PanelsRepository) {
+        val host = repository.updateHost()
+        val startedAtNanos = System.nanoTime()
+        fun elapsed() = ((System.nanoTime() - startedAtNanos) / 1_000_000L).milliseconds
+        _state.update {
+            it.copy(
+                confirmServerUpdate = false,
+                updateApplyPhase = ServerUpdateApplyPhase.Applying,
+                updateApplyMessage = null,
+                error = null,
+                notice = null,
+            )
+        }
+        val baselineResult = runSuspendCatching {
+            try {
+                host.status().receipt
+            } catch (error: ApiError.Http) {
+                if (error.statusCode == 404) host.receipt() else throw error
+            }
+        }
+        if (baselineResult.isFailure) {
+            _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = "Could not reach the server to start the update.",
+                )
+            }
+            return
+        }
+        val baseline = baselineResult.getOrNull()
+        val replyResult = runSuspendCatching { host.start() }
+        val reply = replyResult.getOrElse { error ->
+            if (error is CancellationException) throw error
+            // A failed reply can still mean the host started the update before losing the response.
+            val status = runSuspendCatching { host.status() }.getOrNull()
+            val alreadyStarted = status != null &&
+                (status.running || (status.receipt != null && status.receipt != baseline))
+            if (!alreadyStarted) {
+                _state.update {
+                    it.copy(
+                        updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                        updateApplyMessage = "Could not reach the server to start the update.",
+                    )
+                }
+                return
+            }
+            HermesUpdateStart.Started(status?.pid)
+        }
+        if (reply is HermesUpdateStart.Refused) {
+            _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = reply.message?.trim()?.takeIf { message -> message.isNotEmpty() }
+                        ?: reply.hostCommand?.takeIf { command -> command.isNotEmpty() }
+                        ?: "The host can't update this install in place.",
+                )
+            }
+            return
+        }
+        val started = reply as HermesUpdateStart.Started
+        var machine = HermesUpdateMachine(baseline, started.pid, elapsed())
+        var firstRead = true
+        while (!machine.isSettled) {
+            val read = machine.nextRead ?: break
+            if (!firstRead) delay(3.seconds)
+            firstRead = false
+            val event = readHermesUpdateEvent(host, read) ?: break
+            if (event is HermesUpdateMachine.Event.Status) {
+                val followed = machine.actionID
+                val shown = event.status.wait?.actionID
+                if (followed != null && shown != null && shown != followed) {
+                    machine = HermesUpdateMachine(event.status.receipt, event.status.pid, elapsed())
+                }
+            }
+            machine.handle(event, elapsed())
+            val phase = if (machine.state == HermesUpdateMachine.State.Recovering) {
+                ServerUpdateApplyPhase.Recovering
+            } else {
+                ServerUpdateApplyPhase.Applying
+            }
+            if (_state.value.updateApplyPhase != phase) {
+                _state.update { it.copy(updateApplyPhase = phase) }
+            }
+        }
+        when (val finalState = machine.state) {
+            is HermesUpdateMachine.State.Done -> {
+                _state.update { current ->
+                    current.copy(
+                        updateApplyPhase = ServerUpdateApplyPhase.Idle,
+                        updateApplyMessage = null,
+                        serverUpdateState = WebUiUpdateState.UpToDate,
+                        serverSettings = finalState.version?.let { version ->
+                            current.serverSettings?.copy(webuiVersion = version)
+                        } ?: current.serverSettings,
+                        notice = "Server update finished.",
+                    )
+                }
+                finalState.version?.let(::recordHostUpdateVersion)
+            }
+            is HermesUpdateMachine.State.Partial -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = finalState.summary?.takeIf { summary -> summary.isNotBlank() }
+                        ?: "The update ended part way. Check the host's update log.",
+                )
+            }
+            is HermesUpdateMachine.State.Failed -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = finalState.summary?.takeIf { summary -> summary.isNotBlank() }
+                        ?: "The update failed. Check the host's update log.",
+                )
+            }
+            is HermesUpdateMachine.State.NeedsDashboardRestart -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = "The dashboard didn't come back on the new release. Restart Hermes on the host, then try again.",
+                )
+            }
+            HermesUpdateMachine.State.StillRunning -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = "The update is still running on the host. Check the update card again in a moment.",
+                )
+            }
+            HermesUpdateMachine.State.Cancelled -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Idle,
+                    updateApplyMessage = null,
+                    notice = "Update cancelled.",
+                )
+            }
+            HermesUpdateMachine.State.Applying,
+            is HermesUpdateMachine.State.Waiting,
+            HermesUpdateMachine.State.Cancelling,
+            HermesUpdateMachine.State.Recovering,
+            -> _state.update {
+                it.copy(
+                    updateApplyPhase = ServerUpdateApplyPhase.Failed,
+                    updateApplyMessage = "The update is still running on the host. Check the update card again in a moment.",
+                )
+            }
+        }
+    }
+
+    private suspend fun readHermesUpdateEvent(
+        host: HermesUpdateHost,
+        read: HermesUpdateMachine.Read,
+    ): HermesUpdateMachine.Event? = try {
+        when (read) {
+            HermesUpdateMachine.Read.Status -> HermesUpdateMachine.Event.Status(host.status())
+            HermesUpdateMachine.Read.Receipt -> HermesUpdateMachine.Event.Receipt(host.receipt())
+            HermesUpdateMachine.Read.Health -> HermesUpdateMachine.Event.Health(host.health())
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: ApiError.Http) {
+        if (error.statusCode == 404 && read == HermesUpdateMachine.Read.Status) {
+            HermesUpdateMachine.Event.StatusMissing
+        } else {
+            HermesUpdateMachine.Event.Unreachable
+        }
+    } catch (_: Throwable) {
+        HermesUpdateMachine.Event.Unreachable
     }
 
     private suspend fun waitForServerToReturn(previousVersion: String?) {
