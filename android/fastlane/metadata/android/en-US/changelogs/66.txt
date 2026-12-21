@@ -1,0 +1,1 @@
+Fixes: notification toggles/popups close properly and can be re-enabled after turning off; adding photos to a message works on the desktop host; Settings shows the real Hermes Agent version instead of Unknown.
