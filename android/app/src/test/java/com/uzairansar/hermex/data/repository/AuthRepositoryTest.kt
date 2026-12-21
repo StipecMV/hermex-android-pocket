@@ -1345,6 +1345,83 @@ class AuthRepositoryTest {
         assertNull(AuthRepository.pathNotDashboardMessage("https://example.com/sessions/abc"))
     }
 
+    @Test
+    fun refreshServerVersionFillsAMissingReleaseFromHealthWithTheServersHeaders() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"status":"ok","version":"1.0.6"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val account = registry.activate(server.url("/"), kind = ServerKind.Dashboard)
+            assertNull(account.serverVersion)
+            registry.saveCustomHeaders(account.id, listOf(CustomHeader("CF-Access-Client-Id", "id")))
+            val repository = authRepository(registry, secretStore)
+
+            val refreshed = repository.refreshServerVersion(account.id)
+
+            assertEquals("1.0.6", refreshed?.serverVersion)
+            assertEquals("1.0.6", registry.activeServer()?.serverVersion)
+            assertEquals("1.0.6", (repository.state.value as AuthState.LoggedIn).account.serverVersion)
+            val request = server.takeRequest()
+            assertEquals("/health", request.url.encodedPath)
+            assertEquals("id", request.headers["CF-Access-Client-Id"])
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun refreshServerVersionReplacesAStaleReleaseAndKeepsItWhenTheHostOmitsOne() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"status":"ok","version":"1.0.6"}"""))
+            server.enqueue(json("""{"status":"ok"}"""))
+            server.enqueue(json("""{"status":"down","version":"9.9.9"}"""))
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val account = registry.activate(
+                server.url("/"),
+                kind = ServerKind.Dashboard,
+                serverVersion = "1.0.5",
+            )
+            val repository = authRepository(registry, secretStore)
+
+            assertEquals("1.0.6", repository.refreshServerVersion(account.id)?.serverVersion)
+            assertEquals("1.0.6", registry.activeServer()?.serverVersion)
+
+            // A host that omits `version`, or reports a non-ok health, leaves the saved release.
+            assertNull(repository.refreshServerVersion(account.id))
+            assertNull(repository.refreshServerVersion(account.id))
+            assertEquals("1.0.6", registry.activeServer()?.serverVersion)
+            assertEquals("/health", server.takeRequest().url.encodedPath)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun refreshServerVersionDoesNothingForAForgottenOrRefusedServer() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                MockResponse.Builder().code(503).addHeader("Content-Type", "application/json").body("""{"error":"down"}""").build(),
+            )
+            val secretStore = InMemorySecretStore()
+            val registry = ServerRegistry(secretStore)
+            val account = registry.activate(server.url("/"), kind = ServerKind.Dashboard)
+            val repository = authRepository(registry, secretStore)
+
+            assertNull(repository.refreshServerVersion("https://gone.example.test/"))
+            assertNull(repository.refreshServerVersion(account.id))
+            assertNull(registry.activeServer()?.serverVersion)
+        } finally {
+            server.close()
+        }
+    }
+
     private fun authRepository(
         registry: ServerRegistry,
         secretStore: SecretStore,

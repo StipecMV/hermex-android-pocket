@@ -522,6 +522,7 @@ class SettingsViewModel(
     }
 
     fun loadServerSettings() {
+        refreshServerVersion()
         val repository = panelsRepository ?: return
         val generation = ++serverSettingsGeneration
         serverSettingsJob?.cancel()
@@ -1008,8 +1009,26 @@ class SettingsViewModel(
         identityPersistenceJob?.cancel()
         viewModelScope.launch {
             runSuspendCatching { authRepository.activate(id) }
-                .onSuccess { _state.update { it.copy(notice = "Active server updated.", error = null) } }
+                .onSuccess {
+                    _state.update { it.copy(notice = "Active server updated.", error = null) }
+                    // Reload the newly active server's settings; that also re-reads its release
+                    // from `/health` (#546).
+                    loadServerSettings()
+                }
                 .onFailure { error -> _state.update { it.copy(error = error.message ?: "Could not switch server.") } }
+        }
+    }
+
+    /**
+     * Re-reads the active server's hermes-agent release from its public `/health` (#546): a host
+     * upgraded since its last sign-in, or a record saved before the pin, would otherwise keep a
+     * missing or stale release and the Active Server Version row would show `Unknown`. Reads the
+     * host's reported release only; the update standing below the row keeps its own check.
+     */
+    fun refreshServerVersion() {
+        val serverId = activeServerId ?: return
+        viewModelScope.launch {
+            runSuspendCatching { authRepository.refreshServerVersion(serverId) }
         }
     }
 
@@ -1987,6 +2006,9 @@ class SettingsViewModel(
                         notice = "Server update finished.",
                     )
                 }
+                // The saved release follows the one the updated host reports, so the Version row
+                // does not keep the pre-update value (#211, #546).
+                settings.webuiVersion?.let(::recordHostUpdateVersion)
                 return
             }
         }

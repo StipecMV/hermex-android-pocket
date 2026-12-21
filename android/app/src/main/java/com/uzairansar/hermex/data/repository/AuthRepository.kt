@@ -794,6 +794,31 @@ class AuthRepository(
     }
 
     /**
+     * Re-reads the host release from its public `GET /health` and saves it on the server's record
+     * when it changed (#546): a record saved before the pin, or a host upgraded since its last
+     * sign-in, would otherwise keep a missing or stale release and Settings' Version row would
+     * show `Unknown`. Best-effort: a host that omits `version`, refuses, or can't be reached
+     * leaves the saved record as it was; the returned record is the refreshed one, or null when
+     * it is gone or the host reported no release.
+     */
+    suspend fun refreshServerVersion(serverId: String): ServerAccount? {
+        val account = registry.snapshot.value.servers.firstOrNull { it.id == serverId } ?: return null
+        val url = runCatching { account.urlString.toHttpUrl() }.getOrNull() ?: return null
+        val health = try {
+            probeClientFactory(url, registry.customHeaders(serverId)).health()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            return null
+        }
+        if (health.status != "ok") return null
+        val reported = health.version?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val latest = registry.snapshot.value.servers.firstOrNull { it.id == serverId } ?: return null
+        if (latest.serverVersion == reported) return latest
+        return updateServerVersion(latest, reported)
+    }
+
+    /**
      * Records the release an update installed, so the server's saved version follows it (iOS
      * `AuthManager.hermesServerUpdated(server:to:)`). Null when [version] names nothing, or the
      * registry refused the write.
