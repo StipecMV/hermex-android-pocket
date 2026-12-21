@@ -233,14 +233,14 @@ class PushPairingStateTest {
             refused,
         )
         assertEquals(
-            "a retry does not read the host again",
-            PushPairingState.AwaitingDeviceToken(pairing),
+            "a retry asks the host again, so keys or a relay the host changed are never reused",
+            PushPairingState.ReadingHostState,
             next(refused, PushPairingEvent.Retry),
         )
     }
 
     @Test
-    fun anUnavailableTokenCanBeRetriedWithoutRereadingTheHost() {
+    fun anUnavailableTokenCanBeRetriedAndReadsTheHostAgain() {
         val state = next(PushPairingState.ReadingHostKeys, PushPairingEvent.HostKeysRead(pairing))
         val noToken = next(state, PushPairingEvent.DeviceTokenUnavailable)
         assertEquals(
@@ -248,8 +248,47 @@ class PushPairingStateTest {
             noToken,
         )
         assertEquals(
-            PushPairingState.AwaitingDeviceToken(pairing),
+            PushPairingState.ReadingHostState,
             next(noToken, PushPairingEvent.Retry),
+        )
+    }
+
+    @Test
+    fun aConfirmedTeardownAfterAFailedTeardownResumesAtItsStep() {
+        val live = pairing.withRegisteredToken("token-1")
+        val failedPlugin = PushPairingState.Failed(
+            stage = PushPairingStage.DisablePlugin,
+            failure = PushPairingFailure.HostRefused(500),
+            candidate = live,
+        )
+        assertEquals(
+            PushPairingState.Disabling(live, PushDisableStep.Plugin),
+            next(failedPlugin, PushPairingEvent.BeginDisable),
+        )
+        val failedRelay = PushPairingState.Failed(
+            stage = PushPairingStage.DisableRelay,
+            failure = PushPairingFailure.RelayRefused(503),
+            candidate = live,
+        )
+        assertEquals(
+            PushPairingState.Disabling(live, PushDisableStep.Relay),
+            next(failedRelay, PushPairingEvent.BeginDisable),
+        )
+        assertEquals(
+            "an enable failure is not a teardown to resume",
+            PushPairingState.Failed(
+                stage = PushPairingStage.Relay,
+                failure = PushPairingFailure.RelayRefused(400),
+                candidate = pairing,
+            ),
+            next(
+                PushPairingState.Failed(
+                    stage = PushPairingStage.Relay,
+                    failure = PushPairingFailure.RelayRefused(400),
+                    candidate = pairing,
+                ),
+                PushPairingEvent.BeginDisable,
+            ),
         )
     }
 

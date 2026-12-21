@@ -4,7 +4,9 @@ import com.uzairansar.hermex.data.secure.SecretStore
 import com.uzairansar.hermex.push.PushHostState
 import com.uzairansar.hermex.push.PushPairing
 import com.uzairansar.hermex.push.PushPairingEvent
+import com.uzairansar.hermex.push.PushPairingFailure
 import com.uzairansar.hermex.push.PushPairingMachine
+import com.uzairansar.hermex.push.PushPairingStage
 import com.uzairansar.hermex.push.PushPairingState
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Action
@@ -59,7 +61,7 @@ class HermesPushNotificationsControllerTest {
     private class FakeSession(
         initial: PushPairingState = PushPairingState.Unpaired,
         override val deviceRegistrationAvailable: Boolean = true,
-        private val script: List<PushPairingEvent> = emptyList(),
+        var script: List<PushPairingEvent> = emptyList(),
         val store: PushPairingStore = PushPairingStore(MemorySecretStore()),
     ) : HermesPushPairingSession {
         private val _state = MutableStateFlow(initial)
@@ -275,5 +277,170 @@ class HermesPushNotificationsControllerTest {
         session.dispatch(PushPairingEvent.Begin)
         subject.refresh()
         assertEquals("Setting up…", subject.snapshot.value.statusKey)
+    }
+
+    // --- #544: neither dialog stays over the run that its button started ------------------
+
+    @Test
+    fun theEnableDialogClosesAsSoonAsItsButtonIsUsed() = runTest {
+        val session = FakeSession(script = acceptedScript())
+        val subject = controller(session, scope = this)
+
+        subject.onAction(Action.TurnOn)
+        assertEquals("Set up push", subject.snapshot.value.dialog?.confirmKey)
+        subject.onAction(Action.ConfirmTurnOn)
+
+        assertNull("the setup popup must not sit over the run it started", subject.snapshot.value.dialog)
+        advanceUntilIdle()
+        assertNull(subject.snapshot.value.dialog)
+        assertEquals("On", subject.snapshot.value.statusKey)
+    }
+
+    @Test
+    fun theEnableDialogClosesWhenTheConfirmAsksForNotificationPermission() = runTest {
+        val session = FakeSession(script = acceptedScript())
+        var permissionRequests = 0
+        val subject = controller(
+            session,
+            permission = false,
+            scope = this,
+            onPermissionRequest = { permissionRequests++ },
+        )
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+
+        assertEquals(1, permissionRequests)
+        assertNull("the popup closes before the OS permission prompt", subject.snapshot.value.dialog)
+        subject.onPermissionResult(true)
+        advanceUntilIdle()
+        assertEquals("On", subject.snapshot.value.statusKey)
+    }
+
+    @Test
+    fun theDisableDialogClosesAsSoonAsItsButtonIsUsed() = runTest {
+        val store = PushPairingStore(MemorySecretStore()).apply {
+            save(serverKey, pairing.withRegisteredToken("token-1"))
+        }
+        val session = FakeSession(
+            initial = PushPairingState.Paired(pairing.withRegisteredToken("token-1")),
+            script = listOf(PushPairingEvent.PluginDisabled, PushPairingEvent.RelayRevoked),
+            store = store,
+        )
+        val subject = controller(session, scope = this)
+
+        subject.onAction(Action.TurnOff)
+        assertEquals("Turn off notifications", subject.snapshot.value.dialog?.confirmKey)
+        subject.onAction(Action.ConfirmTurnOff)
+
+        assertNull("the teardown popup must not sit over the run it started", subject.snapshot.value.dialog)
+        advanceUntilIdle()
+        assertNull(subject.snapshot.value.dialog)
+        assertEquals("Off", subject.snapshot.value.statusKey)
+        assertEquals("after turning off, the row can be turned on again", true, subject.snapshot.value.action?.enabled)
+    }
+
+    @Test
+    fun cancellingEitherDialogLeavesThePairingAlone() = runTest {
+        val session = FakeSession()
+        val subject = controller(session, scope = this)
+
+        subject.onAction(Action.TurnOn)
+        subject.dismissDialog()
+        assertNull(subject.snapshot.value.dialog)
+        assertTrue(session.runs.isEmpty())
+        assertEquals("Off", subject.snapshot.value.statusKey)
+    }
+
+    @Test
+    fun aTryAgainAfterARelayRefusalReadsTheHostPairingAgain() = runTest {
+        val fresh = PushPairing(
+            relayUrl = "https://new-relay.example.test",
+            installKey = "fedcba9876543210".repeat(4),
+            previewKey = pairing.previewKey,
+        )
+        val session = FakeSession(
+            script = listOf(
+                PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
+                PushPairingEvent.HostKeysRead(pairing),
+                PushPairingEvent.DeviceTokenMinted("token-1"),
+                PushPairingEvent.RelayRefused(400),
+            ),
+        )
+        val subject = controller(session, scope = this)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+        assertEquals("Needs attention", subject.snapshot.value.statusKey)
+
+        // The host now answers with a new relay address and fresh keys.
+        session.script = listOf(
+            PushPairingEvent.HostStateRead(PushHostState.Paired(fresh)),
+            PushPairingEvent.HostKeysRead(fresh),
+            PushPairingEvent.DeviceTokenMinted("token-1"),
+            PushPairingEvent.RelayAccepted,
+        )
+        subject.onAction(Action.TryAgain)
+        advanceUntilIdle()
+
+        assertEquals(listOf(HermesPushRun.Enable, HermesPushRun.Enable), session.runs)
+        assertEquals(
+            "the retry registers the host's current pairing, not the stale candidate",
+            fresh.withRegisteredToken("token-1"),
+            (subject.state.value as PushPairingState.Paired).pairing,
+        )
+        assertEquals("On", subject.snapshot.value.statusKey)
+        assertEquals("the old relay is not shown any more", "new-relay.example.test", subject.snapshot.value.relayHost)
+        assertEquals("the host's current pairing is what gets stored", "https://new-relay.example.test", session.store.pairing(serverKey)?.relayUrl)
+    }
+
+    @Test
+    fun aGrantedPermissionRetryResumesInsteadOfStayingOnCheckingPermission() = runTest {
+        val session = FakeSession(
+            initial = PushPairingState.Failed(PushPairingStage.Permission, PushPairingFailure.PermissionDenied),
+            script = acceptedScript(),
+        )
+        val subject = controller(session, permission = true, scope = this)
+
+        subject.onAction(Action.TryAgain)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                PushPairingEvent.Retry,
+                PushPairingEvent.PermissionGranted,
+                PushPairingEvent.HostStateRead(PushHostState.Paired(pairing)),
+                PushPairingEvent.HostKeysRead(pairing),
+                PushPairingEvent.DeviceTokenMinted("token-1"),
+                PushPairingEvent.RelayAccepted,
+            ),
+            session.dispatched,
+        )
+        assertEquals("On", subject.snapshot.value.statusKey)
+    }
+
+    @Test
+    fun aConfirmedTeardownAfterAFailedTeardownRunsItAgain() = runTest {
+        val live = pairing.withRegisteredToken("token-1")
+        val store = PushPairingStore(MemorySecretStore()).apply { save(serverKey, live) }
+        val session = FakeSession(
+            initial = PushPairingState.Failed(
+                stage = PushPairingStage.DisableRelay,
+                failure = PushPairingFailure.RelayRefused(503),
+                candidate = live,
+            ),
+            script = listOf(PushPairingEvent.PluginDisabled, PushPairingEvent.RelayRevoked),
+            store = store,
+        )
+        val subject = controller(session, scope = this)
+
+        subject.onAction(Action.TurnOff)
+        assertTrue(subject.snapshot.value.dialog != null)
+        subject.onAction(Action.ConfirmTurnOff)
+        advanceUntilIdle()
+
+        assertNull(subject.snapshot.value.dialog)
+        assertEquals(listOf(HermesPushRun.Disable), session.runs)
+        assertNull("the teardown finished and removed the document", store.pairing(serverKey))
+        assertEquals("Off", subject.snapshot.value.statusKey)
     }
 }

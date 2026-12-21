@@ -383,13 +383,21 @@ interface HermesPushPairingSession {
          * the pairing route answers 409 without one; the gateway restart goes last because
          * only a restart loads an installed plugin. A write that refuses ends the run at its
          * own step; nothing after it is attempted.
+         *
+         * A host that already names a relay (its env survived the plugin being disabled by a
+         * teardown) keeps it: writing Hermex's default over it would send the next pairing to
+         * a different relay, which then refuses this phone.
          */
         private suspend fun prepareHost(
             hostClient: PushHostPreparing,
             plan: PushHostPlan,
             emit: (PushPairingEvent) -> Unit,
         ): Boolean {
-            if (!write(emit, PushHostStep.RelayAddress, PushPairingEvent.RelayAddressSet) {
+            val relayOnHost = plan == PushHostPlan.Full &&
+                runCatching { hostClient.hasRelayAddress() }.getOrNull() == true
+            if (relayOnHost) {
+                emit(PushPairingEvent.RelayAddressSet)
+            } else if (!write(emit, PushHostStep.RelayAddress, PushPairingEvent.RelayAddressSet) {
                     hostClient.setRelayAddress(PushHostApi.DEFAULT_RELAY_URL)
                 }
             ) {

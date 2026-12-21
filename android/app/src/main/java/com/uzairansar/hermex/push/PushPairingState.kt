@@ -325,6 +325,12 @@ object PushPairingMachine {
 
             is PushPairingState.Failed -> when (event) {
                 PushPairingEvent.Retry -> retry(state)
+                // A confirmed teardown on a pairing a failed teardown left live re-enters
+                // the teardown at the step that stopped, exactly like "try again".
+                PushPairingEvent.BeginDisable -> when (state.stage) {
+                    PushPairingStage.DisablePlugin, PushPairingStage.DisableRelay -> retry(state)
+                    else -> state
+                }
                 else -> state
             }
         }
@@ -357,15 +363,17 @@ object PushPairingMachine {
     }
 
     /**
-     * Where "try again" resumes. Every host failure reads the host again first (iOS retries
+     * Where "try again" resumes. Every enable failure reads the host again first (iOS retries
      * the whole `setUp`): the plugin may have been installed by hand between attempts, and a
-     * second install over a working one would restart the user's gateway for nothing.
+     * second install over a working one would restart the user's gateway for nothing. A relay
+     * or token failure reads the host again too, so a pairing the host has since changed
+     * (a new relay address or freshly minted keys) is never re-registered from the stale
+     * candidate the failed attempt carried.
      */
     private fun retry(state: PushPairingState.Failed): PushPairingState = when (state.stage) {
         PushPairingStage.Permission -> PushPairingState.CheckingPermission
-        PushPairingStage.Host, PushPairingStage.HostKeys -> PushPairingState.ReadingHostState
-        PushPairingStage.DeviceToken, PushPairingStage.Relay ->
-            state.candidate?.let(PushPairingState::AwaitingDeviceToken) ?: PushPairingState.ReadingHostState
+        PushPairingStage.Host, PushPairingStage.HostKeys,
+        PushPairingStage.DeviceToken, PushPairingStage.Relay -> PushPairingState.ReadingHostState
         PushPairingStage.DisablePlugin ->
             state.candidate?.let { PushPairingState.Disabling(it, PushDisableStep.Plugin) }
                 ?: PushPairingState.Unpaired
