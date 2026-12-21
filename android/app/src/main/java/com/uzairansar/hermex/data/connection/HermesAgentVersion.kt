@@ -12,7 +12,7 @@ package com.uzairansar.hermex.data.connection
  */
 object HermesAgentVersion {
     /** Release string the tested host reports; equals line 2 of `HERMES_AGENT_TESTED_SHA`. */
-    const val TESTED_RELEASE = "1.0.0"
+    const val TESTED_RELEASE = "1.0.6"
 
     /**
      * One-line note for a host running an untested release. The `%@` placeholders are the
