@@ -409,7 +409,10 @@ class OnboardingViewModel(
 
     /**
      * Onboarding has no server switcher, so a saved dashboard's address switches to it from
-     * Connect with no probe or sign-in (iOS `opensSavedHermesServer`, #1331).
+     * Connect with no probe or sign-in (iOS `opensSavedHermesServer`, #1331). The host's release
+     * is re-read from `/health` after the switch (#546): a record saved before the pin, or a
+     * host upgraded since, would otherwise keep an old or missing release for Settings' Version
+     * row. The switch never waits on that read; Settings reads it again on its own load.
      */
     private fun openSavedDashboard(typedAddress: String): Boolean {
         val saved = OnboardingSavedServerPolicy.savedDashboardServer(
@@ -419,6 +422,7 @@ class OnboardingViewModel(
         viewModelScope.launch {
             authRepository.activate(saved.id)
             _state.update { it.copy(isBusy = false, isConnected = true) }
+            runSuspendCatching { authRepository.refreshServerVersion(saved.id) }
         }
         return true
     }

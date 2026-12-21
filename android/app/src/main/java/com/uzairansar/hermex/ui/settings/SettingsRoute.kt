@@ -372,6 +372,7 @@ fun SettingsRoute(
                 refreshNotificationPermission()
                 refreshAppIcon()
                 viewModel.refreshProfileServing()
+                viewModel.refreshServerVersion()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -821,7 +822,13 @@ fun SettingsRoute(
                         else -> {
                             DetailLine(localizedString("Status"), if (loggedIn != null) "Signed in" else "Signed out")
                             DetailLine(localizedString("URL"), loggedIn?.server?.toString() ?: "Not configured")
-                            DetailLine(localizedString("Version"), state.serverSettings?.webuiVersion ?: "Unknown")
+                            DetailLine(
+                                localizedString("Version"),
+                                activeServerRelease(
+                                    serverVersion = activeAccount?.serverVersion,
+                                    webuiVersion = state.serverSettings?.webuiVersion,
+                                ) ?: "Unknown",
+                            )
                             // The host's update standing (#211), under the Version row as on iOS
                             // (`SettingsServerPage.swift:163`). The version the card shows is the
                             // saved release, and a finished update writes the one it installed back.
