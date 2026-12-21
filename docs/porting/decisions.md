@@ -2675,3 +2675,15 @@ The Kanban screen called webui `/api/kanban/*` regardless of `KanbanBackend.Herm
 ### F10: Hermes-host Settings update + providers (2.5.4 device report, row 90)
 
 Update check/apply now route through the existing Hermes update flow (`/api/hermes/update*`), providers/models through WS `model.options`, settings through `/api/config`. No webui 404 rows on Hermes. Tests HermesSettingsHostEndpointsTest.
+
+### F10: push settings controller state (2.5.7 report, row 92)
+
+`HermesPushNotificationsController.onAction()` did not clear `_dialog` after confirm actions; the disable->enable round-trip got stuck and a cached pairing (old relay_url/install_key) was reused on retry. Now dialogs close on confirm/cancel, the round-trip is clean, and enable/Try again fetch a fresh pairing when the host pairing changed. PR #547.
+
+### F10: desktop webapp photo staging (2.5.7 report, row 93)
+
+On the gateway webapp host attachments staged via `POST /api/upload` (not in hermes-agent 1.0.6). Hermes hosts stage photos via `/api/chat/image-upload` (iOS `BotAttachmentUpload.image`). PR #548.
+
+### F10: serverVersion refresh (2.5.7 report, row 94)
+
+Settings Version row read `state.serverSettings`; serverVersion is now taken from `/health` and refreshed on load and activation. PR #549.
