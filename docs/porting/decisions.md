@@ -2667,3 +2667,11 @@ On hermes-agent 1.0.6 the chat opened from a REST `GET /api/session` (webui-only
 ### F10: Hermes-host panels (2.5.4 device report, row 88)
 
 Tasks/Skills/Memory/Usage called webui contracts (bare-array mismatch, 404s, zero fallback). Now Hermes routes: `/api/cron/jobs` CRUD + delivery-targets (running derived from latestExecution/liveExecution), `/api/skills` array + toggle/content, memory via config + files + soul, `/api/analytics/usage` + `/models` (+ WS insights.get) mapped to InsightsResponse. Tests HermesPanelsRepositoryTest + HermesPanelsViewModelTest.
+
+### F10: Hermes-host Kanban over the plugin API (2.5.4 device report, row 89)
+
+The Kanban screen called webui `/api/kanban/*` regardless of `KanbanBackend.Hermes` -> 404 -> 'Incompatible Kanban response'. Now `/api/plugins/kanban` with iOS adapted semantics, capability-unavailable state when the plugin is absent, WS events (ws-ticket) with polling fallback. Tests KanbanHermesHostTest, HermesKanbanEventStreamClientTest, KanbanHermesAvailabilityTest.
+
+### F10: Hermes-host Settings update + providers (2.5.4 device report, row 90)
+
+Update check/apply now route through the existing Hermes update flow (`/api/hermes/update*`), providers/models through WS `model.options`, settings through `/api/config`. No webui 404 rows on Hermes. Tests HermesSettingsHostEndpointsTest.
