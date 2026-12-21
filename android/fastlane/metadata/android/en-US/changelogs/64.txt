@@ -1,0 +1,1 @@
+Hermes dashboard host fixes: Kanban now loads over the host's Kanban plugin (no more Incompatible Kanban response) and Settings update check/apply plus Providers use the host endpoints (no more update-check error or Providers: Unavailable).
