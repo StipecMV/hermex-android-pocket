@@ -40,6 +40,7 @@ class HermesAgentPinContractTest {
             "line 2 looks like the release a host reports, was '${lines[1]}'",
             Regex("\\d+\\.\\d+\\.\\d+").matches(lines[1]),
         )
+        assertEquals("the pinned hermes-agent release", "1.0.6", lines[1])
         // The runtime mirror has to follow the file, or the note fires for the tested host.
         assertEquals(lines[1], HermesAgentVersion.TESTED_RELEASE)
     }
