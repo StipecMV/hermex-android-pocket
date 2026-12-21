@@ -1,1 +1,1 @@
-Hermes dashboard host fixes: Kanban now loads over the host's Kanban plugin (no more Incompatible Kanban response) and Settings update check/apply plus Providers use the host endpoints (no more update-check error or Providers: Unavailable).
+Tested Hermes release bumped to 1.0.6: the Untested Hermes version note no longer appears on a 1.0.6 host. On top of 2.5.6 Hermes-host fixes (kanban over the plugin, settings update/providers, chat transcript, Tasks/Skills/Memory/Usage).
