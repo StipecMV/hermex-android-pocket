@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.network.HermesJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * The host side F7 depends on: what the `hermex-push` plugin mounts on the user's Hermes
@@ -131,7 +132,8 @@ object PushHostApi {
 
     /**
      * iOS `HermexPushPlugin.defaultRelayURL`: the relay Hermex runs. Written only to a host
-     * that has no relay address yet — a host that already names its own keeps it.
+     * that has no relay address yet (`GET api/env` says whether `HERMEX_PUSH_RELAY_URL` is
+     * set) — a host that already names its own keeps it.
      */
     const val DEFAULT_RELAY_URL = "https://hermex-relay.hermex-relay.workers.dev"
 
@@ -157,6 +159,19 @@ object PushHostApi {
         "key" to PushPairingHostApi.RELAY_URL_ENV,
         "value" to value,
     )
+
+    /**
+     * `GET api/env`'s answer turned into "is `HERMEX_PUSH_RELAY_URL` set?" (iOS
+     * `HermesEnvKey.parse` reads the same rows). The host masks the value, so presence is all
+     * this can know; null when the body is not the object the route promises, false when the
+     * key is absent or unset.
+     */
+    fun relayAddressPresent(environment: String): Boolean? {
+        val obj = runCatching { HermesJson.parseToJsonElement(environment) }.getOrNull() as? JsonObject
+            ?: return null
+        val row = obj[PushPairingHostApi.RELAY_URL_ENV] as? JsonObject ?: return false
+        return (row["is_set"] as? JsonPrimitive)?.booleanOrNull
+    }
 
     /**
      * `POST install`'s body. `force` is true because an install that refused to overwrite

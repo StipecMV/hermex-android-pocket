@@ -44,6 +44,8 @@ internal class RecordingPushHost(
     var pluginOnDisk: Boolean? = null,
     private val statuses: Map<String, Int> = emptyMap(),
     private val writes: Map<String, (RecordingPushHost) -> Unit> = emptyMap(),
+    /** What `GET api/env` answers for `HERMEX_PUSH_RELAY_URL`; null is "the host did not say". */
+    var relayConfigured: Boolean? = null,
 ) : PushHostPreparing {
     private val pending = reads.ifEmpty { listOf(PushPairingRead.Refused(PushHostState.UNREACHED)) }
         .toMutableList()
@@ -59,6 +61,9 @@ internal class RecordingPushHost(
 
     /** How many times the hub was read: a plan that does not need it must not ask. */
     var hubReads = 0
+
+    /** How many times the host's relay env was checked before a write. */
+    var relayReads = 0
 
     override suspend fun readPairing(): PushPairingRead {
         calls += PAIRING
@@ -76,6 +81,11 @@ internal class RecordingPushHost(
         val status = status(RELAY)
         if (status in 200..299) relayAddress = value
         return status
+    }
+
+    override suspend fun hasRelayAddress(): Boolean? {
+        relayReads += 1
+        return relayConfigured
     }
 
     override suspend fun installPlugin(): Int {

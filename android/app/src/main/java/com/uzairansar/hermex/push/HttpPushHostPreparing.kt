@@ -50,6 +50,13 @@ class HttpPushHostPreparing(
     override suspend fun setRelayAddress(value: String): Int =
         status("PUT", PushHostApi.environmentUrl(baseUrl.toString()), PushHostApi.relayEnvironmentBody(value))
 
+    /** `GET api/env` only says whether the key is set (the value is masked), which is enough. */
+    override suspend fun hasRelayAddress(): Boolean? {
+        val answer = request("GET", PushHostApi.environmentUrl(baseUrl.toString()), null) ?: return null
+        if (answer.first !in 200..299) return null
+        return PushHostApi.relayAddressPresent(answer.second)
+    }
+
     override suspend fun installPlugin(): Int =
         status("POST", PushHostApi.installUrl(baseUrl.toString()), PushHostApi.installBody())
 

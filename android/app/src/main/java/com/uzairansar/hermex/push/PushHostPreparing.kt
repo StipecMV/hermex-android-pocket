@@ -79,6 +79,14 @@ interface PushHostPreparing {
     /** `PUT api/env`: one relay address, under the plugin's own key. */
     suspend fun setRelayAddress(value: String): Int
 
+    /**
+     * Whether `HERMEX_PUSH_RELAY_URL` already has a value on the host (`GET api/env`), or
+     * null when the host did not say. Used before writing the default relay, so a host that
+     * already names its own relay — e.g. after the plugin was disabled during a teardown and
+     * its env kept the value — is not pointed at a different relay on the next enable.
+     */
+    suspend fun hasRelayAddress(): Boolean? = null
+
     /** `POST api/dashboard/agent-plugins/install`, over any existing copy. */
     suspend fun installPlugin(): Int
 

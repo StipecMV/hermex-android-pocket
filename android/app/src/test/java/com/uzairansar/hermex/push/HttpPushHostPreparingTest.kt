@@ -157,4 +157,20 @@ class HttpPushHostPreparingTest {
 
         assertEquals("id", server.takeRequest().headers["CF-Access-Client-Id"])
     }
+
+    @Test
+    fun anExistingRelayAddressIsReadFromTheEnvironmentRoute() = runBlocking {
+        enqueue(
+            body = """{"HERMEX_PUSH_RELAY_URL":{"is_set":true,"redacted_value":"https://hp…:18788","category":"custom"}}""",
+        )
+        enqueue(body = """{"HERMEX_PUSH_RELAY_URL":{"is_set":false}}""")
+        enqueue(code = 401, body = """{"detail":"Not signed in"}""")
+
+        assertEquals(true, preparing().hasRelayAddress())
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/env", request.url.encodedPath)
+        assertEquals(false, preparing().hasRelayAddress())
+        assertEquals("a refusal says nothing either way", null, preparing().hasRelayAddress())
+    }
 }

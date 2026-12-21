@@ -103,6 +103,14 @@ class HermesPushNotificationsController(
     }
 
     fun onAction(action: HermesPushNotificationsPolicy.Action) {
+        // A confirmation dialog belongs to the tap that opened it: as soon as its own button
+        // is used the popup closes, whether the run starts or `decide` refuses a stale tap.
+        // Leaving it up would cover the progress it started and look like a stuck screen.
+        if (action == HermesPushNotificationsPolicy.Action.ConfirmTurnOn ||
+            action == HermesPushNotificationsPolicy.Action.ConfirmTurnOff
+        ) {
+            dismissDialog()
+        }
         when (val effect = HermesPushNotificationsPolicy.decide(session.state.value, action, settings()).effect) {
             HermesPushNotificationsPolicy.Effect.None -> Unit
             HermesPushNotificationsPolicy.Effect.RequestNotificationPermission -> requestNotificationPermission()
@@ -135,10 +143,16 @@ class HermesPushNotificationsController(
             }
 
             // A retry resumes the machine at the step that failed, so the work has to run
-            // again: a failed enable reads the host first, a failed teardown redoes the plugin
-            // or the relay call.
+            // again: a failed enable reads the host first (the pairing may have changed since
+            // the failure), a failed teardown redoes the plugin or the relay call.
             HermesPushNotificationsPolicy.Effect.Retry -> {
                 dispatch(PushPairingEvent.Retry)
+                // A permission failure re-enters `CheckingPermission`; the permission is
+                // granted here — otherwise `decide` asks the OS again — so the machine needs
+                // that answer before the host read can land.
+                if (session.state.value is PushPairingState.CheckingPermission) {
+                    dispatch(PushPairingEvent.PermissionGranted)
+                }
                 val resumed = session.state.value
                 run(if (resumed is PushPairingState.Disabling) HermesPushRun.Disable else HermesPushRun.Enable)
             }
@@ -216,7 +230,13 @@ class HermesPushNotificationsController(
 
     private fun publish() {
         val state = session.state.value
-        if (state !is PushPairingState.Paired) preferencesFailure = null
+        if (state !is PushPairingState.Paired) {
+            // A failure or a test result belongs to the pairing that produced it; turning the
+            // row off (or landing on a failure) leaves no stale red row behind for the next
+            // enable to inherit.
+            preferencesFailure = null
+            testStatus = null
+        }
         _snapshot.value = HermesPushNotificationsPolicy
             .snapshot(state, settings())
             .copy(

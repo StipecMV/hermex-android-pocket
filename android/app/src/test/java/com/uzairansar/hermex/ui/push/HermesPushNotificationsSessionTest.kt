@@ -502,4 +502,109 @@ class HermesPushNotificationsSessionTest {
         advanceUntilIdle()
         assertEquals("a clear journal costs no relay call", 1, rig.relay.registrations.size)
     }
+
+    // --- #544: clean disable -> enable round trip and a retry that never reuses stale keys --
+
+    @Test
+    fun aTryAgainRegistersTheFreshPairingWhenTheHostRelayChanged() = runTest {
+        val rig = Rig()
+        val old = pairing()
+        val fresh = PushPairing(
+            relayUrl = "https://new-relay.example.test",
+            installKey = "fedcba9876543210".repeat(4),
+            previewKey = previewKey,
+        )
+        val host = RecordingPushHost(
+            reads = listOf(PushPairingRead.Paired(old), PushPairingRead.Paired(fresh)),
+        )
+        val subject = controller(rig.session(token = { "fcm-token-1" }, host = host), scope = this)
+        rig.relay.registerAnswer = PushRelayCall.Refused(400)
+
+        subject.onAction(Action.TurnOn)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertEquals("Needs attention", subject.snapshot.value.statusKey)
+        assertTrue(subject.snapshot.value.detail.key.contains("relay refused"))
+        assertNull("a refused enable stores nothing", rig.store.pairing(serverKey))
+
+        rig.relay.registerAnswer = PushRelayCall.Ok
+        subject.onAction(Action.TryAgain)
+        advanceUntilIdle()
+
+        assertEquals(
+            "the retry read the host again instead of reusing the refused pairing",
+            listOf(RecordingPushHost.PAIRING, RecordingPushHost.PAIRING),
+            host.calls,
+        )
+        assertEquals(
+            "the relay sees the host's current install key, not the stale candidate",
+            listOf(old.installKey, fresh.installKey),
+            rig.relay.registrations.map { it.installKey },
+        )
+        assertEquals(fresh.relayUrl, rig.store.pairing(serverKey)?.relayUrl)
+        assertEquals("fcm-token-1", rig.store.pairing(serverKey)?.registeredToken)
+        assertEquals("On", subject.snapshot.value.statusKey)
+        assertNull(subject.snapshot.value.dialog)
+    }
+
+    @Test
+    fun turningOffAndOnAgainKeepsTheHostsRelayAndLeavesACleanRow() = runTest {
+        val rig = Rig()
+        rig.store.save(serverKey, pairedPairing)
+        val fresh = PushPairing(
+            relayUrl = "https://new-relay.example.test",
+            installKey = "fedcba9876543210".repeat(4),
+            previewKey = previewKey,
+        )
+        val host = RecordingPushHost(
+            reads = listOf(
+                PushPairingRead.RouteMissing(PushRouteMissing.PluginOff),
+                PushPairingRead.Paired(fresh),
+            ),
+            relayConfigured = true,
+        )
+        val subject = controller(rig.session(token = { "fcm-token-2" }, host = host), scope = this)
+
+        subject.onAction(Action.TurnOff)
+        assertNotNull("turn off asks for confirmation", subject.snapshot.value.dialog)
+        subject.onAction(Action.ConfirmTurnOff)
+        advanceUntilIdle()
+
+        assertNull("the turn-off dialog closes when the teardown ends", subject.snapshot.value.dialog)
+        assertEquals("Off", subject.snapshot.value.statusKey)
+        assertNull(rig.store.pairing(serverKey))
+        assertEquals("the plugin was turned off on the host", false, host.pluginEnabled)
+
+        subject.onAction(Action.TurnOn)
+        assertNotNull("turn on asks for confirmation", subject.snapshot.value.dialog)
+        subject.onAction(Action.ConfirmTurnOn)
+        advanceUntilIdle()
+
+        assertNull("the setup dialog closes as soon as it is confirmed", subject.snapshot.value.dialog)
+        assertNull(
+            "a host that already names a relay keeps it: the default must not overwrite it",
+            host.relayAddress,
+        )
+        assertEquals(
+            "the host is reinstalled and restarted, then paired against its own relay",
+            listOf(
+                RecordingPushHost.ENABLED,
+                RecordingPushHost.PAIRING,
+                RecordingPushHost.INSTALL,
+                RecordingPushHost.ENABLED,
+                RecordingPushHost.RESTART,
+                RecordingPushHost.PAIRING,
+            ),
+            host.calls,
+        )
+        assertEquals("On", subject.snapshot.value.statusKey)
+        assertEquals("new-relay.example.test", subject.snapshot.value.relayHost)
+        assertEquals(fresh.withRegisteredToken("fcm-token-2", instance), rig.store.pairing(serverKey))
+        assertEquals(
+            "the fresh install key was registered, not the old one",
+            fresh.installKey,
+            rig.relay.registrations.last().installKey,
+        )
+    }
 }

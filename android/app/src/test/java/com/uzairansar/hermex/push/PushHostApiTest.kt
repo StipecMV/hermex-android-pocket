@@ -63,6 +63,33 @@ class PushHostApiTest {
     }
 
     @Test
+    fun theRelayAddressPresenceIsReadFromTheEnvironmentRows() {
+        assertEquals(
+            true,
+            PushHostApi.relayAddressPresent(
+                """{"HERMEX_PUSH_RELAY_URL":{"is_set":true,"redacted_value":"https://hp…:18788"}}""",
+            ),
+        )
+        assertEquals(
+            false,
+            PushHostApi.relayAddressPresent("""{"HERMEX_PUSH_RELAY_URL":{"is_set":false}}"""),
+        )
+        assertEquals(
+            "a host that does not list the key has no relay address set",
+            false,
+            PushHostApi.relayAddressPresent("""{"OPENAI_API_KEY":{"is_set":true}}"""),
+        )
+        assertNull(
+            "a body that is not the environment object says nothing",
+            PushHostApi.relayAddressPresent("<html/>"),
+        )
+        assertNull(
+            "a row without is_set says nothing either way",
+            PushHostApi.relayAddressPresent("""{"HERMEX_PUSH_RELAY_URL":{}}"""),
+        )
+    }
+
+    @Test
     fun theInstallBodyForcesTheRepositoryPluginFolder() {
         assertEquals(
             """{"identifier":"https://github.com/uzairansaruzi/hermex-push.git/plugin","enable":true,"force":true}""",
