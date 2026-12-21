@@ -59,6 +59,22 @@ internal object AttachmentAttachPolicy {
     fun isHostAbsolute(path: String): Boolean =
         path.startsWith("/") || WINDOWS_ABSOLUTE.matches(path)
 
+    private val IMAGE_EXTENSIONS = setOf(
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff",
+    )
+
+    /**
+     * Whether a picked file is a photo the Hermes host stores through `/api/chat/image-upload`.
+     * The picker's MIME type is the first signal; a provider that leaves it out still names an
+     * image by its extension, as iOS `UTType(filenameExtension:)` does (#545).
+     */
+    fun isImage(mimeType: String?, filename: String?): Boolean {
+        val mime = mimeType?.trim()?.lowercase().orEmpty()
+        if (mime.startsWith("image/")) return true
+        val extension = filename?.substringAfterLast('.', "")?.trim()?.lowercase().orEmpty()
+        return extension in IMAGE_EXTENSIONS
+    }
+
     /** The composer error a failed upload or a refused attach leaves on screen (#5). */
     fun errorMessage(failure: HostAttachmentFailure): String = when (failure) {
         HostAttachmentFailure.UploadFailed -> "The attachment did not upload. Tap Retry to try again."

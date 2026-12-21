@@ -85,10 +85,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 private const val MESSAGE_PAGE_LIMIT = 50
+private val HOST_WINDOWS_ABSOLUTE = Regex("[A-Za-z]:[\\\\/].*")
 
 /** The answer while the flag is off: no session exists to report on. */
 private val IDLE_HOST_SESSION_STATE: StateFlow<HostSessionState> =
@@ -153,6 +155,8 @@ class ChatRepository(
     private val networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
     /** True for a Hermes dashboard host (iOS `ServerKind.hermes`), false for a webui. */
     isHermesHost: Boolean = client.isHermesDashboard,
+    /** True for the gateway Webapp of a Hermes 1.0 host (`HermesGatewayKind.Webapp`, #545). */
+    isHermesWebapp: Boolean = false,
     /** The session writes over `/api/ws` on a Hermes host; null keeps the webui REST routes. */
     private val sessionWrites: HermesSessionWriteWire? = null,
     /** The composer reads over `/api/ws` on a Hermes host; null degrades to empty composer data. */
@@ -160,6 +164,7 @@ class ChatRepository(
 ) {
     val serverUrl: String = client.baseUrl.toString()
     val isHermesHost: Boolean = isHermesHost
+    val isHermesWebapp: Boolean = isHermesWebapp
     private val hermesCursors = ConcurrentHashMap<String, String>()
     @Volatile private var lastHostProfile: String? = null
     private val streamEventIds = ConcurrentHashMap<String, String>()
@@ -843,6 +848,48 @@ class ChatRepository(
     /** `POST /api/chat/image-upload?profile=` (iOS `BotAttachmentUpload.image`); #1644/#404. */
     suspend fun uploadChatImage(profile: String, filename: String, dataUrl: String) =
         client.uploadChatImage(profile, filename, dataUrl)
+
+    /**
+     * Stages a photo at the Hermes host's own image store (`POST /api/chat/image-upload?profile=`,
+     * iOS `BotAttachmentUpload.image`) and answers the upload record the composer's chip and a
+     * canonical `prompt.submit` read (#545). The gateway Webapp does not serve the legacy webui
+     * `/api/upload`; this is the route the host (and iOS) actually stages photos through.
+     *
+     * Throws on transport/HTTP failure; an answer that is not `ok` or names no absolute host path
+     * is null, so the caller's attach failure dialog is unchanged.
+     */
+    suspend fun uploadHostImage(
+        file: File,
+        mimeType: String?,
+        profileHint: String? = null,
+    ): UploadResponse? {
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { file.readBytes() }.getOrNull()
+        } ?: return null
+        if (bytes.isEmpty()) return null
+        val name = file.name.trim().takeIf { it.isNotEmpty() } ?: "photo.jpg"
+        val extensionMime = if (name.substringAfterLast('.', "").lowercase() == "png") "image/png" else "image/jpeg"
+        val mime = mimeType?.trim()?.lowercase()
+            ?.takeIf { it.startsWith("image/") }
+            ?: extensionMime
+        val profile = resolveHostProfile(profileHint)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: HermesSessionWrites.DEFAULT_PROFILE
+        val dataUrl = "data:$mime;base64," + java.util.Base64.getEncoder().encodeToString(bytes)
+        val reply = client.uploadChatImage(profile, name, dataUrl)
+        val path = reply.path?.trim().orEmpty()
+        if (reply.ok != true || !isHostAbsolutePath(path)) return null
+        if (path.any { it == '\n' || it == '\r' || it == '\u0000' }) return null
+        return UploadResponse(
+            filename = name,
+            path = path,
+            mime = reply.mimeType?.trim()?.takeIf { it.isNotEmpty() } ?: mime,
+            size = bytes.size.toLong(),
+            isImage = true,
+        )
+    }
+
+    private fun isHostAbsolutePath(path: String): Boolean =
+        path.startsWith("/") || HOST_WINDOWS_ABSOLUTE.matches(path)
 
     /**
      * Sends one `file.attach` over the attached host socket with exactly [params] (the chat's

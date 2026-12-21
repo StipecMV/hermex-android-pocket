@@ -50,6 +50,7 @@ import com.uzairansar.hermex.data.screen.ScreenHolds
 import com.uzairansar.hermex.data.settings.HermesHostRpc
 import com.uzairansar.hermex.data.settings.HermesSocketHostRpc
 import com.uzairansar.hermex.data.secure.AndroidSecretStore
+import com.uzairansar.hermex.data.secure.HermesGatewayKind
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.secure.UnavailableSecretStore
 import com.uzairansar.hermex.data.share.SharedDraftStore
@@ -365,9 +366,11 @@ class AppContainer(private val application: Application) {
     fun chatRepository(baseUrl: HttpUrl): ChatRepository {
         val client = apiClient(baseUrl)
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)
+        val serverId = ServerRegistry.normalizedId(baseUrl)
+        val server = registry.snapshot.value.servers.firstOrNull { it.id == serverId }
         // Which transport this host's chat gets: the `/api/ws` gateway on a dashboard, the SSE
         // stream on a webui or a host nobody classified (#158).
-        val decision = ChatHostSessionPolicy.forKind(registry.kindOf(ServerRegistry.normalizedId(baseUrl)))
+        val decision = ChatHostSessionPolicy.forKind(registry.kindOf(serverId))
         val hostSocket = decision is ChatHostDecision.HostSocket
         return ChatRepository(
             client = client,
@@ -380,13 +383,14 @@ class AppContainer(private val application: Application) {
                     applicationScope.launch { authRepository.handleUnauthorized(server, authGeneration) }
                 },
                 customHeaders = {
-                    registry.customHeaders(ServerRegistry.normalizedId(baseUrl))
+                    registry.customHeaders(serverId)
                 },
             ),
             hostTransport = if (hostSocket) profileScopedHostSocketTransport(client, baseUrl) else null,
             hostSocketsEnabled = hostSocket,
             networkPaths = networkPaths.paths(),
-            isHermesHost = registry.kindOf(ServerRegistry.normalizedId(baseUrl)) == ServerKind.Dashboard,
+            isHermesHost = registry.kindOf(serverId) == ServerKind.Dashboard,
+            isHermesWebapp = server?.hermesGateway == HermesGatewayKind.Webapp,
             sessionWrites = if (hostSocket) {
                 HermesSocketSessionWrites(openTransport = { hostSocketTransport(client, baseUrl) })
             } else {
