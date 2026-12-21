@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.kanban
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uzairansar.hermex.core.model.KanbanCapabilityUnavailable
 import com.uzairansar.hermex.core.model.KanbanCardDetailEnvelope
 import com.uzairansar.hermex.core.model.KanbanComment
 import com.uzairansar.hermex.core.model.KanbanContractViolation
@@ -22,6 +23,8 @@ internal enum class KanbanCardDetailAvailability {
     NetworkUnavailable,
     ServerUnavailable,
     IncompatibleContract,
+    /** The host's Kanban plugin is absent (iOS `.unavailable`). */
+    Unavailable,
 }
 
 internal sealed interface KanbanWorkerLogState {
@@ -283,6 +286,7 @@ internal class KanbanCardDetailViewModel(
 }
 
 internal fun detailAvailabilityFor(error: Throwable): KanbanCardDetailAvailability = when (error) {
+    KanbanCapabilityUnavailable -> KanbanCardDetailAvailability.Unavailable
     is ApiError.Http -> when {
         error.statusCode == 404 -> KanbanCardDetailAvailability.Missing
         error.statusCode >= 500 -> KanbanCardDetailAvailability.ServerUnavailable

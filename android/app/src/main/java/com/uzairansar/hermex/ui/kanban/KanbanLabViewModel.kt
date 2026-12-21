@@ -6,6 +6,7 @@ import com.uzairansar.hermex.core.model.KanbanAssigneeHistory
 import com.uzairansar.hermex.core.model.KanbanBoardSnapshot
 import com.uzairansar.hermex.core.model.KanbanBoardSummary
 import com.uzairansar.hermex.core.model.KanbanBoardsResponse
+import com.uzairansar.hermex.core.model.KanbanCapabilityUnavailable
 import com.uzairansar.hermex.core.model.KanbanCompatibilityReport
 import com.uzairansar.hermex.core.model.KanbanCompatibilityWarning
 import com.uzairansar.hermex.core.model.KanbanConfiguration
@@ -36,6 +37,8 @@ internal enum class KanbanAvailability {
     NetworkUnavailable,
     ServerUnavailable,
     IncompatibleContract,
+    /** The host has no Kanban plugin mounted (iOS `.unavailable`, `KanbanCapabilityError`). */
+    Unavailable,
 }
 
 internal data class KanbanLiveTiming(
@@ -1031,6 +1034,7 @@ internal class KanbanLabViewModel(
 
 internal fun kanbanAvailabilityFor(error: Throwable): KanbanAvailability = when (error) {
     ApiError.Unauthorized -> KanbanAvailability.AuthenticationRequired
+    KanbanCapabilityUnavailable -> KanbanAvailability.Unavailable
     is ApiError.Network,
     is IOException,
     -> KanbanAvailability.NetworkUnavailable

@@ -1124,10 +1124,37 @@ class HermesApiClient(
     suspend fun cronHistory(jobId: String, offset: Int? = null, limit: Int? = 50): CronHistoryResponse =
         get(Endpoint.CronHistory(jobId, offset, limit))
     suspend fun cronDeliveryOptions(): CronDeliveryOptionsResponse = get(Endpoint.CronDeliveryOptions)
-    suspend fun kanbanConfiguration(): KanbanConfiguration = get(Endpoint.KanbanConfig)
-    suspend fun kanbanBoards(): KanbanBoardsResponse = get(Endpoint.KanbanBoards)
+    suspend fun kanbanConfiguration(): KanbanConfiguration =
+        if (isHermesDashboard) {
+            try {
+                hostKanbanRead(listOf("config"))
+            } catch (error: ApiError.Http) {
+                // The bundled plugin answers under /api/plugins/kanban (iOS `HermesKanbanClient
+                // .kanbanConfiguration` maps a 404 to `KanbanCapabilityError.kanbanUnavailable`).
+                if (error.statusCode == 404) throw KanbanCapabilityUnavailable
+                throw error
+            }
+        } else {
+            get(Endpoint.KanbanConfig)
+        }
+    suspend fun kanbanBoards(): KanbanBoardsResponse =
+        if (isHermesDashboard) hostKanbanRead(listOf("boards")) else get(Endpoint.KanbanBoards)
     suspend fun createKanbanBoard(body: KanbanCreateBoardRequest): KanbanBoardMutationEnvelope =
-        post(Endpoint.KanbanBoards, body)
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("boards"),
+                "POST",
+                body = buildJsonObject {
+                    put("slug", body.slug)
+                    put("name", body.name)
+                    put("description", body.description)
+                    put("icon", body.icon)
+                    put("color", body.color)
+                },
+            )
+        } else {
+            post(Endpoint.KanbanBoards, body)
+        }
     suspend fun editKanbanBoard(body: KanbanEditBoardRequest): KanbanBoardMutationEnvelope {
         val payload = buildJsonObject {
             put("name", body.name)
@@ -1135,6 +1162,7 @@ class HermesApiClient(
             put("icon", body.icon)
             put("color", body.color)
         }
+        if (isHermesDashboard) return hostKanbanWrite(listOf("boards", body.slug), "PATCH", body = payload)
         return request(
             Endpoint.KanbanBoardBySlug(body.slug),
             "PATCH",
@@ -1142,12 +1170,33 @@ class HermesApiClient(
         )
     }
     suspend fun archiveKanbanBoard(slug: String): KanbanBoardMutationEnvelope =
-        request(Endpoint.KanbanBoardBySlug(slug), "DELETE", null)
+        if (isHermesDashboard) {
+            hostKanbanWrite(listOf("boards", slug), "DELETE", query = listOf("delete" to "false"))
+        } else {
+            request(Endpoint.KanbanBoardBySlug(slug), "DELETE", null)
+        }
     suspend fun makeKanbanBoardActive(slug: String): KanbanBoardMutationEnvelope =
-        request(Endpoint.KanbanBoardSwitch(slug), "POST", ByteArray(0).toRequestBody())
+        if (isHermesDashboard) {
+            hostKanbanWrite(listOf("boards", slug, "switch"), "POST", body = buildJsonObject { })
+        } else {
+            request(Endpoint.KanbanBoardSwitch(slug), "POST", ByteArray(0).toRequestBody())
+        }
     suspend fun dispatchKanban(board: String, dryRun: Boolean): KanbanDispatchResult =
-        request<KanbanDispatchResult>(Endpoint.KanbanDispatch(board, dryRun, maximum = 8), "POST", ByteArray(0).toRequestBody())
-            .also { if (!it.hasKnownCategory) throw KanbanContractViolation.MissingDispatchResult }
+        if (isHermesDashboard) {
+            hostKanbanWrite<KanbanDispatchResult>(
+                listOf("dispatch"),
+                "POST",
+                query = listOf(
+                    "board" to board,
+                    "dry_run" to dryRun.toString(),
+                    "max" to 8.toString(),
+                ),
+                body = buildJsonObject { },
+            ).also { if (!it.hasKnownCategory) throw KanbanContractViolation.MissingDispatchResult }
+        } else {
+            request<KanbanDispatchResult>(Endpoint.KanbanDispatch(board, dryRun, maximum = 8), "POST", ByteArray(0).toRequestBody())
+                .also { if (!it.hasKnownCategory) throw KanbanContractViolation.MissingDispatchResult }
+        }
     suspend fun kanbanBoard(
         board: String,
         tenant: String? = null,
@@ -1155,21 +1204,147 @@ class HermesApiClient(
         includeArchived: Boolean = false,
         onlyMine: Boolean = false,
         since: Int? = null,
-    ): KanbanBoardSnapshot = get(Endpoint.KanbanBoard(board, tenant, assignee, includeArchived, onlyMine, since))
-    suspend fun kanbanStats(board: String): KanbanStats = get(Endpoint.KanbanStats(board))
-    suspend fun kanbanAssignees(board: String): KanbanAssigneeHistory = get(Endpoint.KanbanAssignees(board))
+    ): KanbanBoardSnapshot =
+        if (isHermesDashboard) {
+            val snapshot: KanbanBoardSnapshot = hostKanbanRead(
+                listOf("board"),
+                listOf(
+                    "board" to board,
+                    "tenant" to tenant,
+                    "include_archived" to includeArchived.takeIf { it }?.toString(),
+                ),
+            )
+            // The plugin has no assignee/only_mine filter (iOS filters the snapshot by assignee
+            // client-side, `HermesKanbanClient.swift:35-58`); the profile filter stays local.
+            if (assignee.isNullOrBlank()) {
+                snapshot
+            } else {
+                val wanted = assignee.trim()
+                snapshot.copy(
+                    columns = snapshot.columns?.map { column ->
+                        column.copy(cards = column.cards?.filter { it.assignee?.trim() == wanted })
+                    },
+                )
+            }
+        } else {
+            get(Endpoint.KanbanBoard(board, tenant, assignee, includeArchived, onlyMine, since))
+        }
+    suspend fun kanbanStats(board: String): KanbanStats =
+        if (isHermesDashboard) {
+            hostKanbanRead(listOf("stats"), listOf("board" to board))
+        } else {
+            get(Endpoint.KanbanStats(board))
+        }
+    suspend fun kanbanAssignees(board: String): KanbanAssigneeHistory =
+        if (isHermesDashboard) {
+            hostKanbanRead(listOf("assignees"), listOf("board" to board))
+        } else {
+            get(Endpoint.KanbanAssignees(board))
+        }
     suspend fun kanbanEvents(board: String, since: Int, limit: Int = 200): KanbanEventsEnvelope =
-        get(Endpoint.KanbanEvents(board, since, limit))
-    fun kanbanEventsStreamUrl(board: String, since: Int): HttpUrl = Endpoint.KanbanEventsStream(board, since).url(baseUrl)
+        if (isHermesDashboard) {
+            // The plugin serves events only over its `/events` WebSocket; the repository covers
+            // the polling fallback by re-reading the board snapshot.
+            throw UnsupportedOperationException("Hermes Kanban events are served over WebSocket.")
+        } else {
+            get(Endpoint.KanbanEvents(board, since, limit))
+        }
+    fun kanbanEventsStreamUrl(board: String, since: Int): HttpUrl =
+        if (isHermesDashboard) {
+            // OkHttp's WebSocket upgrade takes the http(s) URL and negotiates ws(s) itself; the
+            // path is the plugin's event socket (iOS `HermesREST.kanbanEventsUpgrade`).
+            segmentsUrl(
+                listOf("api", "plugins", "kanban", "events"),
+                listOf("board" to board, "since" to since.coerceAtLeast(0).toString()),
+            )
+        } else {
+            Endpoint.KanbanEventsStream(board, since).url(baseUrl)
+        }
     suspend fun kanbanCardDetail(cardId: String, board: String): KanbanCardDetailEnvelope =
-        get(Endpoint.KanbanCard(cardId, board))
+        if (isHermesDashboard) {
+            try {
+                hostKanbanRead(listOf("tasks", cardId), listOf("board" to board))
+            } catch (error: ApiError.Http) {
+                if (error.statusCode != 404) throw error
+                // A 404 names a missing Card when the plugin answers `/config`; when `/config`
+                // also 404s the plugin itself is absent and the screen shows its unavailable state.
+                try {
+                    kanbanConfiguration()
+                } catch (capability: KanbanCapabilityUnavailable) {
+                    throw capability
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (_: Throwable) {
+                    // The probe could not answer; keep the Card's own 404.
+                }
+                throw error
+            }
+        } else {
+            get(Endpoint.KanbanCard(cardId, board))
+        }
     suspend fun kanbanWorkerLog(cardId: String, board: String, tailBytes: Int = 65_536): KanbanWorkerLog =
-        get(Endpoint.KanbanCardLog(cardId, board, tailBytes))
+        if (isHermesDashboard) {
+            hostKanbanRead(
+                listOf("tasks", cardId, "log"),
+                listOf("board" to board, "tail" to tailBytes.coerceIn(1, 2_000_000).toString()),
+            )
+        } else {
+            get(Endpoint.KanbanCardLog(cardId, board, tailBytes))
+        }
     suspend fun addKanbanComment(cardId: String, board: String, body: String): KanbanAddCommentResponse =
-        post(Endpoint.KanbanCardComments(cardId, board), KanbanCommentRequest(body))
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("tasks", cardId, "comments"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject { put("body", body) },
+            )
+        } else {
+            post(Endpoint.KanbanCardComments(cardId, board), KanbanCommentRequest(body))
+        }
     suspend fun createKanbanCard(board: String, body: KanbanCreateCardRequestBody): KanbanCardMutationEnvelope =
-        post(Endpoint.KanbanCards(board), body)
+        if (isHermesDashboard) {
+            // The plugin creates triage tasks through its `triage` flag and has no `status` field
+            // (iOS `HermesKanbanClient.createKanbanCard`, `HermesKanbanClient.swift:76-90`).
+            hostKanbanWrite(
+                listOf("tasks"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("title", body.title)
+                    put("body", body.body?.let(::JsonPrimitive) ?: JsonNull)
+                    put("assignee", body.assignee?.let(::JsonPrimitive) ?: JsonNull)
+                    put("tenant", body.tenant?.let(::JsonPrimitive) ?: JsonNull)
+                    body.priority?.let { put("priority", it) }
+                    put("workspace_kind", body.workspaceKind)
+                    body.workspacePath?.let { put("workspace_path", it) }
+                    body.skills?.let { skills -> put("skills", JsonArray(skills.map(::JsonPrimitive))) }
+                    body.maxRuntimeSeconds?.let { put("max_runtime_seconds", it) }
+                    body.parents?.let { parents -> put("parents", JsonArray(parents.map(::JsonPrimitive))) }
+                    put("triage", body.status.trim().lowercase() == "triage")
+                    put("idempotency_key", body.idempotencyKey)
+                },
+            )
+        } else {
+            post(Endpoint.KanbanCards(board), body)
+        }
     suspend fun editKanbanCard(cardId: String, board: String, body: KanbanEditCardRequestBody): KanbanCardMutationEnvelope {
+        if (isHermesDashboard) {
+            // The plugin's UpdateTaskBody takes no tenant; omit an absent assignee so an edit
+            // never unassigns the Card (iOS only sends assignee when it changed).
+            return hostKanbanWrite(
+                listOf("tasks", cardId),
+                "PATCH",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("title", body.title)
+                    put("body", body.body)
+                    put("priority", body.priority)
+                    body.assignee?.let { put("assignee", it) }
+                    body.status?.let { put("status", it) }
+                },
+            )
+        }
         val payload = buildJsonObject {
             put("title", body.title)
             put("body", body.body)
@@ -1191,6 +1366,17 @@ class HermesApiClient(
         result: String? = null,
     ): KanbanCardMutationEnvelope {
         require(status.trim().lowercase() != "running") { "Running status requires the dispatcher." }
+        if (isHermesDashboard) {
+            return hostKanbanWrite(
+                listOf("tasks", cardId),
+                "PATCH",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("status", status)
+                    result?.let { put("result", it) }
+                },
+            )
+        }
         return request(
             Endpoint.KanbanCard(cardId, board),
             "PATCH",
@@ -1198,19 +1384,84 @@ class HermesApiClient(
         )
     }
     suspend fun blockKanbanCard(cardId: String, board: String, reason: String?): KanbanCardMutationEnvelope =
-        post(Endpoint.KanbanCardBlock(cardId, board), KanbanCardActionRequestBody(reason))
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("tasks", cardId),
+                "PATCH",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("status", "blocked")
+                    reason?.let { put("block_reason", it) }
+                },
+            )
+        } else {
+            post(Endpoint.KanbanCardBlock(cardId, board), KanbanCardActionRequestBody(reason))
+        }
     suspend fun unblockKanbanCard(cardId: String, board: String): KanbanCardMutationEnvelope =
-        post(Endpoint.KanbanCardUnblock(cardId, board), KanbanCardActionRequestBody())
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("tasks", cardId),
+                "PATCH",
+                query = listOf("board" to board),
+                body = buildJsonObject { put("status", "ready") },
+            )
+        } else {
+            post(Endpoint.KanbanCardUnblock(cardId, board), KanbanCardActionRequestBody())
+        }
     /** `POST /api/kanban/tasks/{id}/reclaim`, Hermes hosts only (iOS `HermesKanbanClient.reclaimKanbanCard`). */
     suspend fun reclaimKanbanCard(cardId: String, board: String): KanbanWorkerStopResult =
-        post(Endpoint.KanbanCardReclaim(cardId, board), KanbanReasonRequest("Reclaimed from Hermex"))
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("tasks", cardId, "reclaim"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject { put("reason", "Reclaimed from Hermex") },
+            )
+        } else {
+            post(Endpoint.KanbanCardReclaim(cardId, board), KanbanReasonRequest("Reclaimed from Hermex"))
+        }
     /** `POST /api/kanban/runs/{id}/terminate`, Hermes hosts only (iOS `terminateKanbanRun`). */
     suspend fun terminateKanbanRun(runId: Int, board: String): KanbanWorkerStopResult =
-        post(Endpoint.KanbanRunTerminate(runId, board), KanbanReasonRequest("Run stopped from Hermex"))
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("runs", runId.toString(), "terminate"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject { put("reason", "Run stopped from Hermex") },
+            )
+        } else {
+            post(Endpoint.KanbanRunTerminate(runId, board), KanbanReasonRequest("Run stopped from Hermex"))
+        }
     suspend fun addKanbanDependency(board: String, body: KanbanDependencyRequestBody): KanbanDependencyMutationEnvelope =
-        post(Endpoint.KanbanLinks(board), body)
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("links"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("parent_id", body.prerequisiteId)
+                    put("child_id", body.dependentId)
+                },
+                filling = kanbanDependencyFilling(body),
+            )
+        } else {
+            post(Endpoint.KanbanLinks(board), body)
+        }
     suspend fun removeKanbanDependency(board: String, body: KanbanDependencyRequestBody): KanbanDependencyMutationEnvelope =
-        post(Endpoint.KanbanLinksDelete(board), body)
+        if (isHermesDashboard) {
+            hostKanbanWrite(
+                listOf("links"),
+                "DELETE",
+                query = listOf(
+                    "board" to board,
+                    "parent_id" to body.prerequisiteId,
+                    "child_id" to body.dependentId,
+                ),
+                filling = kanbanDependencyFilling(body),
+            )
+        } else {
+            post(Endpoint.KanbanLinksDelete(board), body)
+        }
     suspend fun performKanbanBulkAction(
         board: String,
         body: KanbanBulkActionRequestBody,
@@ -1224,7 +1475,114 @@ class HermesApiClient(
         ).count { it }
         require(actionCount == 1) { "Bulk Actions require exactly one action." }
         require(body.status?.trim()?.lowercase() != "running") { "Running status requires the dispatcher." }
+        if (isHermesDashboard) {
+            return hostKanbanWrite(
+                listOf("tasks", "bulk"),
+                "POST",
+                query = listOf("board" to board),
+                body = buildJsonObject {
+                    put("ids", JsonArray(body.ids.map(::JsonPrimitive)))
+                    body.archive?.let { put("archive", it) }
+                    body.status?.let { put("status", it) }
+                    body.assignee?.let { put("assignee", it) }
+                    body.priority?.let { put("priority", it) }
+                },
+            )
+        }
         return post(Endpoint.KanbanCardsBulk(board), body)
+    }
+
+    /**
+     * The Hermes dashboard's bundled Kanban plugin mount (`/api/plugins/kanban`), the base iOS's
+     * `HermesREST.kanban` composes (`HermesREST.swift:536-538`). The paths stay private rather
+     * than [Endpoint] entries because `ci/endpoint_parity.py` compares the webui catalogue.
+     */
+    private fun kanbanHostUrl(
+        segments: List<String>,
+        query: List<Pair<String, String?>> = emptyList(),
+    ): HttpUrl = segmentsUrl(listOf("api", "plugins", "kanban") + segments, query)
+
+    private suspend inline fun <reified Response : Any> hostKanbanRead(
+        segments: List<String>,
+        query: List<Pair<String, String?>> = emptyList(),
+    ): Response {
+        val request = Request.Builder()
+            .url(kanbanHostUrl(segments, query))
+            .get()
+            .header("Accept", "application/json")
+            .build()
+        val bytes = executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+        val adapted = adaptHostKanbanJson(bytes.decodeToString())
+        return try {
+            json.decodeFromString<Response>(adapted)
+        } catch (error: Throwable) {
+            throw ApiError.Decoding(error)
+        }
+    }
+
+    private suspend inline fun <reified Response : Any> hostKanbanWrite(
+        segments: List<String>,
+        method: String,
+        query: List<Pair<String, String?>> = emptyList(),
+        body: JsonObject? = null,
+        filling: JsonObject? = null,
+    ): Response {
+        val encodedBody = when {
+            body != null -> json.encodeToString(JsonObject.serializer(), body).toRequestBody(jsonMediaType)
+            method == "POST" || method == "PATCH" || method == "PUT" -> ByteArray(0).toRequestBody()
+            else -> null
+        }
+        val request = Request.Builder()
+            .url(kanbanHostUrl(segments, query))
+            .method(method, encodedBody)
+            .header("Accept", "application/json")
+            .build()
+        val bytes = executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+        val adapted = adaptHostKanbanJson(bytes.decodeToString(), filling)
+        return try {
+            json.decodeFromString<Response>(adapted)
+        } catch (error: Throwable) {
+            throw ApiError.Decoding(error)
+        }
+    }
+
+    /**
+     * iOS `HermesKanbanClient.adapted` (`HermesKanbanClient.swift:205-232`): the plugin omits
+     * `read_only` and sends host-only filesystem/worker keys. Drop those keys recursively and
+     * inject `read_only: false` so the host's writable board decodes with the same contract as
+     * the webui; a response with a different top-level shape is a decoding refusal, as in iOS.
+     */
+    private fun adaptHostKanbanJson(text: String, filling: JsonObject? = null): String {
+        val parsed = try {
+            json.parseToJsonElement(text)
+        } catch (error: Throwable) {
+            throw ApiError.Decoding(error)
+        }
+        val payload = parsed as? JsonObject
+            ?: throw ApiError.Decoding(IllegalArgumentException("A Kanban plugin response must be a JSON object."))
+        val adapted = buildJsonObject {
+            payload.filterKeys { it !in KANBAN_HOST_ONLY_KEYS }.forEach { (key, value) ->
+                put(key, stripKanbanHostOnlyKeys(value))
+            }
+            filling?.forEach { (key, value) -> put(key, value) }
+            put("read_only", false)
+        }
+        return json.encodeToString(JsonObject.serializer(), adapted)
+    }
+
+    private fun stripKanbanHostOnlyKeys(element: JsonElement): JsonElement = when (element) {
+        is JsonObject -> JsonObject(
+            element.filterKeys { it !in KANBAN_HOST_ONLY_KEYS }
+                .mapValues { (_, value) -> stripKanbanHostOnlyKeys(value) },
+        )
+        is JsonArray -> JsonArray(element.map(::stripKanbanHostOnlyKeys))
+        else -> element
+    }
+
+    private fun kanbanDependencyFilling(body: KanbanDependencyRequestBody): JsonObject = buildJsonObject {
+        put("ok", true)
+        put("parent_id", body.prerequisiteId)
+        put("child_id", body.dependentId)
     }
     suspend fun skills(): SkillsResponse = get(Endpoint.Skills)
     suspend fun skillContent(name: String, file: String? = null): SkillContentResponse = get(Endpoint.SkillContent(name, file))
@@ -1765,6 +2123,22 @@ class HermesApiClient(
         private const val GATEWAY_RESTART_PATH = "/api/gateway/restart"
         private const val GATEWAY_MIGRATE_PLAN_PATH = "/api/gateway/migrate/plan"
         private const val GATEWAY_MIGRATE_PATH = "/api/gateway/migrate"
+
+        /**
+         * Host-only Kanban plugin keys iOS strips before decoding (`HermesKanbanClient
+         * .hostOnlyKeys`, `HermesKanbanClient.swift:202-204`): on-disk paths and worker claim
+         * internals that the webui contract never carries.
+         */
+        private val KANBAN_HOST_ONLY_KEYS: Set<String> = setOf(
+            "workspace_path",
+            "stored_path",
+            "path",
+            "db_path",
+            "default_workdir",
+            "new_path",
+            "worker_pid",
+            "claim_lock",
+        )
 
         /** Hermes dashboard panel routes absent from iOS `Endpoints.swift` (HermesREST.swift). */
         private const val HERMES_CONFIG_PATH = "/api/config"

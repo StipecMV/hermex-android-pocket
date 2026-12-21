@@ -567,6 +567,15 @@ sealed class KanbanContractViolation(message: String) : IllegalStateException(me
 }
 
 /**
+ * The Hermes host has no Kanban plugin mounted: its `/api/plugins/kanban` routes answer 404
+ * (iOS `KanbanCapabilityError.kanbanUnavailable`, `HermesKanbanClient.swift:14-19`). Kept apart
+ * from [KanbanContractViolation] so the screen offers the plugin-unavailable state instead of the
+ * incompatible-response banner.
+ */
+data object KanbanCapabilityUnavailable :
+    IllegalStateException("The Kanban plugin is not available on this server.")
+
+/**
  * The Card statuses the app knows how to render and mutate — iOS 2.2.0
  * `supportedStatuses` (`Models/Kanban.swift:1143`), which includes the host-only
  * `scheduled` and `review` statuses a dashboard host returns.

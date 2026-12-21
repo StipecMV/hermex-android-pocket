@@ -69,6 +69,22 @@ internal object KanbanStreamFrameDecoder {
         else -> KanbanStreamFrame.Ignored
     }
 
+    /**
+     * A Hermes plugin WebSocket frame: the text is one `{"events":[...],"cursor":N}` object with
+     * no event type or frame id (iOS `KanbanStreamFrameDecoder.decodeSocketFrame`,
+     * `KanbanEventStreamClient.swift:41-53`). An object with neither key is ignored; a frame that
+     * names one without the other, or a negative cursor, is malformed.
+     */
+    fun decodeSocketFrame(text: String): KanbanStreamFrame {
+        val payload = runCatching { json.decodeFromString<EventsPayload>(text) }.getOrNull()
+            ?: return KanbanStreamFrame.Malformed
+        if (payload.events == null && payload.cursor == null) return KanbanStreamFrame.Ignored
+        val events = payload.events ?: return KanbanStreamFrame.Malformed
+        val cursor = payload.cursor ?: return KanbanStreamFrame.Malformed
+        if (cursor < 0) return KanbanStreamFrame.Malformed
+        return KanbanStreamFrame.Events(events = events, cursor = cursor, frameId = null)
+    }
+
     @Serializable
     private data class HelloPayload(
         val cursor: Int? = null,

@@ -237,6 +237,7 @@ private fun DetailUnavailable(availability: KanbanCardDetailAvailability, onRetr
         KanbanCardDetailAvailability.Missing -> localizedString("No Content")
         KanbanCardDetailAvailability.NetworkUnavailable -> localizedString("Could not connect to the server. Check that it is running and your network connection is available.")
         KanbanCardDetailAvailability.IncompatibleContract -> localizedString("Incompatible Kanban response")
+        KanbanCardDetailAvailability.Unavailable -> localizedString("Kanban isn’t available on this server.")
         else -> localizedString("Unavailable")
     }
     Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
