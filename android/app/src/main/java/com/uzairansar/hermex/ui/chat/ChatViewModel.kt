@@ -3647,7 +3647,7 @@ class ChatViewModel internal constructor(
     /** Uploads one durable copy against this session; null when it did not attach. */
     private suspend fun uploadDraftAttachmentCopy(file: File, mimeType: String?): UploadResponse? = try {
         if (repository.canOpenHostSession) {
-            (hostAttachmentUploader(repository, sessionId).uploadAndAttach(file, mimeType) as? HostAttachmentResult.Attached)
+            (hostAttachmentUploader(repository, sessionId, hostAttachmentProfileHint()).uploadAndAttach(file, mimeType) as? HostAttachmentResult.Attached)
                 ?.upload
         } else {
             repository.upload(sessionId, file, mimeType).takeIf { it.error.isNullOrBlank() }
@@ -3657,6 +3657,12 @@ class ChatViewModel internal constructor(
     } catch (error: Throwable) {
         null
     }
+
+    /** The Profile the host chat runs in, for a host upload path that scopes to one Profile. */
+    private fun hostAttachmentProfileHint(): String? =
+        _state.value.hostSessionProfile
+            ?: _state.value.selectedProfile?.name
+            ?: _state.value.sessionProfile
 
     /** A restored attachment that attached: it becomes a staged, sendable record. */
     private fun promoteDraftAttachment(record: PersistedDraftAttachment, upload: UploadResponse) {
@@ -3706,7 +3712,8 @@ class ChatViewModel internal constructor(
         }
         try {
             val result = if (repository.canOpenHostSession) {
-                hostAttachmentUploader(repository, sessionId).uploadAndAttach(file, pending.mimeType)
+                hostAttachmentUploader(repository, sessionId, hostAttachmentProfileHint())
+                    .uploadAndAttach(file, pending.mimeType)
             } else {
                 HostAttachmentResult.Attached(
                     repository.upload(sessionId, file, pending.mimeType)

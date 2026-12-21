@@ -135,4 +135,90 @@ class AttachmentAttachPolicyTest {
         assertEquals(HostAttachmentResult.Failed(HostAttachmentFailure.Unreadable), result)
         assertEquals(0, attachCalls)
     }
+
+    @Test
+    fun photoDetectionUsesTheMimeTypeOrTheFileName() {
+        assertTrue(AttachmentAttachPolicy.isImage("image/jpeg", "photo.jpg"))
+        assertTrue(AttachmentAttachPolicy.isImage(null, "photo.HEIC"))
+        assertTrue(AttachmentAttachPolicy.isImage("application/octet-stream", "scan.png"))
+        assertFalse(AttachmentAttachPolicy.isImage("application/pdf", "report.pdf"))
+        assertFalse(AttachmentAttachPolicy.isImage(null, "notes.txt"))
+        assertFalse(AttachmentAttachPolicy.isImage(null, null))
+    }
+
+    @Test
+    fun aWebappPhotoStagesThroughHostImageUploadWithoutLegacyUploadOrAttach() = runTest {
+        var uploadCalls = 0
+        var attachCalls = 0
+        var imageCalls = 0
+        val native = stored.copy(
+            filename = "photo.jpg",
+            path = "/home/u/.hermes/cache/documents/native-inputs/photo.jpg",
+            mime = "image/jpeg",
+            isImage = true,
+        )
+        val uploader = HostAttachmentUploader(
+            upload = { _, _ -> uploadCalls += 1; throw IllegalStateException("/api/upload 404") },
+            attach = { attachCalls += 1; null },
+            uploadImage = { _, _ -> imageCalls += 1; native },
+            preferImageUpload = true,
+        )
+
+        val result = uploader.uploadAndAttach(File("/cache/photo.jpg"), "image/jpeg")
+
+        assertEquals(HostAttachmentResult.Attached(native), result)
+        assertEquals(0, uploadCalls)
+        assertEquals(0, attachCalls)
+        assertEquals(1, imageCalls)
+    }
+
+    @Test
+    fun aFailedLegacyUploadFallsBackToHostImageUploadForPhotos() = runTest {
+        var attachCalls = 0
+        val native = stored.copy(
+            filename = "photo.jpg",
+            path = "/home/u/.hermes/cache/documents/native-inputs/photo.jpg",
+            mime = "image/jpeg",
+            isImage = true,
+        )
+        val uploader = HostAttachmentUploader(
+            upload = { _, _ -> throw IllegalStateException("/api/upload 404") },
+            attach = { attachCalls += 1; null },
+            uploadImage = { _, _ -> native },
+        )
+
+        val result = uploader.uploadAndAttach(File("/cache/photo.jpg"), "image/jpeg")
+
+        assertEquals(HostAttachmentResult.Attached(native), result)
+        assertEquals(0, attachCalls)
+    }
+
+    @Test
+    fun aFailedLegacyUploadStillFailsADocumentWithoutTryingTheImageRoute() = runTest {
+        var imageCalls = 0
+        val uploader = HostAttachmentUploader(
+            upload = { _, _ -> throw IllegalStateException("/api/upload 404") },
+            attach = { null },
+            uploadImage = { _, _ -> imageCalls += 1; stored },
+        )
+
+        val result = uploader.uploadAndAttach(File("/cache/report.pdf"), "application/pdf")
+
+        assertEquals(HostAttachmentResult.Failed(HostAttachmentFailure.UploadFailed), result)
+        assertEquals(0, imageCalls)
+    }
+
+    @Test
+    fun aHostImageReplyWithoutAHostPathIsUnreadable() = runTest {
+        val uploader = HostAttachmentUploader(
+            upload = { _, _ -> throw IllegalStateException("/api/upload 404") },
+            attach = { null },
+            uploadImage = { _, _ -> stored.copy(path = "relative/photo.jpg", isImage = true) },
+            preferImageUpload = true,
+        )
+
+        val result = uploader.uploadAndAttach(File("/cache/photo.jpg"), "image/jpeg")
+
+        assertEquals(HostAttachmentResult.Failed(HostAttachmentFailure.Unreadable), result)
+    }
 }
