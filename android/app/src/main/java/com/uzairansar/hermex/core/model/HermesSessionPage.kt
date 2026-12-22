@@ -223,6 +223,18 @@ data class HermesSessionPages(
 
     /** The row this phone changed, opened and changed by `id`. */
     fun row(id: String): HermesSessionRow? = rows.firstOrNull { it.id == id }
+
+    /**
+     * These pages with the row [id] pinned or unpinned (#551): what a host write the host
+     * confirmed changed, so the list shows it before the reload answers. Unchanged when the
+     * pages hold no such row.
+     */
+    fun withPinned(id: String, pinned: Boolean): HermesSessionPages =
+        if (rows.none { it.id == id }) {
+            this
+        } else {
+            copy(rows = rows.map { row -> if (row.id == id) row.copy(pinned = pinned) else row })
+        }
 }
 
 /**
@@ -270,6 +282,13 @@ data class HermesProfilePages(
     /** The Profile whose list holds the row [id]. */
     fun profileHolding(id: String): String? =
         pages.entries.firstOrNull { (_, value) -> value.row(id) != null }?.key
+
+    /** Every Profile's pages with the row [id] pinned or unpinned, when one holds it (#551). */
+    fun withPinned(id: String, pinned: Boolean): HermesProfilePages {
+        val profile = profileHolding(id) ?: return this
+        val updated = this[profile].withPinned(id, pinned)
+        return if (updated === this[profile]) this else withProfile(profile, updated)
+    }
 
     /**
      * The newest of the oldest unpinned rows each Profile with more pages has read; null when

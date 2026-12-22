@@ -2217,7 +2217,54 @@ class SessionListViewModel(
     fun togglePin(session: SessionSummary) {
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
-        mutate("Pin updated.") { repository.pin(id, session.pinned != true).mutationError("The server could not update the pin.") }
+        val pinned = session.pinned != true
+        if (isHermesHost) {
+            pinHermesSession(session, id, pinned)
+            return
+        }
+        mutate("Pin updated.") { repository.pin(id, pinned).mutationError("The server could not update the pin.") }
+    }
+
+    /**
+     * Pins or unpins one chat on a Hermes host (#551, iOS `setPinned` -> `changeHermesSession`):
+     * the host's `PATCH /api/sessions/{key}` under the row's own Profile, never hermes-webui's
+     * `POST /api/session/pin`, which a Hermes host answers 404. A confirmed write flips the held
+     * row at once, so the pin icon and the pinned-first order show ahead of the reload that
+     * follows [mutate]; a refusal leaves the row as the host has it.
+     */
+    private fun pinHermesSession(session: SessionSummary, id: String, pinned: Boolean) {
+        val profile = session.profile?.takeIf { it.isNotBlank() }
+            ?: _state.value.activeProfileName?.takeIf { it.isNotBlank() }
+        if (profile == null) {
+            _state.update { it.copy(error = "The server could not update the pin.") }
+            return
+        }
+        mutate("Pin updated.") {
+            runSuspendCatching { repository.setHermesSessionPinned(profile, id, pinned) }
+                .fold(
+                    onSuccess = {
+                        applyHermesPinned(id, pinned)
+                        null
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        error.userMessage()
+                    },
+                )
+        }
+    }
+
+    /** Mirrors one confirmed host pin into the held pages and rows, ahead of the reload. */
+    private fun applyHermesPinned(id: String, pinned: Boolean) {
+        hermesPages = hermesPages.withPinned(id, pinned)
+        hermesScheduledPages = hermesScheduledPages.withPinned(id, pinned)
+        _state.update { state ->
+            state.copy(
+                sessions = state.sessions.map { row ->
+                    if (row.sessionId == id) row.copy(pinned = pinned) else row
+                },
+            )
+        }
     }
 
     /**

@@ -124,6 +124,21 @@ class SessionRepository(
     suspend fun setHermesSessionUnread(profile: String, key: String, unread: Boolean) =
         client.setHostSessionUnread(profile, key, unread)
 
+    /**
+     * Pins or unpins one Hermes host session through `PATCH /api/sessions/{key}` with
+     * `{"pinned": …, "profile": …}` (#551, iOS `HermesREST.updateSession(.pinned)`): the row's
+     * Profile and key address it on the host, so a chat the server never opened is still written.
+     * The write is host-addressed, never hermes-webui's `POST /api/session/pin` (404 there). The
+     * offline cache mirrors the write once the host has taken it.
+     */
+    suspend fun setHermesSessionPinned(profile: String, key: String, pinned: Boolean) {
+        val cacheGeneration = cacheOwnership.generation(serverUrl)
+        client.setHostSessionPinned(profile, key, pinned)
+        cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
+            cacheDao.updateSessionPinned(serverUrl, key, pinned)
+        }
+    }
+
     suspend fun loadProjects(): List<ProjectSummary> = client.projects().projects.orEmpty()
     suspend fun createProject(name: String, color: String?): ProjectMutationResponse = client.createProject(name, color)
     suspend fun renameProject(projectId: String, name: String, color: String?): ProjectMutationResponse =

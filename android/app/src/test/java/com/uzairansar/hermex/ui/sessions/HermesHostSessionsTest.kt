@@ -23,8 +23,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mockwebserver3.Dispatcher
@@ -39,6 +42,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -56,6 +60,13 @@ class HermesHostSessionsTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val settings = FakeSessionListSettings()
     private val dao = RecordingCacheDao()
+    private val baseUrl get() = server.url("/").toString()
+
+    /** What the host holds pinned, by key: a PATCH writes it, the listing reads it. */
+    private val hostPins = ConcurrentHashMap<String, Boolean>()
+
+    /** The rows `/api/sessions` lists for the pin tests, or null for none. */
+    private var listedRows: (() -> String)? = null
 
     @Before
     fun setUp() {
@@ -63,14 +74,29 @@ class HermesHostSessionsTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                return when (request.url.encodedPath) {
+                val path = request.url.encodedPath
+                if (request.method == "PATCH" && path.startsWith("/api/sessions/")) {
+                    val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
+                    val key = path.removePrefix("/api/sessions/")
+                    body["pinned"]?.jsonPrimitive?.booleanOrNull?.let { hostPins[key] = it }
+                    return json("""{"ok":true,"id":"$key"}""")
+                }
+                return when (path) {
                     "/api/profiles" -> json(
                         """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
                     )
-                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/sessions" -> if (request.url.queryParameter("sources") == "cron") {
+                        json("""{"sessions":[]}""")
+                    } else {
+                        json(listedRows?.invoke() ?: """{"sessions":[]}""")
+                    }
                     "/api/projects" -> json("""{"projects":[]}""")
                     "/api/profile/switch" -> json("""{"active":"personal"}""")
                     "/api/session/new" -> json("""{"session":{"session_id":"webui-1"}}""")
+                    "/api/session/pin" -> {
+                        val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
+                        json("""{"ok":true,"session_id":"${body["session_id"]?.jsonPrimitive?.contentOrNull.orEmpty()}"}""")
+                    }
                     else -> json("{}")
                 }
             }
@@ -196,6 +222,80 @@ class HermesHostSessionsTest {
         assertEquals("key-1", delete.params["session_id"]?.jsonPrimitive?.contentOrNull)
         assertEquals("default", delete.params["profile"]?.jsonPrimitive?.contentOrNull)
         awaitUntil { viewModel.state.value.notice == "Session deleted." }
+    }
+
+    @Test
+    fun hermesHostPinPatchesTheRowUnderItsProfileAndUnpinReversesIt() = runTest {
+        val wire = FakeSessionWriteWire { error("no write expected") }
+        listedRows = {
+            """{"sessions":[""" +
+                """{"id":"key-1","title":"Older chat","profile":"default","last_active":100.0,"message_count":3,"pinned":${hostPins["key-1"] == true}},""" +
+                """{"id":"key-2","title":"Newer chat","profile":"default","last_active":200.0,"message_count":2,"pinned":false}""" +
+                """]}"""
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.sessions.size == 2 }
+        // Newest first until a pin says otherwise.
+        assertEquals(listOf("key-2", "key-1"), viewModel.state.value.visibleSessions.map { it.sessionId })
+
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "key-1" })
+
+        awaitUntil { requests.any { it.method == "PATCH" && it.url.encodedPath == "/api/sessions/key-1" } }
+        val patch = requests.first { it.method == "PATCH" }
+        assertEquals("/api/sessions/key-1", patch.url.encodedPath)
+        assertEquals(null, patch.url.queryParameter("profile"))
+        val patchBody = Json.parseToJsonElement(patch.body?.utf8().orEmpty()).jsonObject
+        assertEquals(true, patchBody["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals("default", patchBody["profile"]?.jsonPrimitive?.contentOrNull)
+        assertFalse(patchBody.containsKey("session_id"))
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/pin" })
+        assertTrue(wire.requests.isEmpty())
+        awaitUntil { dao.pinnedUpdates.isNotEmpty() }
+        assertEquals(listOf(Triple(baseUrl, "key-1", true)), dao.pinnedUpdates)
+
+        awaitUntil { viewModel.state.value.notice == "Pin updated." && !viewModel.state.value.isMutating }
+        // The row carries the pin, so the icon shows and the pinned row sorts first.
+        assertEquals(true, viewModel.state.value.sessions.first { it.sessionId == "key-1" }.pinned)
+        assertEquals("key-1", viewModel.state.value.visibleSessions.first().sessionId)
+        assertEquals(true, hostPins["key-1"])
+
+        // Unpin reverses it: the same PATCH with false, and the newest row is back on top.
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "key-1" })
+
+        awaitUntil { requests.count { it.method == "PATCH" } == 2 }
+        val unpinBody = Json.parseToJsonElement(
+            requests.last { it.method == "PATCH" }.body?.utf8().orEmpty(),
+        ).jsonObject
+        assertEquals(false, unpinBody["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals("default", unpinBody["profile"]?.jsonPrimitive?.contentOrNull)
+        awaitUntil { viewModel.state.value.sessions.first { it.sessionId == "key-1" }.pinned == false }
+        awaitUntil { viewModel.state.value.visibleSessions.first().sessionId == "key-2" }
+        assertEquals(false, dao.pinnedUpdates.last().third)
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/pin" })
+    }
+
+    @Test
+    fun webuiHostPinStillPostsTheWebuiPinRoute() = runTest {
+        val wire = FakeSessionWriteWire { error("no wire expected on a webui") }
+        listedRows = {
+            """{"sessions":[{"session_id":"webui-1","title":"Web chat","last_message_at":10.0,"pinned":false}]}"""
+        }
+        val viewModel = viewModel(isHermesHost = false, wire = wire)
+        awaitUntil { viewModel.state.value.sessions.any { it.sessionId == "webui-1" } }
+
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "webui-1" })
+
+        awaitUntil { requests.any { it.url.encodedPath == "/api/session/pin" } }
+        val pin = requests.first { it.url.encodedPath == "/api/session/pin" }
+        assertEquals("POST", pin.method)
+        val body = Json.parseToJsonElement(pin.body?.utf8().orEmpty()).jsonObject
+        assertEquals("webui-1", body["session_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(true, body["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertTrue(requests.none { it.method == "PATCH" })
+        assertTrue(wire.requests.isEmpty())
+        awaitUntil { dao.pinnedUpdates.isNotEmpty() }
+        assertEquals(listOf(Triple(baseUrl, "webui-1", true)), dao.pinnedUpdates)
+        awaitUntil { viewModel.state.value.notice == "Pin updated." }
     }
 
     @Test

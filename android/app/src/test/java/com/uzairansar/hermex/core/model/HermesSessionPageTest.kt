@@ -158,6 +158,21 @@ class HermesSessionPageTest {
         assertEquals("root-1", summary.stableId)
     }
 
+    @Test
+    fun withPinnedFlipsOnlyTheNamedRowOfTheProfileHoldingIt() {
+        var pages = HermesProfilePages()
+        pages = pages.withProfile("default", pages["default"].append(page(listOf(row("a", pinned = false), row("b")))))
+        pages = pages.withProfile("work", pages["work"].append(page(listOf(row("c", pinned = false)))))
+
+        val pinned = pages.withPinned("a", true)
+
+        assertEquals(true, pinned["default"].row("a")?.pinned)
+        assertEquals(null, pinned["default"].row("b")?.pinned)
+        assertEquals(false, pinned["work"].row("c")?.pinned)
+        assertEquals(false, pinned.withPinned("a", false)["default"].row("a")?.pinned)
+        assertTrue("pages holding no such row are returned untouched", pinned.withPinned("nobody", true) === pinned)
+    }
+
     private fun page(rows: List<HermesSessionRow>, total: Int? = null) =
         HermesSessionPage(rows = rows, count = rows.size, total = total)
 
