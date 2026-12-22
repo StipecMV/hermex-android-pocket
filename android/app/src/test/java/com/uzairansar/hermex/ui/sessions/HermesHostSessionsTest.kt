@@ -157,6 +157,44 @@ class HermesHostSessionsTest {
     }
 
     @Test
+    fun hermesHostNewChatUsesTheHostActiveProfileNotTheDefaultRow() = runTest {
+        // hermes-agent 1.0.6 /api/profiles marks only `is_default` (no active / is_active);
+        // /api/profiles/active names the profile the dashboard is scoped to (#552).
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                return when (request.url.encodedPath) {
+                    "/api/profiles" -> json(
+                        """{"profiles":[{"name":"default","is_default":true,"model":"deepseek-v4.1-flash","provider":"opencode-go"},{"name":"personal","display_name":"Personal","model":"personal-go","provider":"opencode-go"}]}""",
+                    )
+                    "/api/profiles/active" -> json("""{"active":"personal","current":"personal"}""")
+                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/projects" -> json("""{"projects":[]}""")
+                    else -> json("{}")
+                }
+            }
+        }
+        val wire = FakeSessionWriteWire {
+            HermesSessionWriteReply.Answered(
+                buildJsonObject {
+                    put("session_id", "rt-1")
+                    put("stored_session_id", "key-1")
+                },
+            )
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "personal" }
+
+        viewModel.createSession()
+
+        awaitUntil { wire.requests.isNotEmpty() && viewModel.state.value.notice == "Session created." }
+        val sent = wire.requests.single()
+        assertEquals("session.create", sent.method)
+        assertEquals("personal", sent.params["profile"]?.jsonPrimitive?.contentOrNull)
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/new" })
+    }
+
+    @Test
     fun webuiHostKeepsRestCreateAndProfileSwitch() = runTest {
         val wire = FakeSessionWriteWire { error("no wire expected on a webui") }
         val viewModel = viewModel(isHermesHost = false, wire = wire)
