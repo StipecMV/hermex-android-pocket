@@ -1,1 +1,1 @@
-Fixes: notification toggles/popups close properly and can be re-enabled after turning off; adding photos to a message works on the desktop host; Settings shows the real Hermes Agent version instead of Unknown.
+Hermes dashboard host fixes: pin/unpin works and pinned chats sort first; new chats start with the active profile and its default model; running chats show the Working dot and the Working filter finds them.

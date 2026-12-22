@@ -2687,3 +2687,15 @@ On the gateway webapp host attachments staged via `POST /api/upload` (not in her
 ### F10: serverVersion refresh (2.5.7 report, row 94)
 
 Settings Version row read `state.serverSettings`; serverVersion is now taken from `/health` and refreshed on load and activation. PR #549.
+
+### F10: pin on a Hermes host (row 95)
+
+`togglePin` now PATCHes `/api/sessions/{key}` `{pinned, profile}` on Hermes hosts via `setHostSessionPinned` and flips the held page row; icon and pinned-first order follow `SessionSummary.pinned`. Sibling gap found: archive still calls webui `/api/session/archive` (no Hermes PATCH routing) — left for a follow-up.
+
+### F10: new-chat profile and model (row 96)
+
+Profiles list from `profiles.list` has no `active`; the app no longer promotes `is_default`. The active profile is resolved via `/api/profiles/active`; the composer defaults to the Profile's own model (`model.options` top-level), and `session.create` sends the active profile without a model override.
+
+### F10: Hermes session status polling (row 97)
+
+iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes list read even without a covering chat while states are live; the webui REST attention probe no longer clears Hermes states.
