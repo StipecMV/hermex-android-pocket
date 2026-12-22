@@ -911,8 +911,8 @@ class SessionListViewModel(
                 all = rows,
                 returnedFromIds = returnedFromIds,
             )
-            refreshAttentionStates()
             startHermesRosterRead(profiles)
+            startHermesStatusPolling()
             readHermesSetup()
             if (_state.value.statusFilter == HermesSessionStatusFilter.Draft) refreshDraftKeys()
             scheduleRemoteSearch(
@@ -1187,8 +1187,12 @@ class SessionListViewModel(
      * Only a running row is asked, because attention means nothing for a settled one: its
      * relative time returns. This costs one read per row, so the screen calls it after a load
      * and every few seconds while a run is on screen, never for a cached list.
+     *
+     * A Hermes host's rows never carry a stream flag: its states come from
+     * `session.active_list` ([startHermesStatusPolling]), so this REST probe must not clear them.
      */
     suspend fun refreshAttentionStates() {
+        if (isHermesHost) return
         attentionProbeMutex.withLock {
             val snapshot = _state.value
             if (snapshot.isViewingCachedData) return@withLock
@@ -1233,7 +1237,7 @@ class SessionListViewModel(
         val wasCovering = coveredChatKeys != null
         coveredChatKeys = byChat
         publishNeedingYou()
-        if (!wasCovering || coverPollJob?.isActive != true) startCoverPolling()
+        if (!wasCovering || coverPollJob?.isActive != true) startHermesStatusPolling()
     }
 
     /** Returning to the covered chat reads active statuses again (iOS `resumeCoveredHermes`). */
@@ -1241,16 +1245,20 @@ class SessionListViewModel(
         if (!isHermesHost) return
         coveredChatKeys = byChat
         publishNeedingYou()
-        startCoverPolling()
+        startHermesStatusPolling()
     }
 
-    /** The chat closed: no banner and no covered polling remain. */
+    /**
+     * The chat closed: no banner and no covered chat remain, but a listed row that is still
+     * working keeps its status read going (iOS `hermesKeepsReadingStatus` with no covering chat).
+     */
     fun clearCoveredHermes() {
         coveredChatKeys = null
         coverPollJob?.cancel()
         coverPollJob = null
         hermesStatusSerial += 1
         _sessionNeedingYou.value = null
+        if (isHermesHost && _state.value.attentionStates.isNotEmpty()) startHermesStatusPolling()
     }
 
     /** The other listed chat waiting for the user, or null when none is (iOS `sessionNeedingYou`). */
@@ -1263,11 +1271,18 @@ class SessionListViewModel(
         if (_sessionNeedingYou.value != next) _sessionNeedingYou.value = next
     }
 
-    private fun startCoverPolling() {
+    /**
+     * Reads the host's live statuses now and keeps polling while a listed row has a state
+     * (iOS `startHermesStatusRead` / `readHermesStatuses`, `SessionListViewModel.swift:2264`).
+     * A list read starts it even with no chat covering the list (#553), so a live run shows the
+     * Working badge and the Working filter finds it, as on a webui host.
+     */
+    private fun startHermesStatusPolling() {
         coverPollJob?.cancel()
-        if (!isHermesHost || coveredChatKeys == null) return
+        coverPollJob = null
+        if (!isHermesHost || sessionActivity == null || !hermesReadsStatus) return
         coverPollJob = viewModelScope.launch {
-            while (coveredChatKeys != null) {
+            while (true) {
                 refreshCoveredAttention()
                 if (!hermesKeepsReadingStatus()) break
                 delay(CoverPollIntervalMillis)
@@ -1276,9 +1291,9 @@ class SessionListViewModel(
     }
 
     private fun hermesKeepsReadingStatus(): Boolean {
-        val covering = coveredChatKeys ?: return false
         val attention = _state.value.attentionStates
         if (attention.isEmpty()) return false
+        val covering = coveredChatKeys ?: return true
         return _state.value.sessions.any { session ->
             val id = session.sessionId?.takeIf { it.isNotBlank() } ?: return@any false
             attention[id] != null && !session.isChatIn(covering) && session.archived != true
@@ -1287,7 +1302,6 @@ class SessionListViewModel(
 
     private suspend fun refreshCoveredAttention() {
         val snapshot = _state.value
-        val covering = coveredChatKeys ?: return
         val listed = snapshot.sessions.mapNotNull { it.sessionId?.takeIf(String::isNotBlank) }.toSet()
         val activity = sessionActivity
         if (activity == null) {
@@ -1298,7 +1312,7 @@ class SessionListViewModel(
         hermesStatusSerial += 1
         val serial = hermesStatusSerial
         val result = runSuspendCatching { activity.read() }.getOrNull()
-        if (serial != hermesStatusSerial || coveredChatKeys == null) return
+        if (serial != hermesStatusSerial) return
         when (result) {
             is HermesSessionActivityResult.Ready -> {
                 val states = LinkedHashMap<String, SessionRowAttentionState>()

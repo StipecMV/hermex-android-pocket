@@ -8,6 +8,9 @@ import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionListSettingsStore
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
+import com.uzairansar.hermex.data.repository.HermesLiveStatus
+import com.uzairansar.hermex.data.repository.HermesSessionActivity
+import com.uzairansar.hermex.data.repository.HermesSessionActivityResult
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import com.uzairansar.hermex.data.repository.SessionRepository
@@ -56,6 +59,7 @@ class HermesHostSessionsTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val settings = FakeSessionListSettings()
     private val dao = RecordingCacheDao()
+    private var sessionsBody = """{"sessions":[]}"""
 
     @Before
     fun setUp() {
@@ -67,7 +71,9 @@ class HermesHostSessionsTest {
                     "/api/profiles" -> json(
                         """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
                     )
-                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/sessions" -> json(
+                        if (request.url.queryParameter("sources") == "cron") """{"sessions":[]}""" else sessionsBody,
+                    )
                     "/api/projects" -> json("""{"projects":[]}""")
                     "/api/profile/switch" -> json("""{"active":"personal"}""")
                     "/api/session/new" -> json("""{"session":{"session_id":"webui-1"}}""")
@@ -250,7 +256,77 @@ class HermesHostSessionsTest {
         )
     }
 
-    private fun viewModel(isHermesHost: Boolean, wire: HermesSessionWriteWire): SessionListViewModel {
+    @Test
+    fun hermesHostListReadsActiveListSoTheWorkingRowShowsAndFilters() = runTest {
+        sessionsBody = """{"sessions":[{"id":"live-1","title":"Working chat","last_active":100.0,"message_count":4,"profile":"default"}]}"""
+        var reads = 0
+        val activity = HermesSessionActivity {
+            reads += 1
+            if (reads == 1) {
+                HermesSessionActivityResult.Ready(
+                    states = mapOf("live-1" to HermesLiveStatus.Working),
+                    waiting = emptyList(),
+                )
+            } else {
+                HermesSessionActivityResult.Ready(emptyMap(), emptyList())
+            }
+        }
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            sessionActivity = activity,
+        )
+
+        awaitUntil {
+            viewModel.state.value.sessions.any { it.sessionId == "live-1" } &&
+                viewModel.state.value.attentionStates["live-1"] == SessionRowAttentionState.Working
+        }
+        // The webui REST probe must not wipe the Hermes host's live states.
+        viewModel.refreshAttentionStates()
+        val state = viewModel.state.value
+        val row = state.sessions.single { it.sessionId == "live-1" }
+        assertEquals(SessionRowAttentionState.Working, state.attentionStateFor(row))
+
+        viewModel.selectStatusFilter(HermesSessionStatusFilter.Working)
+
+        assertEquals(listOf("live-1"), viewModel.state.value.visibleSessions.map { it.sessionId })
+    }
+
+    @Test
+    fun hermesHostCoveredChatStillReadsActiveListForAnotherChat() = runTest {
+        sessionsBody = """{"sessions":[
+            {"id":"chat-1","title":"Open chat","last_active":100.0,"profile":"default"},
+            {"id":"chat-2","title":"Other chat","last_active":90.0,"profile":"default"}]}"""
+        var reads = 0
+        val activity = HermesSessionActivity {
+            reads += 1
+            if (reads == 2) {
+                HermesSessionActivityResult.Ready(
+                    states = mapOf("chat-2" to HermesLiveStatus.Waiting),
+                    waiting = emptyList(),
+                )
+            } else {
+                HermesSessionActivityResult.Ready(emptyMap(), emptyList())
+            }
+        }
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            sessionActivity = activity,
+        )
+        awaitUntil { viewModel.state.value.sessions.any { it.sessionId == "chat-2" } }
+        awaitUntil { reads == 1 }
+
+        viewModel.resumeCoveredHermes(byChat = setOf("chat-1"))
+
+        awaitUntil { viewModel.sessionNeedingYou.value?.sessionId == "chat-2" }
+    }
+
+    private fun viewModel(
+        isHermesHost: Boolean,
+        wire: HermesSessionWriteWire,
+        sessionActivity: HermesSessionActivity? = null,
+    ): SessionListViewModel {
         val url = server.url("/")
         val client = HermesApiClient(url, OkHttpClient())
         return SessionListViewModel(
@@ -259,6 +335,7 @@ class HermesHostSessionsTest {
             localSettingsRepository = settings,
             serverId = url.toString(),
             isHermesHost = isHermesHost,
+            sessionActivity = sessionActivity,
             sessionWrites = wire,
         ).also { mainDispatcherRule.trackViewModel(it) }
     }
