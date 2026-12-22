@@ -1139,6 +1139,7 @@ class SessionListViewModel(
         val profiles = response.profiles.orEmpty()
         val active = response.active?.takeIf { it.isNotBlank() }
             ?: profiles.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+            ?: hermesHostActiveProfile(profiles)
             ?: profiles.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
             ?: profiles.firstOrNull()?.name?.takeIf { it.isNotBlank() }
         _state.update {
@@ -1149,6 +1150,19 @@ class SessionListViewModel(
             )
         }
         return active
+    }
+
+    /**
+     * The host's active Profile when the roster carries no active mark of its own (`/api/profiles`
+     * on hermes-agent 1.0.6 names only `is_default`): `GET /api/profiles/active` -> `current`
+     * (iOS `HermesProfilePreference.starting` -> `wire.currentProfile()`). Null when the host
+     * cannot say, or names a Profile the roster does not list.
+     */
+    private suspend fun hermesHostActiveProfile(profiles: List<ProfileSummary>): String? {
+        if (!isHermesHost) return null
+        val name = runSuspendCatching { repository.hermesActiveProfileName() }.getOrNull() ?: return null
+        if (profiles.isNotEmpty() && profiles.none { it.name?.trim() == name }) return null
+        return name
     }
 
     /**
@@ -1629,6 +1643,7 @@ class SessionListViewModel(
                         }
                         val hostActive = response.active?.takeIf { it.isNotBlank() }
                             ?: fresh.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+                            ?: hermesHostActiveProfile(fresh)
                             ?: fresh.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
                             ?: present.firstOrNull()
                         // The host's sticky active must not override the client-side scope the
@@ -2077,6 +2092,7 @@ class SessionListViewModel(
         viewModelScope.launch {
             val targetProfile = profile?.trim()?.takeIf { it.isNotBlank() }
                 ?: _state.value.activeProfileName?.trim()?.takeIf { it.isNotBlank() }
+                ?: runSuspendCatching { repository.hermesActiveProfileName() }.getOrNull()
                 ?: HermesSessionWrites.DEFAULT_PROFILE
             val request = runCatching {
                 HermesSessionWrites.request(HermesSessionWrite.Create(profile = targetProfile))

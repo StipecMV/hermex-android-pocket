@@ -562,6 +562,8 @@ private data class ComposerConfig(
     val workspaces: WorkspacesResponse,
     val skillSuggestions: List<SlashSkillSuggestion>,
     val agentCommands: List<AgentCommand>,
+    /** The host's own default model for the Profile (`model.options` `model`/`provider`, #552). */
+    val defaultModel: ModelSummary? = null,
 )
 
 enum class ActiveStreamRecoveryState(val label: String) {
@@ -2665,6 +2667,7 @@ class ChatViewModel internal constructor(
                             },
                         ),
                         agentCommands = snapshot.commands,
+                        defaultModel = snapshot.defaultModel,
                     ),
                     generation,
                 )
@@ -2723,6 +2726,18 @@ class ChatViewModel internal constructor(
                 it.selectedModel?.id ?: it.selectedModel?.name,
                 it.selectedModel?.provider,
             )
+            // A new chat starts on its Profile's own default model (iOS `loadModelAndReasoning`:
+            // the selected Profile's `model`, else the catalog's default model), never the first
+            // row of the catalog (#552). The operator's explicit pick still wins above this.
+            val chatProfile = profileOptions.firstMatchingProfile(it.sessionProfile.nonBlank() ?: activeProfileName)
+            val profileDefaultModel = chatProfile?.let { profile ->
+                val modelId = profile.model.nonBlank() ?: return@let null
+                config.models.firstMatchingCatalogModel(modelId, profile.provider)
+                    ?: ModelSummary(id = modelId, name = modelId, label = modelId, provider = profile.provider.nonBlank())
+            } ?: config.defaultModel?.let { default ->
+                val modelId = (default.id ?: default.name).nonBlank()
+                if (modelId == null) null else config.models.firstMatchingCatalogModel(modelId, default.provider) ?: default
+            }
             it.copy(
                 modelOptions = config.models,
                 agentCommands = config.agentCommands,
@@ -2733,7 +2748,8 @@ class ChatViewModel internal constructor(
                 workspaceSuggestions = workspaceRoots.mapNotNull { root -> root.path },
                 skillSuggestions = config.skillSuggestions,
                 selectedModel = when {
-                    it.pendingExplicitModelPick -> selectedCatalogModel ?: it.selectedModel ?: sessionModelSelection ?: config.models.firstOrNull()
+                    it.pendingExplicitModelPick -> selectedCatalogModel ?: it.selectedModel ?: sessionModelSelection
+                        ?: profileDefaultModel ?: config.models.firstOrNull()
                     sessionModelSelection != null -> sessionModelSelection
                     selectedCatalogModel != null -> selectedCatalogModel
                     it.sessionModel != null -> ModelSummary(
@@ -2742,7 +2758,7 @@ class ChatViewModel internal constructor(
                         label = it.sessionModel,
                         provider = it.sessionModelProvider,
                     )
-                    else -> config.models.firstOrNull()
+                    else -> profileDefaultModel ?: config.models.firstOrNull()
                 },
                 selectedProfile = it.selectedProfile
                     ?: profileOptions.firstMatchingProfile(it.sessionProfile)

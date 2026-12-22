@@ -133,6 +133,16 @@ class SessionRepository(
     suspend fun createSession(profile: String? = null): SessionMutationResponse =
         client.newSession(NewSessionRequest(profile = profile?.trim()?.takeIf { it.isNotBlank() }))
 
+    /**
+     * The Profile the running Hermes dashboard is scoped to (`GET /api/profiles/active` ->
+     * `current`, else `active`; iOS `wire.currentProfile()`). `/api/profiles` and the gateway's
+     * `profiles.list` carry no active mark on hermes-agent 1.0.6, so this is the read a new chat
+     * resolves the active Profile from (#552).
+     */
+    suspend fun hermesActiveProfileName(): String? = client.hermesActiveProfileName()
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && it != "custom" }
+
     suspend fun usage(sessionId: String): SessionUsageResponse = client.sessionUsage(sessionId)
 
     /**

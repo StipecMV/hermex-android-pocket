@@ -363,6 +363,151 @@ class HermesHostChatTest {
     }
 
     @Test
+    fun newChatComposerDefaultsToActiveProfileAndItsDefaultModel() = runTest {
+        // Issue #552: the gateway's profiles.list names no active profile (only is_default on the
+        // default row), so the composer took `default` and the first catalog model instead of the
+        // active profile and its default model. The host's /api/profiles/active is the truth.
+        val server = MockWebServer()
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return when (request.url.encodedPath) {
+                        "/api/profiles/active" -> json("""{"active":"personal","current":"personal"}""")
+                        "/api/profiles" -> json(
+                            """{"profiles":[{"name":"default","is_default":true,"model":"deepseek-v4.1-flash","provider":"opencode-go"},{"name":"personal","display_name":"Personal","model":"personal-go","provider":"opencode-go"}]}""",
+                        )
+                        "/api/sessions/key-1/messages" ->
+                            json("""{"session_id":"key-1","profile":"personal","messages":[]}""")
+                        else -> MockResponse.Builder().code(404).body("""{"error":"not found"}""").build()
+                    }
+                }
+            }
+            server.start()
+            val configTransport = FakeChatHostTransport()
+            configTransport.answer = { method, id ->
+                when (method) {
+                    HermesMethod.ProfilesList -> HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject {
+                            put(
+                                "profiles",
+                                JsonArray(
+                                    listOf(
+                                        buildJsonObject {
+                                            put("name", "default")
+                                            put("is_default", true)
+                                            put("model", "deepseek-v4.1-flash")
+                                            put("provider", "opencode-go")
+                                        },
+                                        buildJsonObject {
+                                            put("name", "personal")
+                                            put("display_name", "Personal")
+                                            put("model", "personal-go")
+                                            put("provider", "opencode-go")
+                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                    )
+                    HermesMethod.ProjectsTree -> HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject { put("projects", JsonArray(emptyList())) },
+                    )
+                    HermesMethod.CommandsCatalog -> HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject { put("pairs", JsonArray(emptyList())) },
+                    )
+                    HermesMethod.ModelOptions -> HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject {
+                            put("model", "personal-go")
+                            put("provider", "opencode-go")
+                            put(
+                                "providers",
+                                JsonArray(
+                                    listOf(
+                                        buildJsonObject {
+                                            put("slug", "opencode-go")
+                                            put("name", "OpenCode Go")
+                                            put("authenticated", true)
+                                            put(
+                                                "models",
+                                                JsonArray(
+                                                    listOf(
+                                                        kotlinx.serialization.json.JsonPrimitive("deepseek-v4.1-flash"),
+                                                        kotlinx.serialization.json.JsonPrimitive("personal-go"),
+                                                    ),
+                                                ),
+                                            )
+                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                    )
+                    else -> null
+                }
+            }
+            val chatConfig = HermesSocketChatConfig(openTransport = { configTransport })
+            val writes = RecordingWriteWire { request ->
+                when (request.method) {
+                    HermesMethod.ConfigSet -> HermesSessionWriteReply.Answered(
+                        buildJsonObject {
+                            put("key", "model")
+                            put("scope", "session")
+                            put("value", "deepseek-v4.1-flash --provider opencode-go --session")
+                        },
+                    )
+                    else -> HermesSessionWriteReply.Answered(buildJsonObject {})
+                }
+            }
+            val client = HermesApiClient(server.url("/"), OkHttpClient(), isHermesHost = { true })
+            val repository = ChatRepository(
+                client = client,
+                cacheDao = RecordingCacheDao(),
+                cacheOwnership = ServerCacheOwnership(),
+                sse = SseStreamClient(server.url("/"), OkHttpClient()) { emptyList() },
+                hostSocketsEnabled = false,
+                isHermesHost = true,
+                sessionWrites = writes,
+                chatConfig = chatConfig,
+            )
+            val viewModel = ChatViewModel("key-1", repository)
+                .also { mainDispatcherRule.trackViewModel(it) }
+
+            awaitUntil { configTransport.listeners.isNotEmpty() }
+            configTransport.ready(canonical = true)
+            awaitUntil { viewModel.state.value.modelOptions.isNotEmpty() && viewModel.state.value.selectedModel != null }
+
+            val state = viewModel.state.value
+            assertEquals("personal", state.activeProfileName)
+            assertEquals("personal", state.selectedProfile?.name)
+            assertEquals("personal", state.sessionProfile)
+            assertEquals("personal-go", state.selectedModel?.id)
+            assertEquals("opencode-go", state.selectedModel?.provider)
+            assertEquals(
+                "personal",
+                configTransport.sentOf(HermesMethod.ProjectsTree)?.params?.textField("profile"),
+            )
+            assertEquals(
+                "personal",
+                configTransport.sentOf(HermesMethod.ModelOptions)?.params?.textField("profile"),
+            )
+
+            // The user can still override the model for this chat.
+            viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
+            awaitUntil { viewModel.state.value.selectedModel?.id == "deepseek-v4.1-flash" && writes.requests.isNotEmpty() }
+            assertEquals("deepseek-v4.1-flash", viewModel.state.value.selectedModel?.id)
+            val modelRequest = writes.requests.first { it.method == HermesMethod.ConfigSet }
+            assertEquals("model", modelRequest.params.textField("key"))
+            assertEquals("personal", modelRequest.params.textField("profile"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun createBranchAndModelWritesGoOverTheSocketWire() = runTest {
         val server = MockWebServer()
         try {
