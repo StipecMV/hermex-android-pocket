@@ -633,6 +633,7 @@ internal class RecordingCacheDao : CacheDao {
     var cachedMessageLimit: Int? = null
     val purgedSessionIds = mutableListOf<String>()
     val purgedProfiles = mutableListOf<String>()
+    val pinnedUpdates = mutableListOf<Triple<String, String, Boolean>>()
     var clearServerCount = 0
 
     override suspend fun cachedSessions(serverUrl: String, now: Long, includeArchived: Boolean): List<CachedSessionEntity> =
@@ -660,7 +661,9 @@ internal class RecordingCacheDao : CacheDao {
     override suspend fun messageServerUrls(): List<String> = emptyList()
     override suspend fun oldMessageKeysBeyond(serverUrl: String, keep: Int): List<String> = emptyList()
     override suspend fun updateSessionTitle(serverUrl: String, sessionId: String, title: String) = Unit
-    override suspend fun updateSessionPinned(serverUrl: String, sessionId: String, pinned: Boolean) = Unit
+    override suspend fun updateSessionPinned(serverUrl: String, sessionId: String, pinned: Boolean) {
+        pinnedUpdates += Triple(serverUrl, sessionId, pinned)
+    }
     override suspend fun updateSessionArchived(serverUrl: String, sessionId: String, archived: Boolean) = Unit
     override suspend fun updateSessionProject(serverUrl: String, sessionId: String, projectId: String?) = Unit
     override suspend fun deleteCachedSession(serverUrl: String, sessionId: String) {

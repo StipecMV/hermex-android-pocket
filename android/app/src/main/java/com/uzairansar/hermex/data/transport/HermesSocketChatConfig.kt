@@ -35,6 +35,11 @@ data class HermesComposerSnapshot(
     val commands: List<AgentCommand> = emptyList(),
     val models: List<ModelSummary> = emptyList(),
     val skills: List<SkillSummary> = emptyList(),
+    /**
+     * `model.options`' top-level `model`/`provider` pair: the Profile's own model a new chat
+     * starts on (#552, iOS `HermesModelCatalog.defaultModel`). Null when the host named none.
+     */
+    val defaultModel: ModelSummary? = null,
 )
 
 /**
@@ -126,12 +131,14 @@ class HermesSocketChatConfig(
                     null
                 }
                 val models = modelsReply?.let(::parseModels).orEmpty()
+                val defaultModel = modelsReply?.let(::parseDefaultModel)
 
                 HermesComposerSnapshot(
                     profiles = profiles,
                     workspaces = workspaces,
                     commands = commands,
                     models = models,
+                    defaultModel = defaultModel,
                 )
             } finally {
                 transport.close(CLOSE_REASON)
@@ -160,6 +167,13 @@ class HermesSocketChatConfig(
         pending.await()
     }
 
+    /**
+     * `profiles.list` on hermes-agent 1.0.6 names no active Profile at all (its rows carry
+     * `name`/`is_default`/`model`/`provider`, not `is_active`). An `is_default` row is the
+     * default Profile, not necessarily the active one: never promote it here (#552). The
+     * caller resolves the host's active Profile from `/api/profiles/active` instead
+     * (iOS `HermesProfilePreference.starting` -> `wire.currentProfile()`).
+     */
     private fun parseProfiles(reply: JsonObject): ProfilesResponse? {
         val decoded = runCatching {
             HermesJson.decodeFromString<ProfilesResponse>(reply.toString())
@@ -167,9 +181,13 @@ class HermesSocketChatConfig(
         val rows = decoded.profiles.orEmpty()
         val active = decoded.active?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
             ?: rows.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
-            ?: rows.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
-            ?: rows.firstOrNull()?.name?.takeIf { it.isNotBlank() }
-        return decoded.copy(active = active)
+        return if (decoded.active == active) decoded else decoded.copy(active = active)
+    }
+
+    /** `model.options`' top-level `model`/`provider`: the Profile's own default model. */
+    private fun parseDefaultModel(reply: JsonObject): ModelSummary? {
+        val model = reply.text("model") ?: return null
+        return ModelSummary(id = model, name = model, label = model, provider = reply.text("provider"))
     }
 
     private fun parseWorkspaces(reply: JsonObject): WorkspacesResponse {

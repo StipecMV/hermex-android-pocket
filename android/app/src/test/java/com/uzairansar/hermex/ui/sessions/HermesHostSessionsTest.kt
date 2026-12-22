@@ -8,6 +8,9 @@ import com.uzairansar.hermex.data.db.ServerCacheOwnership
 import com.uzairansar.hermex.data.preferences.MainPageDisplaySettings
 import com.uzairansar.hermex.data.preferences.SessionListSettingsStore
 import com.uzairansar.hermex.data.preferences.SessionRowDisplaySettings
+import com.uzairansar.hermex.data.repository.HermesLiveStatus
+import com.uzairansar.hermex.data.repository.HermesSessionActivity
+import com.uzairansar.hermex.data.repository.HermesSessionActivityResult
 import com.uzairansar.hermex.data.repository.PanelsRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import com.uzairansar.hermex.data.repository.SessionRepository
@@ -23,8 +26,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mockwebserver3.Dispatcher
@@ -39,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -56,6 +63,15 @@ class HermesHostSessionsTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val settings = FakeSessionListSettings()
     private val dao = RecordingCacheDao()
+    private val baseUrl get() = server.url("/").toString()
+
+    /** What the host holds pinned, by key: a PATCH writes it, the listing reads it. */
+    private val hostPins = ConcurrentHashMap<String, Boolean>()
+
+    /** The rows `/api/sessions` lists for the pin tests, or null for none. */
+    private var listedRows: (() -> String)? = null
+
+    private var sessionsBody = """{"sessions":[]}"""
 
     @Before
     fun setUp() {
@@ -63,14 +79,29 @@ class HermesHostSessionsTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                return when (request.url.encodedPath) {
+                val path = request.url.encodedPath
+                if (request.method == "PATCH" && path.startsWith("/api/sessions/")) {
+                    val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
+                    val key = path.removePrefix("/api/sessions/")
+                    body["pinned"]?.jsonPrimitive?.booleanOrNull?.let { hostPins[key] = it }
+                    return json("""{"ok":true,"id":"$key"}""")
+                }
+                return when (path) {
                     "/api/profiles" -> json(
                         """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
                     )
-                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/sessions" -> if (request.url.queryParameter("sources") == "cron") {
+                        json("""{"sessions":[]}""")
+                    } else {
+                        json(listedRows?.invoke() ?: sessionsBody)
+                    }
                     "/api/projects" -> json("""{"projects":[]}""")
                     "/api/profile/switch" -> json("""{"active":"personal"}""")
                     "/api/session/new" -> json("""{"session":{"session_id":"webui-1"}}""")
+                    "/api/session/pin" -> {
+                        val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
+                        json("""{"ok":true,"session_id":"${body["session_id"]?.jsonPrimitive?.contentOrNull.orEmpty()}"}""")
+                    }
                     else -> json("{}")
                 }
             }
@@ -127,6 +158,44 @@ class HermesHostSessionsTest {
         assertEquals("default", sent.params["profile"]?.jsonPrimitive?.contentOrNull)
         val event = withTimeout(1_000) { viewModel.events.first() }
         assertEquals(SessionListEvent.OpenSession("key-1", SessionOpenDestination.Chat), event)
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/new" })
+    }
+
+    @Test
+    fun hermesHostNewChatUsesTheHostActiveProfileNotTheDefaultRow() = runTest {
+        // hermes-agent 1.0.6 /api/profiles marks only `is_default` (no active / is_active);
+        // /api/profiles/active names the profile the dashboard is scoped to (#552).
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                return when (request.url.encodedPath) {
+                    "/api/profiles" -> json(
+                        """{"profiles":[{"name":"default","is_default":true,"model":"deepseek-v4.1-flash","provider":"opencode-go"},{"name":"personal","display_name":"Personal","model":"personal-go","provider":"opencode-go"}]}""",
+                    )
+                    "/api/profiles/active" -> json("""{"active":"personal","current":"personal"}""")
+                    "/api/sessions" -> json("""{"sessions":[]}""")
+                    "/api/projects" -> json("""{"projects":[]}""")
+                    else -> json("{}")
+                }
+            }
+        }
+        val wire = FakeSessionWriteWire {
+            HermesSessionWriteReply.Answered(
+                buildJsonObject {
+                    put("session_id", "rt-1")
+                    put("stored_session_id", "key-1")
+                },
+            )
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.activeProfileName == "personal" }
+
+        viewModel.createSession()
+
+        awaitUntil { wire.requests.isNotEmpty() && viewModel.state.value.notice == "Session created." }
+        val sent = wire.requests.single()
+        assertEquals("session.create", sent.method)
+        assertEquals("personal", sent.params["profile"]?.jsonPrimitive?.contentOrNull)
         assertFalse(requests.any { it.url.encodedPath == "/api/session/new" })
     }
 
@@ -199,6 +268,80 @@ class HermesHostSessionsTest {
     }
 
     @Test
+    fun hermesHostPinPatchesTheRowUnderItsProfileAndUnpinReversesIt() = runTest {
+        val wire = FakeSessionWriteWire { error("no write expected") }
+        listedRows = {
+            """{"sessions":[""" +
+                """{"id":"key-1","title":"Older chat","profile":"default","last_active":100.0,"message_count":3,"pinned":${hostPins["key-1"] == true}},""" +
+                """{"id":"key-2","title":"Newer chat","profile":"default","last_active":200.0,"message_count":2,"pinned":false}""" +
+                """]}"""
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = wire)
+        awaitUntil { viewModel.state.value.sessions.size == 2 }
+        // Newest first until a pin says otherwise.
+        assertEquals(listOf("key-2", "key-1"), viewModel.state.value.visibleSessions.map { it.sessionId })
+
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "key-1" })
+
+        awaitUntil { requests.any { it.method == "PATCH" && it.url.encodedPath == "/api/sessions/key-1" } }
+        val patch = requests.first { it.method == "PATCH" }
+        assertEquals("/api/sessions/key-1", patch.url.encodedPath)
+        assertEquals(null, patch.url.queryParameter("profile"))
+        val patchBody = Json.parseToJsonElement(patch.body?.utf8().orEmpty()).jsonObject
+        assertEquals(true, patchBody["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals("default", patchBody["profile"]?.jsonPrimitive?.contentOrNull)
+        assertFalse(patchBody.containsKey("session_id"))
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/pin" })
+        assertTrue(wire.requests.isEmpty())
+        awaitUntil { dao.pinnedUpdates.isNotEmpty() }
+        assertEquals(listOf(Triple(baseUrl, "key-1", true)), dao.pinnedUpdates)
+
+        awaitUntil { viewModel.state.value.notice == "Pin updated." && !viewModel.state.value.isMutating }
+        // The row carries the pin, so the icon shows and the pinned row sorts first.
+        assertEquals(true, viewModel.state.value.sessions.first { it.sessionId == "key-1" }.pinned)
+        assertEquals("key-1", viewModel.state.value.visibleSessions.first().sessionId)
+        assertEquals(true, hostPins["key-1"])
+
+        // Unpin reverses it: the same PATCH with false, and the newest row is back on top.
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "key-1" })
+
+        awaitUntil { requests.count { it.method == "PATCH" } == 2 }
+        val unpinBody = Json.parseToJsonElement(
+            requests.last { it.method == "PATCH" }.body?.utf8().orEmpty(),
+        ).jsonObject
+        assertEquals(false, unpinBody["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals("default", unpinBody["profile"]?.jsonPrimitive?.contentOrNull)
+        awaitUntil { viewModel.state.value.sessions.first { it.sessionId == "key-1" }.pinned == false }
+        awaitUntil { viewModel.state.value.visibleSessions.first().sessionId == "key-2" }
+        assertEquals(false, dao.pinnedUpdates.last().third)
+        assertFalse(requests.any { it.url.encodedPath == "/api/session/pin" })
+    }
+
+    @Test
+    fun webuiHostPinStillPostsTheWebuiPinRoute() = runTest {
+        val wire = FakeSessionWriteWire { error("no wire expected on a webui") }
+        listedRows = {
+            """{"sessions":[{"session_id":"webui-1","title":"Web chat","last_message_at":10.0,"pinned":false}]}"""
+        }
+        val viewModel = viewModel(isHermesHost = false, wire = wire)
+        awaitUntil { viewModel.state.value.sessions.any { it.sessionId == "webui-1" } }
+
+        viewModel.togglePin(viewModel.state.value.sessions.first { it.sessionId == "webui-1" })
+
+        awaitUntil { requests.any { it.url.encodedPath == "/api/session/pin" } }
+        val pin = requests.first { it.url.encodedPath == "/api/session/pin" }
+        assertEquals("POST", pin.method)
+        val body = Json.parseToJsonElement(pin.body?.utf8().orEmpty()).jsonObject
+        assertEquals("webui-1", body["session_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(true, body["pinned"]?.jsonPrimitive?.booleanOrNull)
+        assertTrue(requests.none { it.method == "PATCH" })
+        assertTrue(wire.requests.isEmpty())
+        awaitUntil { dao.pinnedUpdates.isNotEmpty() }
+        assertEquals(listOf(Triple(baseUrl, "webui-1", true)), dao.pinnedUpdates)
+        awaitUntil { viewModel.state.value.notice == "Pin updated." }
+    }
+
+    @Test
     fun refreshProfilesDoesNotOverwriteTheChosenHermesProfile() = runTest {
         val wire = FakeSessionWriteWire { error("no write expected") }
         val viewModel = viewModel(isHermesHost = true, wire = wire)
@@ -250,7 +393,77 @@ class HermesHostSessionsTest {
         )
     }
 
-    private fun viewModel(isHermesHost: Boolean, wire: HermesSessionWriteWire): SessionListViewModel {
+    @Test
+    fun hermesHostListReadsActiveListSoTheWorkingRowShowsAndFilters() = runTest {
+        sessionsBody = """{"sessions":[{"id":"live-1","title":"Working chat","last_active":100.0,"message_count":4,"profile":"default"}]}"""
+        var reads = 0
+        val activity = HermesSessionActivity {
+            reads += 1
+            if (reads == 1) {
+                HermesSessionActivityResult.Ready(
+                    states = mapOf("live-1" to HermesLiveStatus.Working),
+                    waiting = emptyList(),
+                )
+            } else {
+                HermesSessionActivityResult.Ready(emptyMap(), emptyList())
+            }
+        }
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            sessionActivity = activity,
+        )
+
+        awaitUntil {
+            viewModel.state.value.sessions.any { it.sessionId == "live-1" } &&
+                viewModel.state.value.attentionStates["live-1"] == SessionRowAttentionState.Working
+        }
+        // The webui REST probe must not wipe the Hermes host's live states.
+        viewModel.refreshAttentionStates()
+        val state = viewModel.state.value
+        val row = state.sessions.single { it.sessionId == "live-1" }
+        assertEquals(SessionRowAttentionState.Working, state.attentionStateFor(row))
+
+        viewModel.selectStatusFilter(HermesSessionStatusFilter.Working)
+
+        assertEquals(listOf("live-1"), viewModel.state.value.visibleSessions.map { it.sessionId })
+    }
+
+    @Test
+    fun hermesHostCoveredChatStillReadsActiveListForAnotherChat() = runTest {
+        sessionsBody = """{"sessions":[
+            {"id":"chat-1","title":"Open chat","last_active":100.0,"profile":"default"},
+            {"id":"chat-2","title":"Other chat","last_active":90.0,"profile":"default"}]}"""
+        var reads = 0
+        val activity = HermesSessionActivity {
+            reads += 1
+            if (reads == 2) {
+                HermesSessionActivityResult.Ready(
+                    states = mapOf("chat-2" to HermesLiveStatus.Waiting),
+                    waiting = emptyList(),
+                )
+            } else {
+                HermesSessionActivityResult.Ready(emptyMap(), emptyList())
+            }
+        }
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            sessionActivity = activity,
+        )
+        awaitUntil { viewModel.state.value.sessions.any { it.sessionId == "chat-2" } }
+        awaitUntil { reads == 1 }
+
+        viewModel.resumeCoveredHermes(byChat = setOf("chat-1"))
+
+        awaitUntil { viewModel.sessionNeedingYou.value?.sessionId == "chat-2" }
+    }
+
+    private fun viewModel(
+        isHermesHost: Boolean,
+        wire: HermesSessionWriteWire,
+        sessionActivity: HermesSessionActivity? = null,
+    ): SessionListViewModel {
         val url = server.url("/")
         val client = HermesApiClient(url, OkHttpClient())
         return SessionListViewModel(
@@ -259,6 +472,7 @@ class HermesHostSessionsTest {
             localSettingsRepository = settings,
             serverId = url.toString(),
             isHermesHost = isHermesHost,
+            sessionActivity = sessionActivity,
             sessionWrites = wire,
         ).also { mainDispatcherRule.trackViewModel(it) }
     }

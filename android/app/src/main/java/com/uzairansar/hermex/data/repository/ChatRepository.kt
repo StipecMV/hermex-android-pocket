@@ -309,9 +309,17 @@ class ChatRepository(
         sessionId: String = "",
     ): HermesComposerSnapshot {
         val wire = chatConfig
+        // The chat's own Profile when it has one (an open session), else the host's active one:
+        // `profiles.list` carries no active mark on hermes-agent 1.0.6, so the REST read iOS
+        // makes (`wire.currentProfile()` -> /api/profiles/active -> `current`) is the truth (#552).
+        val hint = profileHint?.trim()?.takeIf { it.isNotBlank() }
+            ?: runSuspendCatching { client.hermesActiveProfileName() }
+                .getOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it != "custom" }
         val snapshot = if (wire != null) {
             runSuspendCatching {
-                wire.read(profileHint?.trim()?.takeIf { it.isNotBlank() }, sessionId)
+                wire.read(hint, sessionId)
             }.getOrNull() ?: HermesComposerSnapshot()
         } else {
             HermesComposerSnapshot()
@@ -321,6 +329,7 @@ class ChatRepository(
             ?: ProfilesResponse(profiles = emptyList(), active = null)
         val active = profiles.active?.trim()?.takeIf { it.isNotBlank() }
             ?: profiles.profiles?.firstOrNull { it.isActive == true }?.name?.trim()?.takeIf { it.isNotBlank() }
+            ?: hint
             ?: profiles.profiles?.firstOrNull { it.isDefault == true }?.name?.trim()?.takeIf { it.isNotBlank() }
             ?: profiles.profiles?.firstOrNull()?.name?.trim()?.takeIf { it.isNotBlank() }
         active?.let { lastHostProfile = it }

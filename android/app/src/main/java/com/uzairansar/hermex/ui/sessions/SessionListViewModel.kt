@@ -911,8 +911,8 @@ class SessionListViewModel(
                 all = rows,
                 returnedFromIds = returnedFromIds,
             )
-            refreshAttentionStates()
             startHermesRosterRead(profiles)
+            startHermesStatusPolling()
             readHermesSetup()
             if (_state.value.statusFilter == HermesSessionStatusFilter.Draft) refreshDraftKeys()
             scheduleRemoteSearch(
@@ -1139,6 +1139,7 @@ class SessionListViewModel(
         val profiles = response.profiles.orEmpty()
         val active = response.active?.takeIf { it.isNotBlank() }
             ?: profiles.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+            ?: hermesHostActiveProfile(profiles)
             ?: profiles.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
             ?: profiles.firstOrNull()?.name?.takeIf { it.isNotBlank() }
         _state.update {
@@ -1149,6 +1150,19 @@ class SessionListViewModel(
             )
         }
         return active
+    }
+
+    /**
+     * The host's active Profile when the roster carries no active mark of its own (`/api/profiles`
+     * on hermes-agent 1.0.6 names only `is_default`): `GET /api/profiles/active` -> `current`
+     * (iOS `HermesProfilePreference.starting` -> `wire.currentProfile()`). Null when the host
+     * cannot say, or names a Profile the roster does not list.
+     */
+    private suspend fun hermesHostActiveProfile(profiles: List<ProfileSummary>): String? {
+        if (!isHermesHost) return null
+        val name = runSuspendCatching { repository.hermesActiveProfileName() }.getOrNull() ?: return null
+        if (profiles.isNotEmpty() && profiles.none { it.name?.trim() == name }) return null
+        return name
     }
 
     /**
@@ -1187,8 +1201,12 @@ class SessionListViewModel(
      * Only a running row is asked, because attention means nothing for a settled one: its
      * relative time returns. This costs one read per row, so the screen calls it after a load
      * and every few seconds while a run is on screen, never for a cached list.
+     *
+     * A Hermes host's rows never carry a stream flag: its states come from
+     * `session.active_list` ([startHermesStatusPolling]), so this REST probe must not clear them.
      */
     suspend fun refreshAttentionStates() {
+        if (isHermesHost) return
         attentionProbeMutex.withLock {
             val snapshot = _state.value
             if (snapshot.isViewingCachedData) return@withLock
@@ -1233,7 +1251,7 @@ class SessionListViewModel(
         val wasCovering = coveredChatKeys != null
         coveredChatKeys = byChat
         publishNeedingYou()
-        if (!wasCovering || coverPollJob?.isActive != true) startCoverPolling()
+        if (!wasCovering || coverPollJob?.isActive != true) startHermesStatusPolling()
     }
 
     /** Returning to the covered chat reads active statuses again (iOS `resumeCoveredHermes`). */
@@ -1241,16 +1259,20 @@ class SessionListViewModel(
         if (!isHermesHost) return
         coveredChatKeys = byChat
         publishNeedingYou()
-        startCoverPolling()
+        startHermesStatusPolling()
     }
 
-    /** The chat closed: no banner and no covered polling remain. */
+    /**
+     * The chat closed: no banner and no covered chat remain, but a listed row that is still
+     * working keeps its status read going (iOS `hermesKeepsReadingStatus` with no covering chat).
+     */
     fun clearCoveredHermes() {
         coveredChatKeys = null
         coverPollJob?.cancel()
         coverPollJob = null
         hermesStatusSerial += 1
         _sessionNeedingYou.value = null
+        if (isHermesHost && _state.value.attentionStates.isNotEmpty()) startHermesStatusPolling()
     }
 
     /** The other listed chat waiting for the user, or null when none is (iOS `sessionNeedingYou`). */
@@ -1263,11 +1285,18 @@ class SessionListViewModel(
         if (_sessionNeedingYou.value != next) _sessionNeedingYou.value = next
     }
 
-    private fun startCoverPolling() {
+    /**
+     * Reads the host's live statuses now and keeps polling while a listed row has a state
+     * (iOS `startHermesStatusRead` / `readHermesStatuses`, `SessionListViewModel.swift:2264`).
+     * A list read starts it even with no chat covering the list (#553), so a live run shows the
+     * Working badge and the Working filter finds it, as on a webui host.
+     */
+    private fun startHermesStatusPolling() {
         coverPollJob?.cancel()
-        if (!isHermesHost || coveredChatKeys == null) return
+        coverPollJob = null
+        if (!isHermesHost || sessionActivity == null || !hermesReadsStatus) return
         coverPollJob = viewModelScope.launch {
-            while (coveredChatKeys != null) {
+            while (true) {
                 refreshCoveredAttention()
                 if (!hermesKeepsReadingStatus()) break
                 delay(CoverPollIntervalMillis)
@@ -1276,9 +1305,9 @@ class SessionListViewModel(
     }
 
     private fun hermesKeepsReadingStatus(): Boolean {
-        val covering = coveredChatKeys ?: return false
         val attention = _state.value.attentionStates
         if (attention.isEmpty()) return false
+        val covering = coveredChatKeys ?: return true
         return _state.value.sessions.any { session ->
             val id = session.sessionId?.takeIf { it.isNotBlank() } ?: return@any false
             attention[id] != null && !session.isChatIn(covering) && session.archived != true
@@ -1287,7 +1316,6 @@ class SessionListViewModel(
 
     private suspend fun refreshCoveredAttention() {
         val snapshot = _state.value
-        val covering = coveredChatKeys ?: return
         val listed = snapshot.sessions.mapNotNull { it.sessionId?.takeIf(String::isNotBlank) }.toSet()
         val activity = sessionActivity
         if (activity == null) {
@@ -1298,7 +1326,7 @@ class SessionListViewModel(
         hermesStatusSerial += 1
         val serial = hermesStatusSerial
         val result = runSuspendCatching { activity.read() }.getOrNull()
-        if (serial != hermesStatusSerial || coveredChatKeys == null) return
+        if (serial != hermesStatusSerial) return
         when (result) {
             is HermesSessionActivityResult.Ready -> {
                 val states = LinkedHashMap<String, SessionRowAttentionState>()
@@ -1629,6 +1657,7 @@ class SessionListViewModel(
                         }
                         val hostActive = response.active?.takeIf { it.isNotBlank() }
                             ?: fresh.firstOrNull { it.isActive == true }?.name?.takeIf { it.isNotBlank() }
+                            ?: hermesHostActiveProfile(fresh)
                             ?: fresh.firstOrNull { it.isDefault == true }?.name?.takeIf { it.isNotBlank() }
                             ?: present.firstOrNull()
                         // The host's sticky active must not override the client-side scope the
@@ -2077,6 +2106,7 @@ class SessionListViewModel(
         viewModelScope.launch {
             val targetProfile = profile?.trim()?.takeIf { it.isNotBlank() }
                 ?: _state.value.activeProfileName?.trim()?.takeIf { it.isNotBlank() }
+                ?: runSuspendCatching { repository.hermesActiveProfileName() }.getOrNull()
                 ?: HermesSessionWrites.DEFAULT_PROFILE
             val request = runCatching {
                 HermesSessionWrites.request(HermesSessionWrite.Create(profile = targetProfile))
@@ -2217,7 +2247,54 @@ class SessionListViewModel(
     fun togglePin(session: SessionSummary) {
         if (rejectReadOnlyMutation(session)) return
         val id = session.sessionId ?: return
-        mutate("Pin updated.") { repository.pin(id, session.pinned != true).mutationError("The server could not update the pin.") }
+        val pinned = session.pinned != true
+        if (isHermesHost) {
+            pinHermesSession(session, id, pinned)
+            return
+        }
+        mutate("Pin updated.") { repository.pin(id, pinned).mutationError("The server could not update the pin.") }
+    }
+
+    /**
+     * Pins or unpins one chat on a Hermes host (#551, iOS `setPinned` -> `changeHermesSession`):
+     * the host's `PATCH /api/sessions/{key}` under the row's own Profile, never hermes-webui's
+     * `POST /api/session/pin`, which a Hermes host answers 404. A confirmed write flips the held
+     * row at once, so the pin icon and the pinned-first order show ahead of the reload that
+     * follows [mutate]; a refusal leaves the row as the host has it.
+     */
+    private fun pinHermesSession(session: SessionSummary, id: String, pinned: Boolean) {
+        val profile = session.profile?.takeIf { it.isNotBlank() }
+            ?: _state.value.activeProfileName?.takeIf { it.isNotBlank() }
+        if (profile == null) {
+            _state.update { it.copy(error = "The server could not update the pin.") }
+            return
+        }
+        mutate("Pin updated.") {
+            runSuspendCatching { repository.setHermesSessionPinned(profile, id, pinned) }
+                .fold(
+                    onSuccess = {
+                        applyHermesPinned(id, pinned)
+                        null
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        error.userMessage()
+                    },
+                )
+        }
+    }
+
+    /** Mirrors one confirmed host pin into the held pages and rows, ahead of the reload. */
+    private fun applyHermesPinned(id: String, pinned: Boolean) {
+        hermesPages = hermesPages.withPinned(id, pinned)
+        hermesScheduledPages = hermesScheduledPages.withPinned(id, pinned)
+        _state.update { state ->
+            state.copy(
+                sessions = state.sessions.map { row ->
+                    if (row.sessionId == id) row.copy(pinned = pinned) else row
+                },
+            )
+        }
     }
 
     /**
