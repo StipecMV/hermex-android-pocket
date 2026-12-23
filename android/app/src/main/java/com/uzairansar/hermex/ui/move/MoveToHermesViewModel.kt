@@ -221,20 +221,26 @@ class MoveToHermesViewModel(
         return review.copy(counts = counts(result.entries, mapping))
     }
 
-    /** A same-name destination Profile is preselected, else the host's default (iOS `initialMapping`). */
-    private fun initialMapping(review: MoveReviewUi): Map<String, String> = buildMap {
+    /**
+     * A same-name destination Profile is preselected, else the host's default; a host with one
+     * Profile has nowhere else to send an unmatched one, so that Profile is preselected too
+     * (#562). Any other unmatched Profile is left for Review to choose.
+     */
+    private fun initialMapping(review: MoveReviewUi): Map<String, MoveProfileDestination> = buildMap {
+        val fallback = review.hermesDefault?.takeIf { review.hermesProfiles.contains(it) }
+            ?: review.hermesProfiles.singleOrNull()
         for (choice in review.profiles) {
-            val destination = if (choice.sameName) {
-                choice.source
-            } else {
-                review.hermesDefault?.takeIf { review.hermesProfiles.contains(it) }
+            val destination = when {
+                choice.sameName -> MoveProfileDestination.Hermes(choice.source)
+                fallback != null -> MoveProfileDestination.Hermes(fallback)
+                else -> null
             }
             if (destination != null) put(choice.source, destination)
         }
     }
 
     /** Review's counts under the current mapping (iOS A2). */
-    private fun counts(entries: List<MoveToHermesScan.Entry>, mapping: Map<String, String>): MoveReviewCountsUi {
+    private fun counts(entries: List<MoveToHermesScan.Entry>, mapping: Map<String, MoveProfileDestination>): MoveReviewCountsUi {
         var present = 0
         var notCopied = 0
         var unchecked = 0
@@ -242,7 +248,9 @@ class MoveToHermesViewModel(
             when (entry.location) {
                 is MoveToHermesLocation.Present -> present += 1
                 MoveToHermesLocation.Unknown, is MoveToHermesLocation.Ambiguous -> unchecked += 1
-                MoveToHermesLocation.Missing -> if (mapping[entry.chat.profile] != null) notCopied += 1
+                MoveToHermesLocation.Missing -> if (mapping[entry.chat.profile] is MoveProfileDestination.Hermes) {
+                    notCopied += 1
+                }
             }
         }
         return MoveReviewCountsUi(present = present, notCopied = notCopied, unchecked = unchecked)
@@ -250,7 +258,16 @@ class MoveToHermesViewModel(
 
     /** The destination Profile one source Profile's chats go to, as Review's picker sets it. */
     fun chooseProfile(sourceProfile: String, destinationProfile: String) {
-        val mapping = _state.value.mapping.toMutableMap().apply { put(sourceProfile, destinationProfile) }
+        setMapping(sourceProfile, MoveProfileDestination.Hermes(destinationProfile))
+    }
+
+    /** Keeps one source Profile's chats on the source (iOS `pick(.keepOnWebui)`, #562). */
+    fun keepOnWebui(sourceProfile: String) {
+        setMapping(sourceProfile, MoveProfileDestination.KeepOnWebui)
+    }
+
+    private fun setMapping(sourceProfile: String, destination: MoveProfileDestination) {
+        val mapping = _state.value.mapping.toMutableMap().apply { put(sourceProfile, destination) }
         _state.update {
             it.copy(mapping = mapping, review = it.review?.copy(counts = counts(entries, mapping)))
         }
@@ -267,11 +284,14 @@ class MoveToHermesViewModel(
         val destination = _state.value.destination ?: return
         val review = _state.value.review ?: return
         if (unchosenProfile() != null) return
+        val mapping = _state.value.mapping
         val frozen = MoveToHermesReview(
             firstMove = true,
             profiles = review.profiles.mapNotNull { choice ->
-                _state.value.mapping[choice.source]?.let { MoveToHermesProfileMapping(choice.source, it) }
+                (mapping[choice.source] as? MoveProfileDestination.Hermes)
+                    ?.let { MoveToHermesProfileMapping(choice.source, it.profile) }
             },
+            keptOnWebui = review.profiles.filter { mapping[it.source] == MoveProfileDestination.KeepOnWebui }.map { it.source },
             hermesProfiles = review.hermesProfiles,
             entries = entries,
             onlyProfile = review.onlyProfile,

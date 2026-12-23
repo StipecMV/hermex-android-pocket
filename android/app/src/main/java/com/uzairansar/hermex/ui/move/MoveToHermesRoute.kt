@@ -267,7 +267,7 @@ fun MoveToHermesRoute(
             text = {
                 Column {
                     review?.hermesProfiles.orEmpty().forEach { profile ->
-                        val selected = state.mapping[sourceProfile] == profile
+                        val selected = state.mapping[sourceProfile] == MoveProfileDestination.Hermes(profile)
                         Text(
                             text = if (selected) "$profile ✓" else profile,
                             modifier = Modifier
@@ -280,6 +280,20 @@ fun MoveToHermesRoute(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }
+                    // iOS `pick(.keepOnWebui)`: the Profile's chats stay on the source (#562).
+                    val keepLabel = localizedString("Keep on %@", MoveToHermesPresentation.name(state.source))
+                    val keeping = state.mapping[sourceProfile] == MoveProfileDestination.KeepOnWebui
+                    Text(
+                        text = if (keeping) "$keepLabel ✓" else keepLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.keepOnWebui(sourceProfile)
+                                mappingDialog = null
+                            }
+                            .padding(vertical = 10.dp),
+                        fontWeight = if (keeping) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
             },
             confirmButton = {
@@ -367,7 +381,12 @@ private fun ReviewContent(
                 }
                 val mapped = state.mapping[choice.source]
                 Text(
-                    text = mapped ?: localizedString("Choose…"),
+                    text = when (mapped) {
+                        is MoveProfileDestination.Hermes -> mapped.profile
+                        MoveProfileDestination.KeepOnWebui ->
+                            localizedString("Keep on %@", MoveToHermesPresentation.name(state.source))
+                        null -> localizedString("Choose…")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (mapped == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                 )

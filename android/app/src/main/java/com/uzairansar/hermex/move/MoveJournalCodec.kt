@@ -65,6 +65,7 @@ object MoveJournalCodec {
         return MoveToHermesReview(
             firstMove = stored.firstMove,
             profiles = stored.profiles.map { MoveToHermesProfileMapping(it.source, it.destination) },
+            keptOnWebui = stored.keptOnWebui,
             hermesProfiles = stored.hermesProfiles,
             entries = entries,
             onlyProfile = stored.onlyProfile,
@@ -114,7 +115,7 @@ object MoveJournalCodec {
                 is StoredEvent.Finished -> event.report.rejected.map { it.operation.id } +
                     (event.report.changesNotApplied + event.report.changesUnconfirmed +
                         event.report.changesLeftAlone + event.report.foldersMissing).map { it.id } +
-                    event.report.notReconciled + event.report.notCopied
+                    event.report.notReconciled + event.report.notCopied + event.report.keptOnWebui
             }
             if (!ids.containsAll(named)) throw MoveJournalDamage("A journal line names a chat the Review doesn't hold.")
             events += domain(stored.event, chats)
@@ -133,6 +134,7 @@ object MoveJournalCodec {
         val firstMove: Boolean,
         val recovering: Boolean = false,
         val profiles: List<StoredProfile> = emptyList(),
+        val keptOnWebui: List<String> = emptyList(),
         val hermesProfiles: List<String> = emptyList(),
         val entries: List<StoredEntry> = emptyList(),
         val onlyProfile: String? = null,
@@ -294,6 +296,7 @@ object MoveJournalCodec {
         val rejected: List<StoredRejection> = emptyList(),
         val notReconciled: List<String> = emptyList(),
         val notCopied: List<String> = emptyList(),
+        val keptOnWebui: List<String> = emptyList(),
         val titles: Map<String, String> = emptyMap(),
     )
 
@@ -307,6 +310,7 @@ object MoveJournalCodec {
         firstMove = review.firstMove,
         recovering = review.recovering,
         profiles = review.profiles.map { StoredProfile(it.source, it.destination) },
+        keptOnWebui = review.keptOnWebui,
         hermesProfiles = review.hermesProfiles,
         entries = review.entries.map { entry ->
             StoredEntry(
@@ -376,6 +380,7 @@ object MoveJournalCodec {
         rejected = report.changesRejected.map { StoredRejection(stored(it.operation), it.reason) },
         notReconciled = report.notReconciled,
         notCopied = report.notCopied,
+        keptOnWebui = report.keptOnWebui,
         titles = report.titles,
     )
 
@@ -432,6 +437,7 @@ object MoveJournalCodec {
         changesRejected = stored.rejected.map { RejectedChange(operation(it.operation), it.reason) },
         notReconciled = stored.notReconciled,
         notCopied = stored.notCopied,
+        keptOnWebui = stored.keptOnWebui,
         titles = stored.titles,
     )
 }

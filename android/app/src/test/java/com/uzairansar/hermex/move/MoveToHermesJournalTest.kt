@@ -37,6 +37,24 @@ class MoveToHermesJournalTest {
     }
 
     @Test
+    fun `a review with a Profile kept on the webui round-trips and its report names it`() {
+        val review = review(
+            Entry(chats.getValue(CHAT), MoveToHermesLocation.Present("default")),
+            Entry(chats.getValue(THIRD), MoveToHermesLocation.Missing),
+        ).copy(
+            profiles = listOf(MoveToHermesProfileMapping("default", "default")),
+            keptOnWebui = listOf("work"),
+        )
+        val report = MoveToHermesReport(keptOnWebui = listOf(THIRD))
+
+        val decoded = MoveJournalCodec.decodeReview(MoveJournalCodec.encodeReview(review))
+        assertEquals(review, decoded)
+        assertNull(decoded.destination(chats.getValue(THIRD)))
+        val line = MoveJournalCodec.encodeEvent(1, MoveJournalEvent.Finished(report))
+        assertEquals(listOf<MoveJournalEvent>(MoveJournalEvent.Finished(report)), MoveJournalCodec.decodeEvents(listOf(line), review))
+    }
+
+    @Test
     fun `a plan for a newer format is readable as a version but not as a plan`() {
         val text = MoveJournalCodec.encodeReview(review(Entry(chats.getValue(CHAT), MoveToHermesLocation.Present("default"))))
             .replace("\"version\":${MoveJournalCodec.VERSION}", "\"version\":${MoveJournalCodec.VERSION + 1}")

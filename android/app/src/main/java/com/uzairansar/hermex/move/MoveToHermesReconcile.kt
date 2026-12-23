@@ -20,10 +20,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 3. [settle] checks a write whose result never arrived: applied when Hermes holds `to`,
  *    otherwise uncertain and reported, never sent again, even when the field is back at `from`.
  *
- * Titles and folders fill only a field Hermes has empty. A pin is filled only on a chat this
- * Move copied, whose unpinned state is the import's own default; a chat Hermes already had keeps
- * its pin state, since its `false` may be the user's choice. Archive state needs no step: the
- * import carries it. Unread state is the host's own and is never moved.
+ * Titles and folders fill only a field Hermes has empty. A pin is written for a webui chat that is
+ * pinned and unpinned in Hermes, whether this Move copied it or Hermes already had it (#562): the
+ * webui pin is an explicit choice, while Hermes's `false` is the default an earlier import left.
+ * Nothing is ever unpinned — a webui chat that is not pinned leaves Hermes as it is — and a hidden
+ * row gets no pin because `pinned: true` would unhide it. Archive state needs no step: the import
+ * carries it. Unread state is the host's own and is never moved.
  */
 object MoveToHermesReconcile {
     /** The host's title cap, counted in Unicode scalars as its Python `len` counts. */
@@ -34,7 +36,10 @@ object MoveToHermesReconcile {
         val chat: MoveToHermesSourceChat,
         /** The Hermes Profile holding it. */
         val profile: String,
-        /** True for a chat this Move imported; false for one Hermes already had. */
+        /**
+         * True for a chat this Move imported; false for one Hermes already had. Kept for the
+         * journal and the report; a metadata write no longer depends on it (#562).
+         */
         val copied: Boolean,
     )
 
@@ -171,7 +176,9 @@ object MoveToHermesReconcile {
         if (snapshot.title == null) {
             fillTitle(target.chat.title)?.let { changes += Change.Title(from = null, to = it) }
         }
-        if (target.copied && target.chat.pinned && !snapshot.pinned) {
+        // A webui pin is an explicit choice, so it is written for a chat Hermes already had too
+        // (#562); `from = false` is the import's default, and nothing here ever unpins.
+        if (target.chat.pinned && !snapshot.pinned) {
             changes += Change.Pinned(from = false, to = true)
         }
         if (snapshot.folder == null) {

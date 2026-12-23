@@ -16,6 +16,7 @@ import com.uzairansar.hermex.move.MoveToHermesScan
 import com.uzairansar.hermex.move.MoveToHermesSourceChat
 import com.uzairansar.hermex.move.RejectedChange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -223,6 +224,27 @@ class MoveToHermesStateTest {
         assertEquals(listOf("a"), report.notCopied)
         assertEquals(
             MoveStepRow(MoveStepState.Attention, plural("%lld not copied", 1)),
+            MoveToHermesPresentation.reportRows(report, "Hermes").first(),
+        )
+    }
+
+    @Test
+    fun `a chat in a Profile kept on the webui is reported as kept there`() {
+        val kept = MoveToHermesSourceChat(id = "a", profile = "work", title = "Alpha")
+        val review = MoveToHermesReview(
+            firstMove = true,
+            profiles = emptyList(),
+            keptOnWebui = listOf("work"),
+            hermesProfiles = listOf("personal"),
+            entries = listOf(MoveToHermesScan.Entry(kept, MoveToHermesLocation.Missing)),
+        )
+
+        val report = MoveToHermesProgress(review, emptyList()).report()
+
+        assertEquals(listOf("a"), report.keptOnWebui)
+        assertTrue(report.notCopied.isEmpty())
+        assertEquals(
+            MoveStepRow(MoveStepState.Attention, plural("%lld kept there", 1)),
             MoveToHermesPresentation.reportRows(report, "Hermes").first(),
         )
     }
