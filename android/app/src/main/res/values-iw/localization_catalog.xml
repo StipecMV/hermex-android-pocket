@@ -168,10 +168,10 @@
         <item quantity="many">"%d צ׳אטים"</item>
         <item quantity="other">"%d צ׳אטים"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d צ׳אטים ב‑%2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d צ׳אטים שלא ניתן היה להעתיק נשארים ב‑%2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"ייתכן ש‑%1$d צ׳אטים קיימים רק ב‑%2$s: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d צ׳אטים ב‑%2$s עדיין פועלים. כדאי להעביר אחרי שיסתיימו, כדי שאף תשובה לא תאבד."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld צ׳אטים ייפתחו בלי תיקייה"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d צ׳אטים ייפתחו בלי תיקייה"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d צ׳אטים ייפתחו בלי תיקייה"</item>
         <item quantity="other">"%d צ׳אטים ייפתחו בלי תיקייה"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d צ׳אטים נשארים ב‑%2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"נותרו לבדוק %lld צ׳אטים."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"נותרו לבדוק %d צ׳אטים."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d צ׳אטים לא נבדקו"</item>
         <item quantity="other">"%d צ׳אטים לא נבדקו"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d צ׳אטים נשלחו ללא תשובה, ולכן ייתכן שהם נמצאים ב‑%2$s וייתכן שלא. הם מופיעים ברשימה לבדיקה."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"ב‑%lld צ׳אטים לא נבדקו כותרות, הצמדות, תיקיות או טיוטות."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"ב‑%d צ׳אטים לא נבדקו כותרות, הצמדות, תיקיות או טיוטות."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"לא ניתן היה לבדוק %d והם לא הועתקו."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"לא ניתן היה להעתיק %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d טיוטות נשארות ב‑iPhone הזה תחת %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d טיוטות נשארות ב‑iPhone הזה תחת %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld נכשלו"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld קבצים השתנו"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d כלים"</item>
         <item quantity="other">"%d כלים"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d נשלחו ללא תשובה: יש לבדוק אם הם נמצאים ב‑%2$s."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld תהליכי עבודה"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld תהליכי עבודה הושלמו"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld תהליכי עבודה הסתיימו"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"מְשִׁימָה"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"עוזר"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"עוזר, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"בספירה האחרונה, %1$d צ׳אטים היו רק ב‑%2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"צרף"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"צרף קובץ"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"אפשרויות צירוף"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"התשובה הנוכחית הופסקה וההודעה שלך נוספה לתור לשליחה הבאה."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"אירוס"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"ייתכן שזה לא טקסט פשוט, או שהעותק המקומי שלו נעלם. אי אפשר לערוך אותו. אפשר להסיר אותו מההודעה ולהדביק שוב."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"%1$d צ׳אטים שלו נשארים שם, והקיצורים שלו ממשיכים לפתוח את %2$s כל עוד הוא מוגדר."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"פרטי ההתחברות, הצ׳אטים השמורים במטמון והטיוטות שלו יוסרו מה-iPhone הזה. השיחות במארח יישארו."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"הצטרפות לרשת הפרטית שלך"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"מעבר לקובץ"</string>

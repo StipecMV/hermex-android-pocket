@@ -29,6 +29,7 @@ def steps(include_compile: bool = True) -> list[Step]:
         ("endpoint parity", [sys.executable, "ci/endpoint_parity.py"], None),
         ("endpoint parity test", [sys.executable, "ci/endpoint_parity_test.py"], None),
         ("localization catalog", [sys.executable, "ci/generate_android_localization_catalog.py", "--check"], None),
+        ("localization catalog test", [sys.executable, "ci/generate_android_localization_catalog_test.py"], None),
         ("compose literal migration", [sys.executable, "ci/migrate_android_compose_literals.py", "--check"], None),
         ("localizedString key check", [sys.executable, "ci/check_localized_string_keys.py"], None),
         ("localizedString key check test", [sys.executable, "ci/check_localized_string_keys_test.py"], None),

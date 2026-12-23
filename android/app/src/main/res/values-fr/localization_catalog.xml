@@ -168,10 +168,10 @@
         <item quantity="many">"%d discussions"</item>
         <item quantity="other">"%d discussions"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d discussions dans %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d discussions que le transfert n’a pas pu copier restent sur %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d discussions n’existent peut-être que sur %2$s : %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d discussions sur %2$s sont encore en cours. Transférez une fois qu’elles sont terminées, pour ne perdre aucune réponse."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld discussions s’ouvrent sans dossier"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d discussions s’ouvrent sans dossier"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d discussions s’ouvrent sans dossier"</item>
         <item quantity="other">"%d discussions s’ouvrent sans dossier"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d discussions restent sur %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"%lld discussions encore à vérifier."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d discussions encore à vérifier."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d discussions non vérifiées"</item>
         <item quantity="other">"%d discussions non vérifiées"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d discussions ont été envoyées sans réponse, elles sont donc peut-être dans %2$s, ou peut-être pas. Elles sont listées pour que vous les vérifiiez."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"Titres, épinglages, dossiers et brouillons non vérifiés pour %lld discussions."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Titres, épinglages, dossiers et brouillons non vérifiés pour %d discussions."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d n’ont pas pu être vérifiées et n’ont pas été copiées."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"Copie impossible : %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d brouillons restent sur cet iPhone sous %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d brouillons restent sur cet iPhone sous %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld échecs"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld fichiers modifiés"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d outils"</item>
         <item quantity="other">"%d outils"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d ont été envoyées sans réponse : vérifiez si elles sont dans %2$s."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld workers"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld workers achevés"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld workers terminés"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Affectation"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Assistant"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Assistant, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"Au dernier décompte, %1$d discussions n’étaient que sur %2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Joindre"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Joindre un fichier"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Options de pièce jointe"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"La réponse en cours a été interrompue et votre message est en file d'attente."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Iris"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Il ne s'agit peut-être pas de texte brut, ou sa copie locale a disparu. Il ne peut pas être modifié. Vous pouvez le retirer du message et le coller de nouveau."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"Ses %1$d discussions restent là-bas, et ses raccourcis continuent d’ouvrir %2$s tant que le serveur est configuré."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"Sa connexion, ses discussions en cache et ses brouillons sont supprimés de cet iPhone. Les conversations sur l’hôte sont conservées."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Rejoignez votre réseau privé"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Aller au fichier"</string>

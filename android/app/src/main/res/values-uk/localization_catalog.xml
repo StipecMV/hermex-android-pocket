@@ -168,10 +168,10 @@
         <item quantity="many">"%d чатів"</item>
         <item quantity="other">"%d чату"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d чату в %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d чату, які не вдалося скопіювати, залишаються на %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d чату можуть бути лише на %2$s: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d чату на %2$s ще виконуються. Переносьте, коли вони завершаться, щоб не втратити жодної відповіді."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld чату відкриються без папки"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d чату відкриються без папки"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d чатів відкриються без папки"</item>
         <item quantity="other">"%d чату відкриються без папки"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d чату залишаються на %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"Ще треба перевірити %lld чату."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Ще треба перевірити %d чату."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d чатів не перевірено"</item>
         <item quantity="other">"%d чату не перевірено"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d чату надіслано без відповіді, тож вони можуть бути на %2$s, а можуть і ні. Їх додано до списку, щоб ви перевірили."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"%lld чату не перевірено на назви, закріплення, папки чи чернетки."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d чату не перевірено на назви, закріплення, папки чи чернетки."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d не вдалося перевірити, тож їх не скопійовано."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"Не вдалося скопіювати: %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d чернетки залишаються на цьому iPhone у %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d чернетки залишаються на цьому iPhone у %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"Не вдалося: %lld"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"Змінено %lld файлу"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d інструментів"</item>
         <item quantity="other">"%d інструмента"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d надіслано без відповіді: перевірте, чи вони є на %2$s."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"Виконавців: %lld"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"Виконавців, що виконали роботу: %lld"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"Виконавців, що завершили роботу: %lld"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Призначення"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Асистент"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Асистент, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"За останнім підрахунком %1$d чату було лише на %2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Вкласти"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Вкласти файл"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Варіанти вкладень"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"Поточну відповідь перервано, а ваше повідомлення поставлено в чергу на надсилання наступним."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Ірис"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Можливо, це не звичайний текст або його локальної копії вже немає. Його не можна редагувати. Ви можете вилучити його з повідомлення та вставити знову."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"Його %1$d чату лишаються там, а його швидкі команди відкриватимуть %2$s, поки його налаштовано."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"Його дані для входу, кешовані чати й чернетки буде вилучено з цього iPhone. Розмови на хості залишаться."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Приєднайтеся до своєї приватної мережі"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Перейти до файлу"</string>

@@ -168,10 +168,10 @@
         <item quantity="many">"%d Chats"</item>
         <item quantity="other">"%d Chats"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d Chats in %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d Chats, die der Umzug nicht kopieren konnte, bleiben auf %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d Chats existieren möglicherweise nur auf %2$s: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d Chats auf %2$s laufen noch. Zieh um, sobald sie fertig sind, damit keine Antwort verloren geht."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld Chats öffnen sich ohne Ordner"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d Chats öffnen sich ohne Ordner"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d Chats öffnen sich ohne Ordner"</item>
         <item quantity="other">"%d Chats öffnen sich ohne Ordner"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d Chats bleiben auf %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"%lld Chats noch zu prüfen."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d Chats noch zu prüfen."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d Chats ungeprüft"</item>
         <item quantity="other">"%d Chats ungeprüft"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d Chats wurden ohne Antwort gesendet, daher sind sie vielleicht in %2$s, vielleicht auch nicht. Sie sind zum Prüfen aufgelistet."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"Bei %lld Chats wurden Titel, Anheftungen, Ordner und Entwürfe nicht geprüft."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Bei %d Chats wurden Titel, Anheftungen, Ordner und Entwürfe nicht geprüft."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d konnten nicht geprüft werden und wurden nicht kopiert."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"Nicht kopierbar: %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d Entwürfe bleiben auf diesem iPhone unter %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d Entwürfe bleiben auf diesem iPhone unter %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld fehlgeschlagen"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld Dateien geändert"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d Tools"</item>
         <item quantity="other">"%d Tools"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d wurden ohne Antwort gesendet: Prüfe, ob sie in %2$s sind."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld Worker"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld Worker abgeschlossen"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld Worker beendet"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Abtretung"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Assistent"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Assistent, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"Bei der letzten Zählung waren %1$d Chats nur auf %2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Anhängen"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Datei anhängen"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Anhangsoptionen"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"Die aktuelle Antwort wurde unterbrochen und deine Nachricht wird als Nächstes gesendet."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Iris"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Möglicherweise ist es kein reiner Text, oder die lokale Kopie fehlt. Er kann nicht bearbeitet werden. Du kannst ihn aus der Nachricht entfernen und erneut einsetzen."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"Seine %1$d Chats bleiben dort, und seine Kurzbefehle öffnen weiter %2$s, solange der Server konfiguriert ist."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"Seine Anmeldung, zwischengespeicherten Chats und Entwürfe werden von diesem iPhone entfernt. Die Unterhaltungen auf dem Host bleiben erhalten."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Tritt deinem privaten Netzwerk bei"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Zu Datei springen"</string>

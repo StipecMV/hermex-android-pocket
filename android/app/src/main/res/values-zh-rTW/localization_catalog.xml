@@ -168,10 +168,10 @@
         <item quantity="many">"%d 個聊天"</item>
         <item quantity="other">"%d 個聊天"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%2$s 中的 %1$d 個聊天"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"無法複製的 %1$d 個聊天會留在 %2$s 上。"</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d 個聊天可能只存在於 %2$s 上：%3$s。"</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%2$s 上有 %1$d 個聊天仍在執行。請等它們完成後再移動，以免遺失回覆。"</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld 個聊天開啟時將沒有資料夾"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d 個聊天開啟時將沒有資料夾"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d 個聊天開啟時將沒有資料夾"</item>
         <item quantity="other">"%d 個聊天開啟時將沒有資料夾"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d 個聊天留在 %2$s 上"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"還有 %lld 個聊天待檢查。"</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"還有 %d 個聊天待檢查。"</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d 個聊天未檢查"</item>
         <item quantity="other">"%d 個聊天未檢查"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d 個聊天已傳送但未收到回覆，因此可能在也可能不在 %2$s 中。已列出供你檢查。"</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"%lld 個聊天的標題、釘選、資料夾或草稿未檢查。"</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d 個聊天的標題、釘選、資料夾或草稿未檢查。"</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d 個無法檢查，未複製。"</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"%lld 個無法複製"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d 份草稿留在此 iPhone 的 %2$s 下"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d 份草稿留在此 iPhone 的 %2$s 下。"</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld 個失敗"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld 個檔案已更改"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d 個工具"</item>
         <item quantity="other">"%d 個工具"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d 個已傳送但未收到回覆：請檢查它們是否在 %2$s 中。"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld 個工作程序"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld 個工作程序已完成"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld 個工作程序已結束"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"任務"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"助理"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"助理，%@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"上次統計時，有 %1$d 個聊天只在 %2$s 上。"</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"附加"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"附加檔案"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"附件選項"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"已中斷目前的回覆，並將你的訊息排入佇列，下一輪傳送。"</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"鳶尾"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"它可能不是純文字，或其本機副本已不存在。無法編輯。你可以將其從訊息中移除，然後重新貼上。"</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"它的 %1$d 個聊天會留在那裡，且在它仍有設定期間，它的捷徑會繼續開啟 %2$s。"</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"其登入資訊、快取的聊天和草稿會從此 iPhone 移除。主機上的對話會保留。"</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"加入你的私人網路"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"跳至檔案"</string>

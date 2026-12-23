@@ -168,10 +168,10 @@
         <item quantity="many">"%d محادثة"</item>
         <item quantity="other">"%d محادثة"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d محادثة في %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"تبقى %1$d محادثة تعذّر نسخها على %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"قد تكون %1$d محادثة موجودة على %2$s فقط: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"لا تزال %1$d محادثة على %2$s قيد التشغيل. انقل بعد انتهائها، حتى لا يضيع أي رد."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld محادثة تُفتح دون مجلد"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d محادثة تُفتح دون مجلد"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d محادثة تُفتح دون مجلد"</item>
         <item quantity="other">"%d محادثة تُفتح دون مجلد"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"تبقى %1$d محادثة على %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"يتبقى التحقق من %lld محادثة."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"يتبقى التحقق من %d محادثة."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d محادثة لم يُتحقق منها"</item>
         <item quantity="other">"%d محادثة لم يُتحقق منها"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"أُرسلت %1$d محادثة دون رد، لذا قد تكون أو لا تكون في %2$s. وهي مدرجة لتتحقق منها."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"لم يُتحقق من %lld محادثة بحثًا عن العناوين أو التثبيتات أو المجلدات أو المسودات."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"لم يُتحقق من %d محادثة بحثًا عن العناوين أو التثبيتات أو المجلدات أو المسودات."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"تعذّر التحقق من %d ولم تُنسخ."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"تعذّر نسخ %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"تبقى %1$d مسودة على هذا الـ iPhone ضمن %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"تبقى %1$d مسودة على هذا الـ iPhone ضمن %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"فشلت %lld"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld ملف متغير"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d أداة"</item>
         <item quantity="other">"%d أداة"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"أُرسلت %1$d دون رد: تحقّق مما إذا كانت في %2$s."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld عمليات عاملة"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"اكتملت %lld عمليات عاملة"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"انتهت %lld عمليات عاملة"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"تكليف"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"المساعد"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"المساعد، %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"في آخر إحصاء، كانت %1$d محادثة على %2$s فقط."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"إرفاق"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"إرفاق ملف"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"خيارات المرفقات"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"تمّت مقاطعة الردّ الحالي وأُدرجت رسالتك في قائمة الانتظار لإرسالها تاليًا."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"سوسن"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"ربما لا يكون نصًا عاديًا، أو أن نسخته المحلية لم تعد موجودة. لا يمكن تحريره. يمكنك إزالته من الرسالة ولصقه مرة أخرى."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"تبقى %1$d محادثة منه هناك، وتواصل اختصاراته فتح %2$s ما دام مُعدًّا."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"تُزال بيانات تسجيل الدخول والدردشات المخزنة مؤقتًا والمسودات الخاصة به من جهاز iPhone هذا. تبقى المحادثات على المضيف."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"انضم إلى شبكتك الخاصة"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"الانتقال إلى ملف"</string>

@@ -168,10 +168,10 @@
         <item quantity="many">"%d چیٹس"</item>
         <item quantity="other">"%d چیٹس"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"‏%2$s میں %1$d چیٹس"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d چیٹس جو کاپی نہ ہو سکیں %2$s پر رہتی ہیں۔"</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d چیٹس شاید صرف %2$s پر موجود ہوں: %3$s۔"</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"‏%2$s پر %1$d چیٹس ابھی چل رہی ہیں۔ ان کے ختم ہونے کے بعد منتقل کریں تاکہ کوئی جواب ضائع نہ ہو۔"</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld چیٹس بغیر فولڈر کے کھلتی ہیں"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d چیٹس بغیر فولڈر کے کھلتی ہیں"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d چیٹس بغیر فولڈر کے کھلتی ہیں"</item>
         <item quantity="other">"%d چیٹس بغیر فولڈر کے کھلتی ہیں"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d چیٹس %2$s پر رہتی ہیں"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"%lld چیٹس جانچنا باقی ہیں۔"</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d چیٹس جانچنا باقی ہیں۔"</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d چیٹس جانچی نہیں گئیں"</item>
         <item quantity="other">"%d چیٹس جانچی نہیں گئیں"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d چیٹس بغیر جواب کے بھیجی گئیں، اس لیے ہو سکتا ہے وہ %2$s میں ہوں یا نہ ہوں۔ یہ آپ کے جانچنے کے لیے فہرست میں ہیں۔"</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"%lld چیٹس کے عنوانات، پنز، فولڈرز یا ڈرافٹس جانچے نہیں گئے۔"</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d چیٹس کے عنوانات، پنز، فولڈرز یا ڈرافٹس جانچے نہیں گئے۔"</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d جانچی نہیں جا سکیں اور کاپی نہیں ہوئیں۔"</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"%lld کاپی نہیں ہو سکیں"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d ڈرافٹس اس iPhone پر %2$s کے تحت رہتے ہیں"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d ڈرافٹس اس iPhone پر %2$s کے تحت رہتے ہیں۔"</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld ناکام"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld فائلیں تبدیل ہوئیں"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d ٹولز"</item>
         <item quantity="other">"%d ٹولز"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d بغیر جواب کے بھیجی گئیں: جانچیں کہ آیا وہ %2$s میں ہیں۔"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld ورکرز"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld ورکرز مکمل ہوئے"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld ورکرز ختم ہوئے"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"اسائنمنٹ"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"اسسٹنٹ"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"اسسٹنٹ، %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"پچھلی گنتی میں %1$d چیٹس صرف %2$s پر تھیں۔"</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"منسلک کریں"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"فائل منسلک کریں"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"منسلکہ کے اختیارات"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"موجودہ جواب میں خلل ڈالا اور آپ کا پیغام اگلی بار بھیجنے کے لیے قطار میں لگا دیا۔"</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"سوسن"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"ہو سکتا ہے یہ سادہ متن نہ ہو، یا اس کی مقامی کاپی موجود نہ ہو۔ اس میں ترمیم نہیں ہو سکتی۔ آپ اسے پیغام سے ہٹا کر دوبارہ چسپاں کر سکتے ہیں۔"</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"اس کی %1$d چیٹس وہیں رہتی ہیں، اور جب تک یہ کنفیگر ہے اس کے شارٹ کٹس %2$s کھولتے رہتے ہیں۔"</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"اس کا سائن اِن، کیش شدہ چیٹس اور ڈرافٹس اس iPhone سے ہٹا دیے جاتے ہیں۔ ہوسٹ پر گفتگو برقرار رہتی ہے۔"</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"اپنے نجی نیٹ ورک میں شامل ہوں"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"فائل پر جائیں"</string>

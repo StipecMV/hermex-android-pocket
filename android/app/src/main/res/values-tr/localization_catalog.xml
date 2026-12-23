@@ -168,10 +168,10 @@
         <item quantity="many">"%d sohbet"</item>
         <item quantity="other">"%d sohbet"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%2$s ana makinesinde %1$d sohbet"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"Kopyalanamayan %1$d sohbet %2$s sunucusunda kalır."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d sohbet yalnızca %2$s sunucusunda olabilir: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%2$s sunucusunda %1$d sohbet hâlâ çalışıyor. Hiçbir yanıt kaybolmasın diye bitmelerini bekleyip taşıyın."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld sohbet klasörsüz açılır"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d sohbet klasörsüz açılır"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d sohbet klasörsüz açılır"</item>
         <item quantity="other">"%d sohbet klasörsüz açılır"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d sohbet %2$s sunucusunda kalıyor"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"%lld sohbet denetlenmeyi bekliyor."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d sohbet denetlenmeyi bekliyor."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d sohbet denetlenmedi"</item>
         <item quantity="other">"%d sohbet denetlenmedi"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d sohbet yanıt alınmadan gönderildi, bu yüzden %2$s ana makinesinde olabilir de olmayabilir de. Kontrol etmeniz için listelendi."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"%lld sohbetin başlık, sabitleme, klasör ve taslakları denetlenmedi."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d sohbetin başlık, sabitleme, klasör ve taslakları denetlenmedi."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d denetlenemedi ve kopyalanmadı."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"%lld kopyalanamadı"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d taslak bu iPhone’da %2$s sunucusu altında kalıyor"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d taslak bu iPhone’da %2$s sunucusu altında kalıyor."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld başarısız"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld dosya değişti"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d araç"</item>
         <item quantity="other">"%d araç"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d tanesi yanıt alınmadan gönderildi: %2$s ana makinesinde olup olmadıklarını kontrol edin."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld worker"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld worker tamamlandı"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld worker sona erdi"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Atama"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Asistan"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Asistan, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"Son sayımda %1$d sohbet yalnızca %2$s sunucusundaydı."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Ekle"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Dosya Ekle"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Ek seçenekleri"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"Mevcut yanıt kesildi ve mesajınız bir sonraki gönderim için kuyruğa alındı."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Süsen"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Düz metin olmayabilir veya yerel kopyası kaybolmuş olabilir. Düzenlenemez. İletiden kaldırıp yeniden yapıştırabilirsiniz."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"Bu profilin %1$d sohbeti orada kalır ve sunucu yapılandırılmış olduğu sürece Kısayolları %2$s sunucusunu açmaya devam eder."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"Oturum açma bilgileri, önbellekteki sohbetleri ve taslakları bu iPhone’dan kaldırılır. Ana bilgisayardaki konuşmalar kalır."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Özel ağınıza katılın"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Dosyaya git"</string>

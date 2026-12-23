@@ -11,6 +11,7 @@ on:
       - ci/endpoint_parity_test.py
       - ci/endpoint_parity_baseline.json
       - ci/generate_android_localization_catalog.py
+      - ci/generate_android_localization_catalog_test.py
       - ci/migrate_android_compose_literals.py
       - ci/android_compose_strings.py
       - ci/check_android_ui_copy.py
@@ -37,6 +38,7 @@ on:
       - ci/endpoint_parity_test.py
       - ci/endpoint_parity_baseline.json
       - ci/generate_android_localization_catalog.py
+      - ci/generate_android_localization_catalog_test.py
       - ci/migrate_android_compose_literals.py
       - ci/android_compose_strings.py
       - ci/check_android_ui_copy.py
@@ -108,6 +110,7 @@ jobs:
       - name: Verify localization catalog parity
         run: |
           python3 ci/generate_android_localization_catalog.py --check
+          python3 ci/generate_android_localization_catalog_test.py
           python3 ci/migrate_android_compose_literals.py --check
           python3 ci/check_localized_string_keys.py
 
