@@ -1,0 +1,1 @@
+Hermex 2.6.0.1: oprava zmeny modelu v novom chate na Hermes hoste (žiadne Could Not Load Messages, model vidno v composeri), input pre Bot Desktop takeover, prvé Bot Mode slices (live statusy, duplicate).
