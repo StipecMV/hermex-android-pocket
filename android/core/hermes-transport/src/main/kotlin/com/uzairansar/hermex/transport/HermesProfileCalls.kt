@@ -52,6 +52,16 @@ object HermesProfileCalls {
     }
 
     /**
+     * `profiles.create` as the transport sends it (iOS `HermesCall.profilesCreate`): a new bot,
+     * cloned from `clone_from` or from scratch. An inadmissible create never leaves, the guard
+     * iOS keeps in `HermesCall.NewProfile.isAdmissible`.
+     */
+    fun createRequest(profile: HermesNewProfile): HermesHostRequest {
+        require(profile.isAdmissible) { "a profiles.create this app must never send: $profile" }
+        return HermesHostRequest(HermesMethod.ProfilesCreate, profile.params())
+    }
+
+    /**
      * The avatar asset's wire name: the only asset Hermex reads (iOS `HermesCall.swift:651-654`).
      */
     const val AVATAR_ASSET = "avatar"
@@ -401,6 +411,57 @@ data class HermesProfileChanges(
                 "ui_meta_expected_revisions",
                 buildJsonObject { put(HermesProfileCalls.LOOK_KEY, look.revision) },
             )
+        }
+    }
+}
+
+/**
+ * One `profiles.create` write (iOS `HermesCall.NewProfile`, `HermesCall.swift:837-850`, #566).
+ * `cloneFrom` names the source Profile whose instructions, settings and skills the host copies;
+ * without it the new bot starts from [soul] and [skipsBundledSkills].
+ */
+data class HermesNewProfile(
+    val name: String,
+    val description: String? = null,
+    val cloneFrom: String? = null,
+    val soul: String? = null,
+    val model: HermesProfileModel? = null,
+    val skipsBundledSkills: Boolean = false,
+    val sharesCredentials: Boolean = true,
+) {
+    /** iOS `NewProfile.isAdmissible`: a valid Profile name, no empty text field, a real model. */
+    val isAdmissible: Boolean
+        get() {
+            val texts = listOfNotNull(description, cloneFrom, soul)
+            return isValidProfileName(name) &&
+                texts.all { it.isNotEmpty() } &&
+                model?.let { it.id.isNotEmpty() && it.provider.isNotEmpty() } != false &&
+                !(skipsBundledSkills && cloneFrom != null)
+        }
+
+    /** iOS `NewProfile.params`, key for key: absent fields are not sent. */
+    fun params(): JsonObject = buildJsonObject {
+        put("name", name)
+        if (description != null) put("description", description)
+        if (cloneFrom != null) put("clone_from", cloneFrom)
+        if (soul != null) put("soul", soul)
+        if (model != null) {
+            put("model", model.id)
+            put("provider", model.provider)
+        }
+        if (skipsBundledSkills) put("no_skills", true)
+        if (sharesCredentials) put("share_auth", true) else put("mirror_credentials", false)
+    }
+
+    companion object {
+        private val reserved = setOf("hermes", "default", "test", "tmp", "root", "sudo")
+
+        /** iOS `BotProfileName.isValid`: `[a-z0-9][a-z0-9_-]{0,63}`, never a reserved word. */
+        fun isValidProfileName(name: String): Boolean {
+            if (name.isEmpty() || name.length > 64 || name in reserved) return false
+            val first = name.first()
+            if (first !in 'a'..'z' && first !in '0'..'9') return false
+            return name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
         }
     }
 }

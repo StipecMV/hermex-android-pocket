@@ -124,6 +124,7 @@ import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.data.share.SharedDraft
+import com.uzairansar.hermex.ui.bots.BotCreateOutcome
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
@@ -145,6 +146,7 @@ import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
 import com.uzairansar.hermex.ui.share.ShareDestination
 import com.uzairansar.hermex.ui.share.ShareDestinationPolicy
 import com.uzairansar.hermex.ui.share.ShareDestinationSheet
+import com.uzairansar.hermex.transport.HermesNewProfile
 import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
@@ -455,34 +457,55 @@ fun SessionListRoute(
             }
         }
     }
+    /**
+     * The Duplicate sheet's create (#566, iOS `BotCreator.create`): the host clones the source
+     * with `profiles.create {clone_from}`, so the copy really carries the source's instructions,
+     * settings and skills the sheet promises, then the copy's look is written under the sheet's
+     * title (`configureLook`, revision 0). Only `ok: true` counts as created; a refusal or a
+     * reply without it created nothing and says so.
+     */
     fun confirmBotDuplicate(prefill: BotDuplicatePrefill, title: String) {
+        val session = rosterWriteSession ?: return
+        if (isDuplicating) return
         // Localized through the Context overload: this runs from a callback,
         // not composition, and the string is captured before the coroutine.
-        val failedNotice = rosterContext.localizedString("Hermes did not save this change.")
+        val refusedNotice = rosterContext.localizedString(
+            "Hermes refused this name. It may already exist on the host.",
+        )
         val slug = BotDuplicate.slug(title) ?: return
         isDuplicating = true
         rosterNotice = null
         rosterScope.launch {
             try {
-                val response = container.panelsRepository(loggedIn.server).createProfile(
-                    name = slug,
-                    cloneConfig = true,
-                    defaultModel = null,
-                    modelProvider = null,
-                    baseUrl = null,
-                    apiKey = null,
+                val reply = session.call(
+                    HermesProfileCalls.createRequest(
+                        HermesNewProfile(
+                            name = slug,
+                            description = prefill.role?.trim()?.takeIf { it.isNotEmpty() },
+                            cloneFrom = prefill.cloneFrom,
+                            sharesCredentials = true,
+                        ),
+                    ),
                 )
-                if (response.error.isNullOrBlank() && response.ok == true) {
-                    duplicatingBot = null
-                    viewModel.refreshProfiles()
-                } else {
-                    // The REST create cannot clone a *named* source yet (#224
-                    // S4 carries `clone_from`), so do not claim it copied this
-                    // bot; say the write did not land.
-                    rosterNotice = failedNotice
+                if (BotRosterActions.createOutcome(reply) != BotCreateOutcome.Created) {
+                    rosterNotice = refusedNotice
+                    return@launch
                 }
+                if (prefill.appearance.isNotEmpty()) {
+                    // The copy's face (iOS `configureLook`): a look write that did not land
+                    // leaves the created bot in place, so its outcome is not named here.
+                    runCatching {
+                        session.call(
+                            HermesProfileCalls.configureRequest(
+                                BotRosterActions.setLook(slug, prefill.appearance, title).changes,
+                            ),
+                        )
+                    }
+                }
+                duplicatingBot = null
+                viewModel.refreshProfiles()
             } catch (error: Exception) {
-                rosterNotice = error.message ?: failedNotice
+                rosterNotice = error.message ?: refusedNotice
             } finally {
                 isDuplicating = false
             }
