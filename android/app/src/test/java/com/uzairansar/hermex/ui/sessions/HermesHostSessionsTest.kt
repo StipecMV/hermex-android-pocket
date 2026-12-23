@@ -74,6 +74,9 @@ class HermesHostSessionsTest {
 
     private var sessionsBody = """{"sessions":[]}"""
 
+    /** The roster `/api/profiles` answers, or null for the default two Profiles. */
+    private var profilesBody: String? = null
+
     @Before
     fun setUp() {
         server = MockWebServer()
@@ -89,7 +92,8 @@ class HermesHostSessionsTest {
                 }
                 return when (path) {
                     "/api/profiles" -> json(
-                        """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
+                        profilesBody
+                            ?: """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
                     )
                     "/api/sessions" -> if (request.url.queryParameter("sources") == "cron") {
                         json("""{"sessions":[]}""")
@@ -433,6 +437,41 @@ class HermesHostSessionsTest {
         viewModel.selectStatusFilter(HermesSessionStatusFilter.Working)
 
         assertEquals(listOf("live-1"), viewModel.state.value.visibleSessions.map { it.sessionId })
+    }
+
+    @Test
+    fun botsRosterReadsLiveStatusFromActiveListAndMarksItStaleOnAFailedRead() = runTest {
+        profilesBody = """{"profiles":[{"name":"alpha","bot_title":"Chief","is_active":true,
+            "canonical_session":{"id":"root-a","resolved_id":"tip-a","last_active":100.0}}],"active":"alpha"}"""
+        var reply: HermesSessionActivityResult =
+            HermesSessionActivityResult.Ready(states = mapOf("tip-a" to HermesLiveStatus.Waiting), waiting = emptyList())
+        var reads = 0
+        val activity = HermesSessionActivity {
+            reads += 1
+            reply
+        }
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            sessionActivity = activity,
+        )
+        viewModel.refreshProfiles()
+        awaitUntil { viewModel.state.value.profileOptions.any { it.name == "alpha" } }
+
+        viewModel.refreshBotLiveStatuses()
+
+        awaitUntil { viewModel.state.value.botLiveStatuses["alpha"] == HermesLiveStatus.Waiting }
+        assertFalse(viewModel.state.value.botLiveStatusesStale)
+
+        // The next poll fails: the last known status stays and reads as stale.
+        reply = HermesSessionActivityResult.Failed
+        val before = reads
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(5_500)
+        awaitUntil { viewModel.state.value.botLiveStatusesStale }
+        assertTrue(reads > before)
+        assertEquals(HermesLiveStatus.Waiting, viewModel.state.value.botLiveStatuses["alpha"])
+
+        viewModel.stopBotLiveStatuses()
     }
 
     @Test

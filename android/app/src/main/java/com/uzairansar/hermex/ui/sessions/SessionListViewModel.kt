@@ -50,6 +50,7 @@ import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.ui.bots.BOT_MISSING_CHAT_MESSAGE
 import com.uzairansar.hermex.ui.bots.BotChatOpen
 import com.uzairansar.hermex.ui.bots.BotGroupRoom
+import com.uzairansar.hermex.ui.bots.BotLiveStatuses
 import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotRosterLayout
@@ -245,6 +246,10 @@ data class SessionListUiState(
     val botSeen: Map<String, Double> = emptyMap(),
     /** The bot whose chat the user opened last; the roster marks its activity seen once on return. */
     val returnedFromBotId: String? = null,
+    /** Bot id → its canonical chat's live run status (iOS `inbox.liveStatuses`, #566). */
+    val botLiveStatuses: Map<String, HermesLiveStatus> = emptyMap(),
+    /** True when the last live read failed after a good one: labels read "Last known: …". */
+    val botLiveStatusesStale: Boolean = false,
     /**
      * The host's group rooms (#225 S1), as `groups.capabilities` + paged `groups.list` answered.
      * Empty until the host names an enabled capability gate, which is also when the roster shows
@@ -612,6 +617,10 @@ class SessionListViewModel(
     private var profilesJob: Job? = null
     private var attentionJob: Job? = null
     private var botRoomsJob: Job? = null
+    /** The roster's live-status poll (#566, iOS `BotInbox.statusPollTask`). */
+    private var botStatusJob: Job? = null
+    /** False after the host refused `session.active_list` with -32601: never asked again. */
+    private var botReadsStatus = true
     private var projectLanesJob: Job? = null
     private var archiveUndoJob: Job? = null
     /** Hermes host list pages read so far (iOS `hermesPages` / `hermesScheduledPages`). */
@@ -1737,7 +1746,59 @@ class SessionListViewModel(
                 )
             }
             if (seen != current) persistBotSeen(seen)
+            // The live-status read keys on the canonical chats this read just landed (iOS
+            // `reload` → `startLiveStatusRead`), so it starts again once they are known.
+            refreshBotLiveStatuses()
         }
+    }
+
+    /**
+     * Reads which bots are working or waiting right now (#566, iOS `BotInbox.readLiveStatuses`,
+     * `BotInbox.swift:535-557`): `session.active_list`, mapped onto the roster by canonical chat
+     * ([BotLiveStatuses.statuses]). Polls every [CoverPollIntervalMillis] while any bot still
+     * carries a status, stops once none does, and stops asking a host that refuses the call with
+     * -32601. A read that fails after a good one keeps the last statuses and marks them stale,
+     * the "Last known: …" fallback iOS shows.
+     */
+    fun refreshBotLiveStatuses() {
+        val source = sessionActivity ?: return
+        botStatusJob?.cancel()
+        botStatusJob = null
+        if (!botReadsStatus) return
+        botStatusJob = viewModelScope.launch {
+            while (true) {
+                val bots = BotRoster.fromProfiles(_state.value.profileOptions)
+                val result = runSuspendCatching { source.read() }.getOrNull()
+                when (result) {
+                    is HermesSessionActivityResult.Ready -> {
+                        val statuses = BotLiveStatuses.statuses(result.states, bots)
+                        _state.update { current ->
+                            if (current.botLiveStatuses == statuses && !current.botLiveStatusesStale) current
+                            else current.copy(botLiveStatuses = statuses, botLiveStatusesStale = false)
+                        }
+                    }
+
+                    HermesSessionActivityResult.Unsupported -> {
+                        botReadsStatus = false
+                        _state.update { it.copy(botLiveStatuses = emptyMap(), botLiveStatusesStale = false) }
+                        return@launch
+                    }
+
+                    HermesSessionActivityResult.Failed, null -> _state.update { current ->
+                        if (current.botLiveStatuses.isEmpty() || current.botLiveStatusesStale) current
+                        else current.copy(botLiveStatusesStale = true)
+                    }
+                }
+                if (_state.value.botLiveStatuses.isEmpty()) return@launch
+                delay(CoverPollIntervalMillis)
+            }
+        }
+    }
+
+    /** The Bots screen closed: its live-status poll ends with it (iOS `statusPollTask`). */
+    fun stopBotLiveStatuses() {
+        botStatusJob?.cancel()
+        botStatusJob = null
     }
 
     /**

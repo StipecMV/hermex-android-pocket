@@ -643,8 +643,16 @@ fun SessionListRoute(
 
     if (BotModeGate.showsBotsInbox(state.botModeEnabled, showsBots)) {
         // The canonical chats live on the gateway roster, not the REST rows: read them when the
-        // Bots screen opens, as iOS does when its inbox appears (`BotInbox.open`).
-        LaunchedEffect(Unit) { viewModel.refreshBotChats() }
+        // Bots screen opens, as iOS does when its inbox appears (`BotInbox.open`). The live
+        // statuses ride beside them (#566, iOS `startLiveStatusRead`), and the poll ends with
+        // the screen.
+        LaunchedEffect(Unit) {
+            viewModel.refreshBotChats()
+            viewModel.refreshBotLiveStatuses()
+        }
+        DisposableEffect(Unit) {
+            onDispose { viewModel.stopBotLiveStatuses() }
+        }
         val roster = BotRoster.fromProfiles(state.profileOptions)
         // The roster's Desktop faces (#295): read once per roster/open, then again when rows move.
         // The source is null on a webui, which has no `/api/ws` gateway to carry the read.
@@ -701,6 +709,8 @@ fun SessionListRoute(
                 }
             },
             seen = state.botSeen,
+            liveStatuses = state.botLiveStatuses,
+            liveStatusesAreStale = state.botLiveStatusesStale,
             returnedFrom = state.returnedFromBotId,
             onBotReturn = viewModel::noteBotReturn,
             canEditBots = canEditBots && editingBotSeed == null,
