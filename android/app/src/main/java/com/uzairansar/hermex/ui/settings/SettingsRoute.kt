@@ -945,15 +945,10 @@ fun SettingsRoute(
                             onPreferenceChanged = { preference, checked ->
                                 pushController.onPreferenceChanged(preference, checked)
                             },
+                            // iOS `HermexPushSettingsPage.swift:96-102`: the link sits after the
+                            // preference toggles and before Send Test Notification (#565).
+                            onOpenAutomation = onOpenPushAutomation,
                         )
-                        if (pushSnapshot.preferences != null) {
-                            SettingsDivider()
-                            SettingsActionRow(
-                                label = localizedString("Tasks and Kanban"),
-                                value = "",
-                                onClick = onOpenPushAutomation,
-                            )
-                        }
                     }
                 }
             }
