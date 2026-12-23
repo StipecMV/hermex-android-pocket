@@ -52,6 +52,7 @@ class ScreenHoldsTest {
         override fun streamUrl(source: ScreenSource, ticket: String): String = error("unused")
         override suspend fun acquire(source: ScreenSource, viewerId: String): ScreenLease = error("unused")
         override suspend fun releaseAny(source: ScreenSource): ScreenLease = error("unused")
+        override suspend fun start(source: ScreenSource) = error("unused")
         override suspend fun stop(source: ScreenSource, force: Boolean) = error("unused")
         override suspend fun removePlugin() = error("unused")
         override suspend fun pluginState(): ScreenPlugin.State = error("unused")

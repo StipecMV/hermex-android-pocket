@@ -44,7 +44,7 @@ internal fun screenNoticeFor(phase: ScreenSession.Phase): ScreenNoticeState? = w
     ScreenSession.Phase.Stopped -> ScreenNoticeState(
         title = "Screen is off",
         message = "Starting it uses about 1.5 GB of memory on the host. It stops after 30 minutes unused.",
-        // iOS's Start Screen is S5; reading the host again still helps after one starts elsewhere.
+        // Check Again re-opens the screen, and an open starts a Bot Desktop that is off (#556).
         canCheckAgain = true,
     )
     ScreenSession.Phase.Starting -> ScreenNoticeState(

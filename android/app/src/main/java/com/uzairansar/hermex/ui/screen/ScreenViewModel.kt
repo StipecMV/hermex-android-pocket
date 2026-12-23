@@ -52,6 +52,9 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** Opens or re-opens the screen: iOS's `.onAppear { session.open() }` and "Check Again". */
     fun open() = session.open()
 
+    /** iOS's "Start Screen" (`ScreenSession.start`): asks the host to start the Bot Desktop. */
+    fun start() = session.start()
+
     /** The app went to the background: the stream stops and the control stays (iOS `scenePhase`). */
     fun suspend() = session.suspend()
 
