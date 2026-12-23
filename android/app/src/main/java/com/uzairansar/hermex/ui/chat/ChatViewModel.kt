@@ -83,6 +83,8 @@ import com.uzairansar.hermex.transport.HermesTurnRewind
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotChatMentions
 import com.uzairansar.hermex.ui.bots.BotMentions
+import com.uzairansar.hermex.ui.bots.BotSlashCatalog
+import com.uzairansar.hermex.ui.bots.HermesChatPolicy
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
@@ -987,6 +989,22 @@ data class ChatUiState(
                 ?: return null
             return BotChatMentions.of(profileOptions, active)
         }
+
+    /**
+     * True for a bot's own canonical Bot Chat (iOS `slash.policy == .botChat`): the host gives
+     * every Bot Chat the exact title `Bot Chat` (the session list draws it as
+     * `Bot Chat · <profile>`), so the slash policy refuses commands that would start, fork,
+     * rename or rewind the one chat a bot keeps.
+     */
+    val isBotChat: Boolean
+        get() {
+            val title = sessionTitle?.trim() ?: return false
+            return title == "Bot Chat" || title.startsWith("Bot Chat · ")
+        }
+
+    /** The slash command policy for this chat (iOS `HermesChatPolicy`). */
+    val chatPolicy: HermesChatPolicy
+        get() = HermesChatPolicy.forChat(isBotChat)
 
     val isUploadingAttachment: Boolean
         get() = attachmentUploadsInFlight > 0
@@ -5938,10 +5956,16 @@ class ChatViewModel internal constructor(
     }
 
     private fun handleSlashCommand(text: String, snapshot: ChatUiState): Boolean {
-        if (!text.startsWith("/")) return false
-        val withoutSlash = text.drop(1).trimStart()
-        val command = withoutSlash.substringBefore(' ').lowercase()
-        val args = withoutSlash.substringAfter(' ', "").trim()
+        val invocation = BotSlashCatalog.invocation(text) ?: return false
+        val command = invocation.name.lowercase()
+        val args = invocation.argument
+        // A bot keeps one chat: commands that would start, fork, rename or rewind it are
+        // refused with the iOS copy before any host call (`HermesChatPolicy.refusal`).
+        snapshot.chatPolicy.refusal(invocation.name, command)?.let { refusal ->
+            _state.update { it.copy(draft = "", error = refusal) }
+            appendLocalAssistant(refusal)
+            return true
+        }
         if (
             command !in BUILTIN_SLASH_COMMAND_NAMES &&
             SlashSkillFormatter.skill(command, snapshot.skillSuggestions) != null
