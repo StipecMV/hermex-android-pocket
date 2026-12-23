@@ -6,6 +6,9 @@ import com.uzairansar.hermex.core.model.KanbanCardDetailEnvelope
 import com.uzairansar.hermex.core.model.KanbanCardSummary
 import com.uzairansar.hermex.core.model.KanbanCreateCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanEditCardRequestBody
+import com.uzairansar.hermex.core.model.KanbanModelGroup
+import com.uzairansar.hermex.core.model.KanbanModelOption
+import com.uzairansar.hermex.core.model.KanbanOverrideChange
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.data.repository.KanbanBrowseFilters
@@ -55,6 +58,8 @@ internal data class KanbanCardEditorDraft(
     val skillsText: String = "",
     val maximumRuntimeText: String = "",
     val prerequisiteId: String = "",
+    val modelOverride: KanbanModelOption? = null,
+    val thinking: String? = null,
 )
 
 internal data class KanbanCardEditorUiState(
@@ -66,7 +71,14 @@ internal data class KanbanCardEditorUiState(
     val readyUnassignedConfirmation: Boolean = false,
     val allowsMutation: Boolean = false,
     val capabilityUnavailable: Boolean = false,
+    val isEditing: Boolean = false,
+    /** Non-null once a Hermes host answered `model-options`; the Model section's gate. */
+    val modelGroups: List<KanbanModelGroup>? = null,
 ) {
+    val offersModelOverrides: Boolean
+        get() = modelGroups != null && originalStatus != "archived"
+    val overridesApplyOnNextRun: Boolean
+        get() = isEditing && originalStatus == "running"
     val isInFlight: Boolean
         get() = submission == KanbanCardEditorSubmission.Saving ||
             submission == KanbanCardEditorSubmission.CheckingResult
@@ -89,6 +101,7 @@ internal class KanbanCardEditorViewModel(
     baselineCards: List<KanbanCardSummary>,
     allowsMutation: Boolean,
     private val idempotencyKey: String = UUID.randomUUID().toString(),
+    private val backend: KanbanBackend = KanbanBackend.Webui,
 ) : ViewModel() {
     private val baselineMatchingCardIds = baselineCards.mapNotNull { it.cardId?.normalized() }.toSet()
     private val mutableState = MutableStateFlow(
@@ -99,6 +112,7 @@ internal class KanbanCardEditorViewModel(
                 KanbanCardEditorAvailability.Loading
             },
             allowsMutation = allowsMutation,
+            isEditing = mode is KanbanCardEditorMode.Edit,
         ),
     )
     val state: StateFlow<KanbanCardEditorUiState> = mutableState
@@ -106,6 +120,7 @@ internal class KanbanCardEditorViewModel(
     private var baselineCard: KanbanCardSummary? = null
     private var remotePrerequisiteId: String? = null
     private var saveJob: Job? = null
+    private var modelOptionsJob: Job? = null
     private var loadGeneration = 0
 
     init {
@@ -114,6 +129,28 @@ internal class KanbanCardEditorViewModel(
 
     fun updateAllowsMutation(allowsMutation: Boolean) {
         mutableState.value = mutableState.value.copy(allowsMutation = allowsMutation)
+    }
+
+    /**
+     * Fetches the host's Card model choices once (iOS `KanbanCardEditorState.loadModelOptions`).
+     * Only a Hermes host offers them; a webui backend never asks, and any failure leaves the
+     * Model section hidden rather than failing the editor.
+     */
+    fun loadModelOptions() {
+        if (backend != KanbanBackend.Hermes || mutableState.value.modelGroups != null) return
+        if (modelOptionsJob?.isActive == true) return
+        modelOptionsJob = viewModelScope.launch {
+            val groups = try {
+                repository.kanbanModelOptions()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                null
+            }
+            if (groups != null) {
+                mutableState.value = mutableState.value.copy(modelGroups = groups)
+            }
+        }
     }
 
     fun updateDraft(transform: (KanbanCardEditorDraft) -> KanbanCardEditorDraft) {
@@ -349,24 +386,47 @@ internal class KanbanCardEditorViewModel(
                 maxRuntimeSeconds = draft.maximumRuntimeText.toIntOrNull(),
                 parents = draft.prerequisiteId.normalized()?.let(::listOf),
                 idempotencyKey = idempotencyKey,
+                modelOverride = draft.modelOverride?.id,
+                providerOverride = draft.modelOverride?.providerId,
+                reasoningEffort = draft.thinking,
             ),
         )
-        is KanbanCardEditorMode.Edit -> EditorMutationIntent.Edit(
-            cardId = mode.cardId,
-            body = KanbanEditCardRequestBody(
-                title = requireNotNull(draft.title.normalized()),
-                body = draft.body,
-                tenant = draft.tenant.normalized(),
-                priority = draft.priorityText.toInt(),
-                assignee = draft.assignee.normalized(),
-                status = draft.status.takeUnless { it == mutableState.value.originalStatus },
-            ),
-        )
+        is KanbanCardEditorMode.Edit -> {
+            val current = mutableState.value.remoteCard ?: baselineCard
+            val currentOverride = current?.let { card -> modelOverrideOf(card) }
+            val override = draft.modelOverride
+            val modelChange = when {
+                override?.favoriteKey == currentOverride?.favoriteKey -> null
+                override != null -> KanbanOverrideChange.Set(override)
+                else -> KanbanOverrideChange.Inherit
+            }
+            val thinkingChange = when {
+                draft.thinking == current?.reasoningEffort.normalized() -> null
+                draft.thinking != null -> KanbanOverrideChange.Set(draft.thinking)
+                else -> KanbanOverrideChange.Inherit
+            }
+            EditorMutationIntent.Edit(
+                cardId = mode.cardId,
+                body = KanbanEditCardRequestBody(
+                    title = requireNotNull(draft.title.normalized()),
+                    body = draft.body,
+                    tenant = draft.tenant.normalized(),
+                    priority = draft.priorityText.toInt(),
+                    assignee = draft.assignee.normalized(),
+                    status = draft.status.takeUnless { it == mutableState.value.originalStatus },
+                    modelOverride = modelChange,
+                    reasoningEffort = thinkingChange,
+                ),
+            )
+        }
     }
 
     private fun intendedValuesAppear(card: KanbanCardSummary, intent: EditorMutationIntent): Boolean = when (intent) {
         is EditorMutationIntent.Create -> {
             val body = intent.body
+            val requestedOverride = body.modelOverride?.let { id ->
+                KanbanModelOption(id = id, displayName = id, providerId = body.providerOverride.normalized())
+            }
             card.title.normalized() == body.title.normalized() &&
                 card.body.normalized() == body.body.normalized() &&
                 card.assignee.normalized() == body.assignee.normalized() &&
@@ -376,7 +436,9 @@ internal class KanbanCardEditorViewModel(
                 card.workspaceKind.normalized() == body.workspaceKind.normalized() &&
                 card.workspacePath.normalized() == body.workspacePath.normalized() &&
                 card.skills.orEmpty() == body.skills.orEmpty() &&
-                card.maxRuntimeSeconds == body.maxRuntimeSeconds
+                card.maxRuntimeSeconds == body.maxRuntimeSeconds &&
+                modelOverrideOf(card)?.favoriteKey == requestedOverride?.favoriteKey &&
+                card.reasoningEffort.normalized() == body.reasoningEffort
         }
         is EditorMutationIntent.Edit -> {
             val body = intent.body
@@ -385,7 +447,13 @@ internal class KanbanCardEditorViewModel(
                 card.assignee.normalized() == body.assignee.normalized() &&
                 card.tenant.normalized() == body.tenant.normalized() &&
                 (card.priority ?: 0) == body.priority &&
-                (body.status == null || card.status == body.status)
+                (body.status == null || card.status == body.status) &&
+                (body.modelOverride?.let { change ->
+                    modelOverrideOf(card)?.favoriteKey == change.value?.favoriteKey
+                } ?: true) &&
+                (body.reasoningEffort?.let { change ->
+                    card.reasoningEffort.normalized() == change.value
+                } ?: true)
         }
     }
 
@@ -411,6 +479,8 @@ internal class KanbanCardEditorViewModel(
         skillsText = card.skills.orEmpty().joinToString(", "),
         maximumRuntimeText = card.maxRuntimeSeconds?.toString().orEmpty(),
         prerequisiteId = prerequisiteId.orEmpty(),
+        modelOverride = modelOverrideOf(card),
+        thinking = card.reasoningEffort.normalized(),
     )
 
     private fun fingerprint(card: KanbanCardSummary): List<String> = listOf(
@@ -424,6 +494,9 @@ internal class KanbanCardEditorViewModel(
         card.workspacePath.normalized().orEmpty(),
         card.skills.orEmpty().joinToString("\u001f"),
         card.maxRuntimeSeconds?.toString().orEmpty(),
+        card.modelOverride.normalized().orEmpty(),
+        card.providerOverride.normalized().orEmpty(),
+        card.reasoningEffort.normalized().orEmpty(),
     )
 
     private fun isDefinitiveWriteFailure(error: Throwable): Boolean = when (error) {
@@ -442,6 +515,19 @@ internal class KanbanCardEditorViewModel(
     internal companion object {
         val CREATE_STATUSES = listOf("triage", "todo", "ready")
         val WORKSPACE_KINDS = listOf("scratch", "worktree", "dir")
+
+        /** The host's Thinking levels in menu order (iOS `HermesModelCatalog.effortLevels`). */
+        val EFFORT_LEVELS = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+        /** The host's levels, plus a Card's stored level when it is outside that list. */
+        fun thinkingLevels(thinking: String?): List<String> =
+            if (thinking == null || thinking in EFFORT_LEVELS) EFFORT_LEVELS else EFFORT_LEVELS + thinking
+
+        /** iOS `KanbanCardEditorState.modelOverride(of:)`: a Card's stored pair as an option. */
+        fun modelOverrideOf(card: KanbanCardSummary): KanbanModelOption? {
+            val id = card.modelOverride.normalized() ?: return null
+            return KanbanModelOption(id = id, displayName = id, providerId = card.providerOverride.normalized())
+        }
     }
 }
 

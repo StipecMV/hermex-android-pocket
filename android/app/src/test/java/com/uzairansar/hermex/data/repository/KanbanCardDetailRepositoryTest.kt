@@ -8,6 +8,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +58,33 @@ class KanbanCardDetailRepositoryTest {
             val request = server.takeRequest()
             assertEquals("/api/kanban/tasks/CARD%2F1", request.url.encodedPath)
             assertEquals("release candidate", request.url.queryParameter("board"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun detailDecodesCardModelProviderAndThinkingOverrides() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                json(
+                    """{"task":{"id":"CARD-1","status":"ready","model_override":"claude-opus-5-5","provider_override":"anthropic","reasoning_effort":"none"},"read_only":false}""",
+                ),
+            )
+            server.enqueue(json("""{"task":{"id":"CARD-1","status":"ready","model_override":42},"read_only":false}"""))
+            val repository = repository(server)
+
+            val overridden = repository.cardDetail("CARD-1", "main").card
+            val partial = repository.cardDetail("CARD-1", "main").card
+
+            assertEquals("claude-opus-5-5", overridden?.modelOverride)
+            assertEquals("anthropic", overridden?.providerOverride)
+            assertEquals("none", overridden?.reasoningEffort)
+            assertEquals("42", partial?.modelOverride)
+            assertNull(partial?.providerOverride)
+            assertNull(partial?.reasoningEffort)
         } finally {
             server.close()
         }

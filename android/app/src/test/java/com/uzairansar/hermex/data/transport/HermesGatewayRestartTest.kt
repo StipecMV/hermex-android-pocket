@@ -8,6 +8,7 @@ import com.uzairansar.hermex.data.secure.ServerRegistry
 import java.io.Closeable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -175,9 +176,19 @@ class HermesGatewayRestartTest {
         @Volatile var statusFailure = false
         val statusReads = AtomicInteger()
         val logins = AtomicInteger()
+        val dropNotes = AtomicInteger()
         val tickets = AtomicInteger()
         val socketProfiles = CopyOnWriteArrayList<String?>()
         private val sockets = CopyOnWriteArrayList<WebSocket>()
+
+        /**
+         * Holds the reconnect policy's retry until every socket a [closeLiveSockets] call closed
+         * has reported its drop. The app's real backoff leaves time for a whole host restart's
+         * sockets to drop before any recheck starts; with a zero delay here the first profile
+         * could finish its strict recheck before the second drop was even noted, which is a
+         * separate drop that legitimately re-reads.
+         */
+        @Volatile private var reconnectGate: CompletableDeferred<Unit>? = null
 
         init {
             server.dispatcher = object : Dispatcher() {
@@ -226,11 +237,15 @@ class HermesGatewayRestartTest {
 
         fun openTwoProfiles(scope: CoroutineScope): Pair<HostChatSession, HostChatSession> {
             val routes = HermesHostSocketRoutes(registry, authRepository, okHttpClient, scope)
-            val drop = { authRepository.noteSocketDropped(baseUrl) }
+            val drop: () -> Unit = {
+                authRepository.noteSocketDropped(baseUrl)
+                dropNotes.incrementAndGet()
+            }
             val personalTransport = routes.profileScoped(apiClient(), baseUrl)
             val workTransport = routes.profileScoped(apiClient(), baseUrl)
-            val personal = HostChatSession(personalTransport, scope, retryDelay = {}, onSocketDropped = drop)
-            val work = HostChatSession(workTransport, scope, retryDelay = {}, onSocketDropped = drop)
+            val retryDelay: suspend (Long) -> Unit = { reconnectGate?.await() }
+            val personal = HostChatSession(personalTransport, scope, retryDelay = retryDelay, onSocketDropped = drop)
+            val work = HostChatSession(workTransport, scope, retryDelay = retryDelay, onSocketDropped = drop)
             scope.launch { personal.open("session-1", "personal") }
             scope.launch { work.open("session-2", "work") }
             awaitUntil("both Profiles attach their first socket") {
@@ -242,7 +257,15 @@ class HermesGatewayRestartTest {
         }
 
         fun closeLiveSockets() {
-            sockets.toList().forEach { runCatching { it.close(1000, "host restart") } }
+            val live = sockets.toList()
+            val reported = dropNotes.get()
+            val gate = CompletableDeferred<Unit>()
+            reconnectGate = gate
+            live.forEach { runCatching { it.close(1000, "host restart") } }
+            awaitUntil("every closed Profile socket reported its drop") {
+                dropNotes.get() >= reported + live.size
+            }
+            gate.complete(Unit)
         }
 
         fun awaitUntil(description: String, timeoutMillis: Long = 10_000, condition: () -> Boolean) {
@@ -286,6 +309,14 @@ class HermesGatewayRestartTest {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
                             sockets += webSocket
                             webSocket.send(READY_FRAME)
+                        }
+
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            sockets.remove(webSocket)
+                        }
+
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            sockets.remove(webSocket)
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {

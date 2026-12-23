@@ -1381,6 +1381,21 @@ class HermesApiClient(
         } else {
             get(Endpoint.KanbanCardLog(cardId, board, tailBytes))
         }
+    /**
+     * `GET /api/plugins/kanban/model-options` on a Hermes dashboard (iOS
+     * `HermesKanbanClient.kanbanModelOptions`), or `GET /api/kanban/model-options` against a
+     * webui mount. The host answer carries plain model ids and provider rows with `label`; it is
+     * read raw (not run through [adaptHostKanbanJson]) and mapped into provider groups by
+     * [parseKanbanModelOptions].
+     */
+    suspend fun kanbanModelOptions(): List<KanbanModelGroup> {
+        val payload: JsonElement = if (isHermesDashboard) {
+            hermesRequestJson(kanbanHostUrl(listOf("model-options")), "GET")
+        } else {
+            get<JsonObject>(Endpoint.KanbanModelOptions)
+        }
+        return parseKanbanModelOptions(payload)
+    }
     suspend fun addKanbanComment(cardId: String, board: String, body: String): KanbanAddCommentResponse =
         if (isHermesDashboard) {
             hostKanbanWrite(
@@ -1411,12 +1426,20 @@ class HermesApiClient(
                     body.skills?.let { skills -> put("skills", JsonArray(skills.map(::JsonPrimitive))) }
                     body.maxRuntimeSeconds?.let { put("max_runtime_seconds", it) }
                     body.parents?.let { parents -> put("parents", JsonArray(parents.map(::JsonPrimitive))) }
+                    body.modelOverride?.let { put("model_override", it) }
+                    body.providerOverride?.let { put("provider_override", it) }
+                    body.reasoningEffort?.let { put("reasoning_effort", it) }
                     put("triage", body.status.trim().lowercase() == "triage")
                     put("idempotency_key", body.idempotencyKey)
                 },
             )
         } else {
-            post(Endpoint.KanbanCards(board), body)
+            // The webui body has no model override fields (iOS `KanbanCreateCardBody`); they are
+            // offered on Hermes hosts only, so keep them out of this wire shape.
+            post(
+                Endpoint.KanbanCards(board),
+                body.copy(modelOverride = null, providerOverride = null, reasoningEffort = null),
+            )
         }
     suspend fun editKanbanCard(cardId: String, board: String, body: KanbanEditCardRequestBody): KanbanCardMutationEnvelope {
         if (isHermesDashboard) {
@@ -1432,6 +1455,23 @@ class HermesApiClient(
                     put("priority", body.priority)
                     body.assignee?.let { put("assignee", it) }
                     body.status?.let { put("status", it) }
+                    body.modelOverride?.let { change ->
+                        val model = change.value
+                        if (model == null) {
+                            put("clear_model_override", true)
+                        } else {
+                            put("model_override", model.id)
+                            model.providerId?.let { put("provider_override", it) }
+                        }
+                    }
+                    body.reasoningEffort?.let { change ->
+                        val level = change.value
+                        if (level == null) {
+                            put("clear_reasoning_effort", true)
+                        } else {
+                            put("reasoning_effort", level)
+                        }
+                    }
                 },
             )
         }

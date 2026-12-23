@@ -3,6 +3,8 @@ package com.uzairansar.hermex.data.repository
 import com.uzairansar.hermex.core.model.KanbanContractViolation
 import com.uzairansar.hermex.core.model.KanbanCreateCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanEditCardRequestBody
+import com.uzairansar.hermex.core.model.KanbanModelOption
+import com.uzairansar.hermex.core.model.KanbanOverrideChange
 import com.uzairansar.hermex.core.model.KanbanDependencyRequestBody
 import com.uzairansar.hermex.core.model.KanbanBulkActionRequestBody
 import com.uzairansar.hermex.core.network.HermesApiClient
@@ -323,6 +325,84 @@ class KanbanCardMutationRepositoryTest {
 
             assertTrue(errors.all { it is IllegalArgumentException })
             assertEquals(0, server.requestCount)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun modelOptionsUsesTheWebuiKanbanEndpoint() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                json(
+                    """{"providers":[{"slug":"anthropic","label":"Anthropic","models":["claude-opus-5-5","claude-sonnet-5-5"]},{"slug":"custom","label":"custom","models":["hermex-stub"]}]}""",
+                ),
+            )
+
+            val groups = repository(server).kanbanModelOptions()
+
+            assertEquals(listOf("anthropic", "custom"), groups.map { it.id })
+            assertEquals("Anthropic", groups.first().name)
+            assertEquals(listOf("claude-opus-5-5", "claude-sonnet-5-5"), groups.first().models.map { it.id })
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/kanban/model-options", request.url.encodedPath)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun webuiCardWritesKeepTheirExistingBodyWithoutOverrides() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"task":{"id":"CARD-NEW","title":"New","status":"ready"},"read_only":false}"""))
+            server.enqueue(json("""{"task":{"id":"CARD-1","title":"Edited","status":"todo"},"read_only":false}"""))
+            val repository = repository(server)
+            val model = KanbanModelOption("claude-opus-5-5", "claude-opus-5-5", "anthropic")
+
+            repository.createCard(
+                "main",
+                KanbanCreateCardRequestBody(
+                    title = "New",
+                    status = "ready",
+                    workspaceKind = "scratch",
+                    idempotencyKey = "idem-1",
+                    modelOverride = model.id,
+                    providerOverride = model.providerId,
+                    reasoningEffort = "high",
+                ),
+            )
+            repository.editCard(
+                "CARD-1",
+                "main",
+                KanbanEditCardRequestBody(
+                    title = "Edited",
+                    body = "",
+                    tenant = null,
+                    priority = 0,
+                    assignee = null,
+                    status = null,
+                    modelOverride = KanbanOverrideChange.Set(model),
+                    reasoningEffort = KanbanOverrideChange.Set("high"),
+                ),
+            )
+
+            val create = server.takeRequest()
+            assertEquals("/api/kanban/tasks", create.url.encodedPath)
+            assertEquals(
+                """{"title":"New","status":"ready","workspace_kind":"scratch","idempotency_key":"idem-1"}""",
+                create.body?.utf8(),
+            )
+            val edit = server.takeRequest()
+            assertEquals("/api/kanban/tasks/CARD-1", edit.url.encodedPath)
+            assertEquals(
+                """{"title":"Edited","body":"","tenant":null,"priority":0,"assignee":null}""",
+                edit.body?.utf8(),
+            )
         } finally {
             server.close()
         }
