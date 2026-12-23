@@ -3441,6 +3441,12 @@ class ChatViewModel internal constructor(
     }
 
     private suspend fun refreshReasoningForModel(model: ModelSummary?, reportError: Boolean = true) {
+        // A Hermes host has no webui `GET /api/reasoning`: hermes-agent 1.0.6 answers HTTP 404
+        // (`No such API endpoint`), which used to land in the chat's error state right after a
+        // model pick (#596). Its Thinking controls come from the host data already read (the
+        // composer config / `model.options`), so this optional refresh is a no-op there —
+        // iOS parity: `try? await client.reasoning(...)` never surfaces a failure either.
+        if (repository.isHermesHost) return
         runSuspendCatching { repository.reasoning(model) }.onSuccess { reasoning ->
             val currentModel = _state.value.selectedModel
             if (
@@ -3459,11 +3465,16 @@ class ChatViewModel internal constructor(
                 )
             }
         }.onFailure { error ->
-            if (reportError) {
+            // An optional reasoning refresh must never overwrite a healthy chat's state: a server
+            // without `/api/reasoning` (404) simply has no effort ladder to report (#596).
+            if (reportError && !error.isMissingReasoningEndpoint()) {
                 _state.update { it.copy(error = error.message ?: "Could not load reasoning options.") }
             }
         }
     }
+
+    private fun Throwable.isMissingReasoningEndpoint(): Boolean =
+        this is ApiError.Http && statusCode == 404
 
     fun selectWorkspace(path: String) {
         val workspace = path.nonBlank() ?: return

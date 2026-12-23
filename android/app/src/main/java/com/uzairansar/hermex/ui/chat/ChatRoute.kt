@@ -4088,7 +4088,10 @@ private fun ComposerSurface(
                     enabled = !state.isUploadingAttachment && !state.isStreaming && !state.isViewingCachedData,
                 )
                 HermexSelectorPill(
-                    label = state.selectedModel?.label ?: state.selectedModel?.name ?: state.selectedModel?.id ?: "Model",
+                    label = state.selectedModel?.label?.takeIf { it.isNotBlank() }
+                        ?: state.selectedModel?.name?.takeIf { it.isNotBlank() }
+                        ?: state.selectedModel?.id?.takeIf { it.isNotBlank() }
+                        ?: "Model",
                     onClick = onOpenModelPicker,
                     enabled = (state.selectedModel != null || state.modelOptions.isNotEmpty()) &&
                         !state.isViewingCachedData && !state.isRunningSessionAction,

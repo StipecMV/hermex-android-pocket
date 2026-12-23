@@ -245,6 +245,97 @@ class ChatBehaviourWiringTest {
         }
     }
 
+    @Test
+    fun aWebuiModelPickStillReadsTheWebuiReasoningLadder() = runTest {
+        // Legacy webui path: the pick's follow-up `GET /api/reasoning` still feeds the Thinking
+        // ladder (#596 only removes that request on a Hermes host).
+        val reasoningGetPaths = CopyOnWriteArrayList<String>()
+        val server = MockWebServer()
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    "/api/session/update" -> json(
+                        """{"session":{"session_id":"session-1","title":"Chat","profile":"default","model":"strong-model","model_provider":"p","messages":[]}}""",
+                    )
+                    "/api/reasoning" -> {
+                        if (request.method == "GET") reasoningGetPaths += request.url.encodedPath
+                        json("""{"effort":"high","supported_efforts":["low","high"],"supports_reasoning_effort":true}""")
+                    }
+                    else -> baseRoutes(request)
+                }
+            }
+            server.start()
+            val viewModel = ChatViewModel(
+                sessionId = "session-1",
+                repository = webuiRepository(server),
+                pendingStateStore = InMemoryPendingStateStore(),
+            ).also { mainDispatcherRule.trackViewModel(it) }
+            viewModel.load()
+            awaitUntil { viewModel.state.value.sessionProfile == "default" }
+            viewModel.loadComposerConfig()
+            awaitUntil { viewModel.state.value.modelOptions.any { it.id == "strong-model" } }
+
+            viewModel.selectModel(ModelSummary(id = "strong-model", name = "strong-model", provider = "p"))
+            awaitUntil { viewModel.state.value.notice != null || viewModel.state.value.error != null }
+            awaitUntil { viewModel.state.value.supportedReasoningEfforts == listOf("low", "high") }
+
+            assertTrue("a webui pick still reads /api/reasoning: $reasoningGetPaths", reasoningGetPaths.isNotEmpty())
+            val state = viewModel.state.value
+            assertEquals(null, state.error)
+            assertEquals("Model set to strong-model.", state.notice)
+            assertEquals(listOf("low", "high"), state.supportedReasoningEfforts)
+            assertEquals(true, state.supportsReasoningEffort)
+            assertEquals("high", state.selectedReasoning)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aMissingReasoningEndpointNeverOverwritesAWebuiModelPicksNotice() = runTest {
+        // A webui that lacks `/api/reasoning` (404) must not turn a healthy pick into the
+        // "Could Not Load Messages" error state (#596).
+        val server = MockWebServer()
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    "/api/session/update" -> json(
+                        """{"session":{"session_id":"session-1","title":"Chat","profile":"default","model":"strong-model","model_provider":"p","messages":[]}}""",
+                    )
+                    "/api/reasoning" -> MockResponse.Builder()
+                        .code(404)
+                        .body("""{"error":"No such API endpoint"}""")
+                        .build()
+                    else -> baseRoutes(request)
+                }
+            }
+            server.start()
+            val viewModel = ChatViewModel(
+                sessionId = "session-1",
+                repository = webuiRepository(server),
+                pendingStateStore = InMemoryPendingStateStore(),
+            ).also { mainDispatcherRule.trackViewModel(it) }
+            viewModel.load()
+            awaitUntil { viewModel.state.value.sessionProfile == "default" }
+            viewModel.loadComposerConfig()
+            awaitUntil { viewModel.state.value.modelOptions.any { it.id == "strong-model" } }
+
+            viewModel.selectModel(ModelSummary(id = "strong-model", name = "strong-model", provider = "p"))
+            awaitUntil { viewModel.state.value.notice != null || viewModel.state.value.error != null }
+            val scheduler = mainDispatcherRule.dispatcher.scheduler
+            repeat(20) {
+                scheduler.runCurrent()
+                Thread.sleep(5)
+            }
+            val state = viewModel.state.value
+            assertEquals(null, state.error)
+            assertEquals("Model set to strong-model.", state.notice)
+            assertEquals("strong-model", state.selectedModel?.id)
+        } finally {
+            server.close()
+        }
+    }
+
     private fun baseRoutes(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
         "/api/session" -> json(
             """{"session":{"session_id":"session-1","title":"Chat","profile":"default","model":"fast-model","model_provider":"p","messages":[]}}""",
