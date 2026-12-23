@@ -59,6 +59,7 @@ import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.ChatSessionConfiguration
+import com.uzairansar.hermex.data.repository.ModelConfirmationRequiredException
 import com.uzairansar.hermex.data.repository.ResultState
 import com.uzairansar.hermex.data.repository.textField
 import com.uzairansar.hermex.data.repository.withLatestAssistantResponseSpeed
@@ -593,6 +594,18 @@ enum class ActiveStreamRecoveryState(val label: String) {
     Reconnecting("Reconnecting stream"),
 }
 
+/**
+ * A guarded model change waiting for the user's OK (iOS `BotChatControls.Confirmation`): nothing
+ * was written, [message] is the host's own wording, and [token] is the canonical `session.mutate`
+ * confirmation token (nil on the legacy `config.set` arm, which resends with
+ * `confirm_expensive_model: true`).
+ */
+data class PendingModelConfirmation(
+    val model: ModelSummary,
+    val message: String,
+    val token: String?,
+)
+
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val hasPersistedConversation: Boolean = false,
@@ -657,6 +670,8 @@ data class ChatUiState(
      *  `ApprovalSummaryLine`). Null while off, unavailable, or no host approval is on screen. */
     val approvalSummary: ApprovalSummaryState? = null,
     val approvalSummaryApprovalId: String? = null,
+    /** A guarded model pick the host asked to confirm before writing (iOS `pendingModelConfirmation`). */
+    val pendingModelConfirmation: PendingModelConfirmation? = null,
     /** The host's own prompt (issue #4): it is answered on the socket, not the REST path. */
     val hostPrompt: HostPrompt? = null,
     /**
@@ -3019,7 +3034,32 @@ class ChatViewModel internal constructor(
         applyModelSelection(model, snapshot)
     }
 
-    private fun applyModelSelection(model: ModelSummary, snapshot: ChatUiState) {
+    /**
+     * Confirms the guarded model change the host asked about (iOS `BotChatControls.confirm()`):
+     * resends the same pick with the host's confirmation token (canonical `session.mutate`) or
+     * `confirm_expensive_model: true` (legacy `config.set`).
+     */
+    fun confirmModelChange() {
+        val pending = _state.value.pendingModelConfirmation ?: return
+        applyModelSelection(
+            model = pending.model,
+            snapshot = _state.value,
+            confirmToken = pending.token,
+            confirmExpensive = pending.token == null,
+        )
+    }
+
+    /** Declines the guarded model change; the previous model stays selected (iOS `cancelConfirmation`). */
+    fun dismissModelConfirmation() {
+        _state.update { it.copy(pendingModelConfirmation = null) }
+    }
+
+    private fun applyModelSelection(
+        model: ModelSummary,
+        snapshot: ChatUiState,
+        confirmToken: String? = null,
+        confirmExpensive: Boolean = false,
+    ) {
         val isExplicitPick = !model.matchesModelIdentity(snapshot.sessionModel, snapshot.sessionModelProvider)
         val previousModel = snapshot.selectedModel
         val previousPendingExplicit = snapshot.pendingExplicitModelPick
@@ -3030,6 +3070,7 @@ class ChatViewModel internal constructor(
                 selectedModel = model,
                 pendingExplicitModelPick = isExplicitPick,
                 isRunningSessionAction = isExplicitPick,
+                pendingModelConfirmation = null,
                 error = null,
                 notice = null,
             )
@@ -3040,7 +3081,7 @@ class ChatViewModel internal constructor(
             runSuspendCatching {
                 if (isExplicitPick) {
                     if (repository.isHermesHost) {
-                        pickHermesHostModel(model)
+                        pickHermesHostModel(model, confirmToken, confirmExpensive)
                     } else {
                         repository.updateSessionConfiguration(sessionId, snapshot.selectedWorkspacePath, model)
                     }
@@ -3069,6 +3110,26 @@ class ChatViewModel internal constructor(
                 applyModelPreset(resolvedModel)
             }.onFailure { error ->
                 if (error is CancellationException || generation != modelSwitchGeneration) return@onFailure
+                if (error is ModelConfirmationRequiredException) {
+                    _state.update {
+                        it.copy(
+                            selectedModel = previousModel,
+                            pendingExplicitModelPick = previousPendingExplicit,
+                            pendingModelPick = null,
+                            sessionModel = previousSessionModel,
+                            sessionModelProvider = previousSessionModelProvider,
+                            isRunningSessionAction = false,
+                            pendingModelConfirmation = PendingModelConfirmation(
+                                model = model,
+                                message = error.confirmMessage,
+                                token = error.confirmToken,
+                            ),
+                            error = null,
+                            notice = null,
+                        )
+                    }
+                    return@onFailure
+                }
                 _state.update {
                     it.copy(
                         selectedModel = previousModel,
@@ -3096,15 +3157,24 @@ class ChatViewModel internal constructor(
      * A host with no canonical session attached (a pre-1.0 Hermes dashboard, the SSE fallback, or
      * a flag-off build) keeps the legacy `config.set` pick; a WebUI host never gets here.
      */
-    private suspend fun pickHermesHostModel(model: ModelSummary): ChatSessionConfiguration {
+    private suspend fun pickHermesHostModel(
+        model: ModelSummary,
+        confirmToken: String? = null,
+        confirmExpensive: Boolean = false,
+    ): ChatSessionConfiguration {
         val state = _state.value
         val modelId = (model.id ?: model.name)?.trim()?.takeIf { it.isNotBlank() }
         val provider = (model.provider ?: model.providerId)?.trim()?.takeIf { it.isNotBlank() }
         val fence = hostModelFence(state)
         if (modelId == null || provider == null || fence == null) {
-            return repository.updateHostSessionModel(sessionId, model, profileFromState())
+            return repository.updateHostSessionModel(
+                sessionId,
+                model,
+                profileFromState(),
+                confirmExpensive = confirmExpensive,
+            )
         }
-        return mutateHermesSessionModel(fence, modelId, provider)
+        return mutateHermesSessionModel(fence, modelId, provider, confirmToken)
     }
 
     /**
@@ -3142,17 +3212,18 @@ class ChatViewModel internal constructor(
         initial: HermesSessionFence,
         modelId: String,
         provider: String,
+        confirmToken: String? = null,
     ): ChatSessionConfiguration {
         var fence = initial
         var attempt = 0
         while (true) {
-            val request = HermesModelPick.mutate(fence, modelId, provider)
+            val request = HermesModelPick.mutate(fence, modelId, provider, confirm = confirmToken)
             when (val reply = repository.callHostSocket(request.method, request.params)) {
                 is HostCallReply.Replied -> {
                     val result = reply.result
                     _state.update { it.withHostFences(result) }
-                    HermesModelPick.confirmationMessage(result)?.let { message ->
-                        throw ApiError.InvalidResponse(message)
+                    HermesModelPick.confirmation(result)?.let { confirmation ->
+                        throw ModelConfirmationRequiredException(confirmation.message, confirmation.token)
                     }
                     if (!HermesModelPick.isModelReply(result)) {
                         throw ApiError.InvalidResponse("The host did not change the model.")

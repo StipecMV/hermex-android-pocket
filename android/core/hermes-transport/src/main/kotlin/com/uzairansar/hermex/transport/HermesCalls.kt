@@ -675,12 +675,14 @@ object HermesCalls {
         profile: String,
         key: String,
         value: String,
+        confirmExpensiveModel: Boolean? = null,
     ): JsonObject = buildJsonObject {
         put("session_id", sessionId)
         put("profile", profile)
         put("scope", "session")
         put("key", key)
         put("value", value)
+        if (confirmExpensiveModel != null) put("confirm_expensive_model", confirmExpensiveModel)
     }
 
     fun configSetReasoning(sessionId: String, profile: String, effort: String): JsonObject =

@@ -97,16 +97,29 @@ object HermesModelPick {
         return null
     }
 
+    /** A guarded model pick's confirmation ask: the host's own words and its one-time token. */
+    data class ModelPickConfirmation(
+        val message: String,
+        val token: String?,
+    )
+
     /**
      * The host's confirmation ask for a guarded target (an expensive or large-context model switch,
      * `session_mutation_model.py::_selection_guard_refusal`), nil when the reply is not one. Nothing
      * was written, so the caller shows these words instead of painting the pick as applied.
      */
-    fun confirmationMessage(result: JsonObject): String? {
+    fun confirmation(result: JsonObject): ModelPickConfirmation? {
         if (result.text("status") != "confirmation_required") return null
-        return result.text("confirm_message")?.takeIf { it.isNotBlank() }
+        val message = result.text("confirm_message")?.takeIf { it.isNotBlank() }
             ?: "Confirm this model change on the host."
+        return ModelPickConfirmation(
+            message = message,
+            token = result.text("confirm")?.takeIf { it.isNotBlank() },
+        )
     }
+
+    /** The host's confirmation words alone (iOS `BotChatControls.confirmation.message`). */
+    fun confirmationMessage(result: JsonObject): String? = confirmation(result)?.message
 
     /**
      * The model the committed pick's receipt names (`session.mutation_model` sets it from the

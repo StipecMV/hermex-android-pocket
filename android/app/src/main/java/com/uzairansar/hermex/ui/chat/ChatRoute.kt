@@ -2285,6 +2285,28 @@ fun ChatRoute(
         }
     }
 
+    // A guarded model change waits for the user's OK (iOS `HermesModelConfirmationModifier` /
+    // `BotChatControls.confirmation`): the host's own message, Change model resends with its
+    // confirmation token, Cancel keeps the previous model.
+    state.pendingModelConfirmation?.let { confirmation ->
+        AlertDialog(
+            modifier = Modifier.testTag("chat_model_confirm"),
+            onDismissRequest = { viewModel.dismissModelConfirmation() },
+            title = { Text(localizedString("Change chat model?")) },
+            text = { Text(confirmation.message) },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissModelConfirmation() }) {
+                    Text(localizedString("Cancel"))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmModelChange() }) {
+                    Text(localizedString("Change model"))
+                }
+            },
+        )
+    }
+
     // A `/rollback N [file]` restore waits for confirmation (iOS #1728): the checkpoint by its
     // time and message, and what the restore overwrites.
     state.pendingHermesRollback?.let { request ->
