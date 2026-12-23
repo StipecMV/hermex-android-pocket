@@ -2720,3 +2720,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #596: never call WebUI-only `GET /api/reasoning` on a Hermes host; an optional reasoning-refresh 404 never touches chat error/notice; model pill label falls back blank-safe (label→name→id→"Model").
 - #597: input pump guard is a boolean set before `scope.launch` (Job ref was clobbered by inline-completing launch on Main.immediate).
 - #566 (partial): bot live statuses from `session.active_list` + attention ordering; duplicate uses `profiles.create {clone_from}` + look configure.
+
+### F10: 2.6.0.2 Bot Mode slices (row 118)
+
+- #566 continued: inbox link/reconnect state machine + backoff; search scopes with host message search; shared New Bot/Duplicate creator doing `profiles.create` + look configure + canonical `session.list`/`session.create` only when none exists.

@@ -130,3 +130,4 @@ decision.
 the iOS-backed catalog — a plain `Text("×")` fails with
 `Found unregistered Android UI copy`. Pass glyphs through `HermexIconButton(symbol = "×")`
 or use `localizedString("Key")`; the checker only inspects literal `Text(...)` arguments.
+| 118 | bots | **Bot Mode parity continued (#566):** S2 inbox link/reconnect + route-advice states with backoff (1/2/4/8/16/30 s) and search scopes All/Bots/Messages with host message search (canonical Bot Chat hits); S4 `BotCreator`/`BotCreateState`/`BotCreateSheet` shared by New Bot and Duplicate (`profiles.create` → look configure → `session.list` → `session.create` only when no canonical chat). Tests BotInboxLinkTest 6, BotSearchTest 5, BotCreatorTest 7; 3130 tests; PR #602. |
