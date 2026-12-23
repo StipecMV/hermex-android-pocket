@@ -168,10 +168,10 @@
         <item quantity="many">"%d 件のチャット"</item>
         <item quantity="other">"%d 件のチャット"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%2$s のチャット %1$d 件"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"コピーできなかった %1$d 件のチャットは %2$s に残ります。"</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d 件のチャットが %2$s にしかない可能性があります：%3$s。"</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%2$s で %1$d 件のチャットがまだ実行中です。返信が失われないよう、終了してから移動してください。"</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld 件のチャットはフォルダなしで開きます"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d 件のチャットはフォルダなしで開きます"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d 件のチャットはフォルダなしで開きます"</item>
         <item quantity="other">"%d 件のチャットはフォルダなしで開きます"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d 件のチャットは %2$s に残ります"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"あと %lld 件のチャットを確認します。"</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"あと %d 件のチャットを確認します。"</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d 件のチャットは未確認"</item>
         <item quantity="other">"%d 件のチャットは未確認"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d 件のチャットは返信がないまま送信されたため、%2$s にあるかどうかわかりません。確認できるよう一覧に表示しています。"</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"%lld 件のチャットはタイトル、ピン留め、フォルダ、下書きを確認していません。"</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d 件のチャットはタイトル、ピン留め、フォルダ、下書きを確認していません。"</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d 件は確認できず、コピーされませんでした。"</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"%lld 件はコピーできませんでした"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d 件の下書きはこの iPhone の %2$s に残ります"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d 件の下書きはこの iPhone の %2$s に残ります。"</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld 件失敗"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld 件のファイルが変更されました"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d 個のツール"</item>
         <item quantity="other">"%d 個のツール"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d 件は返信がないまま送信されました。%2$s にあるか確認してください。"</string>
     <string name="l10n_ac36de836183770f" formatted="false">"ワーカー %lld 件"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld 件のワーカーが完了"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld 件のワーカーが終了"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"割り当て"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"アシスタント"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"アシスタント、%@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"前回の集計では、%1$d 件のチャットが %2$s にしかありませんでした。"</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"添付"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"ファイルを添付"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"添付ファイルの選択肢"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"現在の応答を中断し、メッセージを次に送信するためキューに追加しました。"</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"アイリス"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"プレーンテキストではないか、ローカルコピーがなくなっている可能性があります。編集できません。メッセージから削除して、もう一度ペーストしてください。"</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"%1$d 件のチャットはそこに残り、設定されている間はショートカットも引き続き %2$s を開きます。"</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"サインイン情報、キャッシュされたチャット、下書きがこのiPhoneから削除されます。ホスト上の会話は残ります。"</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"プライベートネットワークに参加"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"ファイルへ移動"</string>

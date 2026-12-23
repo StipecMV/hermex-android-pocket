@@ -64,11 +64,20 @@ internal fun localizedPluralString(englishTemplate: String, quantity: Int, varar
     return substitutePlaceholders(localized, arguments.asList())
 }
 
+/**
+ * Fills the template's placeholders from [arguments]. Positional placeholders (`%1$d`, `%2$s`,
+ * `%2$@`, `%1$lld` — Android format strings and the iOS catalog's own positional forms) read the
+ * argument at their index, so a translation may reorder them (#561: Japanese and Chinese put the
+ * server name before the chat count); unqualified iOS placeholders (`%lld`, `%@`, `%d`, `%s`)
+ * consume the arguments left to right, as before.
+ */
 private fun substitutePlaceholders(localizedTemplate: String, arguments: List<Any?>): String {
-    var argumentIndex = 0
-    return IOS_FORMAT_PLACEHOLDER.replace(localizedTemplate) {
-        arguments.getOrNull(argumentIndex++)?.toString().orEmpty()
+    var nextArgument = 0
+    return IOS_FORMAT_PLACEHOLDER.replace(localizedTemplate) { match ->
+        val position = match.groupValues[1]
+        val index = if (position.isEmpty()) nextArgument++ else position.toInt() - 1
+        arguments.getOrNull(index)?.toString().orEmpty()
     }
 }
 
-private val IOS_FORMAT_PLACEHOLDER = Regex("%(?:\\d+\\$)?(?:lld|ld|d|@)")
+private val IOS_FORMAT_PLACEHOLDER = Regex("%(?:(\\d+)\\$)?(?:lld|ld|d|s|@)")

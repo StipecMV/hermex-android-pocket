@@ -168,10 +168,10 @@
         <item quantity="many">"%d czatów"</item>
         <item quantity="other">"%d czatu"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d czatu na hoście %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d czatu, których nie udało się skopiować, zostaje na serwerze %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d czatu może być tylko na serwerze %2$s: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d czatu na serwerze %2$s jest nadal w toku. Przenieś po ich zakończeniu, żeby nie stracić żadnej odpowiedzi."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld czatu otwiera się bez folderu"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d czatu otwiera się bez folderu"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d czatów otwiera się bez folderu"</item>
         <item quantity="other">"%d czatu otwiera się bez folderu"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d czatu zostaje na serwerze %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"Pozostało do sprawdzenia: %lld."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Pozostało do sprawdzenia: %d."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d czatów niesprawdzonych"</item>
         <item quantity="other">"%d czatu niesprawdzonego"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d czatu wysłano bez odpowiedzi, więc mogą, ale nie muszą być na hoście %2$s. Są na liście do sprawdzenia."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"Nie sprawdzono tytułów, przypięć, folderów ani wersji roboczych w czatach: %lld."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Nie sprawdzono tytułów, przypięć, folderów ani wersji roboczych w czatach: %d."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"Nie udało się sprawdzić %d czatu, więc ich nie skopiowano."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"nie udało się skopiować: %lld"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d szkicu zostaje na tym iPhonie pod serwerem %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d szkicu zostaje na tym iPhonie pod serwerem %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld nieudanych"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld zmienionego pliku"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d narzędzi"</item>
         <item quantity="other">"%d narzędzia"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d czatu wysłano bez odpowiedzi: sprawdź, czy są na hoście %2$s."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld procesów"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld procesów ukończonych"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld procesów zakończonych"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Zadanie"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Asystent"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Asystent, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"Przy ostatnim liczeniu %1$d czatu było tylko na serwerze %2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Załącz"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Załącz plik"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Opcje załączników"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"Przerwano bieżącą odpowiedź i dodano wiadomość do kolejki."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Irys"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Być może nie jest to zwykły tekst lub jego lokalna kopia zniknęła. Nie można go edytować. Możesz usunąć go z wiadomości i wkleić ponownie."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"Jego %1$d czatu zostaje tam, a jego Skróty nadal otwierają serwer %2$s, dopóki jest skonfigurowany."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"Jego logowanie, czaty w pamięci podręcznej i wersje robocze zostaną usunięte z tego iPhone’a. Rozmowy na hoście pozostaną."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Dołącz do swojej sieci prywatnej"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Przejdź do pliku"</string>

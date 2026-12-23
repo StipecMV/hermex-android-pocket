@@ -21,6 +21,7 @@ class StepsTests(unittest.TestCase):
                 "endpoint parity",
                 "endpoint parity test",
                 "localization catalog",
+                "localization catalog test",
                 "compose literal migration",
                 "localizedString key check",
                 "localizedString key check test",

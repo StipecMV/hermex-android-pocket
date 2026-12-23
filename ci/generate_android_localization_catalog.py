@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -54,13 +55,90 @@ LOCALE_DIRECTORIES = {
 }
 
 
+# iOS String Catalog plural substitutions: `%1$#@arg1@` references `substitutions.arg1` (#561).
+SUBSTITUTION_REFERENCE = re.compile(r"%(\d+)\$#@([A-Za-z0-9_]+)@")
+IOS_ARGUMENT = re.compile(r"%(?:(\d+)\$)?(arg|lld|ld|d|@|s)")
+ANDROID_ARGUMENT_KINDS = {"lld": "d", "ld": "d", "d": "d", "@": "s", "s": "s"}
+
+
 def resource_name(key: str) -> str:
     return f"l10n_{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}"
+
+
+def android_substitution_template(
+    template: str,
+    argument_number: int,
+    argument_kind: str,
+) -> str:
+    """One iOS substitution variation as an Android format string.
+
+    The variation spells its own count `%arg` (the substitution's `argNum`/`formatSpecifier`)
+    and any further argument `%2$@`, `%3$@`; Android takes positional `%1$d`, `%2$s` (#561).
+    """
+    def replace(match: re.Match[str]) -> str:
+        written_number, token = match.group(1), match.group(2)
+        if token == "arg":
+            return f"%{argument_number}${argument_kind}"
+        kind = ANDROID_ARGUMENT_KINDS[token]
+        if written_number is None:
+            return f"%{kind}"
+        return f"%{written_number}${kind}"
+
+    return IOS_ARGUMENT.sub(replace, template)
+
+
+def substitution_value(payload: dict[str, Any]) -> str | None:
+    """Resolve an entry whose iOS value is a `%1$#@arg1@` substitution reference.
+
+    iOS stores a pluralised argument as a stringsdict-style `substitutions` entry next to a
+    `%1$#@arg1@` reference; the visible sentence lives in `substitutions.arg1.variations.plural`
+    (`%arg chats…`). Android has no stringsdict, so the catalog needs the sentence itself with
+    positional format arguments (the generic `other` plural wording). Without this the raw
+    reference leaked into every `localization_catalog.xml` (#561).
+    """
+    substitutions = payload.get("substitutions")
+    unit = payload.get("stringUnit")
+    template = unit.get("value") if isinstance(unit, dict) else None
+    if not isinstance(substitutions, dict) or not substitutions or not isinstance(template, str):
+        return None
+    if not SUBSTITUTION_REFERENCE.search(template):
+        return None
+
+    def replace(match: re.Match[str]) -> str:
+        substitution = substitutions.get(match.group(2))
+        if not isinstance(substitution, dict):
+            raise SystemExit(
+                f"iOS substitution {match.group(2)!r} has no definition for {template!r}"
+            )
+        variations = substitution.get("variations")
+        plural = variations.get("plural") if isinstance(variations, dict) else None
+        if not isinstance(plural, dict):
+            raise SystemExit(f"iOS substitution {match.group(2)!r} has no plural variations")
+        sentence = None
+        for category in ("other", "one"):
+            sentence = localized_value(plural.get(category))
+            if sentence is not None:
+                break
+        if sentence is None:
+            raise SystemExit(
+                f"iOS substitution {match.group(2)!r} has no plural wording for {template!r}"
+            )
+        specifier = substitution.get("formatSpecifier", "lld")
+        return android_substitution_template(
+            sentence,
+            int(substitution.get("argNum", match.group(1))),
+            ANDROID_ARGUMENT_KINDS.get(specifier, "s"),
+        )
+
+    return SUBSTITUTION_REFERENCE.sub(replace, template)
 
 
 def localized_value(payload: dict[str, Any] | None) -> str | None:
     if not payload:
         return None
+    substituted = substitution_value(payload)
+    if substituted is not None:
+        return substituted
     unit = payload.get("stringUnit")
     if isinstance(unit, dict) and isinstance(unit.get("value"), str):
         return unit["value"]
@@ -156,6 +234,23 @@ def platform_alias_value(
     return value
 
 
+def ensure_no_ios_substitution_placeholder(locale: str, key: str, value: str) -> None:
+    """Fail if an iOS `%#@arg1@` substitution placeholder survived into an Android value (#561)."""
+    if "#@" in value:
+        raise SystemExit(
+            f"Unresolved iOS placeholder in generated Android catalog ({locale}) for key {key!r}: "
+            f"{value!r}"
+        )
+
+
+def has_substitutions(payload: dict[str, Any] | None) -> bool:
+    return (
+        isinstance(payload, dict)
+        and isinstance(payload.get("substitutions"), dict)
+        and bool(payload["substitutions"])
+    )
+
+
 def xml_content(
     locale: str,
     entries: dict[str, dict[str, Any]],
@@ -175,7 +270,15 @@ def xml_content(
             localization = entry.get("localizations", {}).get("en")
             value = localized_value(localization) or key
         else:
-            value = localized_value(localization) or key
+            value = localized_value(localization)
+            english = entry.get("localizations", {}).get("en")
+            if (value is None or "#@" in value) and has_substitutions(english):
+                # A locale without the iOS plural substitution falls back to its English
+                # sentence instead of the raw `%#@` reference (#561).
+                value = localized_value(english) or key
+            elif value is None:
+                value = key
+        ensure_no_ios_substitution_placeholder(locale, key, value)
         lines.append(
             f'    <string name="{resource_name(key)}" formatted="false">{android_xml_value(value)}</string>'
         )
@@ -189,6 +292,7 @@ def xml_content(
                 plural_value = plurals.get(category) or fallback_plural
                 if plural_value is None:
                     continue
+                ensure_no_ios_substitution_placeholder(locale, key, plural_value)
                 lines.append(
                     f'        <item quantity="{category}">{android_plural_xml_value(plural_value)}</item>'
                 )
@@ -201,6 +305,7 @@ def xml_content(
         else:
             source_entry = entries[aliases[key]]
             value = localized_value(source_entry.get("localizations", {}).get(locale)) or key
+        ensure_no_ios_substitution_placeholder(locale, key, value)
         lines.append(
             f'    <string name="{resource_name(key)}" formatted="false">{android_xml_value(value)}</string>'
         )
@@ -209,6 +314,7 @@ def xml_content(
             continue
         alias = platform_aliases[key]
         value = platform_alias_value(alias, locale, alias["source"], entries[alias["source"]])
+        ensure_no_ios_substitution_placeholder(locale, key, value)
         lines.append(
             f'    <string name="{resource_name(key)}" formatted="false">{android_xml_value(value)}</string>'
         )
@@ -216,6 +322,7 @@ def xml_content(
         if key in entries or key in aliases or key in platform_aliases:
             continue
         value = supplemental[key][locale]
+        ensure_no_ios_substitution_placeholder(locale, key, value)
         lines.append(
             f'    <string name="{resource_name(key)}" formatted="false">{android_xml_value(value)}</string>'
         )

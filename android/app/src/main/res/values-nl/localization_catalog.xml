@@ -168,10 +168,10 @@
         <item quantity="many">"%d chats"</item>
         <item quantity="other">"%d chats"</item>
     </plurals>
-    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_4a9fc5be50404e17" formatted="false">"%1$d chats in %2$s"</string>
+    <string name="l10n_e5d3cd6139a04679" formatted="false">"%1$d chats die niet konden worden gekopieerd, blijven op %2$s."</string>
+    <string name="l10n_1778ccdd8db54461" formatted="false">"%1$d chats staan mogelijk alleen op %2$s: %3$s."</string>
+    <string name="l10n_6cd0c9851045aa72" formatted="false">"%1$d chats op %2$s zijn nog bezig. Verplaats zodra ze klaar zijn, zodat er geen antwoord verloren gaat."</string>
     <string name="l10n_3b2da5119d7f7763" formatted="false">"%lld chats openen zonder map"</string>
     <plurals name="l10n_3b2da5119d7f7763" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"%d chats openen zonder map"</item>
@@ -181,7 +181,7 @@
         <item quantity="many">"%d chats openen zonder map"</item>
         <item quantity="other">"%d chats openen zonder map"</item>
     </plurals>
-    <string name="l10n_aec2530d909af01c" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_aec2530d909af01c" formatted="false">"%1$d chats blijven op %2$s"</string>
     <string name="l10n_a5ff58d90e511e38" formatted="false">"Nog %lld chats te controleren."</string>
     <plurals name="l10n_a5ff58d90e511e38" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Nog %d chats te controleren."</item>
@@ -200,7 +200,7 @@
         <item quantity="many">"%d chats niet gecontroleerd"</item>
         <item quantity="other">"%d chats niet gecontroleerd"</item>
     </plurals>
-    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_c1d5aa766d44b1b8" formatted="false">"%1$d chats zijn verzonden zonder antwoord, dus staan misschien wel, misschien niet in %2$s. Ze staan in de lijst zodat je ze kunt controleren."</string>
     <string name="l10n_2efe40b8bd399813" formatted="false">"Bij %lld chats zijn titels, pins, mappen en concepten niet gecontroleerd."</string>
     <plurals name="l10n_2efe40b8bd399813" tools:ignore="ImpliedQuantity">
         <item quantity="zero">"Bij %d chats zijn titels, pins, mappen en concepten niet gecontroleerd."</item>
@@ -268,8 +268,8 @@
         <item quantity="other">"%d konden niet worden gecontroleerd en zijn niet gekopieerd."</item>
     </plurals>
     <string name="l10n_fa5aede4b34aeb86" formatted="false">"%lld niet te kopiëren"</string>
-    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$#@arg1@"</string>
-    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_5e252a0c4faa1ea8" formatted="false">"%1$d concepten blijven op deze iPhone onder %2$s"</string>
+    <string name="l10n_d753d9f21bee20af" formatted="false">"%1$d concepten blijven op deze iPhone onder %2$s."</string>
     <string name="l10n_d52b7440b1613c4e" formatted="false">"%lld mislukt"</string>
     <string name="l10n_06c13ef4292ad119" formatted="false">"%lld bestanden gewijzigd"</string>
     <plurals name="l10n_06c13ef4292ad119" tools:ignore="ImpliedQuantity">
@@ -476,7 +476,7 @@
         <item quantity="many">"%d tools"</item>
         <item quantity="other">"%d tools"</item>
     </plurals>
-    <string name="l10n_993b888e9bad383e" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_993b888e9bad383e" formatted="false">"%1$d zijn verzonden zonder antwoord: controleer of ze in %2$s staan."</string>
     <string name="l10n_ac36de836183770f" formatted="false">"%lld workers"</string>
     <string name="l10n_d72d8cbdead37628" formatted="false">"%lld workers voltooid"</string>
     <string name="l10n_a26b730273284fdf" formatted="false">"%lld workers beëindigd"</string>
@@ -766,7 +766,7 @@
     <string name="l10n_e55df441e8955746" formatted="false">"Opdracht"</string>
     <string name="l10n_8010d1f4d0696ce1" formatted="false">"Assistent"</string>
     <string name="l10n_5157af6823af43d5" formatted="false">"Assistent, %@"</string>
-    <string name="l10n_71ad5fc49c145f35" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_71ad5fc49c145f35" formatted="false">"Bij de laatste telling stonden %1$d chats alleen op %2$s."</string>
     <string name="l10n_1afff0157ce3602c" formatted="false">"Bijvoegen"</string>
     <string name="l10n_469aeebeecf2f62d" formatted="false">"Bestand bijvoegen"</string>
     <string name="l10n_68ed6571454a4d2c" formatted="false">"Bijlageopties"</string>
@@ -1714,7 +1714,7 @@
     <string name="l10n_f3068db36e4be906" formatted="false">"Het huidige antwoord is onderbroken en uw bericht is in de wachtrij gezet om als volgende te verzenden."</string>
     <string name="l10n_422505a41828f1b9" formatted="false">"Iris"</string>
     <string name="l10n_ae19ffdd1f85762f" formatted="false">"Het is misschien geen platte tekst, of de lokale kopie is verdwenen. Het kan niet worden bewerkt. Je kunt het uit het bericht verwijderen en opnieuw plakken."</string>
-    <string name="l10n_3718f68701825068" formatted="false">"%1$#@arg1@"</string>
+    <string name="l10n_3718f68701825068" formatted="false">"De %1$d chats ervan blijven daar, en de Opdrachten ervan blijven %2$s openen zolang die is ingesteld."</string>
     <string name="l10n_ca14ed184646625d" formatted="false">"De aanmelding, gecachete chats en concepten worden van deze iPhone verwijderd. Gesprekken op de host blijven bewaard."</string>
     <string name="l10n_04ebc44d35584193" formatted="false">"Word lid van je privénetwerk"</string>
     <string name="l10n_d4e57f176a3218a7" formatted="false">"Naar bestand gaan"</string>

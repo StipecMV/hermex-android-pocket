@@ -68,6 +68,46 @@ class AndroidLocalizationCatalogTest {
         assertEquals("2 Cartes", french.resources.getQuantityString(cardsId, 2, 2))
     }
 
+    @Test
+    fun moveToHermesPluralStringSubstitutesItsPositionalArguments() {
+        val english = context.forLocale(Locale.ENGLISH)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides english) {
+                Text(
+                    localizedString(
+                        "%lld chats on %@ are still running. Move once they finish, so no reply is lost.",
+                        2,
+                        "Laptop",
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "2 chats on Laptop are still running. Move once they finish, so no reply is lost.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun moveToHermesPluralStringHonoursReorderedPositionalArguments() {
+        val japanese = context.forLocale(Locale.JAPANESE)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides japanese) {
+                Text(
+                    localizedString(
+                        "%lld chats on %@ are still running. Move once they finish, so no reply is lost.",
+                        2,
+                        "Laptop",
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "Laptop で 2 件のチャットがまだ実行中です。返信が失われないよう、終了してから移動してください。",
+        ).assertIsDisplayed()
+    }
+
     private fun Context.forLocale(locale: Locale): Context {
         val configuration = Configuration(resources.configuration)
         configuration.setLocale(locale)
