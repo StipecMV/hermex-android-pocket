@@ -42,6 +42,11 @@ data class MoveToHermesReport(
      * the source: iOS imports them (`WebuiSessionTransfer.swift:307`), Android never does.
      */
     val notCopied: List<String> = emptyList(),
+    /**
+     * Chats in Profiles the user chose to keep on the webui (iOS `report.keptOnWebui`, #562). They
+     * stay on the source by choice, rather than because this build cannot copy them.
+     */
+    val keptOnWebui: List<String> = emptyList(),
     /** The source titles of the chats named above, so the report reads without the journal. */
     val titles: Map<String, String> = emptyMap(),
 ) {
@@ -137,10 +142,15 @@ class MoveToHermesProgress(
     /**
      * The chats reconcile fills, from the mapping only. The journal holds no import outcomes yet,
      * so a first move takes the chats the scan found in Hermes and a repeat move takes none: its
-     * chats come from the import step, which Android has not ported.
+     * chats come from the import step, which Android has not ported. A Profile the user kept on
+     * the webui is never targeted, so none of its chats is written to (iOS `targets`, #562).
      */
     val targets: List<Target>
-        get() = MoveToHermesReconcile.targets(review.entries, emptyMap(), review.firstMove)
+        get() = MoveToHermesReconcile.targets(
+            review.entries.filter { review.destination(it.chat) != null },
+            emptyMap(),
+            review.firstMove,
+        )
 
     /** Chats in Hermes whose titles, pins and folders aren't planned yet. */
     val unplannedTargets: List<Target>
@@ -197,8 +207,14 @@ class MoveToHermesProgress(
         val notCopied = review.entries
             .filter { it.location == MoveToHermesLocation.Missing && review.destination(it.chat) != null }
             .map { it.chat.id }
+        // A Profile kept on the webui keeps its missing chats there by choice (iOS `keptOnWebui`).
+        val kept = review.entries
+            .filter {
+                it.location == MoveToHermesLocation.Missing && review.keptOnWebui.contains(it.chat.profile)
+            }
+            .map { it.chat.id }
         val named = (notApplied + unconfirmed + leftAlone + foldersMissing + rejected.map { it.operation } + applied)
-            .map { it.id } + notReconciled + notCopied
+            .map { it.id } + notReconciled + notCopied + kept
         val titles = LinkedHashMap<String, String>()
         for (entry in review.entries) {
             if (entry.chat.id in named) entry.chat.title?.let { titles[entry.chat.id] = it }
@@ -215,6 +231,7 @@ class MoveToHermesProgress(
             changesRejected = rejected,
             notReconciled = notReconciled,
             notCopied = notCopied,
+            keptOnWebui = kept,
             titles = titles,
         )
     }

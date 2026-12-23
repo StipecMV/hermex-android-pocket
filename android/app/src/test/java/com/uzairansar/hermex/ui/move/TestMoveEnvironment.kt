@@ -118,6 +118,14 @@ class ScriptedReads : MoveToHermesReadTransport {
     /** The chats the destination already has, by id, with the title it holds for them (null when it has none). */
     var present: Map<String, String?> = emptyMap()
 
+    /** The present chats the destination holds pinned. */
+    var hermesPinned: Set<String> = emptySet()
+
+    /** The destination Profile each present chat sits in; an id without one sits in its source Profile. */
+    var presentIn: Map<String, String> = emptyMap()
+
+    private fun hermesProfile(chat: MoveToHermesSourceChat): String = presentIn[chat.id] ?: chat.profile
+
     /** Ids the webui is streaming into right now. */
     var running: Set<String> = emptySet()
 
@@ -143,12 +151,12 @@ class ScriptedReads : MoveToHermesReadTransport {
     }
 
     override suspend fun scanPage(profile: String, offset: Int, limit: Int): MoveHermesScanPage {
-        val ids = chats.filter { it.profile == profile && present.containsKey(it.id) }.map { it.id }
+        val ids = chats.filter { hermesProfile(it) == profile && present.containsKey(it.id) }.map { it.id }
         return MoveHermesScanPage(ids = ids.drop(offset), total = ids.size)
     }
 
     override suspend fun sessionRow(profile: String, id: String): MoveRowLookup =
-        if (present.containsKey(id) && chats.any { it.id == id && it.profile == profile }) {
+        if (present.containsKey(id) && chats.any { it.id == id && hermesProfile(it) == profile }) {
             MoveRowLookup.Found(id)
         } else {
             MoveRowLookup.Absent
@@ -157,7 +165,7 @@ class ScriptedReads : MoveToHermesReadTransport {
     override suspend fun snapshot(profile: String, id: String): MoveSnapshotRead {
         if (!present.containsKey(id)) return MoveSnapshotRead.Absent
         return MoveSnapshotRead.Row(
-            com.uzairansar.hermex.move.MoveSessionSnapshot(title = present[id]),
+            com.uzairansar.hermex.move.MoveSessionSnapshot(title = present[id], pinned = id in hermesPinned),
         )
     }
 }
@@ -191,8 +199,13 @@ fun testServer(
     kind = kind,
 )
 
-fun sourceChat(id: String, profile: String, title: String, workspace: String? = null) =
-    MoveToHermesSourceChat(id = id, profile = profile, title = title, workspace = workspace)
+fun sourceChat(
+    id: String,
+    profile: String,
+    title: String,
+    workspace: String? = null,
+    pinned: Boolean = false,
+) = MoveToHermesSourceChat(id = id, profile = profile, title = title, pinned = pinned, workspace = workspace)
 
 @Suppress("unused")
 private val cancellationGuard: Class<CancellationException> = CancellationException::class.java

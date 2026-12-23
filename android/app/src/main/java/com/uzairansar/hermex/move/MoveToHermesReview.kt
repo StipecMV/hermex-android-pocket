@@ -15,6 +15,11 @@ data class MoveToHermesReview(
     val firstMove: Boolean,
     /** The Profile mapping the move holds: only the Profiles whose chats move are listed. */
     val profiles: List<MoveToHermesProfileMapping>,
+    /**
+     * The source Profiles the user chose to keep on the webui (iOS `MovedWebuiProfile.Destination`
+     * `.keepOnWebui`, #562): their chats stay there and are never reconciled.
+     */
+    val keptOnWebui: List<String> = emptyList(),
     /** Every destination Profile, for the rechecks before each write. */
     val hermesProfiles: List<String>,
     /** Every chat the source's list showed, with where the scan found it. */

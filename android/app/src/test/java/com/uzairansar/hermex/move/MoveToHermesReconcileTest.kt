@@ -52,16 +52,49 @@ class MoveToHermesReconcileTest {
     }
 
     @Test
-    fun `a chat Hermes already had is never pinned`() = runTest {
+    fun `a chat Hermes already had is pinned when the webui chat is pinned`() = runTest {
+        // #562: the webui pin is an explicit choice, so it moves even though Hermes already had
+        // the chat (no copy step in this build).
         val target = target(pinned = true, copied = false)
         val transport = FakeReads().apply { snapshots["default" to CHAT] = MoveSessionSnapshot() }
 
         val planned = MoveToHermesReconcile.plan(listOf(target), transport).getValue(CHAT)
 
         assertEquals(
-            listOf(Change.Title(from = null, to = "Chat")),
+            listOf(
+                Change.Title(from = null, to = "Chat"),
+                Change.Pinned(from = false, to = true),
+            ),
             (planned as Planned.Ready).plan.operations.map { it.change },
         )
+    }
+
+    @Test
+    fun `a chat the webui does not pin is never unpinned in Hermes`() = runTest {
+        val target = target(pinned = false, copied = false)
+        val transport = FakeReads().apply {
+            snapshots["default" to CHAT] = MoveSessionSnapshot(title = "Chat", pinned = true)
+        }
+
+        val planned = MoveToHermesReconcile.plan(listOf(target), transport).getValue(CHAT)
+
+        assertEquals(emptyList<Operation>(), (planned as Planned.Ready).plan.operations)
+    }
+
+    @Test
+    fun `apply PATCHes the pin for a chat Hermes already had`() = runTest {
+        val target = target(title = "Chat", pinned = true, copied = false)
+        val transport = FakeReads().apply {
+            snapshots["default" to CHAT] = MoveSessionSnapshot(title = "Chat", pinned = false)
+        }
+        val plan = (MoveToHermesReconcile.plan(listOf(target), transport).getValue(CHAT) as Planned.Ready).plan
+        val writes = FakeWrites()
+
+        val outcomes = MoveToHermesReconcile.apply(plan.operations, transport, writes)
+
+        assertEquals(listOf(Change.Pinned(from = false, to = true)), plan.operations.map { it.change })
+        assertEquals(listOf("pinned:true"), writes.calls)
+        assertEquals(Outcome.Applied, outcomes[plan.operations.single()])
     }
 
     @Test

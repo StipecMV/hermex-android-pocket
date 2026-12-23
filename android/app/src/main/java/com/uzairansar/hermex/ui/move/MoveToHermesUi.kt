@@ -37,6 +37,19 @@ data class MoveProfileChoiceUi(
     val sameName: Boolean,
 )
 
+/**
+ * Where Review sends one source Profile's chats (iOS `MovedWebuiProfile.Destination`, #562). A
+ * Profile is always either sent to a destination Profile the host has, or kept on the source; there
+ * is no third state, so once every source Profile has one of these, Apply is usable.
+ */
+sealed interface MoveProfileDestination {
+    /** Sent to the destination Profile named [profile]. */
+    data class Hermes(val profile: String) : MoveProfileDestination
+
+    /** Kept on the source: its chats stay there and are not reconciled (iOS `.keepOnWebui`). */
+    data object KeepOnWebui : MoveProfileDestination
+}
+
 /** The counts Review shows under the current mapping (iOS A2). */
 data class MoveReviewCountsUi(
     val present: Int = 0,
@@ -91,7 +104,7 @@ data class MoveToHermesUiState(
     val checking: MoveCheckingUi = MoveCheckingUi(),
     val review: MoveReviewUi? = null,
     /** The destination Profile each source Profile's chats go to; one without an entry is unchosen. */
-    val mapping: Map<String, String> = emptyMap(),
+    val mapping: Map<String, MoveProfileDestination> = emptyMap(),
     /** The paused move's counts (iOS finish-early A1), read after each pass. */
     val snapshot: MoveSnapshot? = null,
     /** The source server is no longer in the registry. */
@@ -282,6 +295,13 @@ object MoveToHermesPresentation {
             rows += MoveStepRow(
                 MoveStepState.Attention,
                 MoveCopy.plural("%lld not copied", report.notCopied.size),
+            )
+        }
+        if (report.keptOnWebui.isNotEmpty()) {
+            // Chats in Profiles the user kept on the source (iOS `keptOnWebui`, #562).
+            rows += MoveStepRow(
+                MoveStepState.Attention,
+                MoveCopy.plural("%lld kept there", report.keptOnWebui.size),
             )
         }
         if (report.changesApplied > 0) {

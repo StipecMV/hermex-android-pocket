@@ -184,14 +184,23 @@ class MoveToHermesViewModelTest {
         assertEquals("default", review.hermesDefault)
         assertEquals(MoveReviewCountsUi(present = 1, notCopied = 1), review.counts)
         // A same-named Profile keeps its name; anything else starts on the host's default.
-        assertEquals(mapOf("default" to "default", "work" to "default"), state.mapping)
+        assertEquals(
+            mapOf(
+                "default" to MoveProfileDestination.Hermes("default"),
+                "work" to MoveProfileDestination.Hermes("default"),
+            ),
+            state.mapping,
+        )
         assertNull(model.unchosenProfile())
     }
 
     @Test
-    fun `an unmatched Profile blocks Move until Review maps it`() = runTest {
+    fun `an unmatched Profile among several blocks Move until Review maps it`() = runTest {
         val environment = TestMoveEnvironment(source)
-        environment.destinationProfiles = listOf(com.uzairansar.hermex.move.MoveDestinationProfile("work"))
+        environment.destinationProfiles = listOf(
+            MoveDestinationProfile("work"),
+            MoveDestinationProfile("research"),
+        )
         environment.reads.chats = listOf(sourceChat("a", "default", "Alpha"))
         val model = startMove(environment)
 
@@ -212,8 +221,112 @@ class MoveToHermesViewModelTest {
         model.chooseProfile("default", "work")
 
         assertNull(model.unchosenProfile())
-        assertEquals(mapOf("default" to "work"), model.state.value.mapping)
+        assertEquals(mapOf("default" to MoveProfileDestination.Hermes("work")), model.state.value.mapping)
         assertEquals(MoveReviewCountsUi(notCopied = 1), model.state.value.review!!.counts)
+    }
+
+    @Test
+    fun `a host with one Profile preselects it so Apply stays usable`() = runTest {
+        // The device report (#562): the host holds only `personal`, the webui lists `default` and
+        // `work`, and no Profile is marked default, so Review must still have somewhere to send them.
+        val environment = TestMoveEnvironment(source)
+        environment.destinationProfiles = listOf(MoveDestinationProfile("personal"))
+        environment.reads.chats = listOf(
+            sourceChat("a", "default", "Alpha"),
+            sourceChat("b", "work", "Beta"),
+        )
+        val model = startMove(environment)
+
+        model.open()
+        runCurrent()
+        model.choose(destination)
+        runCurrent()
+
+        val review = model.state.value.review!!
+        assertNull(review.hermesDefault)
+        assertEquals(
+            listOf(
+                MoveProfileChoiceUi("default", 1, sameName = false),
+                MoveProfileChoiceUi("work", 1, sameName = false),
+            ),
+            review.profiles,
+        )
+        assertEquals(
+            mapOf(
+                "default" to MoveProfileDestination.Hermes("personal"),
+                "work" to MoveProfileDestination.Hermes("personal"),
+            ),
+            model.state.value.mapping,
+        )
+        assertNull(model.unchosenProfile())
+
+        model.move()
+        runCurrent()
+
+        assertTrue(model.state.value.screen is MoveToHermesScreen.Finished)
+        assertTrue(environment.runners.isNotEmpty())
+    }
+
+    @Test
+    fun `a Profile kept on the webui is reported as kept and its chats are not written`() = runTest {
+        val environment = TestMoveEnvironment(source)
+        environment.destinationProfiles = listOf(MoveDestinationProfile("personal", isDefault = true))
+        environment.reads.chats = listOf(
+            sourceChat("a", "default", "Alpha", pinned = true),
+            sourceChat("b", "work", "Beta", pinned = true),
+            sourceChat("c", "work", "Gamma", pinned = true),
+        )
+        environment.reads.present = mapOf("a" to "Alpha", "c" to null)
+        environment.reads.presentIn = mapOf("a" to "personal", "c" to "personal")
+        val model = startMove(environment)
+
+        model.open()
+        runCurrent()
+        model.choose(destination)
+        runCurrent()
+        model.keepOnWebui("work")
+
+        assertEquals(MoveProfileDestination.KeepOnWebui, model.state.value.mapping["work"])
+        assertEquals(MoveProfileDestination.Hermes("personal"), model.state.value.mapping["default"])
+        // `b` stays on the webui by choice; it is neither copied nor counted as not copied.
+        assertEquals(MoveReviewCountsUi(present = 2), model.state.value.review!!.counts)
+        assertNull(model.unchosenProfile())
+
+        model.move()
+        runCurrent()
+
+        val report = (model.state.value.screen as MoveToHermesScreen.Finished).report
+        assertEquals(listOf("b"), report.keptOnWebui)
+        assertTrue(report.notCopied.isEmpty())
+        // Only `a` (mapped to personal) is pinned; `c` sits in the kept Profile and is left alone.
+        assertEquals(listOf("pinned:true"), environment.writes.calls)
+    }
+
+    @Test
+    fun `a pinned chat Hermes already has is pinned by the move`() = runTest {
+        // #562: the chat was on Hermes before this Move (no copy step), and its webui pin is the
+        // user's explicit choice, so the move PATCHes pinned=true instead of leaving it unpinned.
+        val environment = TestMoveEnvironment(source)
+        environment.destinationProfiles = listOf(MoveDestinationProfile("personal"))
+        environment.reads.chats = listOf(sourceChat("a", "default", "Alpha", pinned = true))
+        environment.reads.present = mapOf("a" to "Alpha")
+        environment.reads.presentIn = mapOf("a" to "personal")
+        val model = startMove(environment)
+
+        model.open()
+        runCurrent()
+        model.choose(destination)
+        runCurrent()
+
+        assertEquals(MoveToHermesScreen.Review, model.state.value.screen)
+        assertEquals(MoveReviewCountsUi(present = 1), model.state.value.review!!.counts)
+
+        model.move()
+        runCurrent()
+
+        val report = (model.state.value.screen as MoveToHermesScreen.Finished).report
+        assertEquals(1, report.changesApplied)
+        assertEquals(listOf("pinned:true"), environment.writes.calls)
     }
 
     // MARK: Move, progress and report (iOS `move`, A3, A4)
