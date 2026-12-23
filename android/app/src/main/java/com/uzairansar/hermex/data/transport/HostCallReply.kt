@@ -17,9 +17,17 @@ sealed interface HostCallReply {
 
     /**
      * The host answered with a JSON-RPC error: its `code` and the `data.reason` / `data.detail`
-     * it carried. Nothing was applied.
+     * it carried. Nothing was applied. A fence refusal (`revision_conflict` /
+     * `stale_generation`) also carries the session's fresh `data.revision` and
+     * `data.execution_generation` (iOS `HermesFenceRefusal`), so one retry needs no re-read.
      */
-    data class Refused(val code: Int? = null, val reason: String? = null, val detail: String? = null) : HostCallReply
+    data class Refused(
+        val code: Int? = null,
+        val reason: String? = null,
+        val detail: String? = null,
+        val revision: Int? = null,
+        val generation: Int? = null,
+    ) : HostCallReply
 
     /**
      * Nothing came back: no session is attached, the socket cannot carry the write, or the

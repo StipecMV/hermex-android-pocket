@@ -200,6 +200,18 @@ class HermesSessionWritesTest {
     }
 
     @Test
+    fun theLegacyModelConfigRefusalNeverSurfacesAsTheMessage() {
+        // hermes-agent 1.0.6 refuses `config.set {key: "model"}` with this code: a model pick is
+        // the fenced session.mutate operation (#563). The raw wire reason is never the copy.
+        val refusal = HermesSessionWrites.refusal(code = 4001, reason = "use_session_mutation_model")
+
+        assertEquals(HermesSessionRefusal.UpdateRequired, refusal)
+        val message = HermesSessionWrites.refusalMessage(refusal!!)
+        assertFalse(message, message.contains("use_session_mutation_model"))
+        assertEquals("Update the host or the app to make this change.", message)
+    }
+
+    @Test
     fun aHeldSessionIsNotDeleted() {
         assertEquals(HermesSessionRefusal.HeldElsewhere, HermesSessionWrites.refusal(code = 4023))
     }

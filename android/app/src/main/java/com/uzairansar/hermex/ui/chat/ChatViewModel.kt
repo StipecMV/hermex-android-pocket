@@ -55,7 +55,9 @@ import com.uzairansar.hermex.data.preferences.SessionDraftIndex
 import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
+import com.uzairansar.hermex.data.repository.ChatSessionConfiguration
 import com.uzairansar.hermex.data.repository.ResultState
+import com.uzairansar.hermex.data.repository.textField
 import com.uzairansar.hermex.data.repository.withLatestAssistantResponseSpeed
 import com.uzairansar.hermex.data.share.SharedAttachment
 import com.uzairansar.hermex.data.share.SharedDraft
@@ -70,8 +72,10 @@ import com.uzairansar.hermex.ui.bots.text
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesFence
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesModelPick
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesSessionFence
+import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTurnRewind
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
@@ -890,8 +894,22 @@ data class ChatUiState(
         if (payload == null) return this
         val revision = (payload["revision"] as? JsonPrimitive)?.intOrNull
         val generation = (payload["execution_generation"] as? JsonPrimitive)?.intOrNull
+        return withHostFences(revision, generation)
+    }
+
+    /**
+     * The same fence adoption from the counters themselves: a fence refusal
+     * (`revision_conflict` / `stale_generation`) names the host's fresh `revision` and
+     * `execution_generation` in `error.data` (iOS `HermesFenceRefusal`), and a pick's retry
+     * adopts them before it is resent (#563).
+     */
+    fun withHostFences(revision: Int?, executionGeneration: Int?): ChatUiState {
         val nextRevision = if (revision != null && revision > (hostSessionRevision ?: -1)) revision else hostSessionRevision
-        val nextGeneration = if (generation != null && generation > (hostSessionGeneration ?: -1)) generation else hostSessionGeneration
+        val nextGeneration = if (executionGeneration != null && executionGeneration > (hostSessionGeneration ?: -1)) {
+            executionGeneration
+        } else {
+            hostSessionGeneration
+        }
         if (nextRevision == hostSessionRevision && nextGeneration == hostSessionGeneration) return this
         return copy(hostSessionRevision = nextRevision, hostSessionGeneration = nextGeneration)
     }
@@ -2844,7 +2862,7 @@ class ChatViewModel internal constructor(
             runSuspendCatching {
                 if (isExplicitPick) {
                     if (repository.isHermesHost) {
-                        repository.updateHostSessionModel(sessionId, model, profileFromState())
+                        pickHermesHostModel(model)
                     } else {
                         repository.updateSessionConfiguration(sessionId, snapshot.selectedWorkspacePath, model)
                     }
@@ -2884,6 +2902,109 @@ class ChatViewModel internal constructor(
                         error = error.message ?: "Could not switch models.",
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * A model pick on a Hermes host (#563, iOS `HermesChatSettings.connect`'s `mutate` closure →
+     * `BotChatControls.apply(.model)`): a canonical host's attached session takes it as the
+     * revision-fenced `session.mutate {operation: "model", payload: {model, provider}}` on the
+     * chat's own socket, fenced by the revision/generation the last snapshot or receipt named.
+     * A pick on a running turn is answered `status: "deferred"` (the next turn runs it) — never
+     * the old `config.set {key: "model"}`, which hermes-agent 1.0.6 refuses with
+     * `use_session_mutation_model` (`gateway/session_busy_controls.py:35`).
+     *
+     * A host with no canonical session attached (a pre-1.0 Hermes dashboard, the SSE fallback, or
+     * a flag-off build) keeps the legacy `config.set` pick; a WebUI host never gets here.
+     */
+    private suspend fun pickHermesHostModel(model: ModelSummary): ChatSessionConfiguration {
+        val state = _state.value
+        val modelId = (model.id ?: model.name)?.trim()?.takeIf { it.isNotBlank() }
+        val provider = (model.provider ?: model.providerId)?.trim()?.takeIf { it.isNotBlank() }
+        val fence = hostModelFence(state)
+        if (modelId == null || provider == null || fence == null) {
+            return repository.updateHostSessionModel(sessionId, model, profileFromState())
+        }
+        return mutateHermesSessionModel(fence, modelId, provider)
+    }
+
+    /**
+     * The fence a canonical model pick goes under (iOS `HermesConversation.mutate` → `.stale`
+     * before any snapshot named a revision): the runtime session the attach answered, the
+     * profile it attached on, and the revision and generation the last snapshot or receipt named.
+     * A chat that has not attached on a canonical session yet has none.
+     */
+    private fun hostModelFence(state: ChatUiState): HermesSessionFence? {
+        if (!state.isHostSessionCanonical) return null
+        val profile = state.hostSessionProfile?.takeIf { it.isNotBlank() } ?: return null
+        val runtime = state.hostSessionId?.takeIf { it.isNotBlank() } ?: return null
+        val revision = state.hostSessionRevision ?: return null
+        // hermes-agent 1.0.6 requires `expected_generation` for a model mutation
+        // (`gateway/session_mutations.py:252`); without one the pick cannot be fenced.
+        val generation = state.hostSessionGeneration ?: return null
+        return HermesSessionFence(
+            profile = profile,
+            sessionId = runtime,
+            requestId = HermesSessionWrites.newRequestId(),
+            revision = revision,
+            generation = generation,
+        )
+    }
+
+    /**
+     * The pick itself and its answer (iOS `HermesConversation.mutate` + `BotChatControls.apply`):
+     * a committed receipt's `revision`/`execution_generation` become the chat's fence; a fence
+     * refusal names the host's fresh counters and is retried once under a new `request_id`
+     * (`gateway/session_controls.py:1077-1083`); a guarded target's `confirmation_required` shows
+     * the host's own `confirm_message` (nothing was written); any refusal shows
+     * [HermesModelPick.failureMessage], never the raw wire reason.
+     */
+    private suspend fun mutateHermesSessionModel(
+        initial: HermesSessionFence,
+        modelId: String,
+        provider: String,
+    ): ChatSessionConfiguration {
+        var fence = initial
+        var attempt = 0
+        while (true) {
+            val request = HermesModelPick.mutate(fence, modelId, provider)
+            when (val reply = repository.callHostSocket(request.method, request.params)) {
+                is HostCallReply.Replied -> {
+                    val result = reply.result
+                    _state.update { it.withHostFences(result) }
+                    HermesModelPick.confirmationMessage(result)?.let { message ->
+                        throw ApiError.InvalidResponse(message)
+                    }
+                    if (!HermesModelPick.isModelReply(result)) {
+                        throw ApiError.InvalidResponse("The host did not change the model.")
+                    }
+                    return ChatSessionConfiguration(
+                        model = HermesModelPick.resolvedModel(result, modelId),
+                        modelProvider = result.textField("provider") ?: provider,
+                    )
+                }
+
+                is HostCallReply.Refused -> {
+                    val retry = if (attempt == 0) {
+                        HermesModelPick.retryFence(fence, reply.reason, reply.revision, reply.generation)
+                    } else {
+                        null
+                    }
+                    if (retry != null) {
+                        _state.update { it.withHostFences(retry.revision, retry.generation) }
+                        fence = retry
+                        attempt += 1
+                        continue
+                    }
+                    throw ApiError.InvalidResponse(
+                        HermesModelPick.failureMessage(reply.code, reply.reason, reply.detail),
+                    )
+                }
+
+                HostCallReply.Uncertain -> throw ApiError.InvalidResponse(
+                    "The connection to the host was lost before the model change was answered.",
+                )
             }
         }
     }

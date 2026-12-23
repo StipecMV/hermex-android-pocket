@@ -314,6 +314,8 @@ class HostChatSession(
                                     code = (frame.error["code"] as? JsonPrimitive)?.intOrNull,
                                     reason = (data?.get("reason") as? JsonPrimitive)?.contentOrNull,
                                     detail = (data?.get("detail") as? JsonPrimitive)?.contentOrNull,
+                                    revision = (data?.get("revision") as? JsonPrimitive)?.intOrNull,
+                                    generation = (data?.get("execution_generation") as? JsonPrimitive)?.intOrNull,
                                 ),
                             )
                         }
