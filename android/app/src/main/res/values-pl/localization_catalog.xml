@@ -3970,19 +3970,16 @@
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Akcje tablicy"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"Tryb botów to podgląd. Boty to profile hosta; dotknij jednego, aby otworzyć jego czat."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Aktywność bota"</string>
-    <string name="l10n_158d5d566aa120e7" formatted="false">"Podział niedostępny"</string>
     <string name="l10n_41558224d7124cf3" formatted="false">"Opcje kamery"</string>
     <string name="l10n_d9827fbedae2e2c8" formatted="false">"Kamera niedostępna"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Zatwierdź wybrane"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Połącz się z własnym Web UI przez Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Okno kontekstu"</string>
-    <string name="l10n_062f9dc188b5cb5e" formatted="false">"Pliki kontekstu"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Nie uda?o si? odczyta? niestandardowych nag??wk?w."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Nie uda?o si? zresetowa? bezpiecznej pami?ci."</string>
     <string name="l10n_a479c9c34e878d07" formatted="false">"Pobierz"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Wprowadź dokładny adres HTTPS Tailscale Serve URL zwrócony przez agenta, na przykład `https://server.tailnet-name.ts.net`."</string>
-    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"Szacunkowo"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filtry"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Kończenie"</string>
     <string name="l10n_b62482236f533b5e" formatted="false">"Lampa błyskowa"</string>
@@ -4004,7 +4001,6 @@
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Nie skonfigurowano żadnego serwera Hermes. Dodaj go w Ustawieniach i wróć."</string>
     <string name="l10n_025601ed9592b9ba" formatted="false">"Brak botów."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Nie skonfigurowano serwera webui do przeniesienia."</string>
-    <string name="l10n_45096619457f1205" formatted="false">"Nie wczytano"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Otwórz różnice"</string>
     <string name="l10n_aae6501c88411717" formatted="false">"Strona %1$lld z %2$lld"</string>
     <string name="l10n_519e39132bb98418" formatted="false">"Ścieżka"</string>
