@@ -269,11 +269,13 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import com.uzairansar.hermex.ui.bots.ApprovalScope
 import com.uzairansar.hermex.ui.bots.ApprovalTargetDetails
+import com.uzairansar.hermex.data.screen.BotScreenSettings
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotMentions
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
+import com.uzairansar.hermex.ui.bots.BotScreenCard
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
@@ -330,6 +332,11 @@ fun ChatRoute(
     onBack: () -> Unit,
     onOpenWorkspace: () -> Unit,
     onOpenGit: () -> Unit,
+    /**
+     * Opens the bot's Screen from the transcript's Screen card (`profile`, `takesOver`). Null keeps
+     * the card hidden; the route still checks the per-server Bot Screen setting.
+     */
+    onOpenBotScreen: ((profile: String, takesOver: Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -1928,32 +1935,51 @@ fun ChatRoute(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides chatLayoutDirection) {
-                    ChatStatusStack(
-                        state = state,
-                        explainsApprovals = chatDisplaySettings.explainsApprovals,
-                        onApprovalChoice = viewModel::respondApproval,
-                        onSkipApprovals = viewModel::skipApprovalsForCurrentSession,
-                        onClarificationDraftChange = viewModel::updateClarificationDraft,
-                        onClarificationSubmit = viewModel::respondClarification,
-                        onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
-                        onServerRequestCredential = viewModel::answerServerRequest,
-                        onServerRequestApprove = viewModel::approveServerRequest,
-                        onServerRequestAnswer = viewModel::answerServerRequestQuestions,
-                        onServerRequestSkip = viewModel::skipServerRequest,
-                        onStopServerRequest = requestStop,
-                        onRetryUploads = viewModel::retryPendingLocalUploads,
-                        onDismissError = viewModel::clearError,
-                        isComposerFocused = isComposerFocused,
-                        onDismissComposerKeyboard = {
-                            focusManager.clearFocus(force = true)
-                            keyboardController?.hide()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .onSizeChanged { statusStackHeightPx = it.height }
-                            .testTag("chat_status_stack"),
-                    )
+                val botScreenProfile = listOf(
+                    state.hostSessionProfile,
+                    state.selectedProfile?.name,
+                    state.sessionProfile,
+                    state.activeProfileName,
+                ).firstNotNullOfOrNull { name -> name?.trim()?.takeIf { it.isNotEmpty() } }
+                val botScreenEnabled = remember(serverId, context) {
+                    BotScreenSettings.isEnabled(BotScreenSettings.preferences(context), serverId)
+                }
+                val openBotScreenCard: ((Boolean) -> Unit)? =
+                    if (
+                        onOpenBotScreen != null && botScreenEnabled && botScreenProfile != null &&
+                        !state.isViewingCachedData
+                    ) {
+                        { takesOver -> onOpenBotScreen(botScreenProfile, takesOver) }
+                    } else {
+                        null
+                    }
+                ChatStatusStack(
+                    state = state,
+                    explainsApprovals = chatDisplaySettings.explainsApprovals,
+                    onApprovalChoice = viewModel::respondApproval,
+                    onSkipApprovals = viewModel::skipApprovalsForCurrentSession,
+                    onClarificationDraftChange = viewModel::updateClarificationDraft,
+                    onClarificationSubmit = viewModel::respondClarification,
+                    onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
+                    onServerRequestCredential = viewModel::answerServerRequest,
+                    onServerRequestApprove = viewModel::approveServerRequest,
+                    onServerRequestAnswer = viewModel::answerServerRequestQuestions,
+                    onServerRequestSkip = viewModel::skipServerRequest,
+                    onStopServerRequest = requestStop,
+                    onRetryUploads = viewModel::retryPendingLocalUploads,
+                    onDismissError = viewModel::clearError,
+                    isComposerFocused = isComposerFocused,
+                    onDismissComposerKeyboard = {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                    },
+                    onOpenBotScreenCard = openBotScreenCard,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .onSizeChanged { statusStackHeightPx = it.height }
+                        .testTag("chat_status_stack"),
+                )
                 }
             }
             Box(
@@ -3030,6 +3056,8 @@ private fun ChatStatusStack(
     onDismissError: () -> Unit,
     isComposerFocused: Boolean,
     onDismissComposerKeyboard: () -> Unit,
+    /** Opens the bot's Screen (`takesOver` = Take Over); null keeps the Screen card hidden. */
+    onOpenBotScreenCard: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val hasQueuedPrompts = state.queuedPrompts.isNotEmpty() || state.queuedDrafts.isNotEmpty()
@@ -3179,6 +3207,17 @@ private fun ChatStatusStack(
                         confirmTargetAlways = true,
                     )
                 }
+            }
+        }
+        // The bot's Screen entry (iOS `ChatView.botScreenCard`): shown once the current turn has
+        // a `computer_use` tool running or finished, while the route can open the Screen.
+        if (onOpenBotScreenCard != null) {
+            state.screenUse?.let { use ->
+                BotScreenCard(
+                    use = use,
+                    onOpen = { onOpenBotScreenCard(false) },
+                    onTakeOver = { onOpenBotScreenCard(true) },
+                )
             }
         }
     }

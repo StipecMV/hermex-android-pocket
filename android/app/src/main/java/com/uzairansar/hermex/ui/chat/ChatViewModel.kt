@@ -88,6 +88,7 @@ import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotQuestionRequest
 import com.uzairansar.hermex.ui.bots.BotRequestResolution
+import com.uzairansar.hermex.ui.bots.BotScreenUse
 import com.uzairansar.hermex.ui.bots.BotServerRequest
 import com.uzairansar.hermex.ui.review.ReviewCommentComposer
 import kotlinx.coroutines.CancellationException
@@ -744,6 +745,12 @@ data class ChatUiState(
     val liveToolActivity: String? = null,
     /** The running turn's tools, keyed by call id (iOS `liveToolCalls`, #1835). */
     val runningTools: List<ToolCall> = emptyList(),
+    /**
+     * Whether the current turn is using, or just used, the bot's Screen (iOS
+     * `HermesChatTurnCoordinator.screenUse`): a live `computer_use` tool starts it and the turn's
+     * end leaves it [BotScreenUse.Ended] until the next turn clears it.
+     */
+    val screenUse: BotScreenUse? = null,
     /** Live thinking/tool spans in the order the rounds happened (iOS `liveActivitySegments`, #1877). */
     val liveActivitySegments: List<LiveActivitySegment> = emptyList(),
     /** The newest host notice above the composer (iOS `HermesHostNotices`, #1746). */
@@ -2111,6 +2118,7 @@ class ChatViewModel internal constructor(
                         liveReasoning = "",
                         liveToolActivity = null,
                         runningTools = emptyList(),
+                        screenUse = null,
                         liveActivitySegments = emptyList(),
                         notice = null,
                         error = null,
@@ -2166,6 +2174,7 @@ class ChatViewModel internal constructor(
                 )
                 current.copy(
                     runningTools = running,
+                    screenUse = if (BotScreenUse.isComputerUse(change.tool)) BotScreenUse.Active else current.screenUse,
                     liveActivitySegments = segments,
                     liveToolActivity = change.tool.displayName,
                 )
@@ -2265,6 +2274,7 @@ class ChatViewModel internal constructor(
                 liveReasoning = "",
                 liveToolActivity = null,
                 runningTools = emptyList(),
+                screenUse = if (current.screenUse == BotScreenUse.Active) BotScreenUse.Ended else current.screenUse,
                 liveActivitySegments = emptyList(),
                 isCompacting = false,
                 notice = null,

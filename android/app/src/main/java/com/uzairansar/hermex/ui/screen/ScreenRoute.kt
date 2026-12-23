@@ -128,6 +128,8 @@ private const val FRAME_POLL_MILLIS = 50L
 internal fun ScreenRoute(
     environment: ScreenEnvironment,
     onBack: () -> Unit,
+    /** Bot Screen card's "Take Over": acquire control as soon as the picture is live (iOS `takesOverWhenLive`). */
+    takesOverWhenLive: Boolean = false,
 ) {
     val context = LocalContext.current
     val viewModel: ScreenViewModel = viewModel(
@@ -189,6 +191,17 @@ internal fun ScreenRoute(
         }
     }
     LaunchedEffect(viewModel) { viewModel.open() }
+    // iOS `ScreenView(takesOverWhenLive:)`: a Bot Screen card's Take Over acquires as soon as
+    // the bot's picture is live, once this route opens.
+    var didTakeOver by remember { mutableStateOf(false) }
+    LaunchedEffect(takesOverWhenLive, phase, control) {
+        if (takesOverWhenLive && !didTakeOver &&
+            phase == ScreenSession.Phase.Live && control == ScreenSession.Control.Bot
+        ) {
+            didTakeOver = true
+            viewModel.takeOver()
+        }
+    }
 
     // iOS closes typing when control goes (`ScreenView.swift:64`).
     LaunchedEffect(control) {
