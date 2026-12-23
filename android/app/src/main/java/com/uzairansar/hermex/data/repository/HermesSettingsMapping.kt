@@ -126,16 +126,13 @@ internal fun hermesSettingsFromConfig(config: JsonObject): SettingsResponse {
 /** Maps the host's update check into the webui check shape for callers that still read it. */
 internal fun hermesUpdateCheckResponse(check: HermesUpdateCheck): UpdatesCheckResponse {
     val available = check.updateAvailable || check.offer == HermesUpdateOffer.MoveBack
-    val behind = when {
-        check.behind != null -> check.behind
-        available -> 1
-        else -> 0
-    }
     return UpdatesCheckResponse(
         webui = UpdateTargetInfo(
             name = "hermes",
-            behind = behind,
+            // #564: keep the host's sentinel (-1) or omission as-is; a count is never invented.
+            behind = check.behind,
             currentSha = check.currentVersion,
+            updateAvailable = available,
         ),
         disabled = false,
     )

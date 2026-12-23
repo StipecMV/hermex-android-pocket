@@ -254,9 +254,46 @@ class HermesSettingsHostEndpointsTest {
             ForcedUpdateCheckOutcome.UpToDate,
             check.copy(behind = 0, updateAvailable = false, offer = HermesUpdateOffer.Nothing).forcedCheckOutcome(),
         )
+        // #564: an unknown count (null or the host's -1 sentinel) never becomes 1.
         assertEquals(
-            ForcedUpdateCheckOutcome.UpdateAvailable(1),
+            ForcedUpdateCheckOutcome.UpdateAvailable(null),
             check.copy(behind = null, offer = HermesUpdateOffer.MoveBack).forcedCheckOutcome(),
         )
+        assertEquals(
+            ForcedUpdateCheckOutcome.UpdateAvailable(null),
+            check.copy(behind = -1).forcedCheckOutcome(),
+        )
+    }
+
+    @Test
+    fun hermesUpdateCheckMappingKeepsUnknownCountUncoerced() {
+        val check = HermesUpdateCheck(
+            installMethod = "git",
+            currentVersion = "1.0.6",
+            behind = -1,
+            updateAvailable = true,
+            canApply = true,
+            updateCommand = "hermes update",
+            message = null,
+            offer = HermesUpdateOffer.Update,
+        )
+        val mapped = hermesUpdateCheckResponse(check)
+        assertEquals(-1, mapped.webui?.behind)
+        assertEquals(true, mapped.webui?.updateAvailable)
+        assertEquals(ForcedUpdateCheckOutcome.UpdateAvailable(null), mapped.forcedCheckOutcome())
+
+        val unknown = hermesUpdateCheckResponse(check.copy(behind = null))
+        assertNull(unknown.webui?.behind)
+        assertEquals(ForcedUpdateCheckOutcome.UpdateAvailable(null), unknown.forcedCheckOutcome())
+
+        val known = hermesUpdateCheckResponse(check.copy(behind = 2))
+        assertEquals(2, known.webui?.behind)
+        assertEquals(ForcedUpdateCheckOutcome.UpdateAvailable(2), known.forcedCheckOutcome())
+
+        val current = hermesUpdateCheckResponse(
+            check.copy(behind = 0, updateAvailable = false, offer = HermesUpdateOffer.Nothing),
+        )
+        assertEquals(0, current.webui?.behind)
+        assertEquals(ForcedUpdateCheckOutcome.UpToDate, current.forcedCheckOutcome())
     }
 }

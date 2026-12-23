@@ -2170,6 +2170,8 @@ data class UpdateTargetInfo(
     @SerialName("compare_url") val compareUrl: String? = null,
     val error: String? = null,
     @SerialName("stale_check") val staleCheck: Boolean? = null,
+    /** The host's own "an update exists" answer, for a host that doesn't know the count (#564). */
+    @SerialName("update_available") val updateAvailable: Boolean? = null,
 )
 
 @Serializable
