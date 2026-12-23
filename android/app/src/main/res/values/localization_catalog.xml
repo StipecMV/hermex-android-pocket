@@ -3959,16 +3959,19 @@
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Board Actions"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Bot activity"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"Breakdown unavailable"</string>
     <string name="l10n_41558224d7124cf3" formatted="false">"Camera options"</string>
     <string name="l10n_d9827fbedae2e2c8" formatted="false">"Camera unavailable"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Commit selected"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Connect to your self-hosted Web UI over Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Context Window"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"Context files"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"Could not parse custom headers."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"Could not reset secure storage."</string>
     <string name="l10n_a479c9c34e878d07" formatted="false">"Download"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Enter the exact HTTPS Tailscale Serve URL your agent returned, for example `https://server.tailnet-name.ts.net`."</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"Estimated"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Filters"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Finishing"</string>
     <string name="l10n_b62482236f533b5e" formatted="false">"Flash"</string>
@@ -3990,6 +3993,7 @@
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"No Hermes server is configured. Add one in Settings, then come back."</string>
     <string name="l10n_025601ed9592b9ba" formatted="false">"No bots yet."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"No webui server is configured to move."</string>
+    <string name="l10n_45096619457f1205" formatted="false">"Not loaded"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Open diff"</string>
     <string name="l10n_aae6501c88411717" formatted="false">"Page %1$lld of %2$lld"</string>
     <string name="l10n_519e39132bb98418" formatted="false">"Path"</string>

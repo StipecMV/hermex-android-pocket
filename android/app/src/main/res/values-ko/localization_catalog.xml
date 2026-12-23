@@ -3959,16 +3959,19 @@
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"보드 작업"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"봇 모드는 미리보기입니다. 봇은 호스트의 프로필이며, 탭하면 채팅이 열립니다."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"봇 활동"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"세부 내역을 사용할 수 없음"</string>
     <string name="l10n_41558224d7124cf3" formatted="false">"카메라 옵션"</string>
     <string name="l10n_d9827fbedae2e2c8" formatted="false">"카메라를 사용할 수 없음"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"선택 항목 커밋"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Tailscale을 통해 자체 호스팅 Web UI에 연결하세요."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"컨텍스트 창"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"컨텍스트 파일"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"??? ?? ??? ??? ? ????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ???? ???? ? ????."</string>
     <string name="l10n_a479c9c34e878d07" formatted="false">"다운로드"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"에이전트가 반환한 HTTPS Tailscale Serve URL을 정확히 입력하세요. 예: `https://server.tailnet-name.ts.net`."</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"추정"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"필터"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"마무리 중"</string>
     <string name="l10n_b62482236f533b5e" formatted="false">"플래시"</string>
@@ -3990,6 +3993,7 @@
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"구성된 Hermes 서버가 없어요. 설정에서 추가한 다음 다시 돌아오세요."</string>
     <string name="l10n_025601ed9592b9ba" formatted="false">"아직 봇이 없습니다."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"이동할 webui 서버가 구성되어 있지 않아요."</string>
+    <string name="l10n_45096619457f1205" formatted="false">"로드되지 않음"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"차이 열기"</string>
     <string name="l10n_aae6501c88411717" formatted="false">"페이지 %1$lld / %2$lld"</string>
     <string name="l10n_519e39132bb98418" formatted="false">"경로"</string>

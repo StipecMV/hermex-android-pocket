@@ -3959,16 +3959,19 @@
     <string name="l10n_61e0bbaa32c40c46" formatted="false">"Действия доски"</string>
     <string name="l10n_b95b41267c085b9f" formatted="false">"Режим ботов — предварительный просмотр. Боты — это профили хоста; нажмите на бота, чтобы открыть его чат."</string>
     <string name="l10n_5a0914d043263682" formatted="false">"Активность бота"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"Разбивка недоступна"</string>
     <string name="l10n_41558224d7124cf3" formatted="false">"Параметры камеры"</string>
     <string name="l10n_d9827fbedae2e2c8" formatted="false">"Камера недоступна"</string>
     <string name="l10n_910f2e21988e4817" formatted="false">"Cloudflare Access"</string>
     <string name="l10n_2df57c166c21b929" formatted="false">"Зафиксировать выбранное"</string>
     <string name="l10n_a7ae36ffe31be847" formatted="false">"Подключитесь к своей Web UI на своём хостинге через Tailscale."</string>
     <string name="l10n_8fdb5e04fadec4fa" formatted="false">"Контекстное окно"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"Файлы контекста"</string>
     <string name="l10n_c2b5cadf49d51715" formatted="false">"?? ??????? ????????? ???????????????? ?????????."</string>
     <string name="l10n_98de890b6fcd67b1" formatted="false">"?? ??????? ???????? ?????????? ?????????."</string>
     <string name="l10n_a479c9c34e878d07" formatted="false">"Скачать"</string>
     <string name="l10n_6332c9abaf956af9" formatted="false">"Введите точный URL HTTPS Tailscale Serve, который вернул ваш агент, например `https://server.tailnet-name.ts.net`."</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"Оценка"</string>
     <string name="l10n_96e578211aa29531" formatted="false">"Фильтры"</string>
     <string name="l10n_18a88df1eb35f85e" formatted="false">"Завершение"</string>
     <string name="l10n_b62482236f533b5e" formatted="false">"Вспышка"</string>
@@ -3990,6 +3993,7 @@
     <string name="l10n_f3b7b5beb16e52e2" formatted="false">"Сервер Hermes не настроен. Добавьте его в настройках и вернитесь."</string>
     <string name="l10n_025601ed9592b9ba" formatted="false">"Ботов пока нет."</string>
     <string name="l10n_913fe5dcb6c48f8a" formatted="false">"Не настроен сервер webui для переноса."</string>
+    <string name="l10n_45096619457f1205" formatted="false">"Не загружен"</string>
     <string name="l10n_98b8cca66cc8c83c" formatted="false">"Открыть различия"</string>
     <string name="l10n_aae6501c88411717" formatted="false">"Страница %1$lld из %2$lld"</string>
     <string name="l10n_519e39132bb98418" formatted="false">"Путь"</string>

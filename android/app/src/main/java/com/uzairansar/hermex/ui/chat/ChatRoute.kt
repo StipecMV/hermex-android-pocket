@@ -141,6 +141,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -171,6 +172,7 @@ import com.uzairansar.hermex.core.model.ApprovalChoice
 import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
+import com.uzairansar.hermex.core.model.HermesContextBreakdown
 import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.GitDiffResponse
 import com.uzairansar.hermex.core.model.GitFileChange
@@ -1893,6 +1895,13 @@ fun ChatRoute(
                             composerPreferences = composerPreferences,
                             primaryActionTintColor = primaryActionTintColor,
                             showSecondaryBar = !isReadingOlderTranscript,
+                            loadContextBreakdown = if (
+                                viewModel.canLoadHTMLReports || repository.isHermesHost || repository.isHermesWebapp
+                            ) {
+                                viewModel::loadContextBreakdown
+                            } else {
+                                null
+                            },
                             onDraftChange = viewModel::updateDraft,
                             onSend = {
                                 followsTranscriptBottom = true
@@ -3387,6 +3396,7 @@ private fun ComposerSurface(
     composerPreferences: ComposerPreferences,
     primaryActionTintColor: Color?,
     showSecondaryBar: Boolean,
+    loadContextBreakdown: (suspend () -> HermesContextBreakdown?)? = null,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStreamingSend: () -> Unit,
@@ -3824,6 +3834,7 @@ private fun ComposerSurface(
         if (!isImeVisible && showSecondaryBar) {
             ComposerSecondaryBar(
                 state = state,
+                loadContextBreakdown = loadContextBreakdown,
                 onOpenWorkspacePicker = onOpenWorkspacePicker,
                 onOpenProfilePicker = onOpenProfilePicker,
             )
@@ -4093,13 +4104,15 @@ internal fun voiceDictationDraft(baseDraft: String, transcript: String): String 
 @Composable
 private fun ComposerSecondaryBar(
     state: ChatUiState,
+    loadContextBreakdown: (suspend () -> HermesContextBreakdown?)? = null,
     onOpenWorkspacePicker: () -> Unit,
     onOpenProfilePicker: () -> Unit,
 ) {
     val showsWorkspace = state.hasWorkspaceChoices
     val showsProfile = state.showsProfileControl
     val contextSnapshot = state.contextWindowSnapshot
-    if (!showsWorkspace && !showsProfile && contextSnapshot?.percentage == null) return
+    val showsContextIndicator = contextSnapshot?.percentage != null || loadContextBreakdown != null
+    if (!showsWorkspace && !showsProfile && !showsContextIndicator) return
 
     Row(
         modifier = Modifier
@@ -4128,9 +4141,10 @@ private fun ComposerSecondaryBar(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             )
         }
-        contextSnapshot?.let {
+        if (showsContextIndicator) {
             ContextWindowIndicator(
-                snapshot = it,
+                snapshot = contextSnapshot,
+                loadContextBreakdown = loadContextBreakdown,
                 promptCacheWarmUntilMillis = state.promptCacheWarmUntilMillis,
             )
         }
@@ -4139,22 +4153,33 @@ private fun ComposerSecondaryBar(
 
 @Composable
 private fun ContextWindowIndicator(
-    snapshot: ContextWindowSnapshot,
+    snapshot: ContextWindowSnapshot?,
+    loadContextBreakdown: (suspend () -> HermesContextBreakdown?)? = null,
     promptCacheWarmUntilMillis: Long? = null,
 ) {
-    val percentage = snapshot.percentage ?: return
+    val presentation = ContextWindowBreakdownPolicy.presentation(
+        snapshot = snapshot,
+        loadsBreakdown = loadContextBreakdown != null,
+    )
     var showsDetails by remember { mutableStateOf(false) }
-    val clamped = percentage.coerceIn(0.0, 1.0)
-    val contextWindowDescription = "${localizedString("Context Window")} ${(clamped * 100).toInt()}%"
+    val percentage = presentation.percentage
+    val clamped = (percentage ?: 0.0).coerceIn(0.0, 1.0)
+    val indicatorDescription = if (presentation.isInteractive) {
+        localizedString("Context usage")
+    } else {
+        localizedString("Context usage loading")
+    }
+    val valueDescription = percentage?.let { localizedString("%@ percent", presentation.percentageLabel) }
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
     val progressColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable { showsDetails = true }
+            .clickable(enabled = presentation.isInteractive) { showsDetails = true }
             .semantics(mergeDescendants = true) {
-                contentDescription = contextWindowDescription
+                contentDescription = indicatorDescription
+                if (valueDescription != null) stateDescription = valueDescription
             }
             .hermexGlass(shape = CircleShape, castsShadow = false),
         contentAlignment = Alignment.Center,
@@ -4164,23 +4189,31 @@ private fun ContextWindowIndicator(
                 color = trackColor,
                 style = Stroke(width = 3.dp.toPx()),
             )
-            drawArc(
-                color = progressColor,
-                startAngle = -90f,
-                sweepAngle = (360f * clamped).toFloat(),
-                useCenter = false,
-                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-            )
+            if (percentage != null) {
+                drawArc(
+                    color = progressColor,
+                    startAngle = -90f,
+                    sweepAngle = (360f * clamped).toFloat(),
+                    useCenter = false,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
         }
         Text(
-            text = "${(clamped * 100).toInt()}",
+            text = presentation.percentageLabel,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
+            color = if (percentage != null) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.secondary
+            },
         )
     }
     if (showsDetails) {
         ContextWindowDetailsSheet(
             snapshot = snapshot,
+            loadContextBreakdown = loadContextBreakdown,
             promptCacheWarmUntilMillis = promptCacheWarmUntilMillis,
             onDismiss = { showsDetails = false },
         )
@@ -4190,13 +4223,35 @@ private fun ContextWindowIndicator(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ContextWindowDetailsSheet(
-    snapshot: ContextWindowSnapshot,
+    snapshot: ContextWindowSnapshot?,
+    loadContextBreakdown: (suspend () -> HermesContextBreakdown?)? = null,
     promptCacheWarmUntilMillis: Long? = null,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val promptCacheClock = remember(promptCacheWarmUntilMillis) { promptCacheWarmUntilMillis?.let(::PromptCacheClock) }
     val promptCacheState = rememberPromptCacheState(promptCacheWarmUntilMillis)
+    var breakdownState by remember {
+        mutableStateOf<ContextWindowBreakdownState>(ContextWindowBreakdownState.Loading)
+    }
+    // iOS `.task` on the popover: read the breakdown once per opening, never on recomposition.
+    LaunchedEffect(Unit) {
+        val load = loadContextBreakdown ?: return@LaunchedEffect
+        val loaded = load()
+        breakdownState = if (loaded != null) {
+            ContextWindowBreakdownState.Loaded(loaded)
+        } else {
+            ContextWindowBreakdownState.Unavailable
+        }
+    }
+    val loadsBreakdown = loadContextBreakdown != null
+    val headline = ContextWindowBreakdownPolicy.headline(snapshot, breakdownState)
+    val headlineText = when (headline) {
+        is ContextWindowHeadline.Tokens -> headline.label
+        ContextWindowHeadline.Loading -> CONTEXT_NO_PERCENTAGE
+        ContextWindowHeadline.Unavailable -> localizedString("Unavailable")
+    }
+    val usageRows = ContextWindowBreakdownPolicy.usageRows(snapshot, loadsBreakdown)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -4209,6 +4264,7 @@ private fun ContextWindowDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -4227,16 +4283,74 @@ private fun ContextWindowDetailsSheet(
                     Text(localizedString("Done"))
                 }
             }
-            Text(
-                text = snapshot.tokensLabel(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            ContextWindowInfoRow("Input", snapshot.inputTokens.formatTokensOrUnavailable())
-            ContextWindowInfoRow("Output", snapshot.outputTokens.formatTokensOrUnavailable())
-            ContextWindowInfoRow("Threshold", snapshot.thresholdTokens.formatTokensOrUnavailable())
-            ContextWindowInfoRow("Cost", snapshot.estimatedCost.formatCostOrUnavailable())
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = headlineText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (ContextWindowBreakdownPolicy.headlineIsEstimate(snapshot, breakdownState)) {
+                    Text(
+                        text = localizedString("Estimated"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+            if (usageRows.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                usageRows.forEach { row ->
+                    ContextWindowInfoRow(
+                        label = localizedString(row.labelKey),
+                        value = row.value ?: localizedString("Unavailable"),
+                    )
+                }
+            }
+            when (val state = breakdownState) {
+                ContextWindowBreakdownState.Loading -> Unit
+                ContextWindowBreakdownState.Unavailable -> {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = localizedString("Breakdown unavailable"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+
+                is ContextWindowBreakdownState.Loaded -> {
+                    val loaded = state.breakdown
+                    if (loaded.categories.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        loaded.categories.forEach { category ->
+                            ContextWindowInfoRow(
+                                label = category.label,
+                                value = ContextWindowBreakdownPolicy.formatTokens(category.tokens),
+                            )
+                        }
+                        ContextWindowInfoRow(
+                            label = localizedString("Estimated"),
+                            value = ContextWindowBreakdownPolicy.formatTokens(loaded.estimatedTotal),
+                        )
+                    }
+                    if (loaded.files.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = localizedString("Context files"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        loaded.files.forEach { file ->
+                            val tokens = ContextWindowBreakdownPolicy.formatTokens(file.tokens)
+                            ContextWindowInfoRow(
+                                label = file.label,
+                                value = if (file.isLoaded) tokens else "$tokens · ${localizedString("Not loaded")}",
+                            )
+                        }
+                    }
+                }
+            }
             if (promptCacheClock != null && promptCacheState != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 PromptCacheSettingsRow(clock = promptCacheClock, state = promptCacheState)
@@ -4251,7 +4365,9 @@ private fun ContextWindowInfoRow(
     value: String,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -9554,25 +9670,6 @@ private fun Double?.shortTimeText(): String? {
             .format(Instant.ofEpochMilli(millis))
     }.getOrNull()
 }
-
-private fun ContextWindowSnapshot.tokensLabel(): String {
-    val used = tokensUsed ?: return "Unavailable"
-    val total = contextLength ?: return "Unavailable"
-    return "${used.formatTokens()} / ${total.formatTokens()}"
-}
-
-private fun Int?.formatTokensOrUnavailable(): String =
-    this?.formatTokens() ?: "Unavailable"
-
-private fun Int.formatTokens(): String =
-    when {
-        this >= 1_000_000 -> String.format(Locale.US, "%.1fM", this / 1_000_000.0)
-        this >= 1_000 -> String.format(Locale.US, "%.1fK", this / 1_000.0)
-        else -> toString()
-    }
-
-private fun Double?.formatCostOrUnavailable(): String =
-    this?.let { String.format(Locale.US, "$%.4f", it) } ?: "Unavailable"
 
 private fun Long?.formatBytesOrUnavailable(): String {
     val value = this ?: return "Unavailable"
