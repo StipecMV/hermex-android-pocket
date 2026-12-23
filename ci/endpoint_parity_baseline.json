@@ -11,6 +11,7 @@
     "/api/git/review/commit-context": "Exists at v2.5.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
     "/api/git/review/rev-parse": "Exists at v2.5.0 via HermesREST.pathQuery; no Android endpoint yet (#231).",
     "/api/dashboard/agent-plugins/{param}": "Exists at v2.5.0 (DELETE + POST enable/disable in HermesREST.swift:491,504); no Android endpoint yet. Surfaced when the gate began reading inline chained mounts (#224 parity fix).",
-    "/api/sessions/{param}": "Exists at v2.5.0 (PATCH session field write in HermesREST.swift:569 and GET/POST variants via Self.url); Android reads sessions via /api/sessions list + constants, no Endpoint for the {param} form yet. Surfaced when the gate began reading inline chained mounts (#224 parity fix)."
+    "/api/sessions/{param}": "Exists at v2.5.0 (PATCH session field write in HermesREST.swift:569 and GET/POST variants via Self.url); Android reads sessions via /api/sessions list + constants, no Endpoint for the {param} form yet. Surfaced when the gate began reading inline chained mounts (#224 parity fix).",
+    "/api/kanban/model-options": "Exists at v2.6.0 (HermesREST.swift .kanbanModelOptions via the kanban helper; HermesKanbanClient.kanbanModelOptions); Android has no Kanban Card model/Thinking level endpoint yet (feature slice #575, backport epic #577)."
   }
 }

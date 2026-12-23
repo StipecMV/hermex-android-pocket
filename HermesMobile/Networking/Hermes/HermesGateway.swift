@@ -96,6 +96,7 @@ import OSLog
         guard socket != nil || opening != nil else { return }
         let label = socketLabel(generation)
         HermesConnectionLog.logger.notice("\(label, privacy: .public) closed, app in background")
+        http.noteSocketDropped()
         end(nil)
     }
 
@@ -465,6 +466,7 @@ import OSLog
         } else if wasLive {
             let reason = HermesConnectionLog.reason(error), calls = interrupted.count, screens = lost.count
             HermesConnectionLog.logger.error("\(label, privacy: .public) dropped: \(reason, privacy: .public); calls failed: \(calls, privacy: .public), screens told: \(screens, privacy: .public)")
+            http.noteSocketDropped()
         }
         for client in lost { client.socketEnded(error) }
     }
@@ -482,7 +484,7 @@ private extension HermesCall {
              .sessionActiveList, .approvalPending, .sessionMostRecent, .setupStatus, .profilesList, .profileModelOptions,
              .projectsTree,
              .commitMessage, .approvalSummary, .displayStatus, .displayObserve, .pluginsList, .rollbackList,
-             .rollbackDiff: return true
+             .rollbackDiff, .sessionContextBreakdown: return true
         default: return false
         }
     }
@@ -494,7 +496,7 @@ private extension HermesCall {
              .profileModelOptions, .projectsTree, .completeFolder, .completeWorkspacePath, .commitMessage,
              .approvalSummary, .displayStatus, .displayObserve, .displayLeaseAcquire, .displayLeaseRelease,
              .displayStart, .displayStop, .pluginsList, .pluginsToggle, .pluginsInstall, .pluginsRemove, .pluginsUpdate,
-             .pluginsSettings, .rollbackList, .rollbackDiff: return true
+             .pluginsSettings, .rollbackList, .rollbackDiff, .sessionContextBreakdown: return true
         case .completePath(_, _, _, let timesOutLocally): return timesOutLocally
         default: return false
         }
