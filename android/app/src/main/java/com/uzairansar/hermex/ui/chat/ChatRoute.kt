@@ -108,6 +108,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Brush
@@ -263,6 +264,7 @@ import java.util.Locale
 import com.uzairansar.hermex.ui.bots.ApprovalScope
 import com.uzairansar.hermex.ui.bots.ApprovalTargetDetails
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.localization.localizedPluralString
@@ -806,6 +808,8 @@ fun ChatRoute(
     var topBarHeightPx by remember(sessionId) { mutableIntStateOf(0) }
     var composerHeightPx by remember(sessionId) { mutableIntStateOf(0) }
     var statusStackHeightPx by remember(sessionId) { mutableIntStateOf(0) }
+    // iOS #1941: a focused composer collapses request cards so they cannot cover queued prompts.
+    var isComposerFocused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val topBarHeight = with(density) { topBarHeightPx.toDp() }.takeIf { it > 0.dp } ?: 82.dp
     val statusBarHeight = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -1805,6 +1809,11 @@ fun ChatRoute(
                         onStopServerRequest = requestStop,
                         onRetryUploads = viewModel::retryPendingLocalUploads,
                         onDismissError = viewModel::clearError,
+                        isComposerFocused = isComposerFocused,
+                        onDismissComposerKeyboard = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
@@ -1893,6 +1902,7 @@ fun ChatRoute(
                             composerPreferences = composerPreferences,
                             primaryActionTintColor = primaryActionTintColor,
                             showSecondaryBar = !isReadingOlderTranscript,
+                            onComposerFocusChanged = { isComposerFocused = it },
                             onDraftChange = viewModel::updateDraft,
                             onSend = {
                                 followsTranscriptBottom = true
@@ -2849,8 +2859,11 @@ private fun ChatStatusStack(
     onStopServerRequest: () -> Unit,
     onRetryUploads: () -> Unit,
     onDismissError: () -> Unit,
+    isComposerFocused: Boolean,
+    onDismissComposerKeyboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasQueuedPrompts = state.queuedPrompts.isNotEmpty() || state.queuedDrafts.isNotEmpty()
     Column(
         modifier = modifier
             .padding(horizontal = 14.dp),
@@ -2894,57 +2907,224 @@ private fun ChatStatusStack(
                     .filter { it != ApprovalChoice.Session }
                     .ifEmpty { listOf(ApprovalChoice.Once, ApprovalChoice.Always, ApprovalChoice.Deny) }
             }
-            ApprovalCard(
-                approval = approval,
+            RequestInsetSlot(
+                requestId = approval.stableId,
+                isComposerFocused = isComposerFocused,
+                hasQueuedPrompts = hasQueuedPrompts,
+                title = localizedString("Approval needed"),
+                summary = requestBarSummary(target?.name, approval.command, approval.description),
                 count = state.pendingApprovalCount,
-                isResponding = state.isRespondingToPendingPrompt,
-                scopeLine = hostApproval?.scopeLine ?: approval.webuiScopeLine,
-                summary = state.approvalSummary
-                    ?.takeIf { state.approvalSummaryApprovalId == approval.stableId },
-                explainsApprovals = explainsApprovals,
-                target = target,
-                risk = hostApproval?.risk,
-                choices = targetChoices,
-                onChoice = onApprovalChoice,
-                onSkipAll = onSkipApprovals,
-            )
+                barTag = "approval_request_bar",
+                onDismissComposerKeyboard = onDismissComposerKeyboard,
+            ) {
+                ApprovalCard(
+                    approval = approval,
+                    count = state.pendingApprovalCount,
+                    isResponding = state.isRespondingToPendingPrompt,
+                    scopeLine = hostApproval?.scopeLine ?: approval.webuiScopeLine,
+                    summary = state.approvalSummary
+                        ?.takeIf { state.approvalSummaryApprovalId == approval.stableId },
+                    explainsApprovals = explainsApprovals,
+                    target = target,
+                    risk = hostApproval?.risk,
+                    choices = targetChoices,
+                    onChoice = onApprovalChoice,
+                    onSkipAll = onSkipApprovals,
+                )
+            }
         }
         state.pendingClarification?.let { clarification ->
-            ClarificationCard(
-                clarification = clarification,
+            RequestInsetSlot(
+                requestId = clarification.stableId,
+                isComposerFocused = isComposerFocused,
+                hasQueuedPrompts = hasQueuedPrompts,
+                title = localizedString("Input needed"),
+                summary = requestBarSummary(clarification.displayQuestion),
                 count = state.pendingClarificationCount,
-                draft = state.clarificationDraft,
-                isResponding = state.isRespondingToPendingPrompt,
-                onDraftChange = onClarificationDraftChange,
-                onSubmit = onClarificationSubmit,
-                onChoice = onClarificationChoice,
-            )
+                barTag = "clarification_request_bar",
+                onDismissComposerKeyboard = onDismissComposerKeyboard,
+            ) {
+                ClarificationCard(
+                    clarification = clarification,
+                    count = state.pendingClarificationCount,
+                    draft = state.clarificationDraft,
+                    isResponding = state.isRespondingToPendingPrompt,
+                    onDraftChange = onClarificationDraftChange,
+                    onSubmit = onClarificationSubmit,
+                    onChoice = onClarificationChoice,
+                )
+            }
         }
         // A host server request (an approval, a question, sudo, secret, a Desktop task) takes
         // the same request slot (iOS `ChatView.hermesRequestInset` → `BotPendingRequestCard`).
         // The card renders exactly the choices the host offered, which the webui approval card
         // cannot: its four buttons are that protocol's, not this prompt's.
-        state.pendingServerRequest?.pending?.let { request ->
-            val resolution = state.serverRequestResolution
-                ?.takeIf { it.requestId == request.requestId }
-            BotPendingRequestCard(
-                request = request,
-                identity = localizedString("Hermes"),
-                isEnabled = state.answeringServerRequestId == null &&
-                    resolution?.blocksFurtherAnswers != true,
-                canStop = state.isStreaming,
-                isAnswering = state.answeringServerRequestId != null,
-                resolution = resolution,
-                onApprove = onServerRequestApprove,
-                onAnswer = onServerRequestAnswer,
-                onSkip = onServerRequestSkip,
-                onCredential = onServerRequestCredential,
-                onStop = onStopServerRequest,
-                confirmTargetAlways = true,
+        state.pendingServerRequest?.let { serverRequest ->
+            serverRequest.pending?.let { request ->
+                val resolution = state.serverRequestResolution
+                    ?.takeIf { it.requestId == request.requestId }
+                RequestInsetSlot(
+                    requestId = serverRequest.id,
+                    isComposerFocused = isComposerFocused,
+                    hasQueuedPrompts = hasQueuedPrompts,
+                    title = if (request is BotPendingRequest.Approval) {
+                        localizedString("Approval needed")
+                    } else {
+                        localizedString("Input needed")
+                    },
+                    summary = when (request) {
+                        is BotPendingRequest.Approval -> requestBarSummary(
+                            request.approval.target?.name,
+                            request.approval.command,
+                            request.approval.consequence,
+                        )
+                        is BotPendingRequest.Question -> requestBarSummary(
+                            request.question.questions.firstOrNull { !it.isAnswered }?.prompt
+                                ?: request.question.questions.firstOrNull()?.prompt,
+                        )
+                        is BotPendingRequest.Credential -> requestBarSummary(
+                            request.credential.displayName,
+                            request.credential.site,
+                            request.credential.prompt,
+                        )
+                        is BotPendingRequest.DesktopTask -> ""
+                        is BotPendingRequest.Connection -> ""
+                    },
+                    count = 1,
+                    barTag = "bot_request_bar",
+                    onDismissComposerKeyboard = onDismissComposerKeyboard,
+                ) {
+                    BotPendingRequestCard(
+                        request = request,
+                        identity = localizedString("Hermes"),
+                        isEnabled = state.answeringServerRequestId == null &&
+                            resolution?.blocksFurtherAnswers != true,
+                        canStop = state.isStreaming,
+                        isAnswering = state.answeringServerRequestId != null,
+                        resolution = resolution,
+                        onApprove = onServerRequestApprove,
+                        onAnswer = onServerRequestAnswer,
+                        onSkip = onServerRequestSkip,
+                        onCredential = onServerRequestCredential,
+                        onStop = onStopServerRequest,
+                        confirmTargetAlways = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One request card in the status stack. Mirrors iOS #1941's `collapsesWhileComposing`: while the
+ * composer is focused over queued prompts the full card is replaced by a compact bar, and tapping
+ * that bar dismisses the keyboard before expanding the card again.
+ */
+@Composable
+private fun RequestInsetSlot(
+    requestId: String,
+    isComposerFocused: Boolean,
+    hasQueuedPrompts: Boolean,
+    title: String,
+    summary: String,
+    count: Int,
+    barTag: String,
+    onDismissComposerKeyboard: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember(requestId) {
+        mutableStateOf(
+            ApprovalRequestInsetPolicy.startsExpanded(
+                isComposerFocused = isComposerFocused,
+                hasQueuedPrompts = hasQueuedPrompts,
+            ),
+        )
+    }
+    LaunchedEffect(requestId, isComposerFocused, hasQueuedPrompts) {
+        if (
+            ApprovalRequestInsetPolicy.collapsesWhileComposing(
+                isExpanded = expanded,
+                isComposerFocused = isComposerFocused,
+                hasQueuedPrompts = hasQueuedPrompts,
+            )
+        ) {
+            expanded = false
+        }
+    }
+    if (
+        ApprovalRequestInsetPolicy.showsExpandedCard(
+            isExpanded = expanded,
+            isComposerFocused = isComposerFocused,
+            hasQueuedPrompts = hasQueuedPrompts,
+        )
+    ) {
+        content()
+    } else {
+        PendingRequestBar(
+            title = title,
+            summary = summary,
+            count = count,
+            onExpand = {
+                onDismissComposerKeyboard()
+                expanded = true
+            },
+            modifier = Modifier.testTag(barTag),
+        )
+    }
+}
+
+@Composable
+private fun PendingRequestBar(
+    title: String,
+    summary: String,
+    count: Int,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .hermexGlass(shape = HermexCardShape, castsShadow = false)
+            .clickable(onClick = onExpand)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (count > 1) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (summary.isNotBlank()) {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+private fun requestBarSummary(vararg candidates: String?): String =
+    candidates.asSequence()
+        .mapNotNull { it }
+        .flatMap { it.lineSequence() }
+        .map { it.trim() }
+        .firstOrNull { it.isNotEmpty() }
+        .orEmpty()
 
 @Composable
 private fun ChatTranscriptLoadingSkeleton() {
@@ -3387,6 +3567,7 @@ private fun ComposerSurface(
     composerPreferences: ComposerPreferences,
     primaryActionTintColor: Color?,
     showSecondaryBar: Boolean,
+    onComposerFocusChanged: (Boolean) -> Unit,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStreamingSend: () -> Unit,
@@ -3658,6 +3839,7 @@ private fun ComposerSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp, max = 132.dp)
+                    .onFocusChanged { onComposerFocusChanged(it.isFocused) }
                     .padding(horizontal = 18.dp, vertical = 14.dp)
                     // Settings' Send with Return (`SettingsAppPages.swift:9`): a hardware
                     // keyboard's Return sends; ⇧↩ and ⌥↩ still type a newline.
