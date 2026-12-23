@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.chat
 
+import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.data.transport.HostCallReply
 import com.uzairansar.hermex.transport.HermesCalls
 import com.uzairansar.hermex.transport.HermesMethod
@@ -79,6 +80,60 @@ data class HermesDelegatedWorker(
                 toolCount = toolCount,
                 lastTool = value["last_tool"].textValue()?.takeIf { it.isNotEmpty() },
             )
+        }
+    }
+}
+
+/**
+ * One completed async delegation delivery as the transcript draws it (iOS
+ * `HermesDelegationCompletion`, `HermesDelegatedWork.swift:52-115`, #566 S7).
+ *
+ * Only a row the host typed as `async_delegation_complete` is a completion: text that merely
+ * mentions the marker stays an ordinary message. Counts are bounded so a host bug can't draw a
+ * thousand-worker card, and a negative or non-finite duration reads as none.
+ */
+data class HermesDelegationCompletion(
+    val id: String,
+    val report: String,
+    val delegationId: String?,
+    val taskCount: Int,
+    val completedCount: Int,
+    val failedCount: Int,
+    val durationSeconds: Double?,
+) {
+    val hasFailures: Boolean get() = failedCount > 0
+
+    companion object {
+        const val DISPLAY_KIND = "async_delegation_complete"
+        const val MAXIMUM_DISPLAY_COUNT = 999
+
+        fun from(message: ChatMessage): HermesDelegationCompletion? {
+            if (message.displayKind != DISPLAY_KIND) return null
+            val metadata = message.displayMetadata ?: JsonObject(emptyMap())
+            val tasks = boundedCount(metadata["task_count"], fallback = 1)
+            val failed = minOf(tasks, boundedCount(metadata["failed_count"], fallback = 0))
+            val completed = minOf(
+                maxOf(0, tasks - failed),
+                boundedCount(metadata["completed_count"], fallback = maxOf(0, tasks - failed)),
+            )
+            val duration = metadata["duration_seconds"].numberValue()?.takeIf { it.isFinite() && it >= 0 }
+            return HermesDelegationCompletion(
+                id = message.id ?: message.messageId.orEmpty(),
+                report = message.content.orEmpty(),
+                delegationId = metadata["delegation_id"].textValue()?.trim()?.takeIf { it.isNotEmpty() },
+                taskCount = tasks,
+                completedCount = completed,
+                failedCount = failed,
+                durationSeconds = duration,
+            )
+        }
+
+        private fun boundedCount(value: kotlinx.serialization.json.JsonElement?, fallback: Int): Int {
+            val number = value.numberValue() ?: return fallback
+            if (!number.isFinite() || floor(number) != number) return fallback
+            if (number <= 0) return 0
+            if (number >= MAXIMUM_DISPLAY_COUNT) return MAXIMUM_DISPLAY_COUNT
+            return number.toInt()
         }
     }
 }

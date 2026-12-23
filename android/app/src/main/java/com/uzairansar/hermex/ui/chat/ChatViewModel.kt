@@ -81,11 +81,14 @@ import com.uzairansar.hermex.transport.HermesSessionFence
 import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTurnRewind
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotChatMentions
+import com.uzairansar.hermex.ui.bots.BotMentions
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotQuestionRequest
 import com.uzairansar.hermex.ui.bots.BotRequestResolution
+import com.uzairansar.hermex.ui.bots.BotScreenUse
 import com.uzairansar.hermex.ui.bots.BotServerRequest
 import com.uzairansar.hermex.ui.review.ReviewCommentComposer
 import kotlinx.coroutines.CancellationException
@@ -742,6 +745,12 @@ data class ChatUiState(
     val liveToolActivity: String? = null,
     /** The running turn's tools, keyed by call id (iOS `liveToolCalls`, #1835). */
     val runningTools: List<ToolCall> = emptyList(),
+    /**
+     * Whether the current turn is using, or just used, the bot's Screen (iOS
+     * `HermesChatTurnCoordinator.screenUse`): a live `computer_use` tool starts it and the turn's
+     * end leaves it [BotScreenUse.Ended] until the next turn clears it.
+     */
+    val screenUse: BotScreenUse? = null,
     /** Live thinking/tool spans in the order the rounds happened (iOS `liveActivitySegments`, #1877). */
     val liveActivitySegments: List<LiveActivitySegment> = emptyList(),
     /** The newest host notice above the composer (iOS `HermesHostNotices`, #1746). */
@@ -964,6 +973,20 @@ data class ChatUiState(
 
     val showsProfileControl: Boolean
         get() = profileOptions.isNotEmpty() && !isSingleProfileMode
+
+    /**
+     * The `@mentions` this chat offers (iOS `HermesChatTurnCoordinator.mentions`): only a Bot
+     * Chat — the canonical host session — gets the roster minus the open bot; a session sends
+     * `@` text exactly as typed.
+     */
+    val botMentions: BotMentions?
+        get() {
+            if (!isHostSessionCanonical) return null
+            val active = listOf(hostSessionProfile, selectedProfile?.name, sessionProfile, activeProfileName)
+                .firstNotNullOfOrNull { name -> name?.trim()?.takeIf { it.isNotEmpty() } }
+                ?: return null
+            return BotChatMentions.of(profileOptions, active)
+        }
 
     val isUploadingAttachment: Boolean
         get() = attachmentUploadsInFlight > 0
@@ -2095,6 +2118,7 @@ class ChatViewModel internal constructor(
                         liveReasoning = "",
                         liveToolActivity = null,
                         runningTools = emptyList(),
+                        screenUse = null,
                         liveActivitySegments = emptyList(),
                         notice = null,
                         error = null,
@@ -2150,6 +2174,7 @@ class ChatViewModel internal constructor(
                 )
                 current.copy(
                     runningTools = running,
+                    screenUse = if (BotScreenUse.isComputerUse(change.tool)) BotScreenUse.Active else current.screenUse,
                     liveActivitySegments = segments,
                     liveToolActivity = change.tool.displayName,
                 )
@@ -2249,6 +2274,7 @@ class ChatViewModel internal constructor(
                 liveReasoning = "",
                 liveToolActivity = null,
                 runningTools = emptyList(),
+                screenUse = if (current.screenUse == BotScreenUse.Active) BotScreenUse.Ended else current.screenUse,
                 liveActivitySegments = emptyList(),
                 isCompacting = false,
                 notice = null,
@@ -5521,9 +5547,13 @@ class ChatViewModel internal constructor(
             if (failureMessage == null && generation == sendStartGeneration && currentCoroutineContext()[Job]!!.isActive) {
                 val promptText = (listOf(text) + references).filter { it.isNotEmpty() }.joinToString("\n\n")
                 submittedPromptText = promptText
+                // Desktop's identification note goes after the prompt, never after an attachment's
+                // `@file:` reference (iOS `HermesChatTurnCoordinator.submit`): the note resolves
+                // only what the user typed, and the chat shows the typed text.
+                val mentionNote = snapshot.botMentions?.annotation(text).orEmpty()
                 val params = HermesCalls.promptSubmit(
                     sessionId = snapshot.hostSessionId ?: sessionId,
-                    text = promptText,
+                    text = promptText + mentionNote,
                     submissionId = UUID.randomUUID().toString(),
                     fenceProfile = canonicalProfile,
                     attachments = images,

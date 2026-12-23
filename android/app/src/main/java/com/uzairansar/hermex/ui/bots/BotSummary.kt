@@ -76,6 +76,14 @@ data class BotSummary(
      * Empty when the row carries no block, which is also what a write would then start from.
      */
     val look: JsonObject = JsonObject(emptyMap()),
+    /**
+     * Desktop's raw title (`ui_meta["hermes-bots"].title`, or the REST `bot_title`), null when the
+     * host names none. [name] is the resolved title; this keeps the distinction iOS's
+     * `BotProfile.title` makes for `BotMentions` friendly names and the resolved `@mentions` note.
+     */
+    val title: String? = null,
+    /** The core `display_name` field, which iOS `BotProfile.displayName` reads beside [title]. */
+    val displayName: String? = null,
 )
 
 /** `profiles.list` / `/api/profiles` rows as the bot list draws them. */
@@ -150,6 +158,9 @@ object BotRoster {
             sectionId = BotIdentity.text(look, "sectionId"),
             sectionName = BotIdentity.text(look, "sectionName"),
             look = look ?: JsonObject(emptyMap()),
+            title = BotIdentity.text(look, "title")
+                ?: row.botTitle?.trim()?.takeIf { it.isNotEmpty() },
+            displayName = row.displayName?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 }

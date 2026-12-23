@@ -511,6 +511,11 @@ fun HermexApp(
                                             onBack = { selectedSessionId = null },
                                             onOpenWorkspace = { navController.navigate("workspace/$detailSessionId") },
                                             onOpenGit = { navController.navigate("git/$detailSessionId") },
+                                            onOpenBotScreen = { profile, takesOver ->
+                                                navController.navigateSingleTop(
+                                                    "screen/${Uri.encode(profile)}?takeover=$takesOver",
+                                                )
+                                            },
                                         )
                                         CrossChatNeedsYouBanner(
                                             viewModel = sharedSessionList,
@@ -585,6 +590,11 @@ fun HermexApp(
                                 },
                                 onOpenGit = {
                                     navController.navigate("git/$chatSessionId")
+                                },
+                                onOpenBotScreen = { profile, takesOver ->
+                                    navController.navigateSingleTop(
+                                        "screen/${Uri.encode(profile)}?takeover=$takesOver",
+                                    )
                                 },
                             )
                             CrossChatNeedsYouBanner(
@@ -897,8 +907,14 @@ fun HermexApp(
                     )
                 }
                 composable(
-                    route = "screen/{profile}",
-                    arguments = listOf(navArgument("profile") { type = NavType.StringType }),
+                    route = "screen/{profile}?takeover={takeover}",
+                    arguments = listOf(
+                        navArgument("profile") { type = NavType.StringType },
+                        navArgument("takeover") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        },
+                    ),
                 ) { entry ->
                     val server = (authState as? AuthState.LoggedIn)?.server
                     val profile = entry.arguments?.getString("profile").orEmpty()
@@ -910,6 +926,7 @@ fun HermexApp(
                                 container.screenEnvironment(server, profile, title = profile)
                             },
                             onBack = { navController.popBackStack() },
+                            takesOverWhenLive = entry.arguments?.getBoolean("takeover") == true,
                         )
                     } else {
                         LaunchedEffect(Unit) {
