@@ -274,6 +274,74 @@ class TranscriptTurnFoldingTest {
         assertEquals("transcript:41", folds.folds.first().hostRenderID)
     }
 
+    // MARK: - Headings (iOS #1936)
+
+    @Test
+    fun eachTurnGetsOneHeadingOnItsFirstShownRow() {
+        val messages = listOf(
+            user("u1", timestamp = 100.0),
+            assistantWithTools("a1", timestamp = 105.0),
+            assistant("a2", text = "Done.", timestamp = 110.0),
+            user("u2", timestamp = 200.0),
+            assistant("a3", text = "Sure.", timestamp = 205.0),
+            assistant("a4", text = "Anything else?", timestamp = 206.0),
+        )
+        val transcript = transcriptMessages(
+            messages = messages,
+            renderedActivityAnchorIDs = setOf("a1"),
+        )
+
+        val headings = TranscriptTurnHeadings.derive(
+            transcriptMessages = transcript,
+            activityAnchorIDs = setOf("a1"),
+            rendersBubble = { message ->
+                message.displayText.trim().isNotEmpty() ||
+                    (message.role == "user" && message.attachments?.isNotEmpty() == true)
+            },
+        )
+
+        assertEquals(
+            mapOf(
+                "transcript:0" to TranscriptTurnSpeaker.User,
+                "transcript:1" to TranscriptTurnSpeaker.Agent,
+                "transcript:3" to TranscriptTurnSpeaker.User,
+                "transcript:4" to TranscriptTurnSpeaker.Agent,
+            ),
+            headings,
+        )
+        assertEquals("You", TranscriptTurnSpeaker.User.headingLabel("Atlas"))
+        assertEquals("Atlas", TranscriptTurnSpeaker.Agent.headingLabel("Atlas"))
+        assertEquals("Assistant", TranscriptTurnSpeaker.Agent.headingLabel())
+    }
+
+    @Test
+    fun aHiddenActivityRowGetsNoAgentHeadingUntilItsFirstShownText() {
+        val messages = listOf(
+            user("u1", timestamp = 100.0),
+            assistantWithTools("a1", timestamp = 105.0),
+            assistant("a2", text = "Done.", timestamp = 110.0),
+        )
+        val transcript = transcriptMessages(
+            messages = messages,
+            renderedActivityAnchorIDs = emptySet(),
+        )
+
+        val headings = TranscriptTurnHeadings.derive(
+            transcriptMessages = transcript,
+            activityAnchorIDs = emptySet(),
+            rendersBubble = { it.displayText.trim().isNotEmpty() },
+        )
+
+        // With activity cards off, a1 has no visible row; the final reply carries the heading.
+        assertEquals(
+            mapOf(
+                "transcript:0" to TranscriptTurnSpeaker.User,
+                "transcript:2" to TranscriptTurnSpeaker.Agent,
+            ),
+            headings,
+        )
+    }
+
     // MARK: - Helpers
 
     private fun derive(

@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.view.HapticFeedbackConstants
 import android.widget.MediaController
 import android.widget.Toast
@@ -142,6 +143,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -1191,6 +1193,54 @@ fun ChatRoute(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Read finished Hermes replies aloud (iOS `ChatView.announceCompletedReply`, #1936):
+    // Android's equivalent is the accessibility manager's announcement; the system screen
+    // reader is the only switch, matching VoiceOver with no app preference on iOS.
+    val accessibilityManager = remember(context) {
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    }
+    val announcementView = LocalView.current
+    val replyReadAloudTracker = remember { TranscriptReplyReadAloudTracker() }
+    var isChatSceneActive by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner, replyReadAloudTracker) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isChatSceneActive = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> {
+                    isChatSceneActive = false
+                    replyReadAloudTracker.forgetWatchedRuns()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            replyReadAloudTracker.forgetWatchedRuns()
+        }
+    }
+    val completedReply = state.completedReply
+    var lastObservedRunId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.activeRunId, completedReply, isChatSceneActive) {
+        val screenReaderRunning = accessibilityManager
+            ?.let { it.isEnabled && it.isTouchExplorationEnabled } == true
+        replyReadAloudTracker.replyToRead(
+            reply = completedReply,
+            screenReaderRunning = screenReaderRunning,
+            isOnScreen = true,
+            isSceneActive = isChatSceneActive,
+        )?.let(announcementView::announceForAccessibility)
+        val runId = state.activeRunId
+        replyReadAloudTracker.onActiveRunChanged(
+            previousRunId = lastObservedRunId,
+            runId = runId,
+            isOnScreen = true,
+            isSceneActive = isChatSceneActive,
+        )
+        lastObservedRunId = runId
+    }
     val latestOnOpenNotificationSettings by rememberUpdatedState(onOpenNotificationSettings)
     val latestLocalSettingsRepository by rememberUpdatedState(localSettingsRepository)
     LaunchedEffect(state.notificationOfferTrigger) {
@@ -1314,6 +1364,67 @@ fun ChatRoute(
             } else if (state.messages.isEmpty() && state.compressionReferenceCard == null && state.pendingClarification == null && state.error == null && state.forkOrigin == null && state.waitingSend == null && state.lostTurn == null && state.queuePause == null && state.queuedPrompts.isEmpty() && state.queuedDrafts.isEmpty() && !state.showsTurnOutcome && !showsDelegatedWork) {
                 ChatTranscriptEmptyState()
             } else {
+                val transcriptActivityAnchorIDs = remember(
+                    state.messages,
+                    state.messagesOffset,
+                    state.completedToolCallGroups,
+                    chatDisplaySettings.showThinkingAndToolCards,
+                ) {
+                    val offset = state.messagesOffset
+                    val showCards = chatDisplaySettings.showThinkingAndToolCards
+                    if (!showCards) {
+                        emptySet()
+                    } else {
+                        buildSet {
+                            state.completedToolCallGroups.forEach { group ->
+                                state.messages.getOrNull(group.afterMessageIndex)?.let { message ->
+                                    add(TranscriptTurnClassifier.anchorID(message, group.afterMessageIndex, offset))
+                                }
+                            }
+                            state.messages.forEachIndexed { index, message ->
+                                if (
+                                    message.role == "assistant" &&
+                                    (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
+                                        message.toolCalls?.isNotEmpty() == true)
+                                ) {
+                                    add(TranscriptTurnClassifier.anchorID(message, index, offset))
+                                }
+                            }
+                        }
+                    }
+                }
+                val transcriptRows = remember(
+                    state.messages,
+                    state.messagesOffset,
+                    state.isStreaming,
+                    transcriptActivityAnchorIDs,
+                ) {
+                    val offset = state.messagesOffset
+                    val streamingAnchorID = if (state.isStreaming) {
+                        state.messages.indexOfLast { it.id == "streaming" }.takeIf { it >= 0 }?.let { index ->
+                            TranscriptTurnClassifier.anchorID(state.messages[index], index, offset)
+                        }
+                    } else {
+                        null
+                    }
+                    transcriptMessages(
+                        messages = state.messages,
+                        messageOffset = offset,
+                        preservingEmptyAssistantID = streamingAnchorID,
+                        renderedActivityAnchorIDs = transcriptActivityAnchorIDs,
+                    )
+                }
+                // One heading per turn, even when folding is off (iOS `TranscriptTurnHeadings`, #1936).
+                val transcriptTurnHeadings = remember(transcriptRows, transcriptActivityAnchorIDs) {
+                    TranscriptTurnHeadings.derive(
+                        transcriptMessages = transcriptRows,
+                        activityAnchorIDs = transcriptActivityAnchorIDs,
+                        rendersBubble = { message ->
+                            message.displayText.trim().isNotEmpty() ||
+                                (message.role == "user" && message.attachments?.isNotEmpty() == true)
+                        },
+                    )
+                }
                 val transcriptTurnFolds = remember(
                     state.messages,
                     state.messagesOffset,
@@ -1322,33 +1433,14 @@ fun ChatRoute(
                     state.latestRunOutcome,
                     chatDisplaySettings.showThinkingAndToolCards,
                     chatDisplaySettings.foldsSettledTurns,
+                    transcriptActivityAnchorIDs,
+                    transcriptRows,
                 ) {
                     if (!chatDisplaySettings.foldsSettledTurns) {
                         // iOS `foldsSettledTurns ? TranscriptTurnFolds.derive(...) : .none`.
                         TranscriptTurnFolds.none
                     } else {
                         val offset = state.messagesOffset
-                        val showCards = chatDisplaySettings.showThinkingAndToolCards
-                        val activityAnchorIDs = if (!showCards) {
-                            emptySet()
-                        } else {
-                            buildSet {
-                                state.completedToolCallGroups.forEach { group ->
-                                    state.messages.getOrNull(group.afterMessageIndex)?.let { message ->
-                                        add(TranscriptTurnClassifier.anchorID(message, group.afterMessageIndex, offset))
-                                    }
-                                }
-                                state.messages.forEachIndexed { index, message ->
-                                    if (
-                                        message.role == "assistant" &&
-                                        (message.reasoning.orEmpty().any { it.text?.isNotBlank() == true } ||
-                                            message.toolCalls?.isNotEmpty() == true)
-                                    ) {
-                                        add(TranscriptTurnClassifier.anchorID(message, index, offset))
-                                    }
-                                }
-                            }
-                        }
                         val streamingAnchorID = if (state.isStreaming) {
                             state.messages.indexOfLast { it.id == "streaming" }.takeIf { it >= 0 }?.let { index ->
                                 TranscriptTurnClassifier.anchorID(state.messages[index], index, offset)
@@ -1356,17 +1448,11 @@ fun ChatRoute(
                         } else {
                             null
                         }
-                        val transcriptRows = transcriptMessages(
-                            messages = state.messages,
-                            messageOffset = offset,
-                            preservingEmptyAssistantID = streamingAnchorID,
-                            renderedActivityAnchorIDs = activityAnchorIDs,
-                        )
                         TranscriptTurnFolds.derive(
                             transcriptMessages = transcriptRows,
                             messages = state.messages,
                             messageOffset = offset,
-                            activityAnchorIDs = activityAnchorIDs,
+                            activityAnchorIDs = transcriptActivityAnchorIDs,
                             rendersBubble = { message ->
                                 message.displayText.trim().isNotEmpty() ||
                                     (message.role == "user" && message.attachments?.isNotEmpty() == true)
@@ -1548,6 +1634,14 @@ fun ChatRoute(
                             messagesOffset = state.messagesOffset,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            transcriptTurnHeadings["transcript:${state.messagesOffset + index}"]?.let { speaker ->
+                                TranscriptTurnHeading(
+                                    label = when (speaker) {
+                                        TranscriptTurnSpeaker.User -> localizedString("You")
+                                        TranscriptTurnSpeaker.Agent -> localizedString("Assistant")
+                                    },
+                                )
+                            }
                             foldState?.fold?.let { fold ->
                                 TranscriptTurnFoldRowView(
                                     fold = fold,
@@ -7647,6 +7741,19 @@ private fun AssistantTypingIndicator() {
                 .background(dotColor),
         )
     }
+}
+
+@Composable
+private fun TranscriptTurnHeading(label: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .clearAndSetSemantics {
+                contentDescription = label
+                heading()
+            },
+    )
 }
 
 @Composable
