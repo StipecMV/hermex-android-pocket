@@ -1,0 +1,1 @@
+Hermex 2.6.0.2: Bot Mode slices — Bots inbox link/reconnect + search scopes + message search, new Bot creator (shared with Duplicate), canonical chat after create.
