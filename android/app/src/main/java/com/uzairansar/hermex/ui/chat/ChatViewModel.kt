@@ -122,6 +122,15 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 
+private fun ToolCall.applyingCompletion(completed: ToolCall): ToolCall = copy(
+    name = completed.name ?: name,
+    preview = completed.preview ?: preview,
+    args = completed.args ?: args,
+    result = completed.result ?: result,
+    isError = completed.isError ?: isError,
+    imagePath = completed.imagePath ?: imagePath,
+)
+
 private data class SessionActionResult(
     val error: String? = null,
     val notice: String? = null,
@@ -2067,17 +2076,48 @@ class ChatViewModel internal constructor(
             }
 
             is HostTranscriptChange.ToolCompleted -> _state.update { current ->
-                val running = if (change.id != null) {
-                    current.runningTools.filterNot { it.id == change.id }
-                } else if (change.name != null) {
-                    current.runningTools.filterNot { it.displayName == change.name }
+                val completed = change.tool
+                if (completed != null) {
+                    val existingIndex = when {
+                        change.id != null -> current.runningTools.indexOfFirst { it.id == change.id }
+                        change.name != null -> current.runningTools.indexOfFirst { it.displayName == change.name }
+                        else -> -1
+                    }
+                    if (existingIndex >= 0) {
+                        val running = current.runningTools.toMutableList()
+                        running[existingIndex] = running[existingIndex].applyingCompletion(completed)
+                        current.copy(
+                            runningTools = running,
+                            liveToolActivity = running.lastOrNull()?.displayName,
+                        )
+                    } else {
+                        val start = current.runningTools.size
+                        val running = current.runningTools + completed
+                        val segments = current.liveActivitySegments.toMutableList()
+                        LiveActivitySegment.append(
+                            LiveActivitySegment.Kind.Tools,
+                            start until running.size,
+                            segments,
+                        )
+                        current.copy(
+                            runningTools = running,
+                            liveActivitySegments = segments,
+                            liveToolActivity = running.lastOrNull()?.displayName,
+                        )
+                    }
                 } else {
-                    current.runningTools
+                    val running = if (change.id != null) {
+                        current.runningTools.filterNot { it.id == change.id }
+                    } else if (change.name != null) {
+                        current.runningTools.filterNot { it.displayName == change.name }
+                    } else {
+                        current.runningTools
+                    }
+                    current.copy(
+                        runningTools = running,
+                        liveToolActivity = running.lastOrNull()?.displayName,
+                    )
                 }
-                current.copy(
-                    runningTools = running,
-                    liveToolActivity = running.lastOrNull()?.displayName,
-                )
             }
 
             is HostTranscriptChange.Settled -> settleHostTurn(change)

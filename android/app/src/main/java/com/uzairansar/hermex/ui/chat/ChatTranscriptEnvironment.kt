@@ -14,6 +14,23 @@ val LocalTranscriptMediaFileLoader = compositionLocalOf<suspend (TranscriptMedia
 val LocalTranscriptWorkspaceRoot = compositionLocalOf<String?> { null }
 
 /**
+ * How an expanded tool card shows the image its call examined or created (iOS
+ * `ToolCallImageContext`, #1934): the cache namespace its media loads under, the loader, and
+ * what tapping the image opens.
+ */
+class ToolCallImageContext(
+    val cacheNamespace: String,
+    val loadImage: suspend (TranscriptMediaReference) -> ByteArray?,
+    val preview: (TranscriptMediaReference) -> Unit,
+) {
+    override fun equals(other: Any?): Boolean = other is ToolCallImageContext && other.cacheNamespace == cacheNamespace
+
+    override fun hashCode(): Int = cacheNamespace.hashCode()
+}
+
+val LocalToolCallImageContext = compositionLocalOf<ToolCallImageContext?> { null }
+
+/**
  * How a chat link is routed (iOS `ChatView.handleTranscriptLink`, #1714): a link naming a
  * workspace file inside the folder opens that file's viewer; in a Hermes chat, a link to an
  * HTML report outside the folder (an agent's scratch copy) opens the report sheet through the

@@ -373,6 +373,23 @@ fun ChatRoute(
         ?: state.selectedWorkspacePath?.takeIf { it.isNotBlank() }
         ?: state.sessionCwd?.takeIf { it.isNotBlank() }
     var externalHTMLReport by remember { mutableStateOf<TranscriptMediaReference?>(null) }
+    // The expanded tool row's image opens full screen through the same pager (iOS
+    // `presentTranscriptMediaPreview`, #1934).
+    val toolCallImageGallery = remember { mutableStateOf<ImageLightboxGallery?>(null) }
+    val isHermesSession = viewModel.canLoadHTMLReports || state.hostSessionId != null
+    val toolCallImageContext = remember(viewModel, isHermesSession, serverId, sessionId) {
+        if (!isHermesSession) {
+            null
+        } else {
+            ToolCallImageContext(
+                cacheNamespace = "$serverId|$sessionId",
+                loadImage = { reference -> viewModel.transcriptMediaThumbnail(reference) },
+                preview = { reference ->
+                    toolCallImageGallery.value = ImageLightboxGallery.of(reference, listOf(reference))
+                },
+            )
+        }
+    }
     // The conversation on screen, so a relay push about it draws no banner while it is the one
     // being read (iOS `pushPresence(_:)` modifier and `ChatViewModel.pushPresence`, #378):
     // the session pushes report under — a Hermes host session's stored key, or the route's own
@@ -1276,7 +1293,6 @@ fun ChatRoute(
     }
 
     val transcriptLinkHandler: (String) -> Boolean = { destination ->
-        val isHermesSession = viewModel.canLoadHTMLReports || state.hostSessionId != null
         when (val outcome = ChatTranscriptLinkPolicy.route(destination, chatWorkspaceRoot, isHermesSession)) {
             ChatTranscriptLinkPolicy.Outcome.NotHandled -> false
             is ChatTranscriptLinkPolicy.Outcome.OpenHTMLReport -> {
@@ -1302,6 +1318,7 @@ fun ChatRoute(
                 LocalTranscriptLinkHandler provides transcriptLinkHandler,
                 LocalTranscriptMediaFileLoader provides viewModel::transcriptMediaFileData,
                 LocalTranscriptWorkspaceRoot provides chatWorkspaceRoot,
+                LocalToolCallImageContext provides toolCallImageContext,
             ) {
                 Column(Modifier.fillMaxSize()) {
             if (state.isLoading && state.messages.isEmpty()) {
@@ -2036,6 +2053,14 @@ fun ChatRoute(
                 onDismiss = { externalHTMLReport = null },
             )
         }
+    }
+
+    toolCallImageGallery.value?.let { gallery ->
+        TranscriptImageLightboxPager(
+            gallery = gallery,
+            loadMediaImage = viewModel::transcriptMediaThumbnail,
+            onDismiss = { toolCallImageGallery.value = null },
+        )
     }
 
     selectedTextContext?.let { context ->
@@ -8205,7 +8230,7 @@ private fun ToolCallCard(
             )
         }
         if (expanded) {
-            ToolCallDetails(tool)
+            ToolCallDetails(tool, row?.status)
         }
     }
 }
@@ -8229,11 +8254,27 @@ private fun TranscriptStatusPill(
 }
 
 @Composable
-private fun ToolCallDetails(tool: ToolCall) {
+private fun ToolCallDetails(
+    tool: ToolCall,
+    status: ToolCallLogStatus? = null,
+) {
+    val imageContext = LocalToolCallImageContext.current
     val content = ToolCallDisplayFormatter.openedContent(tool)
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         content.diff?.let { diff ->
             ToolCallDiffSection(diff)
+        }
+        if (imageContext != null && status != null) {
+            ToolCallImage.reference(tool, status)?.let { image ->
+                TranscriptMediaThumbnailView(
+                    reference = image,
+                    loadMediaImage = imageContext.loadImage,
+                    htmlReportLoader = null,
+                    transcriptCacheNamespace = imageContext.cacheNamespace,
+                    isStreaming = false,
+                    onPreviewMedia = imageContext.preview,
+                )
+            }
         }
         if (content.argumentRows.isNotEmpty()) {
             val argsText = content.argumentRows.joinToString("\n") { "${it.key}: ${it.value}" }
