@@ -1,0 +1,1 @@
+Hermex 2.6.0.3: Bot Mode — @mentions (resolver, autocomplete, chipy), delegated-work completion card + results sheet, screen entry card pre computer_use turny.
