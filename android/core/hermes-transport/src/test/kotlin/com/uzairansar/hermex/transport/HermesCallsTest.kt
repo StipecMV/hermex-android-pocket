@@ -204,4 +204,12 @@ class HermesCallsTest {
         assertEquals("sub-1", params["submission_id"]?.jsonPrimitive?.content)
         assertEquals("Then the lint\n@file:/a/notes.txt", params["text"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun theContextBreakdownNamesTheRuntimeAndProfile() {
+        val params = HermesCalls.sessionContextBreakdown(sessionId = "runtime-1", profile = "personal").toString()
+
+        assertEquals("""{"session_id":"runtime-1","profile":"personal"}""", params)
+        assertEquals("session.context_breakdown", HermesMethod.SessionContextBreakdown)
+    }
 }

@@ -61,6 +61,8 @@ object HermesMethod {
 
     const val SessionControl = "session.control"
     const val SessionControlRead = "session.control.read"
+    /** iOS `HermesCall.sessionContextBreakdown` (#1933): what fills a chat's context window. */
+    const val SessionContextBreakdown = "session.context_breakdown"
 
     /**
      * Delegated workers of one Hermes chat (iOS `HermesCall.subagentList` / `subagentTail` /

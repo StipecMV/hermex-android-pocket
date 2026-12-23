@@ -437,6 +437,15 @@ object HermesCalls {
         }, fence)
 
     /**
+     * `session.context_breakdown` (iOS `HermesCall.sessionContextBreakdown`, #1933): the host's
+     * categories and context files for the attached runtime, `{session_id, profile}`.
+     */
+    fun sessionContextBreakdown(sessionId: String, profile: String): JsonObject = buildJsonObject {
+        put("session_id", sessionId)
+        put("profile", profile)
+    }
+
+    /**
      * `session.interrupt`: stops the running turn. With [holdQueue] the host keeps the chat's
      * queued admissions instead of discarding them, and answers `queue_held: true` until
      * `prompt.resume_queue` releases them (iOS `HermesCall.sessionInterrupt(holdQueue:)`, #1909).

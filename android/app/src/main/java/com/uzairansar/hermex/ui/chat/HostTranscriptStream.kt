@@ -5,7 +5,10 @@ import com.uzairansar.hermex.core.model.ToolCallFunction
 import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesReplayWindow
 import com.uzairansar.hermex.ui.bots.text
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -35,7 +38,12 @@ internal sealed interface HostTranscriptChange {
     data class ToolStarted(val tool: ToolCall) : HostTranscriptChange
 
     /** `tool.complete`: the call that finished, by its id when the host sent one (#1835). */
-    data class ToolCompleted(val id: String?, val name: String?) : HostTranscriptChange
+    data class ToolCompleted(
+        val id: String?,
+        val name: String?,
+        /** The completed call with its result preview, error and image (iOS `liveToolCalls`, #1934). */
+        val tool: ToolCall? = null,
+    ) : HostTranscriptChange
 
     /**
      * `message.complete`: the turn is over, with the host's own reply when it sent one, and the
@@ -143,9 +151,23 @@ internal class HostTranscriptStream(
                 val id = event.payload.text("id")
                     ?: event.payload.text("call_id")
                     ?: event.payload.text("tool_call_id")
+                    ?: event.payload.text("tool_id")
                     ?: event.payload.text("tid")
                 if (event.completed) {
-                    changes += HostTranscriptChange.ToolCompleted(id = id, name = event.name)
+                    changes += HostTranscriptChange.ToolCompleted(
+                        id = id,
+                        name = event.name,
+                        tool = ToolCall(
+                            id = id ?: "live-tool-${++localToolSerial}",
+                            type = "function",
+                            function = event.name?.let { ToolCallFunction(name = it) },
+                            name = event.name,
+                            preview = resultPreview(event.payload["result"]),
+                            args = event.payload.argumentMap("args"),
+                            isError = if (event.payload.flag("is_error") == true) true else null,
+                            imagePath = event.payload.text("image_path"),
+                        ),
+                    )
                 } else {
                     // A running tool card is keyed by the host's call id (#1835); a frame with
                     // no id cannot update one later, so it stays a side frame.
@@ -159,6 +181,7 @@ internal class HostTranscriptStream(
                         type = "function",
                         function = event.name?.let { ToolCallFunction(name = it) },
                         name = event.name,
+                        args = event.payload.argumentMap("args"),
                     )
                     changes += HostTranscriptChange.ToolStarted(tool)
                 }
@@ -185,6 +208,26 @@ internal class HostTranscriptStream(
 
     private fun HermesEvent.text(key: String): String? =
         payload[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.argumentMap(key: String): Map<String, JsonElement>? =
+        (this[key] as? JsonObject)?.takeIf { it.isNotEmpty() }?.toMap()
+
+    private fun JsonObject.flag(key: String): Boolean? {
+        val primitive = this[key] as? JsonPrimitive ?: return null
+        primitive.booleanOrNull?.let { return it }
+        return when (primitive.contentOrNull?.trim()?.lowercase()) {
+            "true", "1", "yes" -> true
+            "false", "0", "no" -> false
+            else -> null
+        }
+    }
+
+    /** iOS `BotJSON.toolResultPreview`: text as-is, any other value as its JSON encoding. */
+    private fun resultPreview(value: JsonElement?): String? = when (value) {
+        null, is JsonNull -> null
+        is JsonPrimitive -> if (value.isString) value.content.takeIf { it.isNotEmpty() } else value.content
+        else -> value.toString()
+    }
 
     private fun HermesEvent.MessageComplete.outcome(): HostTurnOutcome =
         when (payload["status"]?.jsonPrimitive?.contentOrNull) {
