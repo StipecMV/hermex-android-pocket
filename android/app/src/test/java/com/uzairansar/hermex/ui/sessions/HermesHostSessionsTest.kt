@@ -77,6 +77,9 @@ class HermesHostSessionsTest {
     /** The roster `/api/profiles` answers, or null for the default two Profiles. */
     private var profilesBody: String? = null
 
+    /** The `/api/sessions/search` answer for the Bots message search test. */
+    private var searchBody: String? = null
+
     @Before
     fun setUp() {
         server = MockWebServer()
@@ -95,6 +98,7 @@ class HermesHostSessionsTest {
                         profilesBody
                             ?: """{"profiles":[{"name":"default","is_default":true,"is_active":true},{"name":"personal","display_name":"Personal"}],"active":"default"}""",
                     )
+                    "/api/sessions/search" -> json(searchBody ?: """{"results":[]}""")
                     "/api/sessions" -> if (request.url.queryParameter("sources") == "cron") {
                         json("""{"sessions":[]}""")
                     } else {
@@ -472,6 +476,142 @@ class HermesHostSessionsTest {
         assertEquals(HermesLiveStatus.Waiting, viewModel.state.value.botLiveStatuses["alpha"])
 
         viewModel.stopBotLiveStatuses()
+    }
+
+    @Test
+    fun botsInboxShowsRouteAdviceAfterThreeRouteFailuresAndReconnects() = runTest {
+        var failProfiles: Int? = null
+        val defaultDispatcher = server.dispatcher!!
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/api/profiles") {
+                    failProfiles?.let { code ->
+                        requests += request
+                        return MockResponse.Builder()
+                            .code(code)
+                            .setHeader("Content-Type", "application/json")
+                            .body("down")
+                            .build()
+                    }
+                }
+                return defaultDispatcher.dispatch(request)
+            }
+        }
+        profilesBody = """{"profiles":[],"active":"default"}"""
+        val viewModel = viewModel(isHermesHost = true, wire = FakeSessionWriteWire { error("no write expected") })
+        awaitUntil { viewModel.state.value.botLink == com.uzairansar.hermex.ui.bots.BotInboxLink.Live }
+        assertTrue(viewModel.state.value.profileOptions.isEmpty())
+
+        failProfiles = 502
+        repeat(3) { attempt ->
+            val before = requests.count { it.url.encodedPath == "/api/profiles" }
+            viewModel.refreshProfiles()
+            awaitUntil {
+                requests.count { it.url.encodedPath == "/api/profiles" } > before &&
+                    !viewModel.state.value.isLoadingProfiles
+            }
+            if (attempt < 2) assertTrue(viewModel.state.value.botRouteAdvice == null)
+        }
+        val failed = viewModel.state.value
+        assertEquals(com.uzairansar.hermex.ui.bots.BotInboxLink.Disconnected, failed.botLink)
+        assertEquals(
+            "Your proxy answered, but Hermes didn't. Check that the dashboard is running on the host.",
+            failed.botRouteAdvice,
+        )
+        assertTrue(failed.botNeedsSignIn.not())
+        // No rows are on screen, so the advice replaces the reconnecting banner (iOS drop()).
+        assertTrue(failed.botIsReconnecting.not())
+
+        failProfiles = null
+        profilesBody = """{"profiles":[{"name":"alpha","bot_title":"Chief","is_active":true}],"active":"alpha"}"""
+        viewModel.reconnectBots()
+        awaitUntil {
+            viewModel.state.value.botLink == com.uzairansar.hermex.ui.bots.BotInboxLink.Live &&
+                viewModel.state.value.profileOptions.any { it.name == "alpha" }
+        }
+        assertTrue(viewModel.state.value.botRouteAdvice == null)
+        assertTrue(viewModel.state.value.botNeedsSignIn.not())
+        assertTrue(viewModel.state.value.botIsReconnecting.not())
+        viewModel.stopBotReconnect()
+    }
+
+    @Test
+    fun botsInboxSignInRefusalAsksForSignInAndStopsRetrying() = runTest {
+        var unauthorized = false
+        val defaultDispatcher = server.dispatcher!!
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/api/profiles" && unauthorized) {
+                    requests += request
+                    return MockResponse.Builder()
+                        .code(401)
+                        .setHeader("Content-Type", "application/json")
+                        .body("down")
+                        .build()
+                }
+                return defaultDispatcher.dispatch(request)
+            }
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = FakeSessionWriteWire { error("no write expected") })
+        awaitUntil { viewModel.state.value.profileOptions.isNotEmpty() }
+
+        unauthorized = true
+        viewModel.refreshProfiles()
+        awaitUntil { viewModel.state.value.botNeedsSignIn }
+
+        val failed = viewModel.state.value
+        assertEquals(com.uzairansar.hermex.ui.bots.BotInboxLink.Disconnected, failed.botLink)
+        assertEquals("Hermes didn't accept the username or password.", failed.profileError)
+        assertTrue(failed.botRouteAdvice == null)
+        assertTrue(failed.botIsReconnecting.not())
+        // A non-retryable refusal schedules no retry: the roster stays put until the user acts.
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(31_000)
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        assertTrue(viewModel.state.value.botNeedsSignIn)
+    }
+
+    @Test
+    fun botsMessageSearchFindsEachBotsOwnChatHitThroughProfiles() = runTest {
+        profilesBody = """{"profiles":[
+            {"name":"alpha","bot_title":"Alpha","is_active":true,"canonical_session":{"id":"root-a","resolved_id":"tip-a"}},
+            {"name":"beta","bot_title":"Beta","canonical_session":{"id":"root-b","resolved_id":"tip-b"}}
+        ],"active":"alpha"}"""
+        val viewModel = viewModel(isHermesHost = true, wire = FakeSessionWriteWire { error("no write expected") })
+        awaitUntil { viewModel.state.value.profileOptions.size == 2 }
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                val profile = request.url.queryParameter("profile")
+                val body = when (profile) {
+                    "alpha" -> """{"results":[{"session_id":"tip-a","lineage_root":"root-a","title":"Bot Chat","snippet":">>>deploy<<< alpha","role":"assistant"}]}"""
+                    "beta" -> """{"results":[{"session_id":"root-b","title":"Bot Chat","snippet":">>>deploy<<< beta","role":"user"}]}"""
+                    else -> """{"results":[]}"""
+                }
+                return json(body)
+            }
+        }
+
+        viewModel.searchBotMessages("deploy")
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(250)
+        awaitUntil { viewModel.state.value.botMessageHits.size == 2 }
+
+        val state = viewModel.state.value
+        assertEquals(listOf("alpha", "beta"), state.botMessageHits.map { it.profileId })
+        assertEquals(">>>deploy<<< alpha", state.botMessageHits[0].snippet)
+        assertEquals(false, state.botMessageHits[0].isFromUser)
+        assertEquals(true, state.botMessageHits[1].isFromUser)
+        assertTrue(state.botMessageSearchError == null)
+        assertTrue(state.isSearchingBotMessages.not())
+        assertTrue(
+            requests
+                .filter { it.url.encodedPath == "/api/sessions/search" }
+                .mapNotNull { it.url.queryParameter("profile") }
+                .containsAll(listOf("alpha", "beta")),
+        )
+
+        viewModel.searchBotMessages("")
+        assertEquals(emptyList<com.uzairansar.hermex.ui.bots.BotChatHit>(), viewModel.state.value.botMessageHits)
     }
 
     @Test

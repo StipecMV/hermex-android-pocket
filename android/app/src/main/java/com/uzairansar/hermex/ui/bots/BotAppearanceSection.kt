@@ -72,6 +72,8 @@ internal fun BotAppearanceSection(
     photoDataUrl: String? = null,
     onChoosePhoto: () -> Unit = {},
     onRemovePhoto: () -> Unit = {},
+    /** False on the create sheet, where no saved bot exists to attach a photo to yet. */
+    showPhoto: Boolean = true,
 ) {
     val mark = BotAvatarMark.resolve(profile, appearance)
     // iOS `identityHeader`: an uploaded photo replaces the drawn face; the mark is the fallback.
@@ -105,20 +107,22 @@ internal fun BotAppearanceSection(
         }
 
         // iOS `photoMenu` on the hero avatar: choose a photo, and remove it while one is set.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HermexPillButton(
-                label = if (photoBitmap != null) localizedString("Change Photo") else localizedString("Choose Photo"),
-                onClick = onChoosePhoto,
-                enabled = enabled,
-                modifier = Modifier.testTag("bot_appearance_choose_photo"),
-            )
-            if (photoBitmap != null) {
+        if (showPhoto) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HermexPillButton(
-                    label = localizedString("Remove Photo"),
-                    onClick = onRemovePhoto,
+                    label = if (photoBitmap != null) localizedString("Change Photo") else localizedString("Choose Photo"),
+                    onClick = onChoosePhoto,
                     enabled = enabled,
-                    modifier = Modifier.testTag("bot_appearance_remove_photo"),
+                    modifier = Modifier.testTag("bot_appearance_choose_photo"),
                 )
+                if (photoBitmap != null) {
+                    HermexPillButton(
+                        label = localizedString("Remove Photo"),
+                        onClick = onRemovePhoto,
+                        enabled = enabled,
+                        modifier = Modifier.testTag("bot_appearance_remove_photo"),
+                    )
+                }
             }
         }
 

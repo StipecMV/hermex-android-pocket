@@ -125,6 +125,9 @@ import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.ui.bots.BotCreateOutcome
+import com.uzairansar.hermex.ui.bots.BotCreatePhase
+import com.uzairansar.hermex.ui.bots.BotCreateSheet
+import com.uzairansar.hermex.ui.bots.BotCreator
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
 import com.uzairansar.hermex.ui.bots.BotDuplicate
 import com.uzairansar.hermex.ui.bots.BotDuplicatePrefill
@@ -394,6 +397,7 @@ fun SessionListRoute(
     var pendingRosterWrites by remember { mutableStateOf<Set<String>>(emptySet()) }
     var rosterNotice by remember { mutableStateOf<String?>(null) }
     var duplicatingBot by remember { mutableStateOf<BotSummary?>(null) }
+    var creatingNewBot by rememberSaveable { mutableStateOf(false) }
     var isDuplicating by remember { mutableStateOf(false) }
     val rosterScope = rememberCoroutineScope()
     val rosterContext = LocalContext.current
@@ -674,7 +678,10 @@ fun SessionListRoute(
             viewModel.refreshBotLiveStatuses()
         }
         DisposableEffect(Unit) {
-            onDispose { viewModel.stopBotLiveStatuses() }
+            onDispose {
+                viewModel.stopBotLiveStatuses()
+                viewModel.stopBotReconnect()
+            }
         }
         val roster = BotRoster.fromProfiles(state.profileOptions)
         // The roster's Desktop faces (#295): read once per roster/open, then again when rows move.
@@ -700,6 +707,17 @@ fun SessionListRoute(
             avatars = rosterAvatars,
             isLoading = state.isLoadingProfiles,
             error = state.profileError,
+            link = state.botLink,
+            routeAdvice = state.botRouteAdvice,
+            needsSignIn = state.botNeedsSignIn,
+            needsAddress = state.botNeedsAddress,
+            isReconnecting = state.botIsReconnecting,
+            onReconnect = viewModel::reconnectBots,
+            onUpdateSignIn = { showingBotConnection = true },
+            messageHits = state.botMessageHits,
+            isSearchingMessages = state.isSearchingBotMessages,
+            messageSearchError = state.botMessageSearchError,
+            onSearchMessages = viewModel::searchBotMessages,
             onBack = {
                 editingBotSeed = null
                 showsBots = false
@@ -761,6 +779,11 @@ fun SessionListRoute(
             onDuplicateConfirm = { prefill, title -> confirmBotDuplicate(prefill, title) },
             isDuplicating = isDuplicating,
             onOpenConnection = { showingBotConnection = true },
+            onNewBot = if (rosterWriteSession != null) {
+                { creatingNewBot = true }
+            } else {
+                null
+            },
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
@@ -1163,6 +1186,41 @@ fun SessionListRoute(
     // The persona editor (iOS `BotProfileEditorView`, pushed from the roster's Edit):
     // `profiles.describe` on open, `profiles.configure` on Save, and a fresh socket per opening
     // so an editor nobody is looking at never holds the host.
+    if (creatingNewBot || duplicatingBot != null) {
+        val session = rosterWriteSession
+        if (session != null) {
+            val source = duplicatingBot
+            val creator = remember(session, creatingNewBot, source?.id) {
+                BotCreator(
+                    roster = BotRoster.fromProfiles(state.profileOptions),
+                    source = source,
+                    wire = session,
+                    onCreated = {
+                        // The new Profile and its canonical chat are on the host now: re-read
+                        // the roster, the canonical chats and rooms as iOS's inbox does on open.
+                        viewModel.refreshProfiles()
+                        viewModel.refreshBotChats()
+                        viewModel.refreshBotRooms()
+                    },
+                )
+            }
+            BotCreateSheet(
+                creator = creator,
+                loadModelCatalog = botModelCatalog,
+                onDismiss = {
+                    if (creator.ui.value.phase != BotCreatePhase.Creating) {
+                        creatingNewBot = false
+                        duplicatingBot = null
+                    }
+                },
+            )
+        } else {
+            LaunchedEffect(Unit) {
+                creatingNewBot = false
+                duplicatingBot = null
+            }
+        }
+    }
     val editingSeed = editingBotSeed
     if (editingSeed != null) {
         val editorSession = remember(editingSeed) { container.botProfileEditor(loggedIn.server) }

@@ -48,13 +48,18 @@ import com.uzairansar.hermex.transport.HermesSessionRefusal
 import com.uzairansar.hermex.transport.HermesSessionWrite
 import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.ui.bots.BOT_MISSING_CHAT_MESSAGE
+import com.uzairansar.hermex.ui.bots.BotChatHit
 import com.uzairansar.hermex.ui.bots.BotChatOpen
 import com.uzairansar.hermex.ui.bots.BotGroupRoom
+import com.uzairansar.hermex.ui.bots.BotInboxLink
+import com.uzairansar.hermex.ui.bots.BotInboxLinkPolicy
+import com.uzairansar.hermex.ui.bots.BotInboxLinkState
 import com.uzairansar.hermex.ui.bots.BotLiveStatuses
 import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotRosterLayout
 import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
+import com.uzairansar.hermex.ui.bots.BotSearch
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
 import com.uzairansar.hermex.ui.bots.resolveBotChat
@@ -275,6 +280,20 @@ data class SessionListUiState(
     val isLoadingProfiles: Boolean = false,
     val isSwitchingProfile: Boolean = false,
     val profileError: String? = null,
+    /** The Bots inbox link state (iOS `BotInbox.link`, #566 S2). */
+    val botLink: BotInboxLink = BotInboxLink.Idle,
+    /** Route advice after repeated failures with no rows (iOS `BotInbox.routeAdvice`). */
+    val botRouteAdvice: String? = null,
+    /** The host refused the sign-in (iOS `BotInbox.needsSignIn`). */
+    val botNeedsSignIn: Boolean = false,
+    /** The host's gateway listener is missing (iOS `BotInbox.needsAddress`). */
+    val botNeedsAddress: Boolean = false,
+    /** Stale rows are on screen while the inbox retries (iOS `BotInbox.isReconnecting`). */
+    val botIsReconnecting: Boolean = false,
+    /** Message matches across the bots' canonical chats (iOS `BotInbox.searchBotChats`, #566 S2). */
+    val botMessageHits: List<BotChatHit> = emptyList(),
+    val botMessageSearchError: String? = null,
+    val isSearchingBotMessages: Boolean = false,
     /**
      * The Profile the host last said has no working model provider (#1893); null when the host
      * has one or has not answered. [providerMissing] compares it with the list's Profile.
@@ -644,6 +663,13 @@ class SessionListViewModel(
     private var returnedFromSessionIds = mutableSetOf<String>()
     /** The gateway roster read for the bots (#174); a newer read replaces it. */
     private var botCanonicalJob: Job? = null
+    /** Consecutive route failures on the Bots roster read (iOS `BotInbox.routeFailures`). */
+    private var botRouteFailures = 0
+    /** The inbox's next retry after a retryable roster failure (iOS `BotReconnectSchedule`). */
+    private var botReconnectJob: Job? = null
+    private var botReconnectAttempt = 0
+    /** The Bots search's per-Profile message read (iOS `BotSearchView.searchMessages`). */
+    private var botMessageSearchJob: Job? = null
     /** The canonical read a bot tap is waiting on before it may open or create. */
     private var botChatJob: Job? = null
     private var profilesGeneration = 0L
@@ -1641,7 +1667,26 @@ class SessionListViewModel(
         profilesJob?.cancel()
         val generation = ++profilesGeneration
         profilesJob = viewModelScope.launch {
-            _state.update { it.copy(isLoadingProfiles = true, profileError = null) }
+            _state.update {
+                val started = BotInboxLinkPolicy.afterStart(
+                    BotInboxLinkState(
+                        link = it.botLink,
+                        errorMessage = it.profileError,
+                        routeAdvice = it.botRouteAdvice,
+                        needsSignIn = it.botNeedsSignIn,
+                        needsAddress = it.botNeedsAddress,
+                        isReconnecting = it.botIsReconnecting,
+                    ),
+                )
+                it.copy(
+                    isLoadingProfiles = true,
+                    profileError = started.errorMessage,
+                    botLink = started.link,
+                    botNeedsSignIn = started.needsSignIn,
+                    botNeedsAddress = started.needsAddress,
+                    botIsReconnecting = started.isReconnecting,
+                )
+            }
             runSuspendCatching { panelsRepository.profiles() }
                 .onSuccess { response ->
                     if (generation != profilesGeneration) return@onSuccess
@@ -1676,12 +1721,23 @@ class SessionListViewModel(
                     } else {
                         response.active
                     }
+                    botRouteFailures = 0
+                    botReconnectAttempt = 0
+                    botReconnectJob?.cancel()
+                    botReconnectJob = null
                     _state.update {
+                        val live = BotInboxLinkPolicy.afterSuccess()
                         it.copy(
                             profileOptions = fresh,
                             activeProfileName = nextActive ?: it.activeProfileName,
                             isSingleProfileMode = response.singleProfileMode == true,
                             isLoadingProfiles = false,
+                            profileError = live.errorMessage,
+                            botLink = live.link,
+                            botRouteAdvice = live.routeAdvice,
+                            botNeedsSignIn = live.needsSignIn,
+                            botNeedsAddress = live.needsAddress,
+                            botIsReconnecting = live.isReconnecting,
                         )
                     }
                     // `canonical_session` is on the gateway rows only, so a Bots roster reads
@@ -1695,12 +1751,43 @@ class SessionListViewModel(
                 }
                 .onFailure { error ->
                     if (error is CancellationException || generation != profilesGeneration) return@onFailure
+                    val current = _state.value
+                    val failure = BotInboxLinkPolicy.failureOf(error)
+                    val update = BotInboxLinkPolicy.afterFailure(
+                        current = BotInboxLinkState(
+                            link = current.botLink,
+                            errorMessage = current.profileError,
+                            routeAdvice = current.botRouteAdvice,
+                            needsSignIn = current.botNeedsSignIn,
+                            needsAddress = current.botNeedsAddress,
+                            isReconnecting = current.botIsReconnecting,
+                        ),
+                        failure = failure,
+                        hasRows = current.profileOptions.isNotEmpty(),
+                        address = serverId,
+                        routeFailures = botRouteFailures,
+                    )
+                    botRouteFailures = update.routeFailures
+                    val next = update.state
                     _state.update {
                         it.copy(
                             isLoadingProfiles = false,
-                            profileError = error.message ?: "Could not load profiles.",
+                            profileError = next.errorMessage
+                                ?: if (BotInboxLinkPolicy.isRetryable(failure)) null
+                                else error.message ?: "Could not load profiles.",
+                            botLink = next.link,
+                            botRouteAdvice = next.routeAdvice,
+                            botNeedsSignIn = next.needsSignIn,
+                            botNeedsAddress = next.needsAddress,
+                            botIsReconnecting = next.isReconnecting,
+                            botLiveStatusesStale = if (next.isReconnecting && it.botLiveStatuses.isNotEmpty()) {
+                                true
+                            } else {
+                                it.botLiveStatusesStale
+                            },
                         )
                     }
+                    if (BotInboxLinkPolicy.isRetryable(failure)) scheduleBotReconnect()
                 }
         }
     }
@@ -1799,6 +1886,83 @@ class SessionListViewModel(
     fun stopBotLiveStatuses() {
         botStatusJob?.cancel()
         botStatusJob = null
+    }
+
+    /**
+     * The inbox's Reconnect button and backoff retries (iOS `BotInbox.reconnectNow` /
+     * `BotReconnectSchedule`): a retryable roster failure schedules another read, backing off
+     * through [BOT_RECONNECT_DELAYS_MS], and Reconnect starts one now.
+     */
+    fun reconnectBots() {
+        botReconnectJob?.cancel()
+        botReconnectJob = null
+        botReconnectAttempt = 0
+        refreshProfiles()
+    }
+
+    /** The Bots screen closed: its reconnect retries end with it. */
+    fun stopBotReconnect() {
+        botReconnectJob?.cancel()
+        botReconnectJob = null
+        botReconnectAttempt = 0
+        botMessageSearchJob?.cancel()
+        botMessageSearchJob = null
+    }
+
+    /**
+     * The Bots search's message half (#566 S2, iOS `BotSearchView.searchMessages` /
+     * `BotInbox.searchBotChats`, `BotInbox.swift:222-236`): after a short debounce, read the
+     * host's per-Profile session search for every bot and keep only each bot's own Bot Chat hit.
+     * An empty query clears the results; a non-Hermes host has no `/api/sessions/search`.
+     */
+    fun searchBotMessages(query: String) {
+        val trimmed = query.trim()
+        botMessageSearchJob?.cancel()
+        botMessageSearchJob = null
+        if (trimmed.isEmpty() || !isHermesHost) {
+            _state.update {
+                it.copy(botMessageHits = emptyList(), botMessageSearchError = null, isSearchingBotMessages = false)
+            }
+            return
+        }
+        botMessageSearchJob = viewModelScope.launch {
+            delay(BOT_MESSAGE_SEARCH_DEBOUNCE_MILLIS)
+            _state.update {
+                it.copy(isSearchingBotMessages = true, botMessageSearchError = null, botMessageHits = emptyList())
+            }
+            val bots = BotRoster.fromProfiles(_state.value.profileOptions)
+            runSuspendCatching {
+                BotSearch.searchChats(trimmed, bots) { profile ->
+                    repository.searchHermesSessions(trimmed, profile)
+                }
+            }
+                .onSuccess { hits ->
+                    _state.update {
+                        it.copy(botMessageHits = hits, botMessageSearchError = null, isSearchingBotMessages = false)
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            botMessageHits = emptyList(),
+                            botMessageSearchError = error.message
+                                ?: "Connection lost. The bot may still be working. Reconnect to check its current conversation.",
+                            isSearchingBotMessages = false,
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun scheduleBotReconnect() {
+        if (botReconnectJob?.isActive == true) return
+        val delayMillis = BOT_RECONNECT_DELAYS_MS[botReconnectAttempt.coerceAtMost(BOT_RECONNECT_DELAYS_MS.lastIndex)]
+        botReconnectAttempt += 1
+        botReconnectJob = viewModelScope.launch {
+            delay(delayMillis)
+            botReconnectJob = null
+            refreshProfiles()
+        }
     }
 
     /**
@@ -3046,6 +3210,12 @@ class SessionListViewModel(
 }
 
 private const val REMOTE_SEARCH_DEBOUNCE_MILLIS = 350L
+
+/** iOS `BotReconnectSchedule`'s default delays: 1, 2, 4, 8, 16, then 30 seconds. */
+private val BOT_RECONNECT_DELAYS_MS = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
+
+/** iOS `BotSearchView.searchMessages` waits 200 ms before searching. */
+private const val BOT_MESSAGE_SEARCH_DEBOUNCE_MILLIS = 200L
 
 /**
  * The session id a `session.create` / `session.branch` answer opens. `stored_session_id` is
