@@ -2,7 +2,12 @@ package com.uzairansar.hermex.data.screen
 
 import com.uzairansar.hermex.data.secure.SecretStore
 import com.uzairansar.hermex.transport.HermesCalls
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -751,6 +756,84 @@ class ScreenSessionTest {
             inputFrames().drop(afterChord.size).toByteArray(),
         )
         session.leave()
+    }
+
+    /**
+     * The session's scope is `viewModelScope` in the app, which is `Dispatchers.Main.immediate`
+     * (#597): called from a pointer handler on the main thread, `launch` starts its body before it
+     * returns, and a pump whose send never suspends finishes before the job is assigned. Every
+     * gesture after the first still has to reach the socket.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun inputKeepsFlowingWhenTheScopeStartsImmediately() = runTest {
+        val calls = FakeCalls()
+        // `UnconfinedTestDispatcher` starts a launch inline, like Main.immediate on the main thread.
+        val eager = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val session = ScreenSession(
+            profile = PROFILE,
+            title = "Work",
+            calls = calls,
+            scope = eager,
+            options = ScreenSession.Options(
+                holds = ScreenHoldStore(MemorySecrets()),
+                serverKey = SERVER,
+                socketFactory = { url ->
+                    ScriptedRfbSocket(url, calls::socketEnded).also { calls.sockets += it }
+                },
+                now = { testScheduler.currentTime },
+                backoff = listOf(Duration.ZERO, Duration.ZERO, Duration.ZERO),
+            ),
+        )
+        try {
+            session.open()
+            val socket = calls.sockets.single()
+            socket.feed(rfbHandshake(width = 2, height = 1))
+            socket.feed(rfbRawUpdate(width = 2, height = 1, pixels = intArrayOf(RED, GREEN)))
+            assertEquals(ScreenSession.Phase.Live, session.phase.value)
+            assertEquals(ScreenSession.Control.Bot, session.control.value)
+
+            fun inputFrames(): List<Byte> = socket.sent
+                .filter { it.isNotEmpty() && (it[0] == 4.toByte() || it[0] == 5.toByte()) }
+                .flatMap { it.toList() }
+
+            session.click(1, 0, RfbButton.Left)
+            assertTrue("a watcher sends no input", inputFrames().isEmpty())
+
+            session.takeOver()
+            assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+            // The first gesture after Take Over, and every one after it, reaches the host.
+            session.click(1, 0, RfbButton.Left)
+            val afterFirst = inputFrames()
+            assertArrayEquals(
+                RfbInputMessage.pointer(1, 0, 0) +
+                    RfbInputMessage.pointer(1, 0, RfbButton.Left) +
+                    RfbInputMessage.pointer(1, 0, 0),
+                afterFirst.toByteArray(),
+            )
+
+            session.press(ScreenKey(0x61))
+            session.click(0, 0, RfbButton.Left)
+            assertArrayEquals(
+                RfbInputMessage.key(ScreenKey(0x61), down = true) +
+                    RfbInputMessage.key(ScreenKey(0x61), down = false) +
+                    RfbInputMessage.pointer(0, 0, 0) +
+                    RfbInputMessage.pointer(0, 0, RfbButton.Left) +
+                    RfbInputMessage.pointer(0, 0, 0),
+                inputFrames().drop(afterFirst.size).toByteArray(),
+            )
+
+            // Handing back gates input again: nothing new goes out.
+            val beforeHandBack = inputFrames()
+            session.handBack()
+            assertEquals(ScreenSession.Control.Bot, session.control.value)
+            session.click(1, 1, RfbButton.Left)
+            session.press(ScreenKey(0x62))
+            assertEquals(beforeHandBack, inputFrames())
+        } finally {
+            eager.cancel()
+        }
     }
 
     private fun TestScope.newSession(
