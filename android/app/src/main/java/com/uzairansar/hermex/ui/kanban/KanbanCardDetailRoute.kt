@@ -369,6 +369,12 @@ private fun MetadataSection(card: KanbanCardSummary) {
         formatKanbanDetailDate(card.updatedAt)?.let { DetailValue(localizedString("Updated"), it) }
         card.skills?.takeIf { it.isNotEmpty() }?.let { DetailValue(localizedString("Skills"), it.joinToString(), selectable = true) }
         card.maxRuntimeSeconds?.let { DetailValue(localizedString("Maximum Runtime"), formatKanbanDuration(it)) }
+        card.modelOverride?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            DetailValue(localizedString("Model"), it, selectable = true)
+        }
+        card.reasoningEffort?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            DetailValue(localizedString("Thinking"), kanbanThinkingTitle(it))
+        }
     }
 }
 

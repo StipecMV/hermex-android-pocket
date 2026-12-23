@@ -7,6 +7,9 @@ import com.uzairansar.hermex.core.model.KanbanCreateBoardRequest
 import com.uzairansar.hermex.core.model.KanbanCreateCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanDependencyRequestBody
 import com.uzairansar.hermex.core.model.KanbanEditBoardRequest
+import com.uzairansar.hermex.core.model.KanbanEditCardRequestBody
+import com.uzairansar.hermex.core.model.KanbanModelOption
+import com.uzairansar.hermex.core.model.KanbanOverrideChange
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.HermesJson
@@ -352,6 +355,150 @@ class KanbanHermesHostTest {
             assertEquals("/api/plugins/kanban/tasks/c9/comments", commentRequest.url.encodedPath)
             assertEquals("release", commentRequest.url.queryParameter("board"))
             assertEquals("hello", parseObject(commentRequest.body?.utf8().orEmpty())["body"]?.jsonPrimitive?.content)
+        } finally {
+            runCatching { server.close() }
+        }
+    }
+
+    @Test
+    fun pluginModelOptionsReadsProviderGroupsAndSkipsUnavailableRows() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(
+                json(
+                    """
+                    {
+                      "providers": [
+                        {"slug": "anthropic", "label": "Anthropic",
+                         "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "retired"],
+                         "unavailable_models": ["retired"]},
+                        {"slug": "anthropic", "name": "Duplicate", "models": ["dup"]},
+                        {"slug": "hidden", "authenticated": false, "models": ["secret"]},
+                        {"slug": "empty", "models": []},
+                        {"slug": "custom", "name": "Custom Name", "label": "Custom Label", "models": ["hermex-stub"]},
+                        {"slug": "labelonly", "label": "Label Only", "models": ["m1"]}
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+            )
+
+            val groups = hermesRepository(server).kanbanModelOptions()
+
+            assertEquals(listOf("anthropic", "custom", "labelonly"), groups.map { it.id })
+            assertEquals("Anthropic", groups[0].name)
+            assertEquals("anthropic", groups[0].providerId)
+            assertEquals(listOf("claude-opus-5-5", "claude-sonnet-5-5"), groups[0].models.map { it.id })
+            assertEquals(listOf("anthropic", "anthropic"), groups[0].models.map { it.providerId })
+            assertEquals(listOf("claude-opus-5-5", "claude-sonnet-5-5"), groups[0].models.map { it.displayName })
+            assertEquals("Custom Name", groups[1].name)
+            assertEquals("Label Only", groups[2].name)
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/plugins/kanban/model-options", request.url.encodedPath)
+            assertNull(request.url.query)
+        } finally {
+            runCatching { server.close() }
+        }
+    }
+
+    @Test
+    fun pluginCardOverridesSendOnlyChangedFields() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            repeat(4) { server.enqueue(json("""{"task":{"id":"c9","status":"ready"}}""")) }
+            val repository = hermesRepository(server)
+            val opus = KanbanModelOption("claude-opus-5-5", "claude-opus-5-5", "anthropic")
+            val sonnet = KanbanModelOption("claude-sonnet-5-5", "claude-sonnet-5-5", "anthropic")
+
+            repository.createCard(
+                "release",
+                KanbanCreateCardRequestBody(
+                    title = "New",
+                    status = "triage",
+                    workspaceKind = "scratch",
+                    idempotencyKey = "idem-1",
+                    modelOverride = opus.id,
+                    providerOverride = opus.providerId,
+                    reasoningEffort = "high",
+                ),
+            )
+            repository.editCard(
+                "c9",
+                "release",
+                KanbanEditCardRequestBody(
+                    title = "Renamed",
+                    body = "",
+                    tenant = null,
+                    priority = 0,
+                    assignee = null,
+                    status = null,
+                    modelOverride = KanbanOverrideChange.Set(sonnet),
+                    reasoningEffort = KanbanOverrideChange.Set("none"),
+                ),
+            )
+            repository.editCard(
+                "c9",
+                "release",
+                KanbanEditCardRequestBody(
+                    title = "Renamed",
+                    body = "",
+                    tenant = null,
+                    priority = 0,
+                    assignee = null,
+                    status = null,
+                    modelOverride = KanbanOverrideChange.Inherit,
+                    reasoningEffort = KanbanOverrideChange.Inherit,
+                ),
+            )
+            repository.editCard(
+                "c9",
+                "release",
+                KanbanEditCardRequestBody(
+                    title = "Renamed",
+                    body = "",
+                    tenant = null,
+                    priority = 0,
+                    assignee = null,
+                    status = null,
+                ),
+            )
+
+            val create = server.takeRequest()
+            assertEquals("POST", create.method)
+            assertEquals("/api/plugins/kanban/tasks", create.url.encodedPath)
+            val created = parseObject(create.body?.utf8().orEmpty())
+            assertEquals("claude-opus-5-5", created["model_override"]?.jsonPrimitive?.content)
+            assertEquals("anthropic", created["provider_override"]?.jsonPrimitive?.content)
+            assertEquals("high", created["reasoning_effort"]?.jsonPrimitive?.content)
+
+            val changed = server.takeRequest()
+            assertEquals("PATCH", changed.method)
+            assertEquals("/api/plugins/kanban/tasks/c9", changed.url.encodedPath)
+            val changedBody = parseObject(changed.body?.utf8().orEmpty())
+            assertEquals("claude-sonnet-5-5", changedBody["model_override"]?.jsonPrimitive?.content)
+            assertEquals("anthropic", changedBody["provider_override"]?.jsonPrimitive?.content)
+            assertEquals("none", changedBody["reasoning_effort"]?.jsonPrimitive?.content)
+            assertFalse(changedBody.containsKey("clear_model_override"))
+            assertFalse(changedBody.containsKey("clear_reasoning_effort"))
+
+            val cleared = parseObject(server.takeRequest().body?.utf8().orEmpty())
+            assertEquals(true, cleared["clear_model_override"]?.jsonPrimitive?.boolean)
+            assertEquals(true, cleared["clear_reasoning_effort"]?.jsonPrimitive?.boolean)
+            assertFalse(cleared.containsKey("model_override"))
+            assertFalse(cleared.containsKey("provider_override"))
+            assertFalse(cleared.containsKey("reasoning_effort"))
+
+            val untouched = parseObject(server.takeRequest().body?.utf8().orEmpty())
+            listOf(
+                "model_override",
+                "provider_override",
+                "reasoning_effort",
+                "clear_model_override",
+                "clear_reasoning_effort",
+            ).forEach { key -> assertFalse("title-only edit omits $key", untouched.containsKey(key)) }
         } finally {
             runCatching { server.close() }
         }

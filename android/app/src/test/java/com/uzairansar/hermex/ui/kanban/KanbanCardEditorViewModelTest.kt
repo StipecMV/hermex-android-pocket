@@ -10,6 +10,9 @@ import com.uzairansar.hermex.core.model.KanbanColumn
 import com.uzairansar.hermex.core.model.KanbanCreateCardRequestBody
 import com.uzairansar.hermex.core.model.KanbanDependencyLinks
 import com.uzairansar.hermex.core.model.KanbanEditCardRequestBody
+import com.uzairansar.hermex.core.model.KanbanModelGroup
+import com.uzairansar.hermex.core.model.KanbanModelOption
+import com.uzairansar.hermex.core.model.KanbanOverrideChange
 import com.uzairansar.hermex.core.model.KanbanStats
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
 import com.uzairansar.hermex.data.repository.KanbanBrowseFilters
@@ -19,6 +22,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +94,9 @@ class KanbanCardEditorViewModelTest {
         assertEquals("  Markdown body  ", first.body)
         assertEquals(listOf("android", "review"), first.skills)
         assertEquals(listOf("CARD-P"), first.parents)
+        assertNull(first.modelOverride)
+        assertNull(first.providerOverride)
+        assertNull(first.reasoningEffort)
 
         model.retry()
 
@@ -224,7 +231,166 @@ class KanbanCardEditorViewModelTest {
         assertEquals(0, repository.editCalls)
     }
 
-    private fun createModel(repository: FakeEditorDataSource) = KanbanCardEditorViewModel(
+    @Test
+    fun cardModelAndThinkingOverridesSeedTheEditor() = runTest {
+        val overridden = overriddenCard("CARD-1", model = "claude-opus-5-5", provider = "anthropic", thinking = "none")
+        val repository = FakeEditorDataSource()
+        repository.detailLoader = { detail(overridden) }
+        val model = editModel(repository, backend = KanbanBackend.Hermes, baseline = overridden)
+
+        val draft = model.state.value.draft
+
+        assertEquals("claude-opus-5-5", draft.modelOverride?.id)
+        assertEquals("anthropic", draft.modelOverride?.providerId)
+        assertEquals("none", draft.thinking)
+    }
+
+    @Test
+    fun webuiBackendNeverAsksForModelOptionsAndOffersNoSection() = runTest {
+        val repository = FakeEditorDataSource()
+        repository.modelOptionsLoader = { modelGroups() }
+        val model = createModel(repository)
+
+        model.loadModelOptions()
+
+        assertEquals(0, repository.modelOptionsCalls)
+        assertNull(model.state.value.modelGroups)
+        assertFalse(model.state.value.offersModelOverrides)
+    }
+
+    @Test
+    fun hermesLoadsModelOptionsOnceAndOffersModelOverrides() = runTest {
+        val repository = FakeEditorDataSource()
+        repository.modelOptionsLoader = { modelGroups() }
+        val model = createModel(repository, backend = KanbanBackend.Hermes)
+
+        model.loadModelOptions()
+        model.loadModelOptions()
+
+        assertEquals(1, repository.modelOptionsCalls)
+        assertEquals(modelGroups(), model.state.value.modelGroups)
+        assertTrue(model.state.value.offersModelOverrides)
+    }
+
+    @Test
+    fun failedModelOptionsLeaveTheModelSectionHidden() = runTest {
+        val repository = FakeEditorDataSource()
+        repository.modelOptionsLoader = { throw IOException("model-options unavailable") }
+        val model = createModel(repository, backend = KanbanBackend.Hermes)
+
+        model.loadModelOptions()
+
+        assertNull(model.state.value.modelGroups)
+        assertFalse(model.state.value.offersModelOverrides)
+    }
+
+    @Test
+    fun archivedCardsHideModelOverridesWhileRunningCardsShowNextRunFooter() = runTest {
+        val modelOptions = modelGroups()
+        val archivedCard = overriddenCard("CARD-1", status = "archived", model = null, provider = null, thinking = null)
+        val archivedRepository = FakeEditorDataSource().apply {
+            detailLoader = { detail(archivedCard) }
+            modelOptionsLoader = { modelOptions }
+        }
+        val archived = editModel(archivedRepository, backend = KanbanBackend.Hermes, baseline = archivedCard)
+        archived.loadModelOptions()
+
+        assertFalse(archived.state.value.offersModelOverrides)
+        assertFalse(archived.state.value.overridesApplyOnNextRun)
+
+        val runningCard = overriddenCard("CARD-1", status = "running", model = null, provider = null, thinking = null)
+        val runningRepository = FakeEditorDataSource().apply {
+            detailLoader = { detail(runningCard) }
+            modelOptionsLoader = { modelOptions }
+        }
+        val running = editModel(runningRepository, backend = KanbanBackend.Hermes, baseline = runningCard)
+        running.loadModelOptions()
+
+        assertTrue(running.state.value.offersModelOverrides)
+        assertTrue(running.state.value.overridesApplyOnNextRun)
+
+        val create = createModel(FakeEditorDataSource(), backend = KanbanBackend.Hermes)
+        assertFalse(create.state.value.overridesApplyOnNextRun)
+    }
+
+    @Test
+    fun createSendsOnlyTheOverridesTheUserPicked() = runTest {
+        val repository = FakeEditorDataSource()
+        val model = createModel(repository, backend = KanbanBackend.Hermes)
+        model.loadModelOptions()
+        model.updateDraft {
+            it.copy(
+                title = "New Card",
+                modelOverride = option("claude-opus-5-5"),
+                thinking = "high",
+            )
+        }
+
+        model.requestSave()
+
+        assertEquals(KanbanCardEditorSubmission.Succeeded("CARD-NEW"), model.state.value.submission)
+        val body = repository.createBodies.single()
+        assertEquals("claude-opus-5-5", body.modelOverride)
+        assertEquals("anthropic", body.providerOverride)
+        assertEquals("high", body.reasoningEffort)
+    }
+
+    @Test
+    fun editSendsOnlyTheOverridesThatChanged() = runTest {
+        val modelOptions = modelGroups()
+        val cases = listOf(
+            EditOverrideCase(
+                opened = overriddenCard("CARD-1", model = "claude-opus-5-5", provider = "anthropic", thinking = "high"),
+                edit = { it.copy(title = "Renamed") },
+                sentModel = null,
+                sentThinking = null,
+            ),
+            EditOverrideCase(
+                opened = overriddenCard("CARD-1", model = "claude-opus-5-5", provider = "anthropic", thinking = "high"),
+                edit = { it.copy(modelOverride = option("claude-sonnet-5-5"), thinking = "none") },
+                sentModel = KanbanOverrideChange.Set(option("claude-sonnet-5-5")),
+                sentThinking = KanbanOverrideChange.Set("none"),
+            ),
+            EditOverrideCase(
+                opened = overriddenCard("CARD-1", model = "claude-sonnet-5-5", provider = "anthropic", thinking = "none"),
+                edit = { it.copy(modelOverride = null, thinking = null) },
+                sentModel = KanbanOverrideChange.Inherit,
+                sentThinking = KanbanOverrideChange.Inherit,
+            ),
+        )
+        cases.forEach { case ->
+            val repository = FakeEditorDataSource().apply {
+                detailLoader = { detail(case.opened) }
+                modelOptionsLoader = { modelOptions }
+                editLoader = { id, body ->
+                    KanbanCardMutationEnvelope(card = appliedEdit(case.opened.copy(cardId = id), body), readOnly = false)
+                }
+            }
+            val model = editModel(repository, backend = KanbanBackend.Hermes, baseline = case.opened)
+            model.loadModelOptions()
+            assertTrue("model section offered for ${case.opened}", model.state.value.offersModelOverrides)
+
+            model.updateDraft(case.edit)
+            model.requestSave()
+
+            assertEquals(KanbanCardEditorSubmission.Succeeded("CARD-1"), model.state.value.submission)
+            val body = repository.editBodies.single()
+            assertEquals(case.sentModel, body.modelOverride)
+            assertEquals(case.sentThinking, body.reasoningEffort)
+        }
+    }
+
+    private data class EditOverrideCase(
+        val opened: KanbanCardSummary,
+        val edit: (KanbanCardEditorDraft) -> KanbanCardEditorDraft,
+        val sentModel: KanbanOverrideChange<KanbanModelOption>?,
+        val sentThinking: KanbanOverrideChange<String>?,
+    )
+
+    private fun createModel(
+        repository: FakeEditorDataSource,
+        backend: KanbanBackend = KanbanBackend.Webui,
+    ) = KanbanCardEditorViewModel(
         repository = repository,
         board = "main",
         mode = KanbanCardEditorMode.Create,
@@ -234,25 +400,33 @@ class KanbanCardEditorViewModelTest {
         baselineCards = listOf(card("CARD-OLD", "Old")),
         allowsMutation = true,
         idempotencyKey = "stable-idempotency-key",
+        backend = backend,
     )
 
-    private fun editModel(repository: FakeEditorDataSource) = KanbanCardEditorViewModel(
+    private fun editModel(
+        repository: FakeEditorDataSource,
+        backend: KanbanBackend = KanbanBackend.Webui,
+        baseline: KanbanCardSummary = card("CARD-1", "Original"),
+    ) = KanbanCardEditorViewModel(
         repository = repository,
         board = "main",
-        mode = KanbanCardEditorMode.Edit("CARD-1"),
+        mode = KanbanCardEditorMode.Edit(checkNotNull(baseline.cardId)),
         profileOptions = listOf("builder"),
         tenantOptions = listOf("app"),
         prerequisiteOptions = emptyList(),
-        baselineCards = listOf(card("CARD-1", "Original")),
+        baselineCards = listOf(baseline),
         allowsMutation = true,
+        backend = backend,
     )
 
     private class FakeEditorDataSource : KanbanBrowseDataSource {
         var detailCalls = 0
         var createCalls = 0
         var editCalls = 0
+        var modelOptionsCalls = 0
         val createBodies = mutableListOf<KanbanCreateCardRequestBody>()
         val editBodies = mutableListOf<KanbanEditCardRequestBody>()
+        var modelOptionsLoader: suspend () -> List<KanbanModelGroup> = { emptyList() }
         var detailLoader: suspend (Int) -> KanbanCardDetailEnvelope = { detail(card("CARD-1", "Original")) }
         var snapshotLoader: suspend () -> KanbanBoardSnapshot = { snapshot(emptyList()) }
         var createLoader: suspend (KanbanCreateCardRequestBody) -> KanbanCardMutationEnvelope = { body ->
@@ -284,6 +458,11 @@ class KanbanCardEditorViewModelTest {
             editCalls += 1
             editBodies += body
             return editLoader(cardId, body)
+        }
+
+        override suspend fun kanbanModelOptions(): List<KanbanModelGroup> {
+            modelOptionsCalls += 1
+            return modelOptionsLoader()
         }
     }
 
@@ -318,6 +497,9 @@ class KanbanCardEditorViewModelTest {
             workspacePath = body.workspacePath,
             skills = body.skills,
             maxRuntimeSeconds = body.maxRuntimeSeconds,
+            modelOverride = body.modelOverride,
+            providerOverride = body.providerOverride,
+            reasoningEffort = body.reasoningEffort,
         )
         fun cardFromEdit(id: String, body: KanbanEditCardRequestBody) = KanbanCardSummary(
             cardId = id,
@@ -329,5 +511,52 @@ class KanbanCardEditorViewModelTest {
             tenant = body.tenant,
             workspaceKind = "scratch",
         )
+        fun option(id: String, provider: String = "anthropic") =
+            KanbanModelOption(id = id, displayName = id, providerId = provider)
+        fun modelGroups() = listOf(
+            KanbanModelGroup(
+                id = "anthropic",
+                name = "anthropic",
+                providerId = "anthropic",
+                models = listOf(option("claude-opus-5-5"), option("claude-sonnet-5-5")),
+            ),
+            KanbanModelGroup(
+                id = "custom",
+                name = "custom",
+                providerId = "custom",
+                models = listOf(option("hermex-stub", provider = "custom")),
+            ),
+        )
+        fun overriddenCard(
+            id: String,
+            status: String = "ready",
+            model: String? = "claude-opus-5-5",
+            provider: String? = "anthropic",
+            thinking: String? = "high",
+        ) = KanbanCardSummary(
+            cardId = id,
+            title = "Ready card",
+            status = status,
+            priority = 0,
+            workspaceKind = "scratch",
+            modelOverride = model,
+            providerOverride = provider,
+            reasoningEffort = thinking,
+        )
+        fun appliedEdit(existing: KanbanCardSummary, body: KanbanEditCardRequestBody): KanbanCardSummary {
+            val modelChange = body.modelOverride
+            val thinkingChange = body.reasoningEffort
+            return existing.copy(
+                title = body.title,
+                body = body.body,
+                tenant = body.tenant,
+                priority = body.priority,
+                assignee = body.assignee,
+                status = body.status ?: existing.status,
+                modelOverride = if (modelChange == null) existing.modelOverride else modelChange.value?.id,
+                providerOverride = if (modelChange == null) existing.providerOverride else modelChange.value?.providerId,
+                reasoningEffort = if (thinkingChange == null) existing.reasoningEffort else thinkingChange.value,
+            )
+        }
     }
 }

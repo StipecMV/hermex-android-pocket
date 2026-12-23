@@ -346,6 +346,12 @@ sealed class Endpoint(
     )
     data object CronDeliveryOptions : Endpoint("/api/crons/delivery-options")
     data object KanbanConfig : Endpoint("/api/kanban/config")
+    /**
+     * `GET /api/kanban/model-options` (#575, iOS `HermesREST.kanban(base, ["model-options"])`
+     * via the kanban helper): the models and providers a Card's Model override can pick from.
+     * Hermes dashboard hosts answer the same shape under `/api/plugins/kanban/model-options`.
+     */
+    data object KanbanModelOptions : Endpoint("/api/kanban/model-options")
     data object KanbanBoards : Endpoint("/api/kanban/boards")
     data class KanbanBoardBySlug(val slug: String) : Endpoint(
         "/api/kanban/boards/$slug",

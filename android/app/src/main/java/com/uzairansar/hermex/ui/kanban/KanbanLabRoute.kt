@@ -221,6 +221,7 @@ internal fun KanbanLabRoute(
                 editorOpen = false
                 viewModel.load()
             },
+            backend = backend,
         )
     } else if (showsCardDetail) {
         BackHandler { cardNavigationStack = cardNavigationStack.dropLast(1) }
