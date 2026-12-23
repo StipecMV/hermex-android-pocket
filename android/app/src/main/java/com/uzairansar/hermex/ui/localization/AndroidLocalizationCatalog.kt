@@ -397,6 +397,7 @@ internal object AndroidLocalizationCatalog {
         "Appearance" to R.string.l10n_41def7a0febe741d,
         "Apple refused the test notification. Turn notifications off and on again for this server." to R.string.l10n_db806c1689645833,
         "Applies on this iPhone to every server." to R.string.l10n_5ab77595080b71aa,
+        "Applies the next time this Card runs." to R.string.l10n_8de2a228cd280cf0,
         "Applies to Sessions on this device." to R.string.l10n_f98bae37001d9281,
         "Apply" to R.string.l10n_cfea419c3b4e8b02,
         "Apply your header color to these primary buttons." to R.string.l10n_e5f5914c843b70ca,
@@ -495,6 +496,7 @@ internal object AndroidLocalizationCatalog {
         "Brain" to R.string.l10n_97fb724268c2de1e,
         "Branch" to R.string.l10n_1627510b242fdd96,
         "Branches" to R.string.l10n_f578227926a03a85,
+        "Breakdown unavailable" to R.string.l10n_158d5d566aa120e7,
         "Bring My Chats" to R.string.l10n_294e7b4147316356,
         "Bring your chats from %@? Hermex checks which ones Hermes already has, then shows you what it will copy before it starts." to R.string.l10n_fd6f99ba18948c0a,
         "Bring your chats to Hermes." to R.string.l10n_dc31cf34bd2e822b,
@@ -731,6 +733,7 @@ internal object AndroidLocalizationCatalog {
         "Context compaction" to R.string.l10n_e2906e06a5e34fea,
         "Context compressed." to R.string.l10n_922e4825ec586ffa,
         "Context compressed.\n\n%@" to R.string.l10n_203c28bd65a53e4f,
+        "Context files" to R.string.l10n_062f9dc188b5cb5e,
         "Context usage" to R.string.l10n_af0144cfee8ebe4d,
         "Context usage loading" to R.string.l10n_903c03f7295b2f82,
         "Continue" to R.string.l10n_2e02623966f9391f,
@@ -1014,6 +1017,7 @@ internal object AndroidLocalizationCatalog {
         "Edit %@" to R.string.l10n_36119979d7cf1f46,
         "Edit Card" to R.string.l10n_4596379c38365c9c,
         "Edit Message" to R.string.l10n_2ee30cf2c2908397,
+        "Edit Prompt" to R.string.l10n_94dbab80389617b9,
         "Edit Reply" to R.string.l10n_0d08cabed0c36a22,
         "Edit Task" to R.string.l10n_9d0e05d653ce25e7,
         "Edit message" to R.string.l10n_96116a523d6a64a0,
@@ -1046,6 +1050,7 @@ internal object AndroidLocalizationCatalog {
         "Error: %@" to R.string.l10n_09c1adde10c57e5f,
         "Errors %lld" to R.string.l10n_6f30800ddde13c1f,
         "Escape" to R.string.l10n_b4cfe1f435f06bea,
+        "Estimated" to R.string.l10n_ae64c7cf8d54d4ef,
         "Estimated Cost" to R.string.l10n_35caa4ac4630bab1,
         "Estimated by the server from session metadata." to R.string.l10n_3612036dbfd3e9ed,
         "Estimated cost" to R.string.l10n_516cbee26f0b3d46,
@@ -1721,6 +1726,7 @@ internal object AndroidLocalizationCatalog {
         "Not checked" to R.string.l10n_22705e738a7a182d,
         "Not connected" to R.string.l10n_8b02f3de39066694,
         "Not counted" to R.string.l10n_4f73753b26950032,
+        "Not loaded" to R.string.l10n_45096619457f1205,
         "Not now" to R.string.l10n_e45714907316a161,
         "Not responding" to R.string.l10n_00a1d8befbf53ae5,
         "Not scheduled" to R.string.l10n_9c367369e418a902,
@@ -1937,6 +1943,7 @@ internal object AndroidLocalizationCatalog {
         "Processed tokens" to R.string.l10n_08d4044be9a03894,
         "Processing result" to R.string.l10n_2fc50ca28d0af98f,
         "Profile" to R.string.l10n_ff4fc0276e960c34,
+        "Profile default" to R.string.l10n_ca1fc31e3869f4c6,
         "Profile name" to R.string.l10n_77574766df8de347,
         "Profile: %@" to R.string.l10n_dbefcaf1ced7c489,
         "Profiles" to R.string.l10n_0c2a93009914a157,
@@ -1995,6 +2002,7 @@ internal object AndroidLocalizationCatalog {
         "Queue a message for the next turn" to R.string.l10n_9ae3fd35374f7e56,
         "Queued" to R.string.l10n_6a599877d75384dd,
         "Queued messages are discarded and the pending approval is denied." to R.string.l10n_9386d8805acb889d,
+        "Queued prompt actions" to R.string.l10n_914e25b6fb23aaa4,
         "Queued, sends when this run finishes" to R.string.l10n_533644568d3389ba,
         "Quick Replies" to R.string.l10n_4564dcbcc8136d31,
         "Quick Reply" to R.string.l10n_a9db436138cbb775,
@@ -2280,6 +2288,7 @@ internal object AndroidLocalizationCatalog {
         "Saved on this bot's Mac. Hermex never saves it." to R.string.l10n_81f6370b73d240df,
         "Saved sign-in details, this connection’s drafts and its notification keys will be deleted. This iPhone stops receiving this host’s notifications. Bots and their work remain on the host." to R.string.l10n_2e9887bdc3a5f6f1,
         "Saving" to R.string.l10n_369c534df344ee14,
+        "Saving moves this prompt to the end of the queue." to R.string.l10n_c9e85fc091c868ce,
         "Saving replaces this Profile’s complete instructions." to R.string.l10n_2086916e8cb3fe2e,
         "Saving…" to R.string.l10n_56a2285c5b111fcf,
         "Say something to the group" to R.string.l10n_a08876f5cf397102,
@@ -2578,6 +2587,7 @@ internal object AndroidLocalizationCatalog {
         "Stay Here" to R.string.l10n_86a85009e90ac2af,
         "Stays behind" to R.string.l10n_52a4b70861bb5782,
         "Steer" to R.string.l10n_02f4a3c6aac9f35c,
+        "Steer Now" to R.string.l10n_a58c785836521418,
         "Steer active response" to R.string.l10n_4b7a2464b90bfc64,
         "Steer sent" to R.string.l10n_83ae5e9e954d9e7d,
         "Steer the active response" to R.string.l10n_5bea5aef731a9e2f,
@@ -2944,6 +2954,7 @@ internal object AndroidLocalizationCatalog {
         "This overwrites the installed plugin with the commit shown here." to R.string.l10n_677fc640476c7e09,
         "This overwrites the installed plugin. Replacing also lets through anything Hermes's security scan marks as caution, without showing it to you. A dangerous result is still blocked." to R.string.l10n_24129ef17712e1e0,
         "This plugin needs Hermes %@ or later, so this host can't install it yet." to R.string.l10n_c901b2411e781517,
+        "This prompt has already started or changed." to R.string.l10n_c120169c862773e7,
         "This pulls the latest Hermes server version and restarts it. Active chats may be interrupted briefly; the app reconnects when the server is back." to R.string.l10n_bc15958918104240,
         "This pushes %@ to its remote and opens a pull request on GitHub, titled from its commits." to R.string.l10n_1e45d71d7048644e,
         "This reference does not name a file on this Bot connection." to R.string.l10n_5d5b0ff65fd59627,
@@ -3658,7 +3669,7 @@ internal object AndroidLocalizationCatalog {
         "searched %lld times" to R.plurals.l10n_3aee277e03333623,
     )
 
-    const val sourceEntryCount: Int = 3370
+    const val sourceEntryCount: Int = 3381
     val entryCount: Int = resourcesByEnglishText.size
 
     @StringRes

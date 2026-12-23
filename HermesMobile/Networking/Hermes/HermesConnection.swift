@@ -5,13 +5,25 @@ import OSLog
     enum Deadline {
         case standard
         case provisioning
+        case transfer
     }
 
     private(set) var connection: BotConnection
     private(set) var serverVersion: String?
     private(set) var serverInstallID: String?
     private(set) var servesWebapp = false
-    private(set) var relaysSessions = false
+    var relaysSessions: Bool { socketShape?.relays == true }
+    private struct SocketShape: Equatable {
+        let relays: Bool
+        let namesInstall: Bool
+        init(_ status: BotJSON) {
+            relays = status["session_relay"].fields != nil
+            namesInstall = BotConnection.installID(in: status) != nil
+        }
+    }
+    private var socketShape: SocketShape?
+    private var rechecksShape = false
+    private var shapeCheck: Task<Void, Error>?
     private(set) var unavailableMethods: Set<String> = []
     private(set) var attachedRuntimes: Set<String> = []
     private(set) var lastAttempt: HermesAttemptRecord?
@@ -19,6 +31,7 @@ import OSLog
     private var platformNoteChecks: [String: Task<Bool, Never>] = [:]
     let session: URLSession
     let provisioningSession: URLSession
+    let transferSession: URLSession
     private let headers: HermesHeaders
     private let redirectGuard: CrossOriginHeaderStripper
     private let gatewayOptions: HermesGateway.Options
@@ -58,8 +71,13 @@ import OSLog
         provisioning.timeoutIntervalForRequest = 120
         provisioning.timeoutIntervalForResource = 180
         provisioning.httpCookieStorage = standard.httpCookieStorage
+        let transfer = standard.copy() as? URLSessionConfiguration ?? .ephemeral
+        transfer.timeoutIntervalForRequest = 60
+        transfer.timeoutIntervalForResource = 7 * 24 * 60 * 60
+        transfer.httpCookieStorage = standard.httpCookieStorage
         session = URLSession(configuration: standard)
         provisioningSession = URLSession(configuration: provisioning)
+        transferSession = URLSession(configuration: transfer)
     }
 
     var gateway: HermesGateway {
@@ -125,10 +143,18 @@ import OSLog
         attachedRuntimes.remove(runtime)
     }
 
+    func noteSocketDropped() {
+        rechecksShape = true
+    }
+
     func signIn(deadline: Deadline = .standard) async throws {
         try checkCurrent()
+        if isSignedIn, rechecksShape {
+            do { try await recheckShape() } catch { try checkCurrent(); throw error }
+            try checkCurrent()
+        }
         if isSignedIn { return }
-        let attempt = signInTask ?? beginSignIn(on: session(for: deadline))
+        let attempt = signInTask ?? beginSignIn(on: deadline == .provisioning ? provisioningSession : session)
         do { try await attempt.value } catch { try checkCurrent(); throw error }
         try checkCurrent()
     }
@@ -144,8 +170,9 @@ import OSLog
                 try checkCurrent()
                 serverVersion = status["version"].text
                 serverInstallID = BotConnection.installID(in: status)
-                servesWebapp = false
-                relaysSessions = status["session_relay"].fields != nil
+                var webapp = false
+                socketShape = SocketShape(status)
+                rechecksShape = false
                 update(record) { $0.reportedRelease = self.serverVersion }
                 if let version = serverVersion, !HermesCompatibility.isSupported(version) { throw BotFailure.outdated(version) }
                 try connection.requireSameInstall(serverInstallID)
@@ -194,11 +221,12 @@ import OSLog
                     step = "install"
                     serverInstallID = BotConnection.installID(in: try await decoded(.status, on: session))
                     try checkCurrent()
-                    servesWebapp = serverInstallID != nil
+                    webapp = serverInstallID != nil
                     try connection.requireSameInstall(serverInstallID)
                 }
                 if stage == .identity { update(record) { $0[.identity] = .passed } }
                 if connection.installID == nil { connection.installID = serverInstallID }
+                servesWebapp = webapp
                 isSignedIn = true
                 epoch += 1
                 onSignedIn?(servesWebapp ? .webapp : .dashboard)
@@ -222,6 +250,26 @@ import OSLog
         }
         signInTask = attempt
         return attempt
+    }
+
+    private func recheckShape() async throws {
+        let check = shapeCheck ?? Task {
+            defer { shapeCheck = nil }
+            let sentEpoch = epoch
+            let status: BotJSON
+            do { status = try await publicStatus(on: session) } catch {
+                guard isSignedIn, epoch == sentEpoch else { return }
+                throw error
+            }
+            guard isSignedIn, epoch == sentEpoch else { return }
+            rechecksShape = false
+            guard SocketShape(status) != socketShape else { return }
+            HermesConnectionLog.logger.notice("c\(self.serial, privacy: .public): socket shape changed, signing in again")
+            isSignedIn = false
+            credential = nil
+        }
+        shapeCheck = check
+        try await check.value
     }
 
     func signIn(browserCode code: String, verifier: String) async throws {
@@ -485,7 +533,11 @@ import OSLog
     }
 
     private func session(for deadline: Deadline) -> URLSession {
-        deadline == .provisioning ? provisioningSession : session
+        switch deadline {
+        case .standard: session
+        case .provisioning: provisioningSession
+        case .transfer: transferSession
+        }
     }
 
     private nonisolated static func send(_ request: URLRequest, on session: URLSession, accepting accepted: Range<Int>,

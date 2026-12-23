@@ -287,6 +287,12 @@ final class ChatViewModel {
         turn.successfulResponseCompletion
     }
     var activeRunStartedAt: Date? { turn.activeRunStartedAt }
+    struct CompletedReply: Equatable {
+        let streamID: String
+        let text: String
+    }
+    private(set) var completedReply: CompletedReply?
+    @ObservationIgnored private var runReplyMessageID: String?
     private(set) var latestRunOutcome: TranscriptTurnRunOutcome?
     var activeStreamRecoveryState: ActiveStreamRecoveryState { turn.recoveryState }
     var liveTokensPerSecond: Double? { turn.liveTokensPerSecond }
@@ -413,6 +419,7 @@ final class ChatViewModel {
     private(set) var liveActivitySegments: [LiveActivitySegment] = []
     private(set) var streamingAssistantMessageID: String? {
         didSet {
+            if hermesTurn != nil, let streamingAssistantMessageID { runReplyMessageID = streamingAssistantMessageID }
             guard oldValue != streamingAssistantMessageID else { return }
             recomputeDisplayedTranscriptMessages()
         }
@@ -424,6 +431,7 @@ final class ChatViewModel {
     }
     private(set) var hasOlderMessages = false
     private(set) var contextWindowSnapshot: ContextWindowSnapshot?
+    @ObservationIgnored private var seededContextEstimate: ContextWindowSnapshot?
     private(set) var promptCacheWarmUntil: Date?
     private(set) var responseCompletionHapticTrigger = 0
     private(set) var runEndTrigger = 0
@@ -478,8 +486,45 @@ final class ChatViewModel {
         return String(localized: "Queued, sends when this run finishes")
     }
     var queuedPromptMessages: [ChatMessage] {
-        (hermesTurn?.queuedPrompts ?? []).map { Self.hermesPromptRow($0, id: "hermes-queued-prompt-\($0.id)", timestamp: nil) }
+        (hermesTurn?.queuedPrompts ?? []).map { Self.hermesPromptRow($0, id: Self.queuedPromptRowID($0), timestamp: nil) }
     }
+
+    var queuedPromptActions: [String: [HermesQueuedPrompt.Action]] {
+        guard let hermesTurn else { return [:] }
+        return Dictionary(hermesTurn.queuedPrompts.map { (Self.queuedPromptRowID($0), hermesTurn.actions(for: $0)) }) { $1 }
+    }
+
+    func queuedPrompt(rowID: String) -> HermesQueuedPrompt? {
+        hermesTurn?.queuedPrompts.first { Self.queuedPromptRowID($0) == rowID }
+    }
+
+    func steerQueuedPrompt(_ prompt: HermesQueuedPrompt) async {
+        await writeQueuedPrompt { try await $0.steerQueued(prompt) }
+    }
+
+    func replaceQueuedPrompt(_ prompt: HermesQueuedPrompt, text: String) async {
+        await writeQueuedPrompt { try await $0.replaceQueued(prompt, text: text) }
+    }
+
+    func deleteQueuedPrompt(_ prompt: HermesQueuedPrompt) async {
+        await writeQueuedPrompt { try await $0.deleteQueued(prompt) }
+    }
+
+    private func writeQueuedPrompt(_ write: (HermesChatTurnCoordinator) async throws -> Void) async {
+        guard let hermesTurn else { return }
+        sendErrorMessage = nil
+        do { try await write(hermesTurn) } catch {
+            guard self.hermesTurn === hermesTurn, error as? BotFailure != .stale else { return }
+            switch error {
+            case BotFailure.rejected, is HermesFenceRefusal:
+                sendErrorMessage = String(localized: "This prompt has already started or changed.")
+            default:
+                sendErrorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private static func queuedPromptRowID(_ prompt: HermesQueuedPrompt) -> String { "hermes-queued-prompt-\(prompt.id)" }
 
     var lostTurn: ChatLostTurn? {
         guard let lost = hermesTurn?.lostTurn else { return nil }
@@ -820,6 +865,15 @@ final class ChatViewModel {
     var hermesBotChat: HermesChatTurnCoordinator? { hermesTurn?.policy == .botChat ? hermesTurn : nil }
 
     var hermesScreenUse: BotScreenUse? { hermesTurn?.screenUse }
+
+    func loadContextBreakdown() async -> HermesContextBreakdown? {
+        guard let breakdown = await hermesTurn?.readContextBreakdown() else { return nil }
+        if contextWindowSnapshot == nil || contextWindowSnapshot == seededContextEstimate, let snapshot = breakdown.snapshot {
+            seededContextEstimate = snapshot
+            hermesApplyUsage(snapshot)
+        }
+        return breakdown
+    }
 
     var composerReasoningEffort: String? {
         hermesSettings.map { $0.controls.effort } ?? selectedReasoningEffort
@@ -1646,6 +1700,11 @@ final class ChatViewModel {
     func hermesAttachmentData(path: String) async throws -> Data {
         guard let hermesTurn else { throw BotFailure.stale }
         return try await hermesTurn.attachmentData(path: path)
+    }
+
+    func hermesMediaFile(path: String) throws -> HermesMediaFile {
+        guard let hermesTurn else { throw BotFailure.stale }
+        return try hermesTurn.mediaFile(path: path)
     }
 
     var hermesAttachmentCacheNamespace: String? { hermesTurn?.attachmentCacheNamespace }
@@ -6624,7 +6683,8 @@ final class ChatViewModel {
                     args: payload.args,
                     duration: payload.duration,
                     isError: payload.isError,
-                    isCompleted: true
+                    isCompleted: true,
+                    imagePath: payload.imagePath
                 )
             )
             scheduleStreamingScrollTrigger()
@@ -7476,6 +7536,13 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
     func streamCoordinatorDidCompleteCurrentResponse(needsTranscriptRefresh: Bool) {
         responseCompletionNeedsTranscriptRefresh = needsTranscriptRefresh
         responseCompletionHapticTrigger += 1
+        completedReply = hermesTurn?.completionArrivedLive != true ? nil : turn.successfulResponseCompletion.flatMap { completion in
+            runReplyMessageID
+                .flatMap { id in messages.last { $0.messageId == id }?.content }
+                .flatMap(SpeechTextNormalizer.normalizedAssistantText)
+                .map { CompletedReply(streamID: completion.streamID, text: $0) }
+        }
+        runReplyMessageID = nil
         recordRunEnd(.completed)
     }
 
@@ -7649,6 +7716,7 @@ extension ChatViewModel: ChatStreamCoordinatorDelegate {
 extension ChatViewModel: HermesChatTurnDelegate {
     func hermesTurnDidStart(prompt: HermesQueuedPrompt?) {
         flushPendingStreamingContent()
+        runReplyMessageID = nil
         archiveLiveActivityForNewTurn()
         streamingAssistantMessageID = nil
         responseCompletionNeedsTranscriptRefresh = false
@@ -8650,7 +8718,8 @@ private extension ToolCall {
             duration: payload.duration ?? duration,
             isError: payload.isError ?? isError,
             isCompleted: true,
-            startedAt: startedAt
+            startedAt: startedAt,
+            imagePath: payload.imagePath ?? imagePath
         )
     }
 }

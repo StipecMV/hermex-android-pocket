@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"外觀"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple 拒絕了測試通知。請為此伺服器關閉通知後再重新開啟。"</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"適用於此 iPhone 上的所有伺服器。"</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"會在此卡片下次執行時套用。"</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"適用於此裝置上的工作階段。"</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"套用"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"將你的標題顏色套用至這些主要按鈕。"</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"大腦"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"分公司"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"分公司"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"明細無法使用"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"帶來我的聊天"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"要從 %@ 帶來你的聊天嗎？Hermex 會檢查 Hermes 已經有哪些，並在開始前顯示將會複製的內容。"</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"把你的聊天帶到 Hermes。"</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"上下文壓實"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"上下文已壓縮。"</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"上下文已壓縮。\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"上下文檔案"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"上下文用量"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"正在載入上下文用量"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"繼續"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"編輯 %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"編輯卡"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"編輯訊息"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"編輯提示"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"編輯回覆"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"編輯任務"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"編輯訊息"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"錯誤：%@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"錯誤 %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"Esc"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"估算"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"預估費用"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"由伺服器根據工作階段中繼數據估算。"</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"預估費用"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"未檢查"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"未連線"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"未統計"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"未載入"</string>
     <string name="l10n_e45714907316a161" formatted="false">"暫時不用"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"沒有回應"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"未排程"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"已處理權杖"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"正在處理結果"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"設定檔"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"設定檔預設"</string>
     <string name="l10n_77574766df8de347" formatted="false">"設定檔名稱"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"設定檔：%@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"設定檔"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"將訊息排入下一輪的佇列"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"已排入佇列"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"已排入佇列的訊息將被捨棄，待處理的批准將被拒絕。"</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"佇列中提示的動作"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"已排入佇列，此次執行結束後傳送"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"快速回覆"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"快速回覆"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"儲存在此機械人的 Mac 上。Hermex 絕不會儲存它。"</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"已儲存的登入資訊、此連線的草稿及其通知密鑰將被刪除。此 iPhone 將不再接收該主機的通知。Bots 及其工作仍保留在主機上。"</string>
     <string name="l10n_369c534df344ee14" formatted="false">"儲存"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"儲存後，此提示會移到佇列末端。"</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"儲存會取代此個人檔案的完整指示。"</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"正在儲存…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"對群組說點甚麼"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"留在此處"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"留在原處"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"指引"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"立即指引"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"引導使用中的回應"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"已傳送指引"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"引導使用中的回應"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"這會以此處顯示的提交覆寫已安裝的外掛程式。"</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"這會覆寫已安裝的外掛程式。取代時，Hermes 安全掃描標記為「注意」的任何內容也會直接通過，不會向你顯示。危險結果仍會被封鎖。"</string>
     <string name="l10n_c901b2411e781517" formatted="false">"此外掛程式需要 Hermes %@ 或更新版本，因此這部主機暫時無法安裝。"</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"此提示已開始或已變更。"</string>
     <string name="l10n_bc15958918104240" formatted="false">"這會拉取最新的 Hermes 伺服器版本並將其重新啟動。進行中的聊天可能會短暫中斷；伺服器恢復後應用程式會重新連線。"</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"這會將 %@ 推送到其遠端，並在 GitHub 上開啟一個以其提交命名的拉取請求。"</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"此參照未指向此機械人連線上的檔案。"</string>

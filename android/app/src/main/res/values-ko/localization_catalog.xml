@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"화면 표시"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple이 테스트 알림을 거부했습니다. 이 서버의 알림을 껐다가 다시 켜세요."</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"이 iPhone의 모든 서버에 적용됩니다."</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"이 카드가 다음에 실행될 때 적용됩니다."</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"이 기기의 세션에 적용됩니다."</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"적용"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"헤더 색상을 이 기본 버튼에 적용해요."</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"두뇌"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"지점"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"지점"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"세부 내역을 사용할 수 없음"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"채팅 가져오기"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"%@의 채팅을 가져올까요? Hermex가 Hermes에 이미 있는 채팅을 확인한 후, 시작하기 전에 복사할 항목을 보여 드려요."</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"채팅을 Hermes로 가져오세요."</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"컨텍스트 압축"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"컨텍스트가 압축됐어요."</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"컨텍스트가 압축됐어요.\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"컨텍스트 파일"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"컨텍스트 사용량"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"컨텍스트 사용량 불러오는 중"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"계속"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"%@ 편집"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"카드 편집"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"메시지 편집"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"프롬프트 편집"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"답장 편집"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"작업 편집"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"메시지 편집"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"오류: %@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"오류 %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"이스케이프"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"추정"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"예상 비용"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"세션 메타데이터를 기반으로 서버가 추정한 값입니다."</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"예상 비용"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"확인 안 함"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"연결되지 않음"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"집계 안 됨"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"로드되지 않음"</string>
     <string name="l10n_e45714907316a161" formatted="false">"나중에"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"응답 없음"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"예약되지 않음"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"처리된 토큰"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"결과 처리 중"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"프로필"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"프로필 기본값"</string>
     <string name="l10n_77574766df8de347" formatted="false">"프로필 이름"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"프로필: %@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"프로필"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"다음 턴을 위해 메시지를 대기열에 추가"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"대기 중"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"대기 중인 메시지는 삭제되고 대기 중인 승인은 거부됩니다."</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"대기 중인 프롬프트 작업"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"대기열에 추가됨. 이 실행이 끝나면 전송됩니다"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"빠른 답장"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"빠른 답장"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"이 봇의 Mac에 저장됩니다. Hermex는 이 값을 저장하지 않습니다."</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"저장된 로그인 정보, 이 연결의 초안, 알림 키가 삭제됩니다. 이 iPhone은 이 호스트의 알림을 더 이상 받지 않습니다. Bots와 그 작업은 호스트에 남습니다."</string>
     <string name="l10n_369c534df344ee14" formatted="false">"절약"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"저장하면 이 프롬프트가 대기열 맨 뒤로 이동합니다."</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"저장하면 이 프로필의 전체 지침이 대체됩니다."</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"저장 중…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"그룹에 한마디 건네 보세요"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"여기 머무르기"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"남는 항목"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"지침 추가"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"지금 지침 추가"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"활성 응답 유도"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"지침 전송됨"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"활성 응답 유도"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"설치된 플러그인을 여기에 표시된 커밋으로 덮어씁니다."</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"설치된 플러그인을 덮어씁니다. 교체하면 Hermes 보안 검사에서 '주의'로 표시된 항목도 사용자에게 보여 주지 않고 통과됩니다. 위험 결과는 계속 차단됩니다."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"이 플러그인에는 Hermes %@ 이상이 필요하므로 이 호스트에는 아직 설치할 수 없습니다."</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"이 프롬프트는 이미 시작되었거나 변경되었습니다."</string>
     <string name="l10n_bc15958918104240" formatted="false">"최신 Hermes 서버 버전을 받아 서버를 다시 시작해요. 진행 중인 채팅이 잠시 중단될 수 있으며, 서버가 복구되면 앱이 다시 연결돼요."</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"%@을(를) 원격에 푸시하고 커밋에서 제목을 가져와 GitHub에 풀 리퀘스트를 엽니다."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"이 참조는 이 봇 연결의 파일을 가리키지 않습니다."</string>
