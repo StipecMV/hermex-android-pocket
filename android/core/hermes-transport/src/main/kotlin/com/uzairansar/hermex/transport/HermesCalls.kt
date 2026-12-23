@@ -352,6 +352,14 @@ object HermesCalls {
     /** Removes the user row `payload.target_message_id` and every row after it (#261). */
     const val MUTATION_REWIND = "rewind"
 
+    /**
+     * The session's model/provider pick as a policy mutation (#563). Not a `config.set`:
+     * hermes-agent 1.0.6 refuses `config.set {key: "model"}` with `use_session_mutation_model`
+     * (`gateway/session_busy_controls.py:35`), because a model pick is this revision-fenced
+     * operation, never a config write (`tui_gateway/contracts/canonical_projections.py:26`).
+     */
+    const val MUTATION_MODEL = "model"
+
     fun promptSubmit(
         sessionId: String,
         text: String,

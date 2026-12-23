@@ -68,6 +68,7 @@ import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesHostCallFailure
 import com.uzairansar.hermex.transport.HermesHostRequest
 import com.uzairansar.hermex.transport.HermesMethod
+import com.uzairansar.hermex.transport.HermesModelPick
 import com.uzairansar.hermex.transport.HermesNetworkPath
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesSessionWrite
@@ -654,7 +655,13 @@ class ChatRepository(
         )
     }
 
-    /** A model pick on a Hermes chat: `config.set {key: model}` over the host socket (iOS `BotChatControls`). */
+    /**
+     * A model pick on a Hermes chat whose session is not attached canonically (a pre-1.0 dashboard
+     * or a flag-off build): the legacy `config.set {key: model}` over the host socket (iOS
+     * `BotChatControls`' non-canonical arm). A canonical session's pick is the fenced
+     * `session.mutate {operation: "model"}` ([HermesModelPick], #563); hermes-agent 1.0.6 refuses
+     * this legacy verb with `use_session_mutation_model`, whose copy must never reach the screen.
+     */
     suspend fun updateHostSessionModel(
         sessionId: String,
         model: ModelSummary,
@@ -684,7 +691,7 @@ class ChatRepository(
             }
 
             is HermesSessionWriteReply.Refused -> throw ApiError.InvalidResponse(
-                hermesWriteFailureMessage(reply.failure),
+                HermesModelPick.failureMessage(reply.failure.code, reply.failure.reason, reply.failure.detail),
             )
 
             HermesSessionWriteReply.NotConnected -> throw ApiError.InvalidResponse("Not connected to the host.")

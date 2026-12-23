@@ -292,6 +292,9 @@ object HermesSessionWrites {
             "revision_conflict", "stale_generation", "admission_conflict" -> return HermesSessionRefusal.Changed
             "session_busy" -> return HermesSessionRefusal.Busy
             "mutation_identity_required" -> return HermesSessionRefusal.UpdateRequired
+            // hermes-agent 1.0.6's refusal of `config.set {key: "model"}`: a model pick is the
+            // fenced `session.mutate` operation (#563). The code must never reach the screen.
+            "use_session_mutation_model" -> return HermesSessionRefusal.UpdateRequired
             "not_found", "permission_denied" -> return HermesSessionRefusal.Refused
         }
         if (reason?.startsWith("client_upgrade_required") == true) return HermesSessionRefusal.UpdateRequired
