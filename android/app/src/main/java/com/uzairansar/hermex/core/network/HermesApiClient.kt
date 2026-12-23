@@ -698,14 +698,72 @@ class HermesApiClient(
         if (path == null || !isHermesHost() || !HermesWorkspacePathPolicy.hostWouldTrim(path)) return
         throw ApiError.InvalidResponse("This file is unavailable.")
     }
+    /**
+     * The request a local transcript media path is read from: a Hermes dashboard serves the file
+     * through `/api/fs/download` under the chat's Profile (iOS `HermesREST.downloadArtifact`),
+     * while a webui keeps the legacy `/api/media` route. The same request feeds both in-memory
+     * thumbnails and the streaming/export file path (#571, iOS e70feb0a / #1942).
+     */
+    internal fun mediaDownloadRequest(
+        sessionId: String,
+        path: String,
+        profile: String? = null,
+    ): Request {
+        requireHostSafeWorkspacePath(path)
+        if (path.isEmpty() || '\u0000' in path || path.startsWith("//")) {
+            throw ApiError.InvalidResponse("This reference does not name a file.")
+        }
+        val url = if (isHermesDashboard) {
+            val resolvedProfile = profile?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw ApiError.InvalidResponse("A Profile is needed to read this file.")
+            plusSafeUrl(
+                pathUrl(
+                    HERMES_FS_DOWNLOAD_PATH,
+                    listOf(
+                        "path" to path,
+                        "profile" to resolvedProfile,
+                        "session_id" to sessionId.takeIf { it.isNotBlank() },
+                    ),
+                ),
+            )
+        } else {
+            Endpoint.Media(sessionId, path).url(baseUrl)
+        }
+        return Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "*/*")
+            .build()
+    }
+
+    /** A streaming media handle for a local transcript path (`HermesMediaFile` in iOS, #571). */
+    internal fun mediaFile(
+        path: String,
+        sessionId: String,
+        profile: String? = null,
+    ): HermesMediaFile {
+        val request = mediaDownloadRequest(sessionId, path, profile)
+        return HermesMediaFile(request, path.substringAfterLast('.', missingDelimiterValue = ""), this)
+    }
+
+    internal fun newMediaCall(request: Request): Call = client.newCall(request)
+
+    internal fun handleMediaUnauthorized(response: Response) {
+        if (response.code == 401 && response.request.url.isSameOriginAs(baseUrl)) {
+            onUnauthorized(baseUrl)
+            throw ApiError.Unauthorized
+        }
+    }
+
     suspend fun media(
         sessionId: String,
         path: String,
         allowsEmpty: Boolean = false,
         maxBytes: Long = MAX_MEDIA_RESPONSE_BYTES,
+        profile: String? = null,
     ): ByteArray =
         requireNonEmptyMedia(
-            data(Endpoint.Media(sessionId, path), "GET", maxResponseBytes = maxBytes),
+            executeData(client.newCall(mediaDownloadRequest(sessionId, path, profile)), maxBytes),
             allowsEmpty,
         )
     suspend fun transcriptMediaData(
@@ -713,9 +771,10 @@ class HermesApiClient(
         sessionId: String,
         allowsEmpty: Boolean = false,
         maxBytes: Long = MAX_MEDIA_RESPONSE_BYTES,
+        profile: String? = null,
     ): ByteArray =
         when (val source = reference.source) {
-            is TranscriptMediaSource.LocalPath -> media(sessionId, source.path, allowsEmpty, maxBytes)
+            is TranscriptMediaSource.LocalPath -> media(sessionId, source.path, allowsEmpty, maxBytes, profile)
             is TranscriptMediaSource.RemoteUrl -> remoteTranscriptMediaData(source.url, allowsEmpty, maxBytes)
         }
 
@@ -729,10 +788,14 @@ class HermesApiClient(
         reference: TranscriptMediaReference,
         sessionId: String,
         maxBytes: Long,
+        profile: String? = null,
     ) : ByteArray = when (val source = reference.source) {
         is TranscriptMediaSource.LocalPath ->
             requireNonEmptyMedia(
-                data(Endpoint.Media(sessionId, source.path), "GET", maxResponseBytes = maxBytes),
+                executeData(
+                    client.newCall(mediaDownloadRequest(sessionId, source.path, profile)),
+                    maxBytes,
+                ),
                 allowsEmpty = false,
             )
         is TranscriptMediaSource.RemoteUrl -> {
@@ -2279,6 +2342,7 @@ class HermesApiClient(
         private const val HERMES_FILES_READ_PATH = "/api/files/read"
         private const val HERMES_FILES_UPLOAD_PATH = "/api/files/upload"
         private const val HERMES_FS_READ_TEXT_PATH = "/api/fs/read-text"
+        private const val HERMES_FS_DOWNLOAD_PATH = "/api/fs/download"
 
         /** `HermesREST.sessionSearchLimit`: the page size iOS searches every Profile at. */
         private const val HERMES_SESSION_SEARCH_LIMIT = 50

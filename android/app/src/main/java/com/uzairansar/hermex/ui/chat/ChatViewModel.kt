@@ -45,6 +45,7 @@ import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.core.model.isConfirmedPersonalityMutation
 import com.uzairansar.hermex.core.model.isConfirmedYoloMutation
 import com.uzairansar.hermex.core.network.ApiError
+import com.uzairansar.hermex.core.network.HermesMediaFile
 import com.uzairansar.hermex.core.network.SseEvent
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.ChatSessionSnapshot
@@ -4232,6 +4233,17 @@ class ChatViewModel internal constructor(
     /** A Hermes host publishes the inline HTML report loader; a webui keeps its file card. */
     val canLoadHTMLReports: Boolean
         get() = repository.canOpenHostSession
+
+    /** True when a transcript video can open as a streaming Hermes media file (#571). */
+    val canOpenHermesMediaFile: Boolean
+        get() = repository.isHermesHost
+
+    /**
+     * iOS `ChatViewModel.hermesMediaFile(path:)`: the signed-in Hermes streaming handle for a
+     * local video path, null on a webui (which keeps its in-memory media path).
+     */
+    internal suspend fun hermesMediaFile(path: String): HermesMediaFile? =
+        repository.mediaFile(sessionId, path, profileFromState())
 
     /**
      * A Hermes reply's HTML report for its inline render (#1623, iOS

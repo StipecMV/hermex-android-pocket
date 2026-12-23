@@ -78,6 +78,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -196,6 +197,7 @@ import com.uzairansar.hermex.core.model.TranscriptMediaSegment
 import com.uzairansar.hermex.core.model.TurnFileChange
 import com.uzairansar.hermex.core.model.TurnFileChangeAggregator
 import com.uzairansar.hermex.core.model.TurnFileChangeSummary
+import com.uzairansar.hermex.core.network.HermesMediaFile
 import com.uzairansar.hermex.core.model.UploadResponse
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.core.model.shouldRenderTranscriptItem
@@ -1596,6 +1598,7 @@ fun ChatRoute(
                                     streamedTextAnimationEnabled = chatDisplaySettings.streamedTextAnimationEnabled,
                                     loadTranscriptMediaImage = viewModel::transcriptMediaThumbnail,
                                     loadAttachmentFile = viewModel::attachmentTextFile,
+                                    openMedia = if (viewModel.canOpenHermesMediaFile) viewModel::hermesMediaFile else null,
                                     htmlReportLoader = htmlReportLoader,
                                     transcriptCacheNamespace = "$serverId|$sessionId",
                                     actionContext = actionContext,
@@ -5604,6 +5607,7 @@ private fun MessageRow(
     streamedTextAnimationEnabled: Boolean,
     loadTranscriptMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
     loadAttachmentFile: suspend (String) -> FileResponse?,
+    openMedia: (suspend (String) -> HermesMediaFile?)? = null,
     htmlReportLoader: TranscriptHTMLReportLoader?,
     transcriptCacheNamespace: String,
     actionContext: MessageActionContext?,
@@ -5626,10 +5630,24 @@ private fun MessageRow(
         TranscriptLinkPreviewEligibility.previewUrlFor(message, isStreamingMessage)
     }
     var previewAttachment by remember { mutableStateOf<MessageAttachment?>(null) }
-    var previewTranscriptMedia by remember { mutableStateOf<TranscriptMediaReference?>(null) }
+    var previewTranscriptMedia by remember { mutableStateOf<TranscriptMediaPreviewTarget?>(null) }
     var previewHTMLReport by remember { mutableStateOf<TranscriptMediaReference?>(null) }
     var transcriptImageGallery by remember { mutableStateOf<ImageLightboxGallery?>(null) }
     var showsMessageActions by remember { mutableStateOf(false) }
+    val previewMessageAttachment: (MessageAttachment) -> Unit = { attachment ->
+        val path = attachment.resolvedAttachmentPath
+        val reference = path?.let { TranscriptMediaReference(it) }
+        if (
+            openMedia != null &&
+            reference != null &&
+            reference.isVideoCandidate &&
+            reference.source is TranscriptMediaSource.LocalPath
+        ) {
+            previewTranscriptMedia = TranscriptMediaPreviewTarget(reference, attachment.name)
+        } else {
+            previewAttachment = attachment
+        }
+    }
     message.markerKind?.let { markerKind ->
         MarkerMessageCard(
             kind = markerKind,
@@ -5649,7 +5667,7 @@ private fun MessageRow(
                 if (attachments.isNotEmpty()) {
                     MessageAttachmentGrid(
                         attachments = attachments,
-                        onPreview = { previewAttachment = it },
+                        onPreview = previewMessageAttachment,
                         loadAttachmentImage = { path ->
                             try {
                                 loadTranscriptMediaImage(TranscriptMediaReference(path))
@@ -5705,14 +5723,14 @@ private fun MessageRow(
             onAskHermex = onAskHermex,
             htmlReportLoader = htmlReportLoader,
             transcriptCacheNamespace = transcriptCacheNamespace,
-            onPreviewAttachment = { previewAttachment = it },
+            onPreviewAttachment = previewMessageAttachment,
             onPreviewTranscriptMedia = { reference, replyMedia ->
                 if (reference.isHTMLReportCandidate && htmlReportLoader != null) {
                     previewHTMLReport = reference
                 } else if (reference.opensInImageLightbox) {
                     transcriptImageGallery = ImageLightboxGallery.of(reference, replyMedia)
                 } else {
-                    previewTranscriptMedia = reference
+                    previewTranscriptMedia = TranscriptMediaPreviewTarget(reference)
                 }
             },
             onShowActions = { showsMessageActions = true },
@@ -5726,12 +5744,14 @@ private fun MessageRow(
             onDismiss = { previewAttachment = null },
         )
     }
-    previewTranscriptMedia?.let { reference ->
+    previewTranscriptMedia?.let { target ->
         TranscriptMediaPreviewSheet(
-            reference = reference,
-            loadMediaImage = { target ->
+            reference = target.reference,
+            name = target.name,
+            openMedia = openMedia,
+            loadMediaImage = { reference ->
                 try {
-                    loadTranscriptMediaImage(target)
+                    loadTranscriptMediaImage(reference)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Throwable) {
@@ -6707,40 +6727,32 @@ private fun TranscriptMediaUnavailableChip(
 private fun TranscriptMediaPreviewSheet(
     reference: TranscriptMediaReference,
     loadMediaImage: suspend (TranscriptMediaReference) -> ByteArray?,
+    name: String? = null,
+    openMedia: (suspend (String) -> HermesMediaFile?)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var bytes by remember(reference.id) { mutableStateOf<ByteArray?>(null) }
-    var didAttemptLoad by remember(reference.id) { mutableStateOf(false) }
+    val wholeFileLoader = LocalTranscriptMediaFileLoader.current
+    val loadMediaData: suspend (TranscriptMediaReference) -> ByteArray? = remember(loadMediaImage, wholeFileLoader) {
+        { target -> wholeFileLoader(target) ?: loadMediaImage(target) }
+    }
+    val controller = remember(reference.id, name, openMedia) {
+        TranscriptMediaPreviewController(
+            reference = reference,
+            name = name,
+            temporaryDirectory = File(context.cacheDir, TranscriptMediaSharePolicy.DIRECTORY).apply { mkdirs() },
+            loadMediaData = loadMediaData,
+            openMedia = openMedia,
+        )
+    }
+    val state by controller.state.collectAsStateWithLifecycle()
     var isSaving by remember(reference.id) { mutableStateOf(false) }
     var isPreparingShare by remember(reference.id) { mutableStateOf(false) }
     var shareFiles by remember(reference.id) { mutableStateOf<List<File>>(emptyList()) }
     var saveMessage by remember(reference.id) { mutableStateOf<String?>(null) }
-    var videoFile by remember(reference.id) { mutableStateOf<File?>(null) }
-    LaunchedEffect(reference.id) {
-        didAttemptLoad = false
-        bytes = loadMediaImage(reference)
-        didAttemptLoad = true
-    }
-    val bitmap = rememberDecodedBitmap(bytes, maxDimension = 4_096, maxPixels = 8_000_000L)
-    val resolvedKind = remember(reference.id, bytes, bitmap) {
-        bytes?.let { data ->
-            if (bitmap != null) TranscriptMediaKind.Image else TranscriptMediaDataClassifier.resolvedKind(reference, data)
-        } ?: reference.mediaKind
-    }
-    LaunchedEffect(reference.id, bytes, resolvedKind) {
-        videoFile?.delete()
-        videoFile = null
-        val videoBytes = bytes?.takeIf { resolvedKind == TranscriptMediaKind.Video } ?: return@LaunchedEffect
-        videoFile = withContext(Dispatchers.IO) {
-            val extension = TranscriptMediaDataClassifier.suggestedExtension(reference, videoBytes)
-            File.createTempFile("hermex-transcript-video-", ".$extension", context.cacheDir).also { it.writeBytes(videoBytes) }
-        }
-    }
-    val latestVideoFile by rememberUpdatedState(videoFile)
-    DisposableEffect(reference.id) {
-        onDispose { latestVideoFile?.delete() }
+    DisposableEffect(controller) {
+        onDispose { controller.cleanupTemporaryFiles() }
     }
     // iOS `18529cac` (#1697/#414): the shared file is deleted when the sheet closes, after the
     // share sheet (the system chooser here) has had the uri.
@@ -6748,9 +6760,43 @@ private fun TranscriptMediaPreviewSheet(
     DisposableEffect(reference.id) {
         onDispose { latestShareFiles.forEach { file -> file.delete() } }
     }
+    LaunchedEffect(controller) {
+        controller.load()
+    }
+
+    val bytes = state.bytes
+    val bitmap = rememberDecodedBitmap(bytes, maxDimension = 4_096, maxPixels = 8_000_000L)
+    val resolvedKind = remember(reference.id, bytes, bitmap) {
+        bytes?.let { data ->
+            if (bitmap != null) TranscriptMediaKind.Image else TranscriptMediaDataClassifier.resolvedKind(reference, data)
+        } ?: reference.mediaKind
+    }
+    val title = name?.trim()?.takeIf { it.isNotBlank() } ?: reference.displayName
+    val videoSource = state.videoSource
+    val streamingSource = videoSource as? TranscriptVideoSource.Streaming
+    val localVideoFile = (videoSource as? TranscriptVideoSource.LocalFile)?.file
+    val exportsOriginalFile = state.exportsOriginalFile
     val shareMedia: () -> Unit = {
         val mediaBytes = bytes
-        if (mediaBytes == null) {
+        if (exportsOriginalFile) {
+            scope.launch {
+                isPreparingShare = true
+                try {
+                    val file = controller.originalVideo()
+                    shareTranscriptMediaFile(context, file.file, TranscriptMediaKind.Video)
+                        .onSuccess { shared -> shareFiles = shareFiles + shared }
+                        .onFailure { error ->
+                            saveMessage = "Could not share media: ${error.localizedMessage ?: "Unknown error."}"
+                        }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    saveMessage = "Could not share media: ${error.localizedMessage ?: "Unknown error."}"
+                } finally {
+                    isPreparingShare = false
+                }
+            }
+        } else if (mediaBytes == null) {
             saveMessage = "Could not share media."
         } else {
             scope.launch {
@@ -6769,7 +6815,25 @@ private fun TranscriptMediaPreviewSheet(
     }
     val saveMedia: () -> Unit = {
         val mediaBytes = bytes
-        if (mediaBytes == null) {
+        if (exportsOriginalFile) {
+            scope.launch {
+                isSaving = true
+                try {
+                    saveMessage = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val file = controller.originalVideo()
+                            saveTranscriptMediaVideoFileToGallery(context, reference, file.file)
+                        }.getOrElse { error ->
+                            "Could not save video: ${error.localizedMessage ?: "Unknown error."}"
+                        }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } finally {
+                    isSaving = false
+                }
+            }
+        } else if (mediaBytes == null) {
             saveMessage = "Could not save media."
         } else {
             scope.launch {
@@ -6793,7 +6857,7 @@ private fun TranscriptMediaPreviewSheet(
     }
 
     PickerSheet(
-        title = reference.displayName,
+        title = title,
         onDismiss = onDismiss,
         heightFraction = 0.72f,
     ) {
@@ -6807,7 +6871,7 @@ private fun TranscriptMediaPreviewSheet(
                 bitmap != null -> {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = reference.displayName,
+                        contentDescription = title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -6822,16 +6886,25 @@ private fun TranscriptMediaPreviewSheet(
                     remoteAlreadyApproved = true,
                     loadMediaData = loadMediaImage,
                 )
-                resolvedKind == TranscriptMediaKind.Video && videoFile != null -> AndroidView(
+                streamingSource != null -> TranscriptVideoStreamingPlayer(
+                    mediaFile = streamingSource.mediaFile,
+                    onFailure = { error -> controller.playbackFailed(error) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black),
+                )
+                resolvedKind == TranscriptMediaKind.Video && localVideoFile != null -> AndroidView(
                     factory = { viewContext ->
                         VideoView(viewContext).apply {
-                            val controller = MediaController(viewContext)
-                            controller.setAnchorView(this)
-                            setMediaController(controller)
+                            val controllerView = MediaController(viewContext)
+                            controllerView.setAnchorView(this)
+                            setMediaController(controllerView)
                         }
                     },
                     update = { videoView ->
-                        val path = videoFile?.absolutePath ?: return@AndroidView
+                        val path = localVideoFile.absolutePath
                         if (videoView.tag != path) {
                             videoView.tag = path
                             videoView.setVideoPath(path)
@@ -6856,52 +6929,140 @@ private fun TranscriptMediaPreviewSheet(
                     initialData = bytes,
                     loadMediaData = loadMediaImage,
                 )
-                didAttemptLoad -> TranscriptMediaUnavailableChip(reference = reference)
-                else -> {
-                    Box(
+                state.isLoading || state.isTransferring -> {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(220.dp),
-                        contentAlignment = Alignment.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                     ) {
                         CircularProgressIndicator(strokeWidth = 2.dp)
+                        Text(
+                            localizedString("Loading media..."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
                     }
                 }
+                state.errorMessage != null -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            state.errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        if (state.isPastPreviewCap) {
+                            Text(
+                                localizedString("This file is too large to preview on this device (25 MB maximum)."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                        HermexPillButton(
+                            label = localizedString("Try Again"),
+                            onClick = {
+                                scope.launch { controller.load(force = true) }
+                            },
+                            enabled = !state.isLoading,
+                        )
+                    }
+                }
+                else -> TranscriptMediaUnavailableChip(reference = reference)
             }
-            if (bytes != null && (resolvedKind == TranscriptMediaKind.Image || resolvedKind == TranscriptMediaKind.Video)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TranscriptMediaDownloadButton(
-                        reference = reference,
-                        initialData = bytes,
-                        loadMediaData = loadMediaImage,
+            if (state.isTransferring) {
+                val fraction = state.transferFraction
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction.toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    HermexPillButton(
-                        label = localizedString("Share"),
-                        onClick = shareMedia,
-                        enabled = !isPreparingShare,
-                    )
-                    HermexPillButton(
-                        label = if (isSaving) localizedString("Saving") else localizedString("Save"),
-                        onClick = {
-                            if (
-                                Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                                ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else {
-                                saveMedia()
-                            }
-                        },
-                        enabled = !isSaving,
-                        filled = true,
-                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Text(
+                    localizedStringFormat("Download %@", title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            when {
+                exportsOriginalFile -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TranscriptMediaOriginalDownloadButton(
+                            reference = reference,
+                            name = name,
+                            loadOriginal = { controller.originalVideo() },
+                            enabled = !state.isLoading && !state.isTransferring,
+                        )
+                        HermexPillButton(
+                            label = localizedString("Share"),
+                            onClick = shareMedia,
+                            enabled = !isPreparingShare && !state.isTransferring,
+                        )
+                        HermexPillButton(
+                            label = if (isSaving) localizedString("Saving") else localizedString("Save"),
+                            onClick = {
+                                if (
+                                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    saveMedia()
+                                }
+                            },
+                            enabled = !isSaving && !state.isTransferring,
+                            filled = true,
+                        )
+                    }
+                }
+                bytes != null && (resolvedKind == TranscriptMediaKind.Image || resolvedKind == TranscriptMediaKind.Video) -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TranscriptMediaDownloadButton(
+                            reference = reference,
+                            initialData = bytes,
+                            loadMediaData = loadMediaImage,
+                        )
+                        HermexPillButton(
+                            label = localizedString("Share"),
+                            onClick = shareMedia,
+                            enabled = !isPreparingShare,
+                        )
+                        HermexPillButton(
+                            label = if (isSaving) localizedString("Saving") else localizedString("Save"),
+                            onClick = {
+                                if (
+                                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    saveMedia()
+                                }
+                            },
+                            enabled = !isSaving,
+                            filled = true,
+                        )
+                    }
                 }
             }
             saveMessage?.let { message ->
