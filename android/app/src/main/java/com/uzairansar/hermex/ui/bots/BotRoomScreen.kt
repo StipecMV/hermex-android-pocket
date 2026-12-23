@@ -1,5 +1,9 @@
 package com.uzairansar.hermex.ui.bots
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -57,6 +63,7 @@ import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.localization.localizedStringFormat
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
+import com.uzairansar.hermex.ui.theme.LocalHermexHapticsEnabled
 import java.util.Locale
 import java.time.Instant
 import java.time.ZoneId
@@ -463,11 +470,26 @@ private fun BotRoomEventRow(
     offersReply: Boolean,
     onReply: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val hapticsEnabled = LocalHermexHapticsEnabled.current
     var replyMenuOpen by remember { mutableStateOf(false) }
-    val openReplyMenu: (() -> Unit)? = if (offersReply) {
+    val messageText = event.payload.text("text").orEmpty()
+    val menuActions = BotMessageActions.items(messageText, offersReply)
+    val openReplyMenu: (() -> Unit)? = if (menuActions.isNotEmpty()) {
         { replyMenuOpen = true }
     } else {
         null
+    }
+    val longClickLabel: String? = when {
+        offersReply -> localizedString("Reply")
+        menuActions.isNotEmpty() -> localizedString("Copy")
+        else -> null
+    }
+    val copyMessage: () -> Unit = {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Hermex message", messageText))
+        if (hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
     Box {
         when (event.kind) {
@@ -480,7 +502,7 @@ private fun BotRoomEventRow(
                     Surface(
                         modifier = Modifier.combinedClickable(
                             onClick = {},
-                            onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                            onLongClickLabel = longClickLabel,
                             onLongClick = openReplyMenu,
                         ),
                         shape = RoundedCornerShape(20.dp),
@@ -521,7 +543,7 @@ private fun BotRoomEventRow(
                                 event.sender(room) ?: localizedString("Bot"),
                                 modifier = Modifier.combinedClickable(
                                     onClick = {},
-                                    onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                                    onLongClickLabel = longClickLabel,
                                     onLongClick = openReplyMenu,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -530,7 +552,7 @@ private fun BotRoomEventRow(
                             Surface(
                                 modifier = Modifier.combinedClickable(
                                     onClick = {},
-                                    onLongClickLabel = if (offersReply) localizedString("Reply") else null,
+                                    onLongClickLabel = longClickLabel,
                                     onLongClick = openReplyMenu,
                                 ),
                                 shape = RoundedCornerShape(20.dp),
@@ -573,16 +595,26 @@ private fun BotRoomEventRow(
                 }
             }
         }
-        if (offersReply) {
+        if (menuActions.isNotEmpty()) {
             DropdownMenu(expanded = replyMenuOpen, onDismissRequest = { replyMenuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(localizedString("Reply")) },
-                    onClick = {
-                        replyMenuOpen = false
-                        onReply()
-                    },
-                    modifier = Modifier.testTag("room_reply_menu_item"),
-                )
+                menuActions.forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(localizedString(action.title)) },
+                        onClick = {
+                            replyMenuOpen = false
+                            when (action.kind) {
+                                BotMessageActionKind.Reply -> onReply()
+                                BotMessageActionKind.Copy -> copyMessage()
+                            }
+                        },
+                        modifier = Modifier.testTag(
+                            when (action.kind) {
+                                BotMessageActionKind.Reply -> "room_reply_menu_item"
+                                BotMessageActionKind.Copy -> "room_copy_menu_item"
+                            },
+                        ),
+                    )
+                }
             }
         }
     }
