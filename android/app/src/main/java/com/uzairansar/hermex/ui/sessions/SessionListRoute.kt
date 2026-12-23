@@ -710,6 +710,10 @@ fun SessionListRoute(
             isReconnecting = state.botIsReconnecting,
             onReconnect = viewModel::reconnectBots,
             onUpdateSignIn = { showingBotConnection = true },
+            messageHits = state.botMessageHits,
+            isSearchingMessages = state.isSearchingBotMessages,
+            messageSearchError = state.botMessageSearchError,
+            onSearchMessages = viewModel::searchBotMessages,
             onBack = {
                 editingBotSeed = null
                 showsBots = false

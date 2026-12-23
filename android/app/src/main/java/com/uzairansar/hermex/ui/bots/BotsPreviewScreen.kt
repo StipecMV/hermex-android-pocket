@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -63,8 +64,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import com.uzairansar.hermex.ui.sessions.SessionSearchExcerpt
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.data.repository.BotRoomHost
 import com.uzairansar.hermex.data.repository.HermesLiveStatus
@@ -136,6 +141,11 @@ fun BotsPreviewScreen(
     isReconnecting: Boolean = false,
     onReconnect: () -> Unit = {},
     onUpdateSignIn: () -> Unit = {},
+    /** Message hits across the bots' canonical chats (iOS `BotSearchView`, #566 S2). */
+    messageHits: List<BotChatHit> = emptyList(),
+    isSearchingMessages: Boolean = false,
+    messageSearchError: String? = null,
+    onSearchMessages: (String) -> Unit = {},
     onOpenBot: (BotSummary) -> Unit,
     modifier: Modifier = Modifier,
     avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
@@ -190,6 +200,10 @@ fun BotsPreviewScreen(
     // Session-only, like iOS's `showsHidden`: neither a reveal nor a search outlives the screen.
     var showsHidden by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchScope by rememberSaveable { mutableStateOf(BotSearchScope.All) }
+    LaunchedEffect(query, searchScope) {
+        onSearchMessages(if (searchScope.showsMessages) query else "")
+    }
     // The bot whose row menu is open, and the bot the Delete confirmation
     // names (iOS `deleting`, BotsInboxView.swift:31).
     var menuBotId by remember { mutableStateOf<String?>(null) }
@@ -277,18 +291,31 @@ fun BotsPreviewScreen(
             }
         }
         item(key = "bots_search") {
-            // iOS reaches this search from the inbox's toolbar ("Search bots and messages").
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .testTag("bots_search_field"),
-                placeholder = { Text(localizedString("Search bots and messages")) },
-                singleLine = true,
-                shape = HermexCardShape,
-            )
+            // iOS reaches this search from the inbox's toolbar ("Search bots and messages"),
+            // with All/Bots/Messages scopes (iOS `BotSearchView.Scope`, #566 S2).
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .testTag("bots_search_field"),
+                    placeholder = { Text(localizedString("Search bots and messages")) },
+                    singleLine = true,
+                    shape = HermexCardShape,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotSearchScope.entries.forEach { scope ->
+                        FilterChip(
+                            selected = searchScope == scope,
+                            onClick = { searchScope = scope },
+                            label = { Text(localizedString(scope.title)) },
+                            modifier = Modifier.testTag("bots_search_scope_${scope.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
         }
         val banner = error ?: routeAdvice
         if (banner != null) {
@@ -378,9 +405,11 @@ fun BotsPreviewScreen(
             }
         } else if (isSearching) {
             // A search reads flat, hidden matches included, the way iOS's search sheet does.
-            // Rooms match by name and sit after the bots, like iOS's flat search result list.
-            val roomMatches = rooms.filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
-            if (rows.all.isEmpty() && roomMatches.isEmpty()) {
+            // All/Bots show the bot and room name matches; All/Messages show message hits.
+            val botMatches = if (searchScope.showsBots) rows.all else emptyList()
+            val roomMatches = if (searchScope.showsBots) BotSearch.rooms(rooms, query) else emptyList()
+            val visibleHits = if (searchScope.showsMessages) messageHits else emptyList()
+            if (searchScope == BotSearchScope.Bots && botMatches.isEmpty() && roomMatches.isEmpty()) {
                 item(key = "bots_search_empty") {
                     Text(
                         localizedString("No bots found"),
@@ -389,8 +418,9 @@ fun BotsPreviewScreen(
                         color = MaterialTheme.colorScheme.secondary,
                     )
                 }
-            } else {
-                items(items = rows.all, key = { it.id }) { bot ->
+            }
+            if (botMatches.isNotEmpty()) {
+                items(items = botMatches, key = { it.id }) { bot ->
                     BotRow(
                         bot = bot,
                         avatar = avatars[bot.id],
@@ -415,6 +445,8 @@ fun BotsPreviewScreen(
                         },
                     )
                 }
+            }
+            if (roomMatches.isNotEmpty()) {
                 items(items = roomMatches, key = { "room:${it.id}" }) { room ->
                     BotRoomRow(
                         room = room,
@@ -427,6 +459,44 @@ fun BotsPreviewScreen(
                         onPinnedChange = { onRoomPinnedChange(room, it) },
                         onHiddenChange = { onRoomHiddenChange(room, it) },
                     )
+                }
+            }
+            if (searchScope.showsMessages) {
+                when {
+                    isSearchingMessages -> item(key = "bots_searching_messages") {
+                        Text(
+                            localizedString("Searching…"),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    messageSearchError != null -> item(key = "bots_message_search_error") {
+                        Text(
+                            messageSearchError,
+                            modifier = Modifier.padding(vertical = 12.dp).testTag("bots_message_search_error"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    visibleHits.isEmpty() -> item(key = "bots_message_search_empty") {
+                        Text(
+                            localizedString("No messages found."),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    else -> items(items = visibleHits, key = { "message:${it.profileId}" }) { hit ->
+                        val bot = bots.firstOrNull { it.id == hit.profileId } ?: return@items
+                        BotMessageHitRow(
+                            bot = bot,
+                            hit = hit,
+                            avatar = avatars[bot.id],
+                            query = query.trim(),
+                            onOpen = { onOpenBot(bot) },
+                        )
+                    }
                 }
             }
         } else {
@@ -1576,6 +1646,78 @@ private fun BotUnreadDot(label: String) {
             .background(MaterialTheme.colorScheme.primary, CircleShape)
             .semantics { contentDescription = label },
     )
+}
+
+/**
+ * One bot chat message hit in the Bots search (iOS `botChatResult`, `BotSearchView.swift:207-228`):
+ * the bot's face, "You to X" or "X to you", the highlighted snippet and its trailing "Message"
+ * role label. A tap opens that bot's chat.
+ */
+@Composable
+private fun BotMessageHitRow(
+    bot: BotSummary,
+    hit: BotChatHit,
+    avatar: BotAvatarStore.Avatar?,
+    query: String,
+    onOpen: () -> Unit,
+) {
+    val title = if (hit.isFromUser == true) {
+        localizedString("You to %@", bot.name)
+    } else {
+        localizedString("%@ to you", bot.name)
+    }
+    val excerpt = hit.snippet?.let { SessionSearchExcerpt.fromHermesSnippet(it, query) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 10.dp)
+            .testTag("bot_message_hit_${bot.id}"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BotAvatarTile(bot = bot, avatar = avatar)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    localizedString("Message"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (excerpt != null) {
+                Text(
+                    buildAnnotatedString {
+                        excerpt.highlighted.forEach { span ->
+                            if (span.isMatch) {
+                                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+                            } else {
+                                append(span.text)
+                            }
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /**
