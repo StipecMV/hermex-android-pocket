@@ -13,6 +13,7 @@ import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.core.model.CompressionAnchorResolver
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
+import com.uzairansar.hermex.core.model.HermesContextBreakdown
 import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.MessageAttachment
 import com.uzairansar.hermex.core.model.HermesReferences
@@ -1089,6 +1090,8 @@ class ChatViewModel internal constructor(
      * keeps the SSE stream, which is the fallback every non-dashboard host already uses.
      */
     private var hostSessionFailed = false
+    /** The estimate a breakdown seeded when the chat had no usage yet (iOS `seededContextEstimate`). */
+    private var seededContextEstimate: ContextWindowSnapshot? = null
     private var streamPacingJob: Job? = null
     private var streamPacingOwnerId: String? = null
     private val streamingRevealBuffer = StreamingRevealBuffer()
@@ -1352,6 +1355,45 @@ class ChatViewModel internal constructor(
     /** Dismisses a composer error without touching the draft (iOS ec08613f / #1695). */
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    /**
+     * What fills this Hermes chat's context window (iOS `ChatViewModel.loadContextBreakdown` /
+     * `HermesChatTurnCoordinator.readContextBreakdown`, #1933): one `session.context_breakdown`
+     * read per popover opening, timed out locally so a slow host never hangs the sheet. A reply
+     * from an attach this chat has since left is dropped. A chat with no usage yet takes the
+     * reply's `context_used`/`context_max` as its estimate; a later read replaces only that
+     * seeded estimate, never live usage.
+     */
+    suspend fun loadContextBreakdown(): HermesContextBreakdown? {
+        val before = _state.value
+        if (!before.hostAttached) return null
+        val runtime = before.hostSessionId?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val profile = before.hostSessionProfile?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val reply = withTimeoutOrNull(CONTEXT_BREAKDOWN_TIMEOUT_MS) {
+            runSuspendCatching {
+                repository.callHostSocket(
+                    HermesMethod.SessionContextBreakdown,
+                    HermesCalls.sessionContextBreakdown(sessionId = runtime, profile = profile),
+                )
+            }.getOrNull()
+        }
+        val result = (reply as? HostCallReply.Replied)?.result ?: return null
+        if (!stillAttachedTo(runtime = runtime, profile = profile)) return null
+        val breakdown = HermesContextBreakdown.fromReply(result)
+        breakdown.snapshot?.let { snapshot ->
+            val current = _state.value.contextWindowSnapshot
+            if (current == null || current == seededContextEstimate) {
+                seededContextEstimate = snapshot
+                _state.update { it.copy(contextWindowSnapshot = snapshot) }
+            }
+        }
+        return breakdown
+    }
+
+    private fun stillAttachedTo(runtime: String, profile: String): Boolean {
+        val state = _state.value
+        return state.hostAttached && state.hostSessionId == runtime && state.hostSessionProfile == profile
     }
 
     /**
@@ -8082,6 +8124,8 @@ private fun File.isInside(directory: File): Boolean {
         const val STREAMING_ASSISTANT_ID = "streaming"
         const val HOST_STREAM_OWNER_ID = "hermes-host-stream"
         const val HOST_TURN_FAILED_MESSAGE = "The host ended this turn with an error."
+        /** iOS `HermesGateway.options.rpcDeadline`: the breakdown's standard 30 s call deadline. */
+        const val CONTEXT_BREAKDOWN_TIMEOUT_MS = 30_000L
         /** Answered on the host socket, which no chat has attached yet (issue #2). */
         const val HOST_PROMPT_UNWIRED = "The host connection is not open, so that answer was not sent."
 

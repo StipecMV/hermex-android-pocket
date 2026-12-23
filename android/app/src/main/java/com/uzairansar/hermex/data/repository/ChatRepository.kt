@@ -6,6 +6,7 @@ import com.uzairansar.hermex.core.model.ChatStartRequest
 import com.uzairansar.hermex.core.model.CompressionAnchorResolver
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
+import com.uzairansar.hermex.core.model.HermesContextBreakdown
 import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.HERMES_TRANSCRIPT_PAGE_SIZE
 import com.uzairansar.hermex.core.model.ApprovalChoice
@@ -493,6 +494,21 @@ class ChatRepository(
      */
     suspend fun callHostSocket(method: String, params: JsonObject): HostCallReply =
         hostSession?.call(method, params) ?: HostCallReply.Uncertain
+
+    /**
+     * What fills a Hermes chat's context window (iOS `HermesChatTurnCoordinator.readContextBreakdown`,
+     * #1933): `session.context_breakdown` on the chat's socket, read as a tolerant breakdown. A
+     * refusal, a lost socket or a reply that is not an object is null, which the popover shows as
+     * "Breakdown unavailable" while the usage totals stay.
+     */
+    suspend fun readContextBreakdown(sessionId: String, profile: String): HermesContextBreakdown? {
+        val reply = callHostSocket(
+            HermesMethod.SessionContextBreakdown,
+            HermesCalls.sessionContextBreakdown(sessionId, profile),
+        )
+        val result = (reply as? HostCallReply.Replied)?.result ?: return null
+        return HermesContextBreakdown.fromReply(result)
+    }
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)
