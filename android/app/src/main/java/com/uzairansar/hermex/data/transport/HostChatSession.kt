@@ -70,6 +70,8 @@ class HostChatSession(
      * A path change probes the open socket instead of waiting for the heartbeat (#1372, #158).
      */
     private val networkPaths: Flow<HermesNetworkPath> = emptyFlow(),
+    /** A live socket dropped under this session, so the host's socket shape is re-read next dial (#1931). */
+    private val onSocketDropped: () -> Unit = {},
 ) : ChatHostTransport.Listener {
 
     private data class Target(val profile: String, val sessionId: String, val omitMessages: Boolean)
@@ -470,11 +472,13 @@ class HostChatSession(
         var waits = 0L
         var launch = false
         var retrying = false
+        var notifyDrop = false
         synchronized(lock) {
             if (closing) return
             if (terminalFailure && _state.value is HostSessionState.Lost) return
             request = target ?: return
             attached = false
+            notifyDrop = true
             settle = opening.also { opening = null }
             if (!terminalFailure && !reconnectScheduled && HermesReconnectPolicy.shouldRetry(attempts, maximumAttempts)) {
                 waits = HermesReconnectPolicy.delayMillis(attempts)
@@ -487,6 +491,7 @@ class HostChatSession(
             retrying = reconnectScheduled
             _state.value = HostSessionState.Lost(reason, retrying = retrying)
         }
+        if (notifyDrop) runCatching { onSocketDropped() }
         settle?.complete(HostSessionOpenResult.Failed(reason))
         val held = request ?: return
         if (!launch) return

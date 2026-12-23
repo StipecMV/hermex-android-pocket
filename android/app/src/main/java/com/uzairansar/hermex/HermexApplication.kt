@@ -6,9 +6,7 @@ import com.uzairansar.hermex.data.usage.AndroidUsageReportDefaults
 import com.uzairansar.hermex.data.usage.UsageReport
 import com.uzairansar.hermex.data.usage.UsageReportSender
 import com.uzairansar.hermex.data.usage.UsageReports
-import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesApiClient
-import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.HermesKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.HttpKanbanEventStreamingClient
 import com.uzairansar.hermex.core.network.PersistentCookieJar
@@ -81,14 +79,8 @@ import com.uzairansar.hermex.data.transport.HostWorkspaceFileSearch
 import com.uzairansar.hermex.data.transport.WorkspaceSearchContext
 import com.uzairansar.hermex.data.transport.OpeningMoveHostCalls
 import com.uzairansar.hermex.data.transport.HermesSocketRoomHost
+import com.uzairansar.hermex.data.transport.HermesHostSocketRoutes
 import com.uzairansar.hermex.data.transport.TicketMintingChatHostTransport
-import com.uzairansar.hermex.data.transport.ProfileScopedChatHostTransport
-import com.uzairansar.hermex.transport.HermesTicketRoute
-import com.uzairansar.hermex.transport.HermesUpgrade
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import com.uzairansar.hermex.move.MoveToHermesEnvironment
 import com.google.firebase.messaging.FirebaseMessaging
 import com.uzairansar.hermex.push.HttpPushHostPreparing
@@ -140,7 +132,10 @@ class HermexApplication : Application() {
                 container.appLock.sceneDidBecomeActive()
             },
             onInactive = { container.appLock.sceneWillResignActive() },
-            onBackground = { container.appLock.sceneDidEnterBackground() },
+            onBackground = {
+                container.appLock.sceneDidEnterBackground()
+                container.onAppBackground()
+            },
         )
         PushPresence.shared.bindLock { this.container.appLock.isLocked }
         installDiagnosticsLog()
@@ -264,6 +259,18 @@ class AppContainer(private val application: Application) {
     /** Each foreground counts today and sends the week that just ended, once (iOS `UsageReports.appBecameActive`). */
     fun onAppBecameActive() {
         applicationScope.launch { usageReports.appBecameActive() }
+    }
+
+    /**
+     * The app left the foreground: the active Hermes host's next socket attempt re-reads its
+     * public socket shape (iOS `HermesGateway.closeForBackground` → `noteSocketDropped`, #1931).
+     * The chat's own socket closes when its screen goes; a host restart while the app sleeps is
+     * noticed on the first reconnect.
+     */
+    fun onAppBackground() {
+        val account = registry.activeServer() ?: return
+        val url = runCatching { account.urlString.toHttpUrlOrNull() }.getOrNull() ?: return
+        authRepository.noteSocketDropped(url)
     }
     /** Per-file folds and viewed marks for the open git review, in memory (iOS `ReviewProgressStore`). */
     val reviewProgressStore = ReviewProgressStore()
@@ -401,7 +408,13 @@ class AppContainer(private val application: Application) {
             } else {
                 null
             },
+            onSocketDropped = { authRepository.noteSocketDropped(baseUrl) },
         )
+    }
+
+    /** Builds every host socket from the one routing table iOS `HermesConnection` owns. */
+    private val hostSocketRoutes: HermesHostSocketRoutes by lazy {
+        HermesHostSocketRoutes(registry, authRepository, okHttpClient, applicationScope)
     }
 
     /**
@@ -410,107 +423,17 @@ class AppContainer(private val application: Application) {
      * binds a Profile ticket; a relayed host (`session_relay`) takes the plain ticket plus
      * `/api/ws?profile=` (#1907).
      */
-    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl, profile: String? = null): ChatHostTransport {
-        val server = registry.snapshot.value.servers
-            .firstOrNull { it.id == ServerRegistry.normalizedId(baseUrl) }
-        val isOpenDashboard = server?.openDashboard == true
-        val relaysForDial = AtomicBoolean(server?.relaysSessions == true)
-        return TicketMintingChatHostTransport(
-            scope = applicationScope,
-            mintTicket = {
-                val relays = relaysSessionsFor(client, baseUrl)
-                relaysForDial.set(relays)
-                val route = HermesUpgrade.ticketRoute(profile, relays)
-                val response = try {
-                    client.socketTicket(route)
-                } catch (missing: ApiError.Http) {
-                    // Android cannot tell a Webapp host from an older dashboard (iOS
-                    // `servesWebapp`): a host without the Webapp's Profile-ticket route keeps
-                    // its shared `/api/auth/ws-ticket` socket as before.
-                    if (route is HermesTicketRoute.WebappTicket && (missing.statusCode == 404 || missing.statusCode == 405)) {
-                        client.wsTicket()
-                    } else {
-                        throw missing
-                    }
-                }
-                response.ticket?.takeIf { ticket -> ticket.isNotBlank() }
-            },
-            build = { ticket ->
-                val relays = relaysForDial.get()
-                HermesSocketHostTransport.forTicket(
-                    baseUrl = baseUrl.toString(),
-                    client = okHttpClient,
-                    ticket = ticket,
-                    profile = HermesUpgrade.relayedProfile(profile, relays),
-                    readyDeadlineMillis = HermesUpgrade.readyDeadlineMillis(relays),
-                )
-            },
-            mintPageToken = if (isOpenDashboard) {
-                {
-                    relaysForDial.set(relaysSessionsFor(client, baseUrl))
-                    authRepository.gatewayPageToken(baseUrl)
-                }
-            } else {
-                null
-            },
-            buildPageToken = if (isOpenDashboard) {
-                { token ->
-                    val relays = relaysForDial.get()
-                    HermesSocketHostTransport.forPageToken(
-                        baseUrl = baseUrl.toString(),
-                        client = okHttpClient,
-                        token = token,
-                        profile = HermesUpgrade.relayedProfile(profile, relays),
-                        readyDeadlineMillis = HermesUpgrade.readyDeadlineMillis(relays),
-                    )
-                }
-            } else {
-                null
-            },
-        )
-    }
-
-    /** The `session_relay` answer per server, read once per process (iOS reads it at sign-in). */
-    private val hostRelaySessions = ConcurrentHashMap<String, Boolean>()
-
-    /**
-     * Whether [baseUrl] relays `/api/ws` to its gateway (iOS `HermesConnection.relaysSessions`,
-     * #1907): the `session_relay` object on its public `/api/status`. Read once per server for
-     * the process and written back to the stored account, so a host that upgraded to 1.0.0
-     * after it was added still gets its per-Profile sockets. An unreadable status keeps the
-     * stored answer.
-     */
-    private suspend fun relaysSessionsFor(client: HermesApiClient, baseUrl: HttpUrl): Boolean {
-        val key = ServerRegistry.normalizedId(baseUrl)
-        hostRelaySessions[key]?.let { return it }
-        val stored = registry.snapshot.value.servers.firstOrNull { it.id == key }
-        val detected = try {
-            val reply = client.hostStatus()
-            if (reply.statusCode in 200..299) {
-                val root = HermesJson.parseToJsonElement(reply.body).jsonObject
-                root["session_relay"] is JsonObject
-            } else {
-                null
-            }
-        } catch (_: Throwable) {
-            null
-        }
-        val value = detected ?: stored?.relaysSessions ?: false
-        hostRelaySessions[key] = value
-        if (detected != null && stored != null && stored.relaysSessions != detected) {
-            registry.update(stored.copy(relaysSessions = detected))
-        }
-        return value
-    }
+    private fun hostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl, profile: String? = null): ChatHostTransport =
+        hostSocketRoutes.transport(client, baseUrl, profile)
 
     /**
      * The dashboard's host socket for [profile], or the shared one when null: a Webapp binds a
      * Profile ticket and a relayed `hermes serve` takes the plain ticket plus `/api/ws?profile=`
-     * (iOS `HermesConnection.gatewayUpgrade(profile:)`, #1907). The server's `relaysSessions`
-     * comes from the `session_relay` object on its public `/api/status`.
+     * (iOS `HermesConnection.gatewayUpgrade(profile:)`, #1907). The socket's relays answer is
+     * re-read from public `/api/status` after a drop (#1931).
      */
     private fun profileScopedHostSocketTransport(client: HermesApiClient, baseUrl: HttpUrl): ChatHostTransport =
-        ProfileScopedChatHostTransport { profile -> hostSocketTransport(client, baseUrl, profile) }
+        hostSocketRoutes.profileScoped(client, baseUrl)
 
     /**
      * Whether this host carries the `profiles.describe` / `profiles.configure` gateway calls the
