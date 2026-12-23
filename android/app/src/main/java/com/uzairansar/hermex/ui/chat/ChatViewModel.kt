@@ -655,6 +655,8 @@ data class ChatUiState(
     val serverRequestResolution: BotRequestResolution? = null,
     /** True when the attached host speaks the canonical protocol (iOS `wire.speaksCanonicalProtocol`). */
     val isHostSessionCanonical: Boolean = false,
+    /** True for the gateway Webapp of a Hermes 1.0 host (`HermesGatewayKind.Webapp`, #545/#574). */
+    val isHermesWebapp: Boolean = false,
     /** The session the host attached, which a request's `session_id` must name to be this chat's. */
     val hostSessionId: String? = null,
     /** The profile the host session resumed on, which a prompt's fence names (iOS `target.profile`). */
@@ -963,6 +965,33 @@ data class ChatUiState(
         get() = if (isHostSessionCanonical && queueHeld) QueuePause(isResuming = isResumingQueue) else null
 
     /**
+     * The per-row actions a Webapp host offers for its queued prompts (iOS
+     * `HermesChatTurnCoordinator.actions(for:)` / `ChatViewModel.queuedPromptActions`, #1935):
+     * Edit needs the row's `replace` control, Steer Now needs `steer` and a running turn, and
+     * Delete is always offered. Dashboards, including relayed 1.0 dashboards, keep Copy only.
+     */
+    val queuedPromptActions: Map<String, List<QueuedPrompt.Action>>
+        get() {
+            if (!isHostSessionCanonical || !isHermesWebapp) return emptyMap()
+            return queuedPrompts.associate { prompt ->
+                queuedPromptRowId(prompt.admissionId) to queuedPromptActionsFor(prompt)
+            }
+        }
+
+    /** One queued prompt by its transcript row id (iOS `ChatViewModel.queuedPrompt(rowID:)`). */
+    fun queuedPrompt(rowId: String): QueuedPrompt? =
+        queuedPrompts.firstOrNull { queuedPromptRowId(it.admissionId) == rowId }
+
+    private fun queuedPromptActionsFor(prompt: QueuedPrompt): List<QueuedPrompt.Action> {
+        if (prompt.admissionId == QueuedPrompt.DASHBOARD_SLOT) return emptyList()
+        return buildList {
+            if ("replace" in prompt.controls) add(QueuedPrompt.Action.Edit)
+            if ("steer" in prompt.controls && isStreaming) add(QueuedPrompt.Action.SteerNow)
+            add(QueuedPrompt.Action.Delete)
+        }
+    }
+
+    /**
      * Whether a Stop would discard the chat's queued prompts (iOS
      * `HermesChatTurnCoordinator.stopDiscardsQueuedPrompts`, #1909): a host that holds the queue
      * keeps them on Stop, so the confirmation no longer promises they go.
@@ -1026,7 +1055,7 @@ class ChatViewModel internal constructor(
     private val projectedPromptsTaken: MutableSet<String> = mutableSetOf()
     private val themeTakenLock = Any()
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
-    private val _state = MutableStateFlow(ChatUiState())
+    private val _state = MutableStateFlow(ChatUiState(isHermesWebapp = repository.isHermesWebapp))
     val state: StateFlow<ChatUiState> = _state
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()
@@ -4321,6 +4350,77 @@ class ChatViewModel internal constructor(
                 }
             } finally {
                 _state.update { it.copy(isResumingQueue = false) }
+            }
+        }
+    }
+
+    /**
+     * Steer one queued prompt into the running turn (iOS `steerQueuedPrompt` →
+     * `HermesChatTurnCoordinator.steerQueued`, #1935): `prompt.steer_queued` for that admission
+     * only. The list follows the host's next `pending`.
+     */
+    fun steerQueuedPrompt(prompt: QueuedPrompt) {
+        writeQueuedPrompt(
+            method = HermesMethod.PromptSteerQueued,
+            params = { profile, runtime ->
+                HermesCalls.promptSteerQueued(profile, runtime, prompt.admissionId)
+            },
+        )
+    }
+
+    /**
+     * Rewrite one queued prompt and let the host move it to the end of the queue (iOS
+     * `replaceQueuedPrompt` → `HermesChatTurnCoordinator.replaceQueued`, #1935). One Save mints
+     * one `submission_id`; sent once, never retried.
+     */
+    fun replaceQueuedPrompt(prompt: QueuedPrompt, text: String) {
+        if (text.isBlank()) return
+        val submissionId = UUID.randomUUID().toString()
+        writeQueuedPrompt(
+            method = HermesMethod.PromptReplaceQueued,
+            params = { profile, runtime ->
+                HermesCalls.promptReplaceQueued(
+                    profile = profile,
+                    sessionId = runtime,
+                    admissionId = prompt.admissionId,
+                    submissionId = submissionId,
+                    text = text,
+                )
+            },
+        )
+    }
+
+    /**
+     * Delete one queued prompt (iOS `deleteQueuedPrompt` → `HermesChatTurnCoordinator.deleteQueued`,
+     * #1935): `prompt.cancel` for that admission only, with no confirmation. Its in-memory photo
+     * chips go with it; the list follows the host's next `pending`.
+     */
+    fun deleteQueuedPrompt(prompt: QueuedPrompt) {
+        writeQueuedPrompt(
+            method = HermesMethod.PromptCancel,
+            params = { profile, runtime -> HermesCalls.promptCancel(profile, runtime, prompt.admissionId) },
+            onSuccess = { queuedImages.remove(prompt.admissionId) },
+        )
+    }
+
+    private fun writeQueuedPrompt(
+        method: String,
+        params: (profile: String, runtime: String) -> JsonObject,
+        onSuccess: () -> Unit = {},
+    ) {
+        val state = _state.value
+        val profile = state.hostSessionProfile?.takeIf { it.isNotBlank() } ?: return
+        val runtime = state.hostSessionId?.takeIf { it.isNotBlank() } ?: return
+        _state.update { it.copy(error = null) }
+        viewModelScope.launch {
+            when (val reply = repository.callHostSocket(method, params(profile, runtime))) {
+                is HostCallReply.Replied -> onSuccess()
+                is HostCallReply.Refused -> _state.update {
+                    it.copy(error = "This prompt has already started or changed.")
+                }
+                HostCallReply.Uncertain -> _state.update {
+                    it.copy(error = "Could not reach this Hermes host. Check the connection, then try again.")
+                }
             }
         }
     }

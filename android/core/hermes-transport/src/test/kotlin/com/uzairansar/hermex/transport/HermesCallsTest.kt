@@ -3,6 +3,7 @@ package com.uzairansar.hermex.transport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 
 class HermesCallsTest {
@@ -172,5 +173,35 @@ class HermesCallsTest {
         assertTrue(params.contains("\"profile\":\"personal\""))
         assertTrue(params.contains("\"session_id\":\"tip\""))
         assertTrue(params.contains("\"admission_id\":\"a2\""))
+    }
+
+    @Test
+    fun aQueuedPromptSteerNamesTheAdmission() {
+        val params = HermesCalls.promptSteerQueued("personal", "tip", "a2")
+
+        assertEquals("prompt.steer_queued", HermesMethod.PromptSteerQueued)
+        assertEquals("""{"profile":"personal","session_id":"tip","admission_id":"a2"}""", params.toString())
+    }
+
+    @Test
+    fun aQueuedPromptReplaceCarriesOneSubmissionAndItsText() {
+        val params = HermesCalls.promptReplaceQueued(
+            profile = "personal",
+            sessionId = "tip",
+            admissionId = "a2",
+            submissionId = "sub-1",
+            text = "Then the lint\n@file:/a/notes.txt",
+        )
+
+        assertEquals("prompt.replace_queued", HermesMethod.PromptReplaceQueued)
+        assertEquals(
+            setOf("profile", "session_id", "admission_id", "submission_id", "text"),
+            params.keys,
+        )
+        assertEquals("personal", params["profile"]?.jsonPrimitive?.content)
+        assertEquals("tip", params["session_id"]?.jsonPrimitive?.content)
+        assertEquals("a2", params["admission_id"]?.jsonPrimitive?.content)
+        assertEquals("sub-1", params["submission_id"]?.jsonPrimitive?.content)
+        assertEquals("Then the lint\n@file:/a/notes.txt", params["text"]?.jsonPrimitive?.content)
     }
 }

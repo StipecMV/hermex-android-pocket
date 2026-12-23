@@ -532,6 +532,36 @@ object HermesCalls {
         }
 
     /**
+     * `prompt.steer_queued`: directs one queued admission on a gateway Webapp into the active
+     * turn (iOS `HermesCall.promptSteerQueued`, #1935). Sent once and never retried.
+     */
+    fun promptSteerQueued(profile: String, sessionId: String, admissionId: String): JsonObject =
+        buildJsonObject {
+            put("profile", profile)
+            put("session_id", sessionId)
+            put("admission_id", admissionId)
+        }
+
+    /**
+     * `prompt.replace_queued`: rewrites one queued admission on a gateway Webapp and moves it to
+     * the end of the queue (iOS `HermesCall.promptReplaceQueued`, #1935). Each Save mints one
+     * fresh `submission_id`; the call is sent once and never retried.
+     */
+    fun promptReplaceQueued(
+        profile: String,
+        sessionId: String,
+        admissionId: String,
+        submissionId: String,
+        text: String,
+    ): JsonObject = buildJsonObject {
+        put("profile", profile)
+        put("session_id", sessionId)
+        put("admission_id", admissionId)
+        put("submission_id", submissionId)
+        put("text", text)
+    }
+
+    /**
      * `prompt.resume_queue`: releases the queue a Stop held (iOS `HermesCall.promptResumeQueue`,
      * `HermesCall.swift:541-542`, #1909). The host runs the held admissions in order and later
      * answers `session.info` with `queue_held: false`.

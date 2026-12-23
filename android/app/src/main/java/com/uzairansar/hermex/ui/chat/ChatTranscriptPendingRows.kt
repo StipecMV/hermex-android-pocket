@@ -24,16 +24,32 @@ data class WaitingSend(val text: String) {
 
 /**
  * One prompt the host holds for a later turn, from a canonical `pending` row (iOS
- * `HermesQueuedPrompt`, #1602). The row's admission is what the host runs it as; the text is
- * what its dimmed bubble shows. [images] are this phone's photos the prompt carried as
- * attachments (#1644): the host's `pending` lists text only, so the chip lives in memory by
- * admission until the turn starts.
+ * `HermesQueuedPrompt`, #1602). The row's admission is what the host runs it as; [text] is
+ * what its dimmed bubble shows and [rawText] is the row's own text, which Edit starts from
+ * (#1935). [controls] are the actions the host's Webapp listed for that row (`replace`,
+ * `steer`); missing or unknown values add nothing beyond Delete. [images] are this phone's
+ * photos the prompt carried as attachments (#1644): the host's `pending` lists text only, so
+ * the chip lives in memory by admission until the turn starts.
  */
 data class QueuedPrompt(
     val admissionId: String,
     val text: String,
+    val rawText: String = text,
+    val controls: Set<String> = emptySet(),
     val images: List<MessageAttachment> = emptyList(),
-)
+) {
+    /** What a Webapp host lets the user do with one queued prompt (iOS `HermesQueuedPrompt.Action`). */
+    enum class Action {
+        Edit,
+        SteerNow,
+        Delete,
+    }
+
+    companion object {
+        /** A dashboard's single merged queue slot; it never offers per-prompt actions. */
+        const val DASHBOARD_SLOT = "queued"
+    }
+}
 
 /**
  * A turn the host lost across its restart (iOS `ChatLostTurn`, from `pending` status

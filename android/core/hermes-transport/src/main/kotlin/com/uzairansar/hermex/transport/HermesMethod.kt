@@ -81,6 +81,8 @@ object HermesMethod {
 
     const val PromptSubmit = "prompt.submit"
     const val PromptCancel = "prompt.cancel"
+    const val PromptSteerQueued = "prompt.steer_queued"
+    const val PromptReplaceQueued = "prompt.replace_queued"
     const val PromptResumeQueue = "prompt.resume_queue"
     const val PromptResolveUnknown = "prompt.resolve_unknown"
     const val PromptBtw = "prompt.btw"

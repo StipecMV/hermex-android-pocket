@@ -161,6 +161,42 @@ class ChatTurnCoordinatorPendingAdmissionsTest {
     }
 
     @Test
+    fun `queued rows keep the controls their pending row lists`() {
+        val projection = HermesPendingAdmissions.read(
+            pending(
+                """
+                [
+                  {"status":"queued","admission_id":"adm-1","text":"Then the tests","controls":["steer","replace"]},
+                  {"status":"queued","admission_id":"adm-2","text":"And the docs","controls":["steer","future",7,null]},
+                  {"status":"queued","admission_id":"adm-3","text":"plain","controls":"steer"},
+                  {"status":"queued","admission_id":"adm-4","text":"no controls"}
+                ]
+                """,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                QueuedPrompt(
+                    admissionId = "adm-1",
+                    text = "Then the tests",
+                    rawText = "Then the tests",
+                    controls = setOf("steer", "replace"),
+                ),
+                QueuedPrompt(
+                    admissionId = "adm-2",
+                    text = "And the docs",
+                    rawText = "And the docs",
+                    controls = setOf("steer", "future"),
+                ),
+                QueuedPrompt(admissionId = "adm-3", text = "plain", rawText = "plain"),
+                QueuedPrompt(admissionId = "adm-4", text = "no controls", rawText = "no controls"),
+            ),
+            projection?.queuedPrompts,
+        )
+    }
+
+    @Test
     fun `queued rows take the chips of the photos their canonical send carried`() {
         val chips = listOf(
             MessageAttachment(name = "photo.jpg", path = "/h/photo.jpg", mime = "image/jpeg", isImage = true),
