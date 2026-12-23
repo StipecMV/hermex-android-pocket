@@ -43,6 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.uzairansar.hermex.AppContainer
 import com.uzairansar.hermex.BuildConfig
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.data.repository.AuthState
 import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.data.usage.UsageFeature
@@ -50,6 +51,11 @@ import com.uzairansar.hermex.push.HostRelayPushSessionSource
 import com.uzairansar.hermex.push.RelayPushConversationResolver
 import com.uzairansar.hermex.push.RelayPushOpenTarget
 import com.uzairansar.hermex.push.RelayPushTap
+import com.uzairansar.hermex.ui.bots.BotDeepLink
+import com.uzairansar.hermex.ui.bots.BotDeepLinkAccount
+import com.uzairansar.hermex.ui.bots.BotDeepLinkOutcome
+import com.uzairansar.hermex.ui.bots.BotDeepLinkRouter
+import com.uzairansar.hermex.ui.bots.BotDestination
 import com.uzairansar.hermex.ui.bots.BotRoomRoute
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
@@ -112,6 +118,10 @@ fun HermexApp(
         initialValue = true,
     )
     val appLockState by container.appLock.state.collectAsStateWithLifecycle()
+    val botModeEnabled by container.localSettingsRepository.botModeEnabled.collectAsStateWithLifecycle(
+        initialValue = false,
+    )
+    val latestBotModeEnabled by rememberUpdatedState(botModeEnabled)
     val localHeaderLogoColorHex by container.localSettingsRepository.headerLogoColorHex.collectAsStateWithLifecycle(
         initialValue = "#FFD700",
     )
@@ -189,20 +199,63 @@ fun HermexApp(
                 if (ShortcutDestination.isFromControl(intent.data?.toString())) {
                     container.usageReports.record(UsageFeature.HomeWidget)
                 }
-                val route = intent.hermexRoute()?.let { rawRoute ->
-                    // A subagent's push names the child; the user follows the session that
-                    // delegated to it (iOS `PushNotificationRouter.hermesDestination`
-                    // `opensParent` → `HermesSessionLookup.resolve`). The lookup is a host
-                    // read, so it decides the route before any navigation; unproven stays put.
-                    val openedRoute = if (intent.hermexOpensParentConversation()) {
-                        when (val opened = intent.openPushedParentConversation(container)) {
-                            is PushedParentOpening.Chat -> "chat/${Uri.encode(opened.sessionId)}"
-                            PushedParentOpening.Unresolved -> return@collect
+                // A bot deep link (`hermes-agent://bot?...`, iOS `HermesDeepLink.botDestination`):
+                // the router decides ignore / wait-for-sign-in / switch-server / open before
+                // anything navigates, and only the bot's own canonical chat opens.
+                val botDestination = intent.hermexBotDestination()
+                var botDeepLinkServerId: String? = null
+                val botRoute = botDestination?.let { destination ->
+                    val accounts = container.authRepository.servers.value.servers
+                    val loggedIn = latestAuthState as? AuthState.LoggedIn
+                    val outcome = BotDeepLinkRouter.resolve(
+                        destination = destination,
+                        accounts = accounts.map { account ->
+                            BotDeepLinkAccount(
+                                id = account.id,
+                                urlString = account.urlString,
+                                isHermesServer = account.kind == ServerKind.Dashboard,
+                            )
+                        },
+                        activeServer = loggedIn?.server?.toString(),
+                        isLoggedIn = loggedIn != null,
+                        isBotModeEnabled = latestBotModeEnabled,
+                        savedConnectionId = { server ->
+                            val account = accounts.firstOrNull {
+                                BotDeepLink.canonicalServer(it.urlString) == server
+                            }
+                            val store = container.authRepository.botConnectionStore
+                            (account?.urlString?.let { runCatching { store.load(it) }.getOrNull() }
+                                ?: runCatching { store.load(server) }.getOrNull())?.id
+                        },
+                    )
+                    when (outcome) {
+                        BotDeepLinkOutcome.Ignore -> null
+                        is BotDeepLinkOutcome.WaitForSignIn -> botDeepLinkRoute(outcome.destination)
+                        is BotDeepLinkOutcome.Open -> botDeepLinkRoute(outcome.destination)
+                        is BotDeepLinkOutcome.SwitchServer -> {
+                            botDeepLinkServerId = outcome.accountId
+                            botDeepLinkRoute(outcome.destination)
                         }
-                    } else {
-                        rawRoute
                     }
-                    regularWidthDestinationRoute(openedRoute, usesRegularWidthShell)
+                }
+                val route = if (botDestination != null) {
+                    botRoute
+                } else {
+                    intent.hermexRoute()?.let { rawRoute ->
+                        // A subagent's push names the child; the user follows the session that
+                        // delegated to it (iOS `PushNotificationRouter.hermesDestination`
+                        // `opensParent` → `HermesSessionLookup.resolve`). The lookup is a host
+                        // read, so it decides the route before any navigation; unproven stays put.
+                        val openedRoute = if (intent.hermexOpensParentConversation()) {
+                            when (val opened = intent.openPushedParentConversation(container)) {
+                                is PushedParentOpening.Chat -> "chat/${Uri.encode(opened.sessionId)}"
+                                PushedParentOpening.Unresolved -> return@collect
+                            }
+                        } else {
+                            rawRoute
+                        }
+                        regularWidthDestinationRoute(openedRoute, usesRegularWidthShell)
+                    }
                 }
                 if (route != null) {
                     // A Bot or Limits widget's tap names its server by URL digest; the link carries
@@ -211,7 +264,7 @@ fun HermexApp(
                     val botWidget = intent.botWidgetDestination()
                     val usageDestination = intent.usageDestination()
                     if (botWidget != null || usageDestination != null) container.usageReports.record(UsageFeature.HomeWidget)
-                    val requestedServerId = intent.hermexServerId() ?: botWidget?.let { destination ->
+                    val requestedServerId = intent.hermexServerId() ?: botDeepLinkServerId ?: botWidget?.let { destination ->
                         container.authRepository.servers.value.servers
                             .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
                             ?.id
@@ -333,7 +386,7 @@ fun HermexApp(
                     )
                 }
                 composable(
-                    route = "sessions?shortcutAction={shortcutAction}&shortcutNonce={shortcutNonce}&shortcutProfile={shortcutProfile}&showArchived={showArchived}&openSessionId={openSessionId}&openSessionConsumeShare={openSessionConsumeShare}&openSessionAutoVoice={openSessionAutoVoice}&botWidgetEntity={botWidgetEntity}&botWidgetNonce={botWidgetNonce}",
+                    route = "sessions?shortcutAction={shortcutAction}&shortcutNonce={shortcutNonce}&shortcutProfile={shortcutProfile}&showArchived={showArchived}&openSessionId={openSessionId}&openSessionConsumeShare={openSessionConsumeShare}&openSessionAutoVoice={openSessionAutoVoice}&botWidgetEntity={botWidgetEntity}&botWidgetNonce={botWidgetNonce}&botDestination={botDestination}",
                     arguments = listOf(
                         navArgument("shortcutAction") {
                             type = NavType.StringType
@@ -373,6 +426,11 @@ fun HermexApp(
                             defaultValue = null
                         },
                         navArgument("botWidgetNonce") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("botDestination") {
                             type = NavType.StringType
                             nullable = true
                             defaultValue = null
@@ -430,6 +488,7 @@ fun HermexApp(
                             shortcutNonce = entry.arguments?.getString("shortcutNonce"),
                             shortcutProfile = entry.arguments?.getString("shortcutProfile"),
                             botWidgetEntity = entry.arguments?.getString("botWidgetEntity"),
+                            botDestination = entry.arguments?.getString("botDestination"),
                             initialArchived = entry.arguments?.getBoolean("showArchived") == true,
                             selectedSessionId = selectedSessionId.takeIf { usesRegularWidthLayout },
                             onOpenChat = { sessionId, startingFolder ->
@@ -464,6 +523,9 @@ fun HermexApp(
                                 navController.navigateSingleTop(
                                     "room/${Uri.encode(roomId)}?draft=${Uri.encode(draft)}",
                                 )
+                            },
+                            onOpenBotScreen = { profile ->
+                                navController.navigateSingleTop("screen/${Uri.encode(profile)}")
                             },
                             sharedViewModel = sharedSessionList,
                         )
@@ -1128,6 +1190,14 @@ private fun androidx.navigation.NavHostController.navigateSingleTop(route: Strin
         restoreState = true
     }
 }
+
+/** The sessions route carrying a validated bot deep link's destination. */
+private fun botDeepLinkRoute(destination: BotDestination): String =
+    "sessions?botDestination=${Uri.encode(BotDeepLink.routeValue(destination))}"
+
+/** The bot deep link's destination, when this intent is one (`hermes-agent://bot?...`). */
+internal fun Intent.hermexBotDestination(): BotDestination? =
+    BotDeepLink.destination(data?.toString())
 
 /**
  * The `startingFolder` query for a chat route (#1683): the lane folder a fresh session starts

@@ -138,6 +138,7 @@
                 <data android:host="settings" />
                 <data android:host="panels" />
                 <data android:host="bot-widget" />
+                <data android:host="bot" />
                 <data android:host="usage" />
             </intent-filter>
             <!-- Browser sign-in loopback bounce (`HermesBrowserSignIn.CallbackBounce`): the 302
