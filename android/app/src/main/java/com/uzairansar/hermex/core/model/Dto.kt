@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.core.model
 
+import com.uzairansar.hermex.transport.HermesSessionRevision
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.KSerializer
@@ -239,6 +240,12 @@ data class SessionSummary(
         val unread: Boolean = false,
         /** A bot's own Bot Chat, hidden from the list (iOS `isBotChat`). */
         val isBotChat: Boolean = false,
+        /**
+         * The row's `runtime_revision` and `runtime_generation`, which fence the row's next
+         * sidebar write (#558); absent when the host did not list them.
+         */
+        val runtimeRevision: Int? = null,
+        val runtimeGeneration: Int? = null,
     )
 
     /**
@@ -271,6 +278,19 @@ data class SessionSummary(
     val isSessionReadOnly: Boolean
         get() = isDelegatedSubagentSession || readOnly == true || isReadOnly == true
 }
+
+/**
+ * The fence a stored-session sidebar write on this row is committed under (#558): the host's
+ * `runtime_revision` and `runtime_generation` as the list row listed them, nil when the row
+ * carries neither (a host that predates the fence, or a row cached without them). The write
+ * reads the row itself in that case.
+ */
+val SessionSummary.fenceRevision: HermesSessionRevision?
+    get() {
+        val host = hermes ?: return null
+        val revision = host.runtimeRevision ?: return null
+        return HermesSessionRevision(revision, host.runtimeGeneration)
+    }
 
 @Serializable
 data class SessionDetail(
@@ -2958,6 +2978,15 @@ data class SessionRowResponse(
     @SerialName("model_config") val modelConfig: JsonElement? = null,
     /** Why the session ended; `"compression"` marks a segment that is not a conversation's parent. */
     @SerialName("end_reason") val endReason: String? = null,
+    /**
+     * The counters a `PATCH /api/sessions/{key}` sidebar write is fenced on (#558): the row's
+     * `runtime_revision` (`expected_revision`) and `runtime_generation` (`expected_generation`).
+     * Absent on a host that predates the fence.
+     */
+    @Serializable(with = LossyNullableIntSerializer::class)
+    @SerialName("runtime_revision") val runtimeRevision: Int? = null,
+    @Serializable(with = LossyNullableIntSerializer::class)
+    @SerialName("runtime_generation") val runtimeGeneration: Int? = null,
 )
 
 /** A JSON flag that may arrive as `true`/`false` or as SQLite's `1`/`0`. */

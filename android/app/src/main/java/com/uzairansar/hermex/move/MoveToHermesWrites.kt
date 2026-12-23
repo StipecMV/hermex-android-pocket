@@ -42,8 +42,8 @@ sealed interface MoveHostReply {
  *
  * | change | call |
  * |---|---|
- * | title | `PATCH /api/sessions/{key}` with `{"title": …, "profile": …}` |
- * | pin | `PATCH /api/sessions/{key}` with `{"pinned": …, "profile": …}` |
+ * | title | `PATCH /api/sessions/{key}` with `{"title": …, "profile": …}` + the row's fence (#558) |
+ * | pin | `PATCH /api/sessions/{key}` with `{"pinned": …, "profile": …}` + the row's fence (#558) |
  * | folder | `session.workspace.move` with `session_key`, `cwd`, `profile` (#144) |
  *
  * The host's dashboard routes (`/api/session/rename`, `/api/session/pin`) are deliberately not used:
@@ -104,6 +104,13 @@ class HermesApiMoveWrites(
             write()
         } catch (cancellation: CancellationException) {
             throw cancellation
+        } catch (error: ApiError.SessionWriteRefused) {
+            // A session refusal (#558) writes nothing: a 409 is the fence, as every other 409 is.
+            throw if (error.statusCode == 409) {
+                MoveWriteFailure.Superseded()
+            } else {
+                MoveWriteFailure.Refused(error.statusCode, error.message ?: "")
+            }
         } catch (error: ApiError.Http) {
             throw error.toFailure()
         } catch (error: ApiError) {

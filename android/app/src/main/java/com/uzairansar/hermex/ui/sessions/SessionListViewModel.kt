@@ -19,6 +19,7 @@ import com.uzairansar.hermex.core.model.SessionExportFile
 import com.uzairansar.hermex.core.model.SessionExportFormat
 import com.uzairansar.hermex.core.model.SessionMutationResponse
 import com.uzairansar.hermex.core.model.SessionSummary
+import com.uzairansar.hermex.core.model.fenceRevision
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.data.preferences.SessionListSettingsStore
 import com.uzairansar.hermex.data.preferences.SessionDraftLookup
@@ -1513,7 +1514,7 @@ class SessionListViewModel(
             state.copy(hermesUnreadOverrides = state.hermesUnreadOverrides + (key to unread))
         }
         return runSuspendCatching {
-            repository.setHermesSessionUnread(profile, key, unread)
+            repository.setHermesSessionUnread(profile, key, unread, session.fenceRevision)
         }.fold(
             onSuccess = {
                 hermesUnreadSettledAt[key] = hermesReadSerial + 1
@@ -2270,7 +2271,7 @@ class SessionListViewModel(
             return
         }
         mutate("Pin updated.") {
-            runSuspendCatching { repository.setHermesSessionPinned(profile, id, pinned) }
+            runSuspendCatching { repository.setHermesSessionPinned(profile, id, pinned, session.fenceRevision) }
                 .fold(
                     onSuccess = {
                         applyHermesPinned(id, pinned)
@@ -3011,15 +3012,11 @@ internal fun hermesSessionWriteError(failure: HermesHostCallFailure): String {
     )
     return when (refusal) {
         is HermesSessionRefusal.Rejected -> refusal.message
-        HermesSessionRefusal.Changed -> "This chat changed while you were editing it. Reload and try again."
-        HermesSessionRefusal.Busy -> "This chat is still responding. Try again when it finishes."
-        HermesSessionRefusal.UpdateRequired -> "Update the host or the app to make this change."
-        HermesSessionRefusal.HeldElsewhere -> "Another device is running this chat. Try again there."
-        HermesSessionRefusal.Refused -> "The host refused that change."
         null -> failure.detail?.trim()?.takeIf { it.isNotBlank() }
             ?: failure.reason?.trim()?.takeIf { it.isNotBlank() }
             ?: failure.message?.trim()?.takeIf { it.isNotBlank() }
             ?: "The host refused that change."
+        else -> HermesSessionWrites.refusalMessage(refusal)
     }
 }
 

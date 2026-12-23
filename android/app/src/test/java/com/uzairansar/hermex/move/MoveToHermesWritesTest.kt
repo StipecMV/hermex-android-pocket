@@ -27,15 +27,20 @@ import org.junit.Test
 class MoveToHermesWritesTest {
 
     @Test
-    fun `a title is a PATCH on the stored key, with its profile and no session id`() = runBlocking {
+    fun `a title is a fenced PATCH on the stored key, with its profile and no session id`() = runBlocking {
         val server = MockWebServer()
         try {
             server.start()
+            server.enqueue(json("""{"id":"chat-1","title":"Old","runtime_revision":4,"runtime_generation":2}"""))
             server.enqueue(json("""{"id":"chat-1","title":"Plan"}"""))
             val writes = writes(server)
 
             writes.setTitle("work", "chat-1", "Plan")
 
+            val read = server.takeRequest()
+            assertEquals("GET", read.method)
+            assertEquals("/api/sessions/chat-1", read.url.encodedPath)
+            assertEquals("work", read.url.queryParameter("profile"))
             val request = server.takeRequest()
             assertEquals("PATCH", request.method)
             assertEquals("/api/sessions/chat-1", request.url.encodedPath)
@@ -43,6 +48,9 @@ class MoveToHermesWritesTest {
             val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
             assertEquals("Plan", body["title"]?.jsonPrimitive?.content)
             assertEquals("work", body["profile"]?.jsonPrimitive?.content)
+            assertEquals(4, body["expected_revision"]?.jsonPrimitive?.content?.toIntOrNull())
+            assertEquals(2, body["expected_generation"]?.jsonPrimitive?.content?.toIntOrNull())
+            assertTrue(body["request_id"]?.jsonPrimitive?.content?.isNotBlank() == true)
             assertFalse(body.containsKey("session_id"))
             assertFalse(body.containsKey("pinned"))
         } finally {
@@ -51,20 +59,24 @@ class MoveToHermesWritesTest {
     }
 
     @Test
-    fun `a pin is the same PATCH carrying only the flag and the profile`() = runBlocking {
+    fun `a pin reads the fence first and PATCHes only the flag, the profile and the fence`() = runBlocking {
         val server = MockWebServer()
         try {
             server.start()
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":3}"""))
             server.enqueue(json("""{"ok":true}"""))
             val writes = writes(server)
 
             writes.setPinned("work", "chat-1", true)
 
+            server.takeRequest()
             val request = server.takeRequest()
             assertEquals("PATCH", request.method)
             val body = Json.parseToJsonElement(request.body?.utf8().orEmpty()).jsonObject
             assertEquals(true, body["pinned"]?.jsonPrimitive?.content?.toBoolean())
             assertEquals("work", body["profile"]?.jsonPrimitive?.content)
+            assertEquals(3, body["expected_revision"]?.jsonPrimitive?.content?.toIntOrNull())
+            assertTrue(body["request_id"]?.jsonPrimitive?.content?.isNotBlank() == true)
             assertFalse(body.containsKey("title"))
         } finally {
             server.close()
@@ -76,6 +88,7 @@ class MoveToHermesWritesTest {
         val server = MockWebServer()
         try {
             server.start()
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":1}"""))
             server.enqueue(
                 MockResponse.Builder()
                     .code(400)
@@ -101,6 +114,7 @@ class MoveToHermesWritesTest {
         val server = MockWebServer()
         try {
             server.start()
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":1}"""))
             server.enqueue(MockResponse.Builder().code(404).body("""{"error":"not found"}""").build())
             val writes = writes(server)
 
@@ -117,12 +131,35 @@ class MoveToHermesWritesTest {
         val server = MockWebServer()
         try {
             server.start()
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":1}"""))
             server.enqueue(MockResponse.Builder().code(409).body("""{"error":"stale"}""").build())
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":1}"""))
             server.enqueue(MockResponse.Builder().code(503).body("").build())
             val writes = writes(server)
 
             assertTrue(refusal { writes.setTitle("work", "chat-1", "Chat") } is MoveWriteFailure.Superseded)
             assertTrue(refusal { writes.setTitle("work", "chat-1", "Chat") } is MoveWriteFailure.Unavailable)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `a 409 session_busy refusal is still superseded`() = runBlocking {
+        val server = MockWebServer()
+        try {
+            server.start()
+            server.enqueue(json("""{"id":"chat-1","runtime_revision":1}"""))
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(409)
+                    .addHeader("Content-Type", "application/json")
+                    .body("""{"detail":"session_busy"}""")
+                    .build(),
+            )
+            val writes = writes(server)
+
+            assertTrue(refusal { writes.setTitle("work", "chat-1", "Chat") } is MoveWriteFailure.Superseded)
         } finally {
             server.close()
         }

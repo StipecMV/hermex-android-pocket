@@ -30,6 +30,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -272,8 +273,8 @@ class HermesHostSessionsTest {
         val wire = FakeSessionWriteWire { error("no write expected") }
         listedRows = {
             """{"sessions":[""" +
-                """{"id":"key-1","title":"Older chat","profile":"default","last_active":100.0,"message_count":3,"pinned":${hostPins["key-1"] == true}},""" +
-                """{"id":"key-2","title":"Newer chat","profile":"default","last_active":200.0,"message_count":2,"pinned":false}""" +
+                """{"id":"key-1","title":"Older chat","profile":"default","last_active":100.0,"message_count":3,"pinned":${hostPins["key-1"] == true},"runtime_revision":5,"runtime_generation":1},""" +
+                """{"id":"key-2","title":"Newer chat","profile":"default","last_active":200.0,"message_count":2,"pinned":false,"runtime_revision":2}""" +
                 """]}"""
         }
         val viewModel = viewModel(isHermesHost = true, wire = wire)
@@ -290,6 +291,9 @@ class HermesHostSessionsTest {
         val patchBody = Json.parseToJsonElement(patch.body?.utf8().orEmpty()).jsonObject
         assertEquals(true, patchBody["pinned"]?.jsonPrimitive?.booleanOrNull)
         assertEquals("default", patchBody["profile"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(5, patchBody["expected_revision"]?.jsonPrimitive?.intOrNull)
+        assertEquals(1, patchBody["expected_generation"]?.jsonPrimitive?.intOrNull)
+        assertTrue(patchBody["request_id"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true)
         assertFalse(patchBody.containsKey("session_id"))
         assertFalse(requests.any { it.url.encodedPath == "/api/session/pin" })
         assertTrue(wire.requests.isEmpty())
@@ -311,6 +315,8 @@ class HermesHostSessionsTest {
         ).jsonObject
         assertEquals(false, unpinBody["pinned"]?.jsonPrimitive?.booleanOrNull)
         assertEquals("default", unpinBody["profile"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(5, unpinBody["expected_revision"]?.jsonPrimitive?.intOrNull)
+        assertTrue(unpinBody["request_id"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true)
         awaitUntil { viewModel.state.value.sessions.first { it.sessionId == "key-1" }.pinned == false }
         awaitUntil { viewModel.state.value.visibleSessions.first().sessionId == "key-2" }
         assertEquals(false, dao.pinnedUpdates.last().third)

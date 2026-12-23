@@ -1,8 +1,13 @@
 package com.uzairansar.hermex.transport
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 
 /**
  * One session write the Sessions screen makes: create, title (rename), delete or branch.
@@ -54,6 +59,19 @@ data class HermesSessionFence(
     val profile: String,
     val sessionId: String,
     val requestId: String,
+    val revision: Int,
+    val generation: Int? = null,
+)
+
+/**
+ * What a sidebar write on a stored session (`PATCH /api/sessions/{key}`, hermes-agent 1.0.6)
+ * is fenced on: the counters the session row carries — its `runtime_revision` and, when the row
+ * has one, its `runtime_generation`. The host refuses an unfenced write with
+ * `409 client_upgrade_required` and a write that lost the race with `409 revision_conflict`
+ * (or `stale_generation`), so the row is read before the write and the read's counters travel in
+ * it ([HermesSessionWrites.patchFence]).
+ */
+data class HermesSessionRevision(
     val revision: Int,
     val generation: Int? = null,
 )
@@ -209,6 +227,60 @@ object HermesSessionWrites {
      */
     fun fenceReadParams(profile: String, sessionId: String): JsonObject =
         HermesCalls.sessionResume(profile, sessionId, omitMessages = true, canonical = true)
+
+    /**
+     * The fence a `PATCH /api/sessions/{key}` body carries (hermes-agent
+     * `_mutate_session_request`): a request id minted for this one attempt, the row's
+     * `runtime_revision`, and its `runtime_generation` when the row carries one. A `session_id`
+     * is never part of it — the path names the row.
+     */
+    fun patchFence(revision: HermesSessionRevision, requestId: String = newRequestId()): JsonObject =
+        buildJsonObject {
+            put("request_id", requestId)
+            put("expected_revision", revision.revision)
+            revision.generation?.let { put("expected_generation", it) }
+        }
+
+    /**
+     * A fresh request id for one fenced attempt: the host keeps a receipt per id and an exact
+     * retry replays it, so a second attempt must never reuse the first one's id.
+     */
+    fun newRequestId(): String = UUID.randomUUID().toString()
+
+    /**
+     * The refusal a `PATCH /api/sessions/{key}` 409 names, nil for every other status or words.
+     * The dashboard words its sidebar refusals as `{"detail": "<reason>"}`:
+     * `client_upgrade_required: …` (an unfenced client), `session_busy` (a turn holds the
+     * session), `revision_conflict` / `stale_generation` (the row moved past the fence),
+     * `mutation_identity_required` (half a fence).
+     */
+    fun httpRefusal(statusCode: Int, body: String?): HermesSessionRefusal? {
+        if (statusCode != 409) return null
+        return refusal(reason = httpDetail(body) ?: return null)
+    }
+
+    /** The copy a refused session write shows (iOS `HermesSessionFenceRefusal`). */
+    fun refusalMessage(refusal: HermesSessionRefusal): String = when (refusal) {
+        is HermesSessionRefusal.Rejected -> refusal.message
+        HermesSessionRefusal.Changed -> "This chat changed while you were editing it. Reload and try again."
+        HermesSessionRefusal.Busy -> "This chat is still responding. Try again when it finishes."
+        HermesSessionRefusal.UpdateRequired -> "Update the host or the app to make this change."
+        HermesSessionRefusal.HeldElsewhere -> "Another device is running this chat. Try again there."
+        HermesSessionRefusal.Refused -> "The host refused that change."
+    }
+
+    /** The refusal body is JSON the host owns: unknown fields and odd shapes must not fail it. */
+    private val refusalJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /** The host's own reason from a refusal body (`detail`, else `reason`), nil for anything else. */
+    private fun httpDetail(body: String?): String? {
+        val text = body?.trim().orEmpty()
+        if (!text.startsWith("{")) return null
+        val payload = runCatching { refusalJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        fun field(name: String): String? =
+            (payload[name] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        return field("detail") ?: field("reason")
+    }
 
     /**
      * The refusal `code`, `reason` and `detail` name, nil for a failure that is not one of the

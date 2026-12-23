@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.core.model
 
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.transport.HermesSessionRevision
 import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -171,6 +172,32 @@ class HermesSessionPageTest {
         assertEquals(false, pinned["work"].row("c")?.pinned)
         assertEquals(false, pinned.withPinned("a", false)["default"].row("a")?.pinned)
         assertTrue("pages holding no such row are returned untouched", pinned.withPinned("nobody", true) === pinned)
+    }
+
+    @Test
+    fun aRowCarriesTheFenceCountersItsSidebarWriteNeeds() {
+        val page = HermesJson.decodeFromString<HermesSessionPage>(
+            """
+            {"sessions": [
+              {"id": "s-1", "title": "Plan", "runtime_revision": 7, "runtime_generation": 3},
+              {"id": "s-2", "title": "Legacy", "runtime_revision": "not a number"},
+              {"id": "s-3", "title": "Older"}
+            ]}
+            """.trimIndent(),
+        )
+
+        val fenced = page.rows[0]
+        assertEquals(7, fenced.runtimeRevision)
+        assertEquals(3, fenced.runtimeGeneration)
+        val summary = fenced.summary("work")
+        assertEquals(7, summary.hermes?.runtimeRevision)
+        assertEquals(3, summary.hermes?.runtimeGeneration)
+        assertEquals(HermesSessionRevision(7, 3), summary.fenceRevision)
+
+        val legacy = page.rows[2].summary("work")
+        assertNull(legacy.hermes?.runtimeRevision)
+        assertNull(legacy.fenceRevision)
+        assertEquals(null, page.rows[1].runtimeRevision)
     }
 
     private fun page(rows: List<HermesSessionRow>, total: Int? = null) =
