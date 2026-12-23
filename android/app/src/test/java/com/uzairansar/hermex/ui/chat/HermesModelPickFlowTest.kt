@@ -328,6 +328,67 @@ class HermesModelPickFlowTest {
         }
     }
 
+    @Test
+    fun aHostModelPickNeverCallsTheWebuiReasoningEndpointAndKeepsTheResolvedModelPill() = runTest {
+        // Issue #596: on a Hermes dashboard there is no webui `GET /api/reasoning` (hermes-agent
+        // 1.0.6 answers 404 `No such API endpoint`). The pick's follow-up refresh must not send it
+        // — the 404 became the chat's error state ("Could Not Load Messages") on a healthy chat.
+        val server = MockWebServer()
+        try {
+            val requestPaths = CopyOnWriteArrayList<String>()
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 0,
+                resumeGeneration = 1,
+                reasoningNotFound = true,
+                requestPaths = requestPaths,
+            )
+            val viewModel = harness.viewModel
+            assertTrue(
+                "a Hermes host never calls the webui /api/reasoning, not even at load: $requestPaths",
+                requestPaths.none { it == "/api/reasoning" },
+            )
+
+            viewModel.selectModel(
+                ModelSummary(
+                    id = "deepseek-v4.1-flash",
+                    name = "deepseek-v4.1-flash",
+                    label = "deepseek-v4.1-flash",
+                    provider = "opencode-go",
+                ),
+            )
+            awaitUntil { viewModel.state.value.notice != null || viewModel.state.value.error != null }
+            settle()
+
+            assertTrue(
+                "the pick must not send GET /api/reasoning on a Hermes host: $requestPaths",
+                requestPaths.none { it == "/api/reasoning" },
+            )
+            val afterPick = viewModel.state.value
+            assertEquals("the 404 never becomes the chat error", null, afterPick.error)
+            assertEquals("Model set to deepseek-v4.1-flash.", afterPick.notice)
+            assertEquals("deepseek-v4.1-flash", afterPick.selectedModel?.id)
+            assertEquals("deepseek-v4.1-flash", afterPick.selectedModel?.label)
+            assertEquals("opencode-go", afterPick.selectedModel?.provider)
+
+            // The chat's post-pick snapshot refresh keeps the resolved model on the pill.
+            viewModel.load()
+            awaitUntil { !viewModel.state.value.isLoading }
+            settle()
+            val afterRefresh = viewModel.state.value
+            assertEquals("deepseek-v4.1-flash", afterRefresh.selectedModel?.id)
+            assertEquals("deepseek-v4.1-flash", afterRefresh.selectedModel?.label)
+            assertEquals(null, afterRefresh.error)
+            assertTrue(
+                "no later refresh calls /api/reasoning either: $requestPaths",
+                requestPaths.none { it == "/api/reasoning" },
+            )
+        } finally {
+            server.close()
+        }
+    }
+
     // ── harness ────────────────────────────────────────────────────────────────────────────────
 
     private class Harness(
@@ -346,9 +407,13 @@ class HermesModelPickFlowTest {
         canonical: Boolean = true,
         mutateAnswer: ((Long, JsonObject) -> HermesServerFrame)? = null,
         writesAnswer: ((HermesHostRequest) -> HermesSessionWriteReply)? = null,
+        reasoningNotFound: Boolean = false,
+        requestPaths: MutableList<String>? = null,
     ): Harness {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requestPaths?.add(request.url.encodedPath)
+                return when (request.url.encodedPath) {
                 "/api/profiles/active" -> json("""{"active":"personal","current":"personal"}""")
                 "/api/profiles" -> json(
                     """{"profiles":[{"name":"default","is_default":true,"model":"deepseek-v4.1-flash","provider":"opencode-go"},""" +
@@ -356,8 +421,13 @@ class HermesModelPickFlowTest {
                 )
                 "/api/sessions/key-1/messages" ->
                     json("""{"session_id":"key-1","profile":"personal","messages":[]}""")
-                "/api/reasoning" -> json("""{"effort":"","supported_efforts":[]}""")
+                "/api/reasoning" -> if (reasoningNotFound) {
+                    MockResponse.Builder().code(404).body("""{"error":"No such API endpoint"}""").build()
+                } else {
+                    json("""{"effort":"","supported_efforts":[]}""")
+                }
                 else -> MockResponse.Builder().code(404).body("""{"error":"not found"}""").build()
+                }
             }
         }
         server.start()
@@ -496,6 +566,17 @@ class HermesModelPickFlowTest {
         }
         scheduler.runCurrent()
         assertTrue("the awaited state did not arrive", condition())
+    }
+
+    /** Lets any follow-up work land (a fire-and-forget refresh, a late state update). */
+    private fun settle(millis: Long = 300) {
+        val scheduler = mainDispatcherRule.dispatcher.scheduler
+        val deadline = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < deadline) {
+            scheduler.runCurrent()
+            Thread.sleep(5)
+        }
+        scheduler.runCurrent()
     }
 
     private fun json(body: String): MockResponse = MockResponse.Builder()
