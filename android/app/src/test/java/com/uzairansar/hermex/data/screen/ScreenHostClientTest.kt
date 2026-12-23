@@ -133,6 +133,35 @@ class ScreenHostClientTest {
     }
 
     @Test
+    fun `a start sends display start for this profile`() = runTest {
+        val transport = ScriptedHostTransport()
+        val client = newClient(transport)
+
+        client.start(ScreenSource.BotDesktop)
+
+        assertEquals(listOf(HermesMethod.DisplayStart), transport.sent)
+        assertEquals("{\"profile\":\"work\"}", transport.callParams.single().toString())
+    }
+
+    @Test
+    fun `a refused start carries the host's own words`() = runTest {
+        val transport = ScriptedHostTransport()
+        transport.failures[HermesMethod.DisplayStart] = buildJsonObject {
+            put("code", 5300)
+            put("message", "Not enough memory to start the desktop")
+            put("data", buildJsonObject { put("code", "start_refused") })
+        }
+        val client = newClient(transport)
+
+        val failure = runCatching { client.start(ScreenSource.BotDesktop) }.exceptionOrNull()
+
+        val refusal = failure as? ScreenRefusal
+        assertEquals("5300", refusal?.failure?.code?.toString())
+        assertEquals("start_refused", refusal?.failure?.refusal)
+        assertEquals("Not enough memory to start the desktop", refusal?.failure?.message)
+    }
+
+    @Test
     fun `a stop sends display stop with force only when forced`() = runTest {
         val transport = ScriptedHostTransport()
         val client = newClient(transport)
@@ -189,6 +218,9 @@ class ScreenHostClientTest {
         /** What a call answers, when the default status reply is not what it is. */
         val answers = mutableMapOf<String, JsonObject>()
 
+        /** What a call refuses with, as the host's JSON-RPC `error` object, keyed by method. */
+        val failures = mutableMapOf<String, JsonObject>()
+
         /** The Profile each `display.lease.release` named, in the order the calls went. */
         val releasedProfiles = mutableListOf<String>()
 
@@ -224,14 +256,15 @@ class ScreenHostClientTest {
                 releasedProfiles += params["profile"]?.jsonPrimitive?.content.orEmpty()
             }
             onResponse?.invoke(
-                HermesServerFrame.Response(
-                    id = 1,
-                    result = answers[method] ?: buildJsonObject {
-                        put("supported", true)
-                        put("installed", true)
-                        put("running", true)
-                    },
-                ),
+                failures[method]?.let { error -> HermesServerFrame.Failure(id = 1, error = error) }
+                    ?: HermesServerFrame.Response(
+                        id = 1,
+                        result = answers[method] ?: buildJsonObject {
+                            put("supported", true)
+                            put("installed", true)
+                            put("running", true)
+                        },
+                    ),
             )
             return 1
         }

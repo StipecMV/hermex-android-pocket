@@ -31,10 +31,11 @@ import java.io.IOException
  * is the first thing it asks, and a socket that is still minting its ticket could otherwise
  * answer as unsent.
  *
- * **Control, stop and removal are here; input is not.** `display.stop`, the plugin's removal
- * (`plugins.manage`) and the lease calls ride the gateway; `screen-input` (keyboard and pointer),
- * `display.start`, and the plugin's install/restart routes are the next slice's. The refresh token
- * a plugin stream needs is minted here so the picture can be watched now.
+ * **Control, start, stop and removal are here; input and the plugin's setup are not.** Every
+ * `display.*` call the screen makes — `display.status`, `display.observe`, `display.start`,
+ * `display.stop` and the lease calls — rides the gateway here; `screen-input` (keyboard and
+ * pointer) and the plugin's install/restart routes are the next slice's. The refresh token a
+ * plugin stream needs is minted here so the picture can be watched now.
  */
 internal class ScreenHostClient(
     private val transport: ChatHostTransport,
@@ -120,6 +121,18 @@ internal class ScreenHostClient(
     } catch (refused: ApiError.Http) {
         if (source != ScreenSource.HostDesktop || refused.statusCode != 404) throw refused
         releaseOnEveryProfile(viewerId = null)
+    }
+
+    /**
+     * Starts this profile's Bot Desktop over the gateway. iOS's `ScreenSource.start`
+     * (`ScreenSession.swift:166-168`) discards the answer: `display.start` resolves to the
+     * status fields once the desktop is up, and a refusal (too little memory, missing packages)
+     * arrives as a 5300 failure whose message is the host's own words. The host waits up to 15 s
+     * for its launcher (`bots/desktop/runtime.py::start`), so this call is given longer than the
+     * rest: a reply cut off at the socket would read as a refusal it never was.
+     */
+    override suspend fun start(source: ScreenSource) {
+        send(source.startRequest(profile), timeoutMillis = START_TIMEOUT_MILLIS)
     }
 
     /**
@@ -216,20 +229,27 @@ internal class ScreenHostClient(
     // MARK: - Transport
 
     /** Moves one of [ScreenSource]'s requests, and returns what the host answered. */
-    private suspend fun send(request: ScreenRequest): JsonObject = when (request) {
-        is ScreenRequest.Gateway -> gateway(request.method, request.params)
+    private suspend fun send(
+        request: ScreenRequest,
+        timeoutMillis: Long = callTimeoutMillis,
+    ): JsonObject = when (request) {
+        is ScreenRequest.Gateway -> gateway(request.method, request.params, timeoutMillis)
         is ScreenRequest.Rest -> api.screenCall(request.endpoint, request.httpMethod, request.body)
             ?: JsonObject(emptyMap())
     }
 
     /** One `display.*` call over the gateway socket, opened on the first one. */
-    private suspend fun gateway(method: String, params: JsonObject): JsonObject {
+    private suspend fun gateway(
+        method: String,
+        params: JsonObject,
+        timeoutMillis: Long = callTimeoutMillis,
+    ): JsonObject {
         repeat(SEND_ATTEMPTS) {
             awaitReady()
             val reply = CompletableDeferred<JsonObject>()
             val sent = transport.send(method, params) { frame -> answer(frame, reply) }
             if (sent != null) {
-                return withTimeoutOrNull(callTimeoutMillis) { reply.await() }
+                return withTimeoutOrNull(timeoutMillis) { reply.await() }
                     ?: throw IOException("the host did not answer $method")
             }
             // Nothing could carry the call: the screen left the foreground, or the link dropped,
@@ -317,6 +337,9 @@ internal class ScreenHostClient(
 
         /** One write, and one on a socket minted because the first had gone (`BotClient`'s dial). */
         const val SEND_ATTEMPTS = 2
+
+        /** `display.start` blocks until the desktop is published; the host waits 15 s itself. */
+        const val START_TIMEOUT_MILLIS = 45_000L
 
         /** `display.lease`: every attached screen hears who holds it (`ScreenSession.swift:1022-1060`). */
         const val LEASE_EVENT = "display.lease"

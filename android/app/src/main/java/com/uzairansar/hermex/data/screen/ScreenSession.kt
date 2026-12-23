@@ -25,18 +25,21 @@ import kotlin.time.Duration.Companion.seconds
  * The sequence is iOS's:
  *  1. `open` reads the stock `display.status`. A host without a stock screen moves to the
  *     hermex-screen plugin; one that has it stays on the bot desktop.
- *  2. A running screen gets a ticket and a viewer id from `display.observe`; a saved hold under
+ *  2. A screen that is off and startable (no blocker, packages installed) is started with
+ *     `display.start` — iOS's Start Screen call (`ScreenSession.swift:795-814`) — so opening the
+ *     Screen or Check Again brings the Bot Desktop up; a refusal shows in the host's words.
+ *  3. A running screen gets a ticket and a viewer id from `display.observe`; a saved hold under
  *     an older id moves to this one by acquiring it.
- *  3. The ticket is spent on the stream's upgrade and [ScreenStream] reads frames until it ends.
- *  4. `leave` gives any hold back, always naming its ids, and closes the session's socket.
+ *  4. The ticket is spent on the stream's upgrade and [ScreenStream] reads frames until it ends.
+ *  5. `leave` gives any hold back, always naming its ids, and closes the session's socket.
  *
  * A generation token rejects anything a stream or call from before the last `open()` or
  * `suspend()` delivers late; a lease reply about a hold still updates the saved hold, which is
  * the host's truth rather than this view's.
  *
  * Taking and handing back control is here, ported from `takeOver`, `handBack` and
- * `forceHandBack` (`ScreenSession.swift:875-985`); so are `display.stop` and removing the
- * plugin from this Profile (`:795-852`). Keyboard and pointer input, `display.start`, and the
+ * `forceHandBack` (`ScreenSession.swift:875-985`); so are `display.start`/`display.stop` and
+ * removing the plugin from this Profile (`:795-852`). Keyboard and pointer input and the
  * plugin's install/restart are still the next slice's; a `keepControl` that nudges the plugin's
  * pointer needs the input queue, so the idle prompt's button waits for it too.
  *
@@ -63,7 +66,7 @@ internal class ScreenSession(
         /** The screen isn't running, and can start. */
         data object Stopped : Phase
 
-        /** `display.start` is on its way. The call is the next slice's; the state is kept for it. */
+        /** `display.start` is on its way; the host answers when the desktop is published. */
         data object Starting : Phase
 
         /** The screen can't start, in the host's words. */
@@ -215,17 +218,30 @@ internal class ScreenSession(
     private var lastInput: Long? = null
     /** A release is on its way, so its own `display.lease` event isn't news. */
     private var isReleasing = false
+    /** This open already asked the host to start the screen, so a refusal can't loop. */
+    private var startRequested = false
 
     private val hold: ScreenHold?
         get() = options.holds.hold(options.serverKey, profile)
 
     // MARK: - Lifetime
 
-    /** Starts or restarts the stream. */
-    fun open() {
+    /**
+     * Starts or restarts the stream. Opening a Screen whose Bot Desktop is off starts it (#556):
+     * this is what "Check Again" and the route's first compose call.
+     */
+    fun open() = open(autoStart = true)
+
+    /**
+     * [open], with [autoStart] false for a re-read that must not start anything: after a Stop the
+     * screen stays off (`ScreenSession.swift:795-814`), and a plugin action or a lost reply only
+     * reads the host again.
+     */
+    private fun open(autoStart: Boolean) {
         stopStream()
         failures = 0
         blindCaptureFailures = 0
+        startRequested = !autoStart
         if (phase.value != Phase.Live && phase.value != Phase.Reconnecting) setPhase(Phase.Connecting)
         val owner = generation
         stream = scope.launch { run(owner) }
@@ -369,11 +385,13 @@ internal class ScreenSession(
 
     /**
      * One pass: reads the state and, while the screen runs, streams until the stream ends.
-     * Returns only for a state with nothing to stream.
+     * A screen that is off and can start is started first (`display.start`), as iOS's Start
+     * Screen does; a blocked or package-less host never asks. Returns only for a state with
+     * nothing to stream.
      */
     private suspend fun streamOnce(owner: Int) {
         // Always the stock read: it's what decides which kind of screen this is.
-        val status = calls.status(ScreenSource.BotDesktop)
+        var status = calls.status(ScreenSource.BotDesktop)
         if (owner != generation) return
         profileKey = status.profileKey
         if (!status.supported) {
@@ -385,9 +403,44 @@ internal class ScreenSession(
         if (!status.running) {
             // Stopping a screen ends its lease, so a hold from before that is over.
             settleBlockedControl(status.lease)
-            throw ScreenStreamEnd(status.settledPhase())
+            val settled = status.settledPhase()
+            // Only a screen that can start is asked: a blocker or missing packages is the
+            // host's answer already, and a second read of the same state must not loop.
+            if (settled == Phase.Stopped && !startRequested) {
+                startRequested = true
+                status = startDesktop(owner)
+                if (owner != generation) return
+                profileKey = status.profileKey
+                if (!status.running) {
+                    settleBlockedControl(status.lease)
+                    throw ScreenStreamEnd(status.settledPhase())
+                }
+            } else {
+                throw ScreenStreamEnd(settled)
+            }
         }
         streamFrom(ScreenSource.BotDesktop, owner)
+    }
+
+    /**
+     * Asks the host to start the Bot Desktop and returns the status it answers with. iOS
+     * `ScreenSession.start` (`ScreenSession.swift:795-814`): the phase reads "Starting the
+     * screen" while the call is out; a `5300` refusal shows the host's own words (a blocker such
+     * as too little memory, or packages to install), and any other failure settles as `.failed`.
+     */
+    private suspend fun startDesktop(owner: Int): ScreenStatus {
+        setPhase(Phase.Starting)
+        try {
+            calls.start(ScreenSource.BotDesktop)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (refusal: ScreenRefusal) {
+            throw ScreenStreamEnd(refusal.startPhase())
+        } catch (_: Throwable) {
+            throw ScreenStreamEnd(Phase.Failed)
+        }
+        if (owner != generation) throw CancellationException()
+        return calls.status(ScreenSource.BotDesktop)
     }
 
     /**
@@ -700,14 +753,44 @@ internal class ScreenSession(
     /** Re-reads the host after a reply that may have landed (`ScreenSession.swift:503-506`). */
     private fun restart() {
         if (stream == null) return
-        open()
+        open(autoStart = false)
     }
 
     // MARK: - Start and stop
 
     /**
+     * iOS `ScreenSession.start` (`ScreenSession.swift:795-814`): stops the stream, asks the host
+     * to start the Bot Desktop, and opens again once it answers. A `5300` refusal shows in the
+     * host's words; any other failure settles as "Couldn't show the screen". Opening the Screen
+     * starts a Bot Desktop that is off on its own (see [streamOnce]); this is the explicit retry.
+     */
+    fun start() {
+        stopStream()
+        setPhase(Phase.Starting)
+        val owner = generation
+        stream = scope.launch {
+            try {
+                calls.start(sourceFlow.value)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (refusal: ScreenRefusal) {
+                if (owner != generation) return@launch
+                setPhase(refusal.startPhase())
+                return@launch
+            } catch (_: Throwable) {
+                if (owner != generation) return@launch
+                setPhase(Phase.Failed)
+                return@launch
+            }
+            if (owner != generation) return@launch
+            open(autoStart = false)
+        }
+    }
+
+    /**
      * Stops the screen. Only offered to someone not holding it, and `force` overrides another
-     * person's takeover, which the view confirms first (`ScreenSession.swift:795-814`).
+     * person's takeover, which the view confirms first (`ScreenSession.swift:795-814`). The read
+     * after it only settles the state: a Stop leaves the screen off until someone opens it again.
      */
     fun stopScreen(force: Boolean) {
         stopStream()
@@ -717,13 +800,13 @@ internal class ScreenSession(
             try {
                 calls.stop(sourceFlow.value, force)
                 if (owner != generation) return@launch
-                open()
+                open(autoStart = false)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {
                 if (owner != generation) return@launch
                 noticeFlow.value = Notice.StopFailed
-                open()
+                open(autoStart = false)
             }
         }
     }
@@ -833,13 +916,13 @@ internal class ScreenSession(
             try {
                 val settled = action()
                 if (owner != generation) return@launch
-                if (settled != null) setPhase(settled) else open()
+                if (settled != null) setPhase(settled) else open(autoStart = false)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Throwable) {
                 if (owner != generation) return@launch
                 noticeFlow.value = Notice.PluginActionFailed
-                open()
+                open(autoStart = false)
             }
         }
     }
@@ -1144,8 +1227,28 @@ internal interface ScreenHostCalls {
     /** The platform's JPEG decoder for Tight rectangles. */
     fun jpegDecoder(): RfbJpegDecoder
 
+    /**
+     * Starts this profile's Bot Desktop: `display.start` over the gateway
+     * (`ScreenSession.swift:166-168`). Answers when the host says it's up; a refusal throws
+     * [ScreenRefusal] carrying the host's own words.
+     */
+    suspend fun start(source: ScreenSource)
+
     /** Ends this session's gateway connection, if the implementation holds one. */
     fun close()
+}
+
+/**
+ * What a refused `display.start` shows: iOS's `ScreenSession.start` checks for `5300` and shows
+ * the host's message as a blocker, else "Couldn't show the screen" (`ScreenSession.swift:795-805`).
+ */
+private fun ScreenRefusal.startPhase(): ScreenSession.Phase {
+    val message = failure.message?.trim()?.takeIf { it.isNotEmpty() }
+    return if (failure.code == HermesCalls.ERROR_DISPLAY && message != null) {
+        ScreenSession.Phase.Blocked(message)
+    } else {
+        ScreenSession.Phase.Failed
+    }
 }
 
 /**

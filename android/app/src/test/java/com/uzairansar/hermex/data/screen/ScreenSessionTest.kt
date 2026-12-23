@@ -170,6 +170,145 @@ class ScreenSessionTest {
         assertEquals(ScreenSession.Control.Bot, session.control.value)
     }
 
+    // #556: the Bot Desktop is installed but not started. Opening the Screen (or Check Again)
+    // has to ask the host to start it (`display.start`), as iOS's Start Screen does, and then
+    // observe the running screen. Without the start it only re-reads "off" and never streams.
+    @Test
+    fun openingAnOffScreenStartsTheBotDesktopAndThenObserves() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        calls.onStart = { calls.botStatus = calls.botStatus.copy(running = true) }
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals("an off screen is started before anything else", listOf(ScreenSource.BotDesktop), calls.starts)
+        assertEquals(listOf("start", "observe"), calls.callOrder)
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.observations)
+        assertEquals(1, calls.sockets.size)
+
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+
+        assertEquals("the stream then connects to the started desktop", ScreenSession.Phase.Live, session.phase.value)
+    }
+
+    @Test
+    fun aRefusedStartShowsTheHostsWords() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        calls.startFailure = ScreenRefusal(
+            ScreenCallFailure(HermesCalls.ERROR_DISPLAY, refusal = null, message = "Not enough memory on the host"),
+        )
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.starts)
+        assertEquals(ScreenSession.Phase.Blocked("Not enough memory on the host"), session.phase.value)
+        assertEquals("nothing is observed when the start was refused", emptyList<ScreenSource>(), calls.observations)
+    }
+
+    @Test
+    fun aBlockedHostIsNeverAskedToStart() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false, blocker = "Not enough memory")
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals("the host already said why it can't start", emptyList<ScreenSource>(), calls.starts)
+        assertEquals(ScreenSession.Phase.Blocked("Not enough memory"), session.phase.value)
+    }
+
+    @Test
+    fun aHostMissingPackagesIsNeverAskedToStart() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false, installed = false, installCommand = "apt install xfce4")
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals("installing the desktop is the user's call, not a start", emptyList<ScreenSource>(), calls.starts)
+        assertEquals(ScreenSession.Phase.NeedsPackages("apt install xfce4"), session.phase.value)
+    }
+
+    @Test
+    fun aStartThatLeavesTheScreenOffSettlesStoppedAndCheckAgainAsksAgain() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        val session = newSession(calls)
+
+        session.open()
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.starts)
+        assertEquals("the host said it is still off, so the open settles", ScreenSession.Phase.Stopped, session.phase.value)
+        assertEquals(emptyList<ScreenSource>(), calls.observations)
+
+        // Check Again.
+        session.open()
+        runCurrent()
+
+        assertEquals("a fresh open asks the host to start it again", 2, calls.starts.size)
+    }
+
+    @Test
+    fun theExplicitStartAsksTheHostAndThenOpens() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        calls.onStart = { calls.botStatus = calls.botStatus.copy(running = true) }
+        val session = newSession(calls)
+
+        session.start()
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop), calls.starts)
+        assertEquals(listOf("start", "observe"), calls.callOrder)
+        assertEquals(1, calls.sockets.size)
+    }
+
+    @Test
+    fun aRefusedExplicitStartSettlesOnTheHostsWords() = runTest {
+        val calls = FakeCalls()
+        calls.botStatus = screenStatus(running = false)
+        calls.startFailure = ScreenRefusal(
+            ScreenCallFailure(HermesCalls.ERROR_DISPLAY, refusal = null, message = "Not enough memory on the host"),
+        )
+        val session = newSession(calls)
+
+        session.start()
+        runCurrent()
+
+        assertEquals(ScreenSession.Phase.Blocked("Not enough memory on the host"), session.phase.value)
+        assertEquals(emptyList<ScreenSource>(), calls.observations)
+    }
+
+    @Test
+    fun aStopLeavesTheScreenOffInsteadOfStartingItAgain() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        calls.sockets.single().feed(rfbHandshake(width = 1, height = 1))
+        calls.sockets.single().feed(rfbRawUpdate(width = 1, height = 1, pixels = intArrayOf(RED)))
+        runCurrent()
+        assertEquals(ScreenSession.Phase.Live, session.phase.value)
+
+        calls.botStatus = screenStatus(running = false)
+        session.stopScreen(force = false)
+        runCurrent()
+
+        assertEquals(listOf(ScreenSource.BotDesktop to false), calls.stops)
+        assertEquals("the read after a Stop must not start it again", emptyList<ScreenSource>(), calls.starts)
+        assertEquals(ScreenSession.Phase.Stopped, session.phase.value)
+    }
+
     @Test
     fun aBlockerIsShownInTheHostsWordsBeforeMissingPackages() = runTest {
         val calls = FakeCalls()
@@ -678,7 +817,15 @@ class ScreenSessionTest {
         var releaseAnyFailure: Throwable? = null
         var stopFailure: Throwable? = null
         var removeFailure: Throwable? = null
+        var startFailure: Throwable? = null
 
+        /** What the host does when it is asked to start; a scripted desktop goes up here. */
+        var onStart: () -> Unit = {}
+
+        val starts = mutableListOf<ScreenSource>()
+
+        /** Every start and observe, in the order they went: a start comes before its observe. */
+        val callOrder = mutableListOf<String>()
         val observations = mutableListOf<ScreenSource>()
         val acquires = mutableListOf<String>()
         val releases = mutableListOf<List<String>>()
@@ -697,8 +844,16 @@ class ScreenSessionTest {
             return if (source == ScreenSource.BotDesktop) botStatus else hostStatus ?: screenStatus()
         }
 
+        override suspend fun start(source: ScreenSource) {
+            starts += source
+            callOrder += "start"
+            startFailure?.let { throw it }
+            onStart()
+        }
+
         override suspend fun observe(source: ScreenSource): ScreenObservation {
             observations += source
+            callOrder += "observe"
             val state = if (source == ScreenSource.BotDesktop) botStatus else hostStatus ?: screenStatus()
             return ScreenObservation("ticket-1", viewerId, state)
         }
