@@ -38,11 +38,14 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -643,6 +646,230 @@ private fun WorkerMetaLabel(
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
         )
+    }
+}
+
+/**
+ * A completed async delegation delivery in the transcript (iOS `HermesDelegationCompletionCard`,
+ * `HermesDelegatedWorkView.swift:329-428`, #566 S7): a tappable card with the worker counts and
+ * duration that opens the full report.
+ */
+@Composable
+internal fun HermesDelegationCompletionCard(
+    completion: HermesDelegationCompletion,
+    modifier: Modifier = Modifier,
+) {
+    var showsResults by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(15.dp)
+    val accent = if (completion.hasFailures) Color(0xFFF59E0B) else Color(0xFF34C759)
+    val viewResults = localizedString("View results")
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .clickable(onClickLabel = viewResults) { showsResults = true }
+            .padding(12.dp)
+            .testTag("hermes_delegation_completion_card"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (completion.hasFailures) "!" else "\u2713",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = completionTitle(completion),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = completionSummary(completion),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "\u203A",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            completion.delegationId?.let { id ->
+                Text(
+                    text = id,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = viewResults,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+    if (showsResults) {
+        HermesDelegationResultsSheet(
+            completion = completion,
+            onDismiss = { showsResults = false },
+        )
+    }
+}
+
+/** The full delegated-work report sheet (iOS `HermesDelegationResultsSheet`, `:430-512`). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HermesDelegationResultsSheet(
+    completion: HermesDelegationCompletion,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val accent = if (completion.hasFailures) Color(0xFFF59E0B) else Color(0xFF34C759)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp)
+                .testTag("hermes_delegation_results_sheet"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = localizedString("Delegated work"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(completion.report))
+                }, enabled = completion.report.isNotEmpty()) {
+                    Text(localizedString("Copy"))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(localizedString("Done"))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = if (completion.hasFailures) "!" else "\u2713",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+                Text(
+                    text = completionSummary(completion),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            completion.delegationId?.let { id ->
+                Text(
+                    text = id,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider()
+            if (completion.report.isBlank()) {
+                Text(
+                    text = localizedString("No report"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                )
+            } else {
+                MarkdownText(
+                    markdown = completion.report,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun completionTitle(completion: HermesDelegationCompletion): String = when {
+    completion.taskCount == 1 && completion.hasFailures -> localizedString("1 worker finished")
+    completion.taskCount == 1 -> localizedString("1 worker completed")
+    completion.hasFailures -> localizedStringFormat("%lld workers finished", completion.taskCount)
+    else -> localizedStringFormat("%lld workers completed", completion.taskCount)
+}
+
+@Composable
+private fun completionSummary(completion: HermesDelegationCompletion): String {
+    val parts = mutableListOf<String>()
+    if (completion.completedCount > 0) {
+        parts += if (completion.completedCount == 1) {
+            localizedString("1 succeeded")
+        } else {
+            localizedStringFormat("%lld succeeded", completion.completedCount)
+        }
+    }
+    if (completion.failedCount > 0) {
+        parts += if (completion.failedCount == 1) {
+            localizedString("1 failed")
+        } else {
+            localizedStringFormat("%lld failed", completion.failedCount)
+        }
+    }
+    completion.durationSeconds?.let { seconds -> parts += completionDurationLabel(seconds) }
+    return parts.joinToString(" · ")
+}
+
+/** Narrow two-unit duration, as iOS's `Duration.UnitsFormatStyle` prints it. */
+internal fun completionDurationLabel(seconds: Double): String {
+    val total = seconds.toLong().coerceAtLeast(0)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val remainder = total % 60
+    return when {
+        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
+        hours > 0 -> "${hours}h"
+        minutes > 0 && remainder > 0 -> "${minutes}m ${remainder}s"
+        minutes > 0 -> "${minutes}m"
+        else -> "${remainder}s"
     }
 }
 

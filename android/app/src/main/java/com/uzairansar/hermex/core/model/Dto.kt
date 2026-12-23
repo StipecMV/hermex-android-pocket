@@ -805,6 +805,14 @@ data class ChatMessage(
     @SerialName("_turnTps") val turnTokensPerSecond: Double? = null,
     /** Server-measured wall-clock seconds for the whole turn (`_turnDuration`). */
     @SerialName("_turnDuration") val turnDuration: Double? = null,
+    /**
+     * The host's display kind for a saved row (iOS `ChatMessage.displayKind`): e.g.
+     * `async_delegation_complete` marks a delegated-work completion card, `steer` a steer.
+     * Absent on rows that carry none.
+     */
+    val displayKind: String? = null,
+    /** The metadata that display kind carries (iOS `displayMetadata`), e.g. task counts. */
+    val displayMetadata: JsonObject? = null,
 ) {
     val displayText: String
         get() = content ?: text ?: parts?.joinToString("\n") { it.toString() }.orEmpty()
@@ -838,6 +846,8 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
         element<List<ToolCall>?>("toolCalls")
         element<Double?>("turnTokensPerSecond")
         element<Double?>("turnDuration")
+        element<String?>("displayKind")
+        element<JsonObject?>("displayMetadata")
     }
 
     override fun deserialize(decoder: Decoder): ChatMessage {
@@ -862,9 +872,13 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
             decodedAttachments,
             displayContent,
         )
+        val displayKind = element["display_kind"].stringOrNull() ?: element["displayKind"].stringOrNull()
+        val rawRole = element["role"].stringOrNull()
+        // iOS `HermesTranscriptHistory`: an async delegation delivery is its own transcript row.
+        val role = if (displayKind == "async_delegation_complete") "delegation_completion" else rawRole
         return ChatMessage(
             id = element["id"].stringOrNull() ?: element["message_id"].stringOrNull() ?: element["messageId"].stringOrNull(),
-            role = element["role"].stringOrNull(),
+            role = role,
             content = displayContent,
             text = element["text"].stringOrNull(),
             timestamp = element["_ts"].doubleValueOrNull()
@@ -884,6 +898,8 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
             turnDuration = element["_turnDuration"].doubleValueOrNull()
                 ?: element["turn_duration"].doubleValueOrNull()
                 ?: element["turnDuration"].doubleValueOrNull(),
+            displayKind = displayKind,
+            displayMetadata = (element["display_metadata"] ?: element["displayMetadata"]) as? JsonObject,
         )
     }
 
@@ -906,6 +922,8 @@ object ChatMessageSerializer : KSerializer<ChatMessage> {
                 value.toolCalls?.let { put("tool_calls", jsonEncoder.json.encodeToJsonElement(it)) }
                 value.turnTokensPerSecond?.let { put("_turnTps", it) }
                 value.turnDuration?.let { put("_turnDuration", it) }
+                value.displayKind?.let { put("display_kind", it) }
+                value.displayMetadata?.let { put("display_metadata", jsonEncoder.json.encodeToJsonElement(it)) }
             },
         )
     }

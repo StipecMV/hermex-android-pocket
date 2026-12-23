@@ -5892,6 +5892,13 @@ private fun MessageRow(
         )
         return
     }
+    HermesDelegationCompletion.from(message)?.let { completion ->
+        HermesDelegationCompletionCard(
+            completion = completion,
+            modifier = Modifier.padding(vertical = 2.dp),
+        )
+        return
+    }
     when (message.role) {
         "user" -> {
             Column(
