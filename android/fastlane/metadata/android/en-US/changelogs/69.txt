@@ -1,0 +1,1 @@
+Hermex 2.6.0: iOS 2.6 backport — large video streaming and export, context ring breakdown, images inside tool calls, queued prompt edit/steer/delete, Kanban card model and Thinking, TalkBack turn headings and read-aloud replies, plus fixes for pins, model pick, update count, notifications order, Bot Mode row and Screen start.
