@@ -87,9 +87,12 @@ enum HermesPromptCacheReport: Equatable {
 }
 
 struct HermesQueuedPrompt: Equatable, Identifiable {
+    enum Action: Hashable { case edit, steerNow, delete }
     static let dashboardSlot = "queued"
     let id: String
     let text: String
+    let rawText: String
+    var controls: Set<String> = []
     var images: [MessageAttachment] = []
 }
 
@@ -107,6 +110,7 @@ struct HermesLostTurn: Equatable {
     private(set) var activeRunStartedAt: Date?
     private(set) var latestRunEnding: ChatRunEnding?
     private(set) var successfulResponseCompletion: ChatStreamCoordinator.SuccessfulResponseCompletion?
+    @ObservationIgnored private(set) var completionArrivedLive = false
     private(set) var queuedPrompts: [HermesQueuedPrompt] = []
     private(set) var lostTurn: HermesLostTurn?
     private(set) var queueHold: Bool?
@@ -416,11 +420,11 @@ struct HermesLostTurn: Equatable {
                 if let listed = queuedPrompts.firstIndex(where: { $0.id == admission }) {
                     queuedPrompts[listed].images = chips
                 } else {
-                    queuedPrompts.append(HermesQueuedPrompt(id: admission, text: prompt, images: chips))
+                    queuedPrompts.append(HermesQueuedPrompt(id: admission, text: prompt, rawText: prompt + mentionNote, images: chips))
                 }
             } else {
                 let merged = queuedPrompts.first.map { "\($0.text)\n\n\(prompt)" } ?? prompt
-                queuedPrompts = [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: merged)]
+                queuedPrompts = [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: merged, rawText: merged)]
             }
         case .guidanceQueued, .redirected, .voiceStopped:
             break
@@ -495,14 +499,22 @@ struct HermesLostTurn: Equatable {
 
     func cancelAttachmentUpload() { attachmentUpload?.cancel() }
 
-    func attachmentData(path: String, whole: Bool = false, limit: Int? = nil) async throws -> Data {
+    private func attachmentContext() throws -> BotArtifactContext {
         guard engine.connectionState == .connected, let key = engine.storedKey else { throw BotFailure.stale }
-        let attempt = engine.generation
-        let context = BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
-                                         sessionID: key, generation: attempt)
+        return BotArtifactContext(connectionID: engine.connection.id, profile: engine.target.profile,
+                                  sessionID: key, generation: engine.generation)
+    }
+
+    func attachmentData(path: String, whole: Bool = false, limit: Int? = nil) async throws -> Data {
+        let context = try attachmentContext()
         let data = try await engine.wire.artifactData(path: path, context: context, limit: whole ? nil : min(limit ?? previewLimit, previewLimit))
-        try engine.check(attempt)
+        try engine.check(context.generation)
         return data
+    }
+
+    func mediaFile(path: String) throws -> HermesMediaFile {
+        let context = try attachmentContext()
+        return try engine.wire.mediaFile(path: path, context: context) { [engine] in try engine.check(context.generation) }
     }
 
     var attachmentLoadKey: Int? {
@@ -550,6 +562,13 @@ struct HermesLostTurn: Equatable {
                                                             sessionID: engine.runtime, profile: engine.target.profile),
                                              attempt: engine.generation)
         return reply["text"].text ?? ""
+    }
+
+    func readContextBreakdown() async -> HermesContextBreakdown? {
+        guard engine.connectionState == .connected, let runtime = engine.runtime,
+              let reply = try? await engine.request(.sessionContextBreakdown(sessionID: runtime, profile: engine.target.profile),
+                                                    attempt: engine.generation) else { return nil }
+        return HermesContextBreakdown(reply: reply)
     }
 
     func completeFilePaths(_ query: String, as word: BotFilePathSearch.Word) async throws -> [ComposerFilePathSearch.Match] {
@@ -945,6 +964,7 @@ struct HermesLostTurn: Equatable {
         liveActivity = nil
         latestRunEnding = ChatRunEnding(startedAt: activeRunStartedAt ?? Date(), endedAt: endedAt ?? Date(), ending: ending,
                                         endedWhileWatching: endedAt != nil)
+        completionArrivedLive = endSeenAt != nil
         if ending == .completed {
             ratingPromptState.recordCompletedResponse()
             successfulResponseCompletion = .init(streamID: streamID, needsTranscriptRefresh: false)
@@ -1119,7 +1139,9 @@ struct HermesLostTurn: Equatable {
         hiddenQueuedAdmissions = queued.filter(hidden).compactMap { $0["admission_id"].text }.filter { !$0.isEmpty }
         queuedPrompts = queued.filter { !hidden($0) }.compactMap { row in
             guard let id = row["admission_id"].text, !id.isEmpty else { return nil }
-            return HermesQueuedPrompt(id: id, text: BotMentions.displayText(row["text"].text ?? ""), images: queuedImages[id] ?? [])
+            let text = row["text"].text ?? ""
+            return HermesQueuedPrompt(id: id, text: BotMentions.displayText(text), rawText: text,
+                                      controls: Set(row["controls"].list?.compactMap(\.text) ?? []), images: queuedImages[id] ?? [])
         }
         lostTurn = rows.lazy.compactMap { row -> HermesLostTurn? in
             guard row["status"].text == "unknown", let id = row["admission_id"].text, !id.isEmpty,
@@ -1137,6 +1159,36 @@ struct HermesLostTurn: Equatable {
             guard self?.lostTurn == lost else { throw BotFailure.stale }
         }
         if lostTurn == lost { lostTurn = nil }
+    }
+
+    func actions(for prompt: HermesQueuedPrompt) -> [HermesQueuedPrompt.Action] {
+        guard isCanonical, (engine.wire as? BotClient)?.http.servesWebapp == true,
+              prompt.id != HermesQueuedPrompt.dashboardSlot else { return [] }
+        var actions: [HermesQueuedPrompt.Action] = []
+        if prompt.controls.contains("replace") { actions.append(.edit) }
+        if prompt.controls.contains("steer"), activeStreamID != nil { actions.append(.steerNow) }
+        return actions + [.delete]
+    }
+
+    func steerQueued(_ prompt: HermesQueuedPrompt) async throws {
+        try await writeQueued { .promptSteerQueued(profile: $0, sessionID: $1, admissionID: prompt.id) }
+    }
+
+    func replaceQueued(_ prompt: HermesQueuedPrompt, text: String) async throws {
+        let submission = UUID().uuidString
+        try await writeQueued {
+            .promptReplaceQueued(profile: $0, sessionID: $1, admissionID: prompt.id, submissionID: submission, text: text)
+        }
+    }
+
+    func deleteQueued(_ prompt: HermesQueuedPrompt) async throws {
+        try await writeQueued { .promptCancel(profile: $0, sessionID: $1, admissionID: prompt.id) }
+        queuedImages[prompt.id] = nil
+    }
+
+    private func writeQueued(_ call: (_ profile: String, _ runtime: String) -> HermesCall) async throws {
+        guard engine.connectionState == .connected, let runtime = engine.runtime else { throw BotFailure.transport }
+        _ = try await engine.write(call(engine.target.profile, runtime), attempt: engine.generation, runtime: runtime)
     }
 
     func resumeQueue() async throws {
@@ -1233,7 +1285,7 @@ struct HermesLostTurn: Equatable {
             applyPending(snapshot["pending"])
         } else {
             let queued = snapshot["queued"]["user"].text.flatMap { $0.isEmpty ? nil : BotMentions.displayText($0) }
-            queuedPrompts = queued.map { [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: $0)] } ?? []
+            queuedPrompts = queued.map { [HermesQueuedPrompt(id: HermesQueuedPrompt.dashboardSlot, text: $0, rawText: $0)] } ?? []
         }
         requests.didReadSnapshot(HermesCanonicalPrompts.projecting(snapshot, sessionID: engine.runtime ?? ""))
         if let model = snapshot["info"]["model"].text, !model.isEmpty { delegate?.hermesApplyModel(model) }
@@ -1663,8 +1715,9 @@ struct HermesLostTurn: Equatable {
             preview: completed ? payload["result"].toolResultPreview : nil,
             args: payload["args"].argumentDictionary,
             duration: completed ? payload["duration_s"].number : nil,
-            isError: nil,
-            stableID: payload["tool_id"].text
+            isError: completed && payload["is_error"].flag == true ? true : nil,
+            stableID: payload["tool_id"].text,
+            imagePath: completed ? payload["image_path"].text : nil
         )
     }
 
@@ -1685,7 +1738,7 @@ struct HermesLostTurn: Equatable {
         return usage["calls"].number == nil ? nil : .unknown
     }
 
-    static func contextWindow(_ usage: BotJSON) -> ContextWindowSnapshot? {
+    nonisolated static func contextWindow(_ usage: BotJSON) -> ContextWindowSnapshot? {
         guard let used = usage["context_used"].integer, let length = usage["context_max"].integer, length > 0 else { return nil }
         return ContextWindowSnapshot(contextLength: length, thresholdTokens: nil, lastPromptTokens: used,
                                      inputTokens: usage["input"].integer, outputTokens: usage["output"].integer,

@@ -6,6 +6,7 @@ import com.uzairansar.hermex.core.model.ChatStartRequest
 import com.uzairansar.hermex.core.model.CompressionAnchorResolver
 import com.uzairansar.hermex.core.model.CompressionReferenceCard
 import com.uzairansar.hermex.core.model.ContextWindowSnapshot
+import com.uzairansar.hermex.core.model.HermesContextBreakdown
 import com.uzairansar.hermex.core.model.HermesSessionSearchResult
 import com.uzairansar.hermex.core.model.HERMES_TRANSCRIPT_PAGE_SIZE
 import com.uzairansar.hermex.core.model.ApprovalChoice
@@ -163,6 +164,8 @@ class ChatRepository(
     private val sessionWrites: HermesSessionWriteWire? = null,
     /** The composer reads over `/api/ws` on a Hermes host; null degrades to empty composer data. */
     private val chatConfig: HermesChatConfigWire? = null,
+    /** A host-socket drop, so the connection re-reads its public socket shape on the next dial (#1931). */
+    private val onSocketDropped: () -> Unit = {},
 ) {
     val serverUrl: String = client.baseUrl.toString()
     val isHermesHost: Boolean = isHermesHost
@@ -178,7 +181,12 @@ class ChatRepository(
      */
     private val hostSession: HostChatSession? = when {
         !hostSocketsEnabled || hostTransport == null -> null
-        else -> HostChatSession(hostTransport, hostSessionScope, networkPaths = networkPaths)
+        else -> HostChatSession(
+            hostTransport,
+            hostSessionScope,
+            networkPaths = networkPaths,
+            onSocketDropped = onSocketDropped,
+        )
     }
 
     suspend fun loadCachedSessionSnapshot(sessionId: String): ChatSessionSnapshot? =
@@ -487,6 +495,21 @@ class ChatRepository(
      */
     suspend fun callHostSocket(method: String, params: JsonObject): HostCallReply =
         hostSession?.call(method, params) ?: HostCallReply.Uncertain
+
+    /**
+     * What fills a Hermes chat's context window (iOS `HermesChatTurnCoordinator.readContextBreakdown`,
+     * #1933): `session.context_breakdown` on the chat's socket, read as a tolerant breakdown. A
+     * refusal, a lost socket or a reply that is not an object is null, which the popover shows as
+     * "Breakdown unavailable" while the usage totals stay.
+     */
+    suspend fun readContextBreakdown(sessionId: String, profile: String): HermesContextBreakdown? {
+        val reply = callHostSocket(
+            HermesMethod.SessionContextBreakdown,
+            HermesCalls.sessionContextBreakdown(sessionId, profile),
+        )
+        val result = (reply as? HostCallReply.Replied)?.result ?: return null
+        return HermesContextBreakdown.fromReply(result)
+    }
 
     suspend fun cancel(streamId: String) = client.chatCancel(streamId).also {
         streamCacheGenerations.remove(streamId)

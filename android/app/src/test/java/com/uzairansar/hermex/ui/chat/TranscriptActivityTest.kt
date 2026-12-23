@@ -161,6 +161,37 @@ class TranscriptActivityTest {
 
     private fun start(): HermesEvent = event("""{"type":"message.start","payload":{}}""")
 
+    @Test
+    fun aToolCompletionCarriesItsImagePathAndErrorVerdict() {
+        val stream = HostTranscriptStream()
+        stream.apply(start())
+        stream.apply(tool("tool.start", id = "call-2", name = "vision_analyze"))
+
+        val completed = stream.apply(
+            event(
+                """{"type":"tool.complete","payload":{"tool_id":"call-2","name":"vision_analyze",""" +
+                    """"image_path":"/fixture/workspace/shot.png","result":{"success":true}}}""",
+            ),
+        ).single() as HostTranscriptChange.ToolCompleted
+
+        assertEquals("call-2", completed.tool?.id)
+        assertEquals("/fixture/workspace/shot.png", completed.tool?.imagePath)
+        assertEquals("{\"success\":true}", completed.tool?.preview)
+        assertNull(completed.tool?.isError)
+
+        val failedStream = HostTranscriptStream()
+        failedStream.apply(start())
+        failedStream.apply(tool("tool.start", id = "call-3", name = "vision_analyze"))
+        val failed = failedStream.apply(
+            event(
+                """{"type":"tool.complete","payload":{"tool_id":"call-3","name":"vision_analyze",""" +
+                    """"is_error":true,"result":{"success":false}}}""",
+            ),
+        ).single() as HostTranscriptChange.ToolCompleted
+
+        assertEquals(true, failed.tool?.isError)
+    }
+
     private fun tool(type: String, id: String, name: String): HermesEvent = event(
         """{"type":"$type","payload":{"id":"$id","name":"$name"}}""",
     )

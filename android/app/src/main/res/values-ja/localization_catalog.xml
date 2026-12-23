@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"外観"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple がテスト通知を拒否しました。このサーバーの通知をオフにしてから、もう一度オンにしてください。"</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"このiPhoneのすべてのサーバーに適用されます。"</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"このカードの次回の実行から適用されます。"</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"このデバイスのセッションに適用されます。"</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"適用"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"ヘッダーの色をこれらの主要ボタンに適用します。"</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"脳"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"支店"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"支店"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"内訳を利用できません"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"チャットを移す"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"%@ のチャットを移しますか？Hermex は Hermes にすでにあるチャットを確認し、開始前にコピーする内容を表示します。"</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"チャットを Hermes に移しましょう。"</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"コンテキストの圧縮"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"コンテキストを圧縮しました。"</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"コンテキストを圧縮しました。\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"コンテキストファイル"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"コンテキスト使用量"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"コンテキスト使用量を読み込み中"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"続ける"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"%@ を編集"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"カードの編集"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"メッセージを編集"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"プロンプトを編集"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"返信を編集"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"タスクを編集"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"メッセージを編集"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"エラー：%@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"エラー %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"エスケープ"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"推定"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"推定コスト"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"セッションのメタデータからサーバーが推定した値です。"</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"推定コスト"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"未確認"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"未接続"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"未集計"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"未読み込み"</string>
     <string name="l10n_e45714907316a161" formatted="false">"今はしない"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"応答なし"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"スケジュールなし"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"処理済みトークン"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"結果を処理中"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"プロファイル"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"プロファイルのデフォルト"</string>
     <string name="l10n_77574766df8de347" formatted="false">"プロファイル名"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"プロファイル: %@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"プロファイル"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"次のターンにメッセージをキュー"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"キュー済み"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"キューに入ったメッセージは破棄され、保留中の承認は拒否されます。"</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"キュー内のプロンプトの操作"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"キューに追加しました。この実行が終わると送信されます"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"クイック返信"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"クイック返信"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"このボットのMacに保存されます。Hermexには保存されません。"</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"保存されたサインイン情報、この接続の下書き、通知キーが削除されます。この iPhone はこのホストの通知を受け取らなくなります。Bots とその作業はホストに残ります。"</string>
     <string name="l10n_369c534df344ee14" formatted="false">"保存"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"保存すると、このプロンプトはキューの最後に移動します。"</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"保存すると、このプロファイルの指示全体が置き換えられます。"</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"保存中…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"グループに話しかけましょう"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"ここに留まる"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"残るもの"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"指示を追加"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"今すぐ指示を追加"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"アクティブな応答を誘導"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"指示を送信しました"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"アクティブな応答を誘導"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"インストール済みのプラグインを、ここに表示されているコミットで上書きします。"</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"インストール済みのプラグインを上書きします。置き換えると、Hermes のセキュリティスキャンが「注意」と判定したものも、表示されないまま通過します。危険な結果は引き続きブロックされます。"</string>
     <string name="l10n_c901b2411e781517" formatted="false">"このプラグインには Hermes %@ 以降が必要なため、このホストにはまだインストールできません。"</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"このプロンプトはすでに開始されたか、変更されています。"</string>
     <string name="l10n_bc15958918104240" formatted="false">"最新のHermesサーバのバージョンを取得して再起動します。実行中のチャットは一時的に中断される場合があります。サーバが復帰するとアプリが再接続します。"</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"%@ をリモートにプッシュし、コミットからタイトルを付けたプルリクエストを GitHub で開きます。"</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"この参照は、このボット接続上のファイルを指していません。"</string>

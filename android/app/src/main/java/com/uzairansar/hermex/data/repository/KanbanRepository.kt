@@ -22,6 +22,7 @@ import com.uzairansar.hermex.core.model.KanbanBoardMutationEnvelope
 import com.uzairansar.hermex.core.model.KanbanCreateBoardRequest
 import com.uzairansar.hermex.core.model.KanbanEditBoardRequest
 import com.uzairansar.hermex.core.model.KanbanDispatchResult
+import com.uzairansar.hermex.core.model.KanbanModelGroup
 import com.uzairansar.hermex.core.model.KanbanStats
 import com.uzairansar.hermex.core.model.KanbanAssigneeHistory
 import com.uzairansar.hermex.core.network.HermesApiClient
@@ -113,6 +114,10 @@ interface KanbanBrowseDataSource {
 
     suspend fun dispatch(board: String, dryRun: Boolean): KanbanDispatchResult =
         throw UnsupportedOperationException("Kanban Dispatcher is unavailable.")
+
+    /** Hermes-only: the models a Card's Model override can pick from (iOS `kanbanModelOptions`). */
+    suspend fun kanbanModelOptions(): List<KanbanModelGroup> =
+        throw UnsupportedOperationException("Kanban Card model options are unavailable.")
 }
 
 class KanbanRepository(
@@ -324,6 +329,9 @@ class KanbanRepository(
 
     override suspend fun dispatch(board: String, dryRun: Boolean): KanbanDispatchResult =
         client.dispatchKanban(board, dryRun)
+
+    override suspend fun kanbanModelOptions(): List<KanbanModelGroup> =
+        client.kanbanModelOptions()
 
     private fun validateBoardsResponse(response: KanbanBoardsResponse) {
         val boards = response.boards ?: throw KanbanContractViolation.MissingBoardIdentity

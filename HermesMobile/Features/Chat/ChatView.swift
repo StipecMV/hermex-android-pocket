@@ -330,6 +330,7 @@ struct ChatView: View {
     @State private var completionScrollPolicy = ChatCompletionScrollPolicy()
     @State private var completedResponseRenderID: String?
     @State private var hydratedCompletionStreamID: String?
+    @State private var watchedRunIDs: Set<String> = []
     @State private var composerFocusRevision = 0
     @State private var followScrollGeneration = 0
     @State private var isDisclosureSettling = false
@@ -344,6 +345,8 @@ struct ChatView: View {
     @State private var editContext: MessageActionContext?
     @State private var editDraft = ""
     @State private var showEditSheet = false
+    @State private var editingQueuedPrompt: HermesQueuedPrompt?
+    @State private var queuedPromptDraft = ""
     @State private var showEditDiscardConfirmation = false
     @State private var regenerateContext: MessageActionContext?
     @State private var showRegenerateDiscardConfirmation = false
@@ -537,6 +540,7 @@ struct ChatView: View {
                 ?? viewModel.hermesSettings?.controls.errorMessage,
             contextWindowSnapshot: viewModel.contextWindowSnapshot,
             promptCacheWarmUntil: viewModel.promptCacheWarmUntil,
+            loadContextBreakdown: isHermesSession ? { await viewModel.loadContextBreakdown() } : nil,
             gitViewModel: gitAvailabilityViewModel,
             modelGroups: viewModel.composerModelGroups,
             selectedModelID: viewModel.selectedModelID,
@@ -773,11 +777,14 @@ struct ChatView: View {
             let items = pageable.map { ChatAttachmentPreviewItem(message: $0.attachment, localData: $0.localData) }
             return presentAttachmentPreview(items, at: index)
         }
+        let reference = TranscriptMediaReference(rawReference: path)
         presentPreviewRestoringComposerFocusIfNeeded {
-            hermesFilePreviewItem = HermesFilePreviewItem(
-                reference: TranscriptMediaReference(rawReference: path), name: attachment.name,
-                isSentAttachment: true
-            )
+            if reference.isVideoCandidate, case .localPath = reference.source {
+                transcriptMediaPreviewItem = TranscriptMediaPreviewItem(reference: reference, name: attachment.name)
+            } else {
+                hermesFilePreviewItem = HermesFilePreviewItem(reference: reference, name: attachment.name,
+                                                              isSentAttachment: true)
+            }
         }
     }
 
@@ -810,6 +817,7 @@ struct ChatView: View {
         TranscriptMediaPreviewView(
             server: server,
             files: transcriptMediaFiles,
+            openMedia: isHermesSession ? viewModel.hermesMediaFile(path:) : nil,
             item: item,
             onAPIError: onAPIError
         )
@@ -887,6 +895,17 @@ struct ChatView: View {
         return transcriptMediaSessionID.map { WebUIWorkspaceFileClient(sessionID: $0, workspace: session.workspace, server: server) }
     }
 
+    private var toolCallImageContext: ToolCallImageContext? {
+        guard isHermesSession else { return nil }
+        return ToolCallImageContext(
+            cacheNamespace: transcriptMediaCacheNamespace,
+            loadImage: { [viewModel, expectedNamespace = viewModel.hermesAttachmentCacheNamespace] reference in
+                try await viewModel.transcriptMediaThumbnail(for: reference, expectedHermesNamespace: expectedNamespace)
+            },
+            preview: { presentTranscriptMediaPreview($0, in: [$0]) }
+        )
+    }
+
     private var transcriptMediaCacheNamespace: String {
         viewModel.hermesAttachmentCacheNamespace
             ?? "\(server.absoluteString)|\(transcriptMediaSessionID ?? "local:\(session.id)")"
@@ -919,6 +938,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
@@ -963,6 +983,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
@@ -1081,6 +1102,7 @@ struct ChatView: View {
             }
             .onDisappear {
                 isOnScreen = false
+                watchedRunIDs = []
                 ScreenShortcut.shared.withdraw(viewID)
                 toastState.dismiss()
                 composerFocusRevision += 1
@@ -1127,6 +1149,7 @@ struct ChatView: View {
 
                     if viewModel.activeStreamID != nil {
                         handleActiveStreamChange()
+                        watchRun(replacing: nil, with: viewModel.activeStreamID)
                     }
 
                     if let lastError = viewModel.lastError {
@@ -1141,6 +1164,12 @@ struct ChatView: View {
             .onChange(of: viewModel.runEndTrigger) {
                 guard viewModel.runEndTrigger > 0 else { return }
                 handleRunEnd()
+            }
+            .onChange(of: viewModel.activeStreamID) { previousRunID, runID in
+                watchRun(replacing: previousRunID, with: runID)
+            }
+            .onChange(of: viewModel.completedReply) {
+                announceCompletedReply(viewModel.completedReply)
             }
             .onChange(of: viewModel.streamingHapticPulseTrigger, handleStreamingHapticPulse)
     }
@@ -1312,6 +1341,15 @@ struct ChatView: View {
                         }
                     }
                 )
+            }
+            .sheet(item: $editingQueuedPrompt) { prompt in
+                EditMessageSheet(editDraft: $queuedPromptDraft, title: "Edit Prompt", submitTitle: "Save",
+                                 footer: "Saving moves this prompt to the end of the queue.") {
+                    guard editingQueuedPrompt != nil else { return }
+                    editingQueuedPrompt = nil
+                    let text = queuedPromptDraft
+                    Task { await viewModel.replaceQueuedPrompt(prompt, text: text) }
+                }
             }
     }
 
@@ -1811,6 +1849,7 @@ struct ChatView: View {
                     onStop: {
                         Task { await cancelStream() }
                     },
+                    isComposerFocused: composerIsFocused,
                     onDismissKeyboard: dismissKeyboard,
                     onFootprintChange: { height in
                         clarificationBarHeight = height
@@ -1921,6 +1960,7 @@ struct ChatView: View {
             onStop: {
                 Task { await cancelStream() }
             },
+            isComposerFocused: composerIsFocused,
             onDismissKeyboard: dismissKeyboard,
             onFootprintChange: { height in
                 clarificationBarHeight = height
@@ -2345,11 +2385,15 @@ struct ChatView: View {
                 UIPasteboard.general.string = text
                 ChatHaptics.copied(isEnabled: isHapticsEnabled)
             },
+            queuedPromptActions: viewModel.queuedPromptActions,
+            onQueuedPromptAction: handleQueuedPromptAction,
             waitingSend: viewModel.waitingSendMessage,
             onCancelWaitingSend: viewModel.cancelWaitingSend,
             continuity: continuity,
             delegatedWork: delegatedWork,
-            onOpenDelegatedWork: openDelegatedWork
+            onOpenDelegatedWork: openDelegatedWork,
+            turnHeadings: structure.turnHeadings,
+            agentName: agentName
         )
         .onChange(of: viewModel.latestRunOutcome) {
             handleLatestRunOutcomeChange(viewModel.latestRunOutcome)
@@ -2368,6 +2412,7 @@ struct ChatView: View {
         .environment(\.chatWorkspaceRoot, viewModel.transcriptWorkspaceRoot(listedFolder: hermesRowWorkspace) ?? session.workspace)
         .environment(\.resolvesBareMediaPaths, isHermesSession)
         .environment(\.previewsHermesDocuments, isHermesSession)
+        .environment(\.toolCallImageContext, toolCallImageContext)
         .transcriptHTMLReports(loadKey: viewModel.attachmentLoadKey, load: isHermesSession ? { [viewModel] reference in
             try await viewModel.transcriptHTMLReportData(for: reference)
         } : nil)
@@ -2527,6 +2572,10 @@ struct ChatView: View {
         viewModel.displayTitle
     }
 
+    private var agentName: String {
+        viewModel.hermesBotChat?.botProfile?.name ?? String(localized: "Assistant")
+    }
+
     private var headerSubtitle: String? {
         ChatToolbarSubtitleResolver.subtitle(
             workspacePath: viewModel.selectedWorkspacePath ?? hermesRowWorkspace,
@@ -2592,6 +2641,11 @@ struct ChatView: View {
                     rendersBubble: shouldRenderMessageRow,
                     isStreamActive: inputs.isStreamActive,
                     streamingAssistantMessageID: inputs.streamingAssistantMessageID
+                ),
+                turnHeadings: TranscriptTurnHeadings.derive(
+                    transcriptMessages: transcriptMessages,
+                    activityAnchorIDs: activityAnchorIDs,
+                    rendersBubble: shouldRenderMessageRow
                 )
             )
         }
@@ -3720,6 +3774,7 @@ struct ChatView: View {
 
     private func handleScenePhaseChange(_ phase: ScenePhase) {
         if phase != .active {
+            watchedRunIDs = []
             flushDraftsBestEffort()
         }
 
@@ -3736,6 +3791,7 @@ struct ChatView: View {
             endResponseCompletionBackgroundTask()
             Task {
                 await viewModel.reconnectStreamIfNeeded(modelContext: modelContext)
+                watchRun(replacing: nil, with: viewModel.activeStreamID)
 
                 if let lastError = viewModel.lastError {
                     onAPIError(lastError)
@@ -3843,6 +3899,21 @@ struct ChatView: View {
                 endResponseCompletionBackgroundTask()
             }
         }
+    }
+
+    private func watchRun(replacing previousRunID: String?, with runID: String?) {
+        watchedRunIDs.formIntersection([previousRunID].compactMap { $0 })
+        if let runID, isOnScreen, scenePhase == .active {
+            watchedRunIDs.insert(runID)
+        }
+    }
+
+    private func announceCompletedReply(_ reply: ChatViewModel.CompletedReply?) {
+        guard let reply, watchedRunIDs.remove(reply.streamID) != nil,
+              UIAccessibility.isVoiceOverRunning, isOnScreen, scenePhase == .active else { return }
+        var announcement = AttributedString(reply.text)
+        announcement.accessibilitySpeechAnnouncementPriority = .low
+        AccessibilityNotification.Announcement(announcement).post()
     }
 
     private func scrollToHydratedCompletionIfReady() {
@@ -3963,6 +4034,7 @@ struct ChatView: View {
     }
 
     private func dismissKeyboard() {
+        if composerIsFocused { composerFocusRevision += 1 }
         composerIsFocused = false
         UIApplication.shared.sendAction(
             #selector(UIResponder.resignFirstResponder),
@@ -4088,6 +4160,17 @@ struct ChatView: View {
             showEditDiscardConfirmation = true
         } else {
             showEditSheet = true
+        }
+    }
+
+    private func handleQueuedPromptAction(rowID: String, action: HermesQueuedPrompt.Action) {
+        guard let prompt = viewModel.queuedPrompt(rowID: rowID) else { return }
+        switch action {
+        case .edit:
+            queuedPromptDraft = prompt.rawText
+            editingQueuedPrompt = prompt
+        case .steerNow: Task { await viewModel.steerQueuedPrompt(prompt) }
+        case .delete: Task { await viewModel.deleteQueuedPrompt(prompt) }
         }
     }
 

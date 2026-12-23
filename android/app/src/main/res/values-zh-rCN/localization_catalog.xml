@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"外观"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple 拒绝了测试通知。请为此服务器关闭通知后再重新打开。"</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"适用于此 iPhone 上的所有服务器。"</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"将在此卡片下次运行时应用。"</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"适用于此设备上的会话。"</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"应用"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"将你的标题颜色应用到这些主要按钮。"</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"大脑"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"分公司"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"分支机构"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"明细不可用"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"带来我的聊天"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"要从 %@ 带来你的聊天吗？Hermex 会检查 Hermes 已有哪些，并在开始前显示将要复制的内容。"</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"把你的聊天带到 Hermes。"</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"上下文压实"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"上下文已压缩。"</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"上下文已压缩。\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"上下文文件"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"上下文用量"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"正在加载上下文用量"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"继续"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"编辑 %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"编辑卡"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"编辑消息"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"编辑提示词"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"编辑回复"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"编辑任务"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"编辑消息"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"错误：%@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"错误 %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"Esc"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"估算"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"预估费用"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"由服务器根据会话元数据估算。"</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"预估费用"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"未检查"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"未连接"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"未统计"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"未加载"</string>
     <string name="l10n_e45714907316a161" formatted="false">"暂时不用"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"无响应"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"未安排"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"已处理令牌"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"正在处理结果"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"配置文件"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"配置文件默认"</string>
     <string name="l10n_77574766df8de347" formatted="false">"配置文件名称"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"配置文件：%@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"配置文件"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"为下一轮排队一条消息"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"已排队"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"已排队的消息将被丢弃，待处理的批准将被拒绝。"</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"已排队提示词的操作"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"已排队，此次运行结束后发送"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"快捷回复"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"快捷回复"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"保存在此机器人的 Mac 上。Hermex 绝不会保存它。"</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"已保存的登录信息、此连接的草稿及其通知密钥将被删除。此 iPhone 将不再接收该主机的通知。Bots 及其工作仍保留在主机上。"</string>
     <string name="l10n_369c534df344ee14" formatted="false">"保存"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"保存后，此提示词将移到队列末尾。"</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"保存会替换此个人资料的全部指令。"</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"正在保存…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"对群组说点什么"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"留在此处"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"留在原处"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"指导"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"立即指导"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"引导当前响应"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"已发送指导"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"引导当前响应"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"这会用此处显示的提交覆盖已安装的插件。"</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"这会覆盖已安装的插件。替换时，Hermes 安全扫描标记为“注意”的任何内容也会直接通过，不会向你显示。危险结果仍会被阻止。"</string>
     <string name="l10n_c901b2411e781517" formatted="false">"此插件需要 Hermes %@ 或更高版本，因此这台主机暂时无法安装。"</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"此提示词已开始或已更改。"</string>
     <string name="l10n_bc15958918104240" formatted="false">"这会拉取最新的 Hermes 服务器版本并将其重启。进行中的聊天可能会短暂中断；服务器恢复后应用会重新连接。"</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"这会将 %@ 推送到其远程仓库，并在 GitHub 上打开一个以其提交命名的拉取请求。"</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"此引用未指向此机器人连接上的文件。"</string>

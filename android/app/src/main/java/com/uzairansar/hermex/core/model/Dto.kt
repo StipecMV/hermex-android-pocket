@@ -1195,6 +1195,8 @@ data class ToolCall(
     val args: Map<String, JsonElement>? = null,
     val result: JsonElement? = null,
     @SerialName("is_error") val isError: Boolean? = null,
+    /** The image the host reported for a completed call (iOS `ToolCall.imagePath`, #1934). */
+    @SerialName("image_path") val imagePath: String? = null,
 ) {
     val displayName: String
         get() = name?.trim()?.takeIf { it.isNotBlank() }
@@ -1214,6 +1216,7 @@ object ToolCallSerializer : KSerializer<ToolCall> {
         element<Map<String, JsonElement>?>("args")
         element<JsonElement?>("result")
         element<Boolean?>("isError")
+        element<String?>("imagePath")
     }
 
     override fun deserialize(decoder: Decoder): ToolCall {
@@ -1259,6 +1262,9 @@ object ToolCallSerializer : KSerializer<ToolCall> {
         val isError = element["is_error"].booleanValueOrNull()
             ?: element["isError"].booleanValueOrNull()
 
+        val imagePath = element["image_path"].stringOrNull()
+            ?: element["imagePath"].stringOrNull()
+
         return ToolCall(
             id = id,
             type = type,
@@ -1268,6 +1274,7 @@ object ToolCallSerializer : KSerializer<ToolCall> {
             args = args,
             result = result,
             isError = isError,
+            imagePath = imagePath,
         )
     }
 
@@ -1283,6 +1290,7 @@ object ToolCallSerializer : KSerializer<ToolCall> {
                 value.args?.let { put("args", jsonEncoder.json.encodeToJsonElement(it)) }
                 value.result?.let { put("result", it) }
                 value.isError?.let { put("is_error", it) }
+                value.imagePath?.let { put("image_path", it) }
             },
         )
     }
@@ -1408,7 +1416,10 @@ object ToolCallGroupResolver {
         tools.forEachIndexed { index, tool ->
             val key = tool.id?.takeUnless { it.startsWith("persisted-tool-") }
                 ?: "${tool.displayName.trim()}:${tool.args?.toString().orEmpty()}:$index"
-            seen[key] = tool
+            val previous = seen[key]
+            seen[key] = if (previous == null) tool else tool.copy(
+                imagePath = tool.imagePath ?: previous.imagePath,
+            )
         }
         return seen.values.toList()
     }
