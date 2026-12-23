@@ -192,6 +192,8 @@ fun BotsPreviewScreen(
     onRoomsReconciled: (List<BotGroupRoom>) -> Unit = {},
     /** Opens the "Connect to your dashboard" form (iOS `BotsInboxView`'s setup sheet, #486). */
     onOpenConnection: () -> Unit = {},
+    /** Opens the New Bot creator (iOS `BotCreateView`, #566 S4); null hides the entry. */
+    onNewBot: (() -> Unit)? = null,
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -262,6 +264,17 @@ fun BotsPreviewScreen(
                         bots.size.toString(),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // iOS's New chat menu offers "New Bot" (iOS `BotCreateView`, #566 S4) beside
+                // "New Group Chat"; Android puts both entries in the header.
+                if (onNewBot != null) {
+                    HermexIconButton(
+                        label = localizedString("New Bot"),
+                        symbol = "+",
+                        onClick = onNewBot,
+                        modifier = Modifier.testTag("bots_new_bot"),
+                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                     )
                 }
                 // iOS's inbox toolbar offers "New Group Chat" beside the room capabilities the
@@ -481,7 +494,7 @@ fun BotsPreviewScreen(
                     }
                     visibleHits.isEmpty() -> item(key = "bots_message_search_empty") {
                         Text(
-                            localizedString("No messages found."),
+                            localizedString("No saved messages found."),
                             modifier = Modifier.padding(vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary,
@@ -822,81 +835,7 @@ fun BotsPreviewScreen(
             },
         )
     }
-    // Duplicate's prefilled sheet (iOS `BotCreateView(creator: .duplicate)`):
-    // the title field opens with "<name> copy", the role with the source's
-    // description, and the fact-line names what the host clones. The create
-    // itself is the caller's seam (S4 carries the full BotCreator).
-    duplicateSource?.let { source ->
-        val prefill = remember(source.id) { BotDuplicate.prefill(source) }
-        var title by remember(source.id) { mutableStateOf(prefill.title) }
-        val rosterIds = remember(bots) { bots.map { it.id }.toSet() }
-        val problem = BotDuplicate.nameProblem(title, rosterIds)
-        val slug = BotDuplicate.slug(title)
-        AlertDialog(
-            onDismissRequest = onDuplicateSheetDismiss,
-            title = { Text(localizedString("Duplicate Bot")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("bots_duplicate_title"),
-                        label = { Text(localizedString("Name your bot")) },
-                        singleLine = true,
-                        enabled = !isDuplicating,
-                        isError = problem != null,
-                        supportingText = {
-                            when {
-                                problem != null -> Text(localizedString(problem, slug ?: title.trim()))
-                                slug != null -> Text(slug)
-                                else -> null
-                            }
-                        },
-                    )
-                    prefill.role?.let { role ->
-                        Text(
-                            role,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        localizedString(
-                            "Copies %@’s instructions, settings and skills. Its chat stays with the original.",
-                            source.name,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = BotDuplicate.canCreate(title, rosterIds) && !isDuplicating,
-                    onClick = { onDuplicateConfirm(prefill, title.trim()) },
-                ) {
-                    if (isDuplicating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text(localizedString("Duplicate"))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDuplicateSheetDismiss,
-                    enabled = !isDuplicating,
-                ) {
-                    Text(localizedString("Close"))
-                }
-            },
-        )
-    }
+
 }
 
 /**
