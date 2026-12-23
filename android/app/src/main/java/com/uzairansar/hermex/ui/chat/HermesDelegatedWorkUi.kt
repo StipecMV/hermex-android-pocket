@@ -707,7 +707,7 @@ internal fun HermesDelegationCompletionCard(
                 )
             }
             Text(
-                text = "\u203A",
+                text = ">",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
