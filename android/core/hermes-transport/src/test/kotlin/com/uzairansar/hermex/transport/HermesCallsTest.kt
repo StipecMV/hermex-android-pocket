@@ -173,4 +173,12 @@ class HermesCallsTest {
         assertTrue(params.contains("\"session_id\":\"tip\""))
         assertTrue(params.contains("\"admission_id\":\"a2\""))
     }
+
+    @Test
+    fun theContextBreakdownNamesTheRuntimeAndProfile() {
+        val params = HermesCalls.sessionContextBreakdown(sessionId = "runtime-1", profile = "personal").toString()
+
+        assertEquals("""{"session_id":"runtime-1","profile":"personal"}""", params)
+        assertEquals("session.context_breakdown", HermesMethod.SessionContextBreakdown)
+    }
 }

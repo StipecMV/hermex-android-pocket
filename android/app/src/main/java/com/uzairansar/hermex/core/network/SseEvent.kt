@@ -59,6 +59,8 @@ data class ToolStreamEvent(
     @SerialName("tool_call_id") val toolCallId: String? = null,
     @SerialName("tool_use_id") val toolUseId: String? = null,
     @SerialName("call_id") val callId: String? = null,
+    /** The image a completed tool examined or created (iOS `ToolStreamEvent.imagePath`, #1934). */
+    @SerialName("image_path") val imagePath: String? = null,
 )
 
 @Serializable
@@ -167,6 +169,7 @@ object SseEventDecoder {
             toolCallId = payload.lossyString("tool_call_id"),
             toolUseId = payload.lossyString("tool_use_id"),
             callId = payload.lossyString("call_id"),
+            imagePath = payload.lossyString("image_path"),
         )
     }
 

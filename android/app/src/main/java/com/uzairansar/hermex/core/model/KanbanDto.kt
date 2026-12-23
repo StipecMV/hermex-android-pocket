@@ -213,6 +213,15 @@ data class KanbanCardSummary(
     @SerialName("worker_pid")
     @Serializable(with = LossyNullableStringSerializer::class)
     val workerId: String? = null,
+    @SerialName("model_override")
+    @Serializable(with = LossyNullableStringSerializer::class)
+    val modelOverride: String? = null,
+    @SerialName("provider_override")
+    @Serializable(with = LossyNullableStringSerializer::class)
+    val providerOverride: String? = null,
+    @SerialName("reasoning_effort")
+    @Serializable(with = LossyNullableStringSerializer::class)
+    val reasoningEffort: String? = null,
 ) {
     val hasSupportedStatus: Boolean
         get() = status?.trim()?.lowercase() in supportedKanbanStatuses
@@ -447,6 +456,20 @@ data class KanbanCardMutationEnvelope(
     val readOnly: Boolean? = null,
 )
 
+/**
+ * One Card override change (iOS `KanbanOverrideChange`, `Models/Kanban.swift`): [Set] sends an
+ * explicit override, [Inherit] asks the host to clear it, and a null request field means the
+ * override was not touched.
+ */
+sealed interface KanbanOverrideChange<out T> {
+    data class Set<T>(override val value: T) : KanbanOverrideChange<T>
+    data object Inherit : KanbanOverrideChange<Nothing> {
+        override val value: Nothing? get() = null
+    }
+
+    val value: T?
+}
+
 @Serializable
 data class KanbanCreateCardRequestBody(
     val title: String,
@@ -461,6 +484,9 @@ data class KanbanCreateCardRequestBody(
     @SerialName("max_runtime_seconds") val maxRuntimeSeconds: Int? = null,
     val parents: List<String>? = null,
     @SerialName("idempotency_key") val idempotencyKey: String,
+    @SerialName("model_override") val modelOverride: String? = null,
+    @SerialName("provider_override") val providerOverride: String? = null,
+    @SerialName("reasoning_effort") val reasoningEffort: String? = null,
 )
 
 data class KanbanEditCardRequestBody(
@@ -470,6 +496,8 @@ data class KanbanEditCardRequestBody(
     val priority: Int,
     val assignee: String?,
     val status: String?,
+    val modelOverride: KanbanOverrideChange<KanbanModelOption>? = null,
+    val reasoningEffort: KanbanOverrideChange<String>? = null,
 )
 
 @Serializable
