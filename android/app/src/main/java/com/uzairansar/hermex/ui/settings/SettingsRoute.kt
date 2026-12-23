@@ -727,22 +727,16 @@ fun SettingsRoute(
                         value = state.mainPageDisplaySettings.showProjects,
                         onValueChange = viewModel::setShowProjectsSection,
                     )
-                }
-            }
-            item {
-                // iOS "Preview" card (#498): unfinished Bot Mode stays behind a default-off,
-                // app-wide switch. Removal rule: the card and its gate go in the release PR
-                // that ships Bot Mode.
-                SettingsSection(title = "Preview") {
-                    SettingsToggleRow(
-                        label = localizedString("Bot Mode (beta)"),
-                        value = state.botModeEnabled,
-                        onValueChange = viewModel::setBotModeEnabled,
-                        switchTestTag = "settings_bot_mode_toggle",
-                    )
-                    SettingsFootnote(
-                        "Bot Mode is unfinished. It adds a Sessions/Bots switch to the session list.",
-                    )
+                    // iOS `MainPageSettingsSection` (`SettingsRows.swift`): Bot Mode is a
+                    // Main Page toggle for a hermes-webui server, not a separate Preview card.
+                    if (showsMainPageBotModeToggle(activeAccount?.kind)) {
+                        SettingsToggleRow(
+                            label = localizedString("Bot Mode (beta)"),
+                            value = state.botModeEnabled,
+                            onValueChange = viewModel::setBotModeEnabled,
+                            switchTestTag = "settings_bot_mode_toggle",
+                        )
+                    }
                 }
             }
             item {
