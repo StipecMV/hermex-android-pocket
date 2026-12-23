@@ -256,6 +256,17 @@ class HermesUpdateCalloutTest {
     }
 
     @Test
+    fun updateAvailableWithAnOmittedCountHasNoMessage() {
+        assertNull(
+            card(
+                HermesUpdateUiState(
+                    check = answered(check(offer = HermesUpdateOffer.Update, behind = null, updateAvailable = true)),
+                ),
+            )?.message,
+        )
+    }
+
+    @Test
     fun updateAvailableTheHostOwnsShowsTheCommandWithTheCount() {
         assertEquals(
             HermesUpdateCard(

@@ -7,13 +7,15 @@ import com.uzairansar.hermex.core.model.UpdatesCheckResponse
 
 sealed interface WebUiUpdateState {
     data object UpToDate : WebUiUpdateState
-    data class UpdateAvailable(val behind: Int) : WebUiUpdateState
+    /** [behind] is the host's commit count; null when the host didn't know it (#564). */
+    data class UpdateAvailable(val behind: Int?) : WebUiUpdateState
     data object Unavailable : WebUiUpdateState
 }
 
 sealed interface ForcedUpdateCheckOutcome {
     data object UpToDate : ForcedUpdateCheckOutcome
-    data class UpdateAvailable(val behind: Int) : ForcedUpdateCheckOutcome
+    /** [behind] is the host's commit count; null when the host didn't know it (#564). */
+    data class UpdateAvailable(val behind: Int?) : ForcedUpdateCheckOutcome
     data object Disabled : ForcedUpdateCheckOutcome
     data object Error : ForcedUpdateCheckOutcome
 }
@@ -37,16 +39,19 @@ fun UpdatesCheckResponse.forcedCheckOutcome(): ForcedUpdateCheckOutcome {
     val info = webui ?: return ForcedUpdateCheckOutcome.Error
     if (info.error != null || info.staleCheck == true) return ForcedUpdateCheckOutcome.Error
     val behind = info.behind
-    return if (behind != null && behind > 0) {
-        ForcedUpdateCheckOutcome.UpdateAvailable(behind)
-    } else {
-        ForcedUpdateCheckOutcome.UpToDate
+    return when {
+        behind != null && behind > 0 -> ForcedUpdateCheckOutcome.UpdateAvailable(behind)
+        // #564: a host that says an update exists without a count (behind -1 or omitted)
+        // still offers the update; the count stays unknown rather than invented.
+        info.updateAvailable == true -> ForcedUpdateCheckOutcome.UpdateAvailable(null)
+        else -> ForcedUpdateCheckOutcome.UpToDate
     }
 }
 
 fun HermesUpdateCheck.forcedCheckOutcome(): ForcedUpdateCheckOutcome =
     if (offer == HermesUpdateOffer.MoveBack || updateAvailable) {
-        ForcedUpdateCheckOutcome.UpdateAvailable(behind?.takeIf { it > 0 } ?: 1)
+        // #564: behind -1 is the host's unknown-count sentinel; never invent a count.
+        ForcedUpdateCheckOutcome.UpdateAvailable(behind?.takeIf { it > 0 })
     } else {
         ForcedUpdateCheckOutcome.UpToDate
     }

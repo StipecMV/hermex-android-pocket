@@ -2363,7 +2363,10 @@ private fun ServerUpdateControls(
     when (val updateState = state.serverUpdateState) {
         WebUiUpdateState.UpToDate -> StatusText(localizedString("Up to date"), isError = false)
         is WebUiUpdateState.UpdateAvailable -> StatusText(
-            localizedStringFormat("Update available \u00b7 %lld behind", updateState.behind),
+            // #564: the count is shown only when the host reported one.
+            updateState.behind?.takeIf { it > 0 }?.let { behind ->
+                localizedStringFormat("Update available \u00b7 %lld behind", behind)
+            } ?: localizedString("Update available"),
             isError = false,
         )
         WebUiUpdateState.Unavailable,
@@ -3265,9 +3268,12 @@ private fun defaultProfileLabel(state: SettingsUiState): String {
         ?: if (profileName == "default") "Default" else profileName
 }
 
-private fun forcedUpdateTitle(outcome: ForcedUpdateCheckOutcome?): String =
+internal fun forcedUpdateTitle(outcome: ForcedUpdateCheckOutcome?): String =
     when (outcome) {
-        is ForcedUpdateCheckOutcome.UpdateAvailable -> "Update available - ${outcome.behind} behind"
+        // #564: only print a count when the host gave one (iOS parity).
+        is ForcedUpdateCheckOutcome.UpdateAvailable -> outcome.behind?.takeIf { it > 0 }
+            ?.let { "Update available - $it behind" }
+            ?: "Update available"
         ForcedUpdateCheckOutcome.UpToDate -> "You're up to date"
         ForcedUpdateCheckOutcome.Disabled -> "Update checks are off"
         ForcedUpdateCheckOutcome.Error,
