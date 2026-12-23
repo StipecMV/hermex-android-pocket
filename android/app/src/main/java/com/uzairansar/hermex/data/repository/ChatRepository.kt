@@ -162,6 +162,8 @@ class ChatRepository(
     private val sessionWrites: HermesSessionWriteWire? = null,
     /** The composer reads over `/api/ws` on a Hermes host; null degrades to empty composer data. */
     private val chatConfig: HermesChatConfigWire? = null,
+    /** A host-socket drop, so the connection re-reads its public socket shape on the next dial (#1931). */
+    private val onSocketDropped: () -> Unit = {},
 ) {
     val serverUrl: String = client.baseUrl.toString()
     val isHermesHost: Boolean = isHermesHost
@@ -177,7 +179,12 @@ class ChatRepository(
      */
     private val hostSession: HostChatSession? = when {
         !hostSocketsEnabled || hostTransport == null -> null
-        else -> HostChatSession(hostTransport, hostSessionScope, networkPaths = networkPaths)
+        else -> HostChatSession(
+            hostTransport,
+            hostSessionScope,
+            networkPaths = networkPaths,
+            onSocketDropped = onSocketDropped,
+        )
     }
 
     suspend fun loadCachedSessionSnapshot(sessionId: String): ChatSessionSnapshot? =

@@ -23,6 +23,7 @@ import com.uzairansar.hermex.core.network.requireAllowedServerTransport
 import com.uzairansar.hermex.core.network.sanitized
 import com.uzairansar.hermex.data.connection.BotConnection
 import com.uzairansar.hermex.data.connection.BotConnectionAddress
+import com.uzairansar.hermex.data.connection.HermesSocketShape
 import com.uzairansar.hermex.data.connection.serverLabel
 import com.uzairansar.hermex.data.connection.SavedHermesSignIn
 import com.uzairansar.hermex.data.connection.SavedHermesSignIns
@@ -112,6 +113,194 @@ class AuthRepository(
     /** Access tokens and open-dashboard page tokens for signed-in dashboards, memory only (iOS `credential`). */
     private val dashboardCredentials = ConcurrentHashMap<String, ServerCredential>()
     private val credentialLocks = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * The public `/api/status` socket shape last seen for each server (iOS
+     * `HermesConnection.socketShape`, #1931), and the servers whose next host-socket attempt must
+     * re-read it because a gateway socket dropped or the app went to the background.
+     */
+    private val socketShapes = ConcurrentHashMap<String, HermesSocketShape>()
+    private val socketShapeRechecks = ConcurrentHashMap.newKeySet<String>()
+    private val socketShapeLocks = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * iOS `HermesConnection.noteSocketDropped`: a gateway socket dropped or closed for the
+     * background, so the next host-socket attempt re-reads public `/api/status` before it dials.
+     */
+    fun noteSocketDropped(serverUrl: okhttp3.HttpUrl) {
+        val serverId = ServerRegistry.normalizedId(serverUrl)
+        if (registry.snapshot.value.servers.none { it.id == serverId }) return
+        socketShapeRechecks.add(serverId)
+    }
+
+    /**
+     * The `session_relay` answer for [serverUrl]'s host socket (iOS
+     * `HermesConnection.relaysSessions` + `recheckShape`, #1907/#1931). Before the first socket
+     * of this process it reads public `/api/status` once and records the shape; after a socket
+     * drop it re-reads strictly — a failed read throws so no socket opens with the old shape and
+     * the next reconnect retries. When `session_relay` or the public `install_id` appeared or
+     * went, it signs in again through the existing path after clearing the cached credential
+     * (so OAuth refreshes first); an unchanged shape keeps the sign-in. A read that finishes
+     * after another sign-in changed the generation is ignored.
+     */
+    suspend fun hostSocketRelays(client: HermesApiClient, serverUrl: okhttp3.HttpUrl): Boolean {
+        val serverId = ServerRegistry.normalizedId(serverUrl)
+        return socketShapeLock(serverId).withLock {
+            val stored = registry.snapshot.value.servers.firstOrNull { it.id == serverId }
+            val known = socketShapes[serverId]
+            if (known == null) {
+                val status = readSocketStatus(client, strict = false)
+                val shape = status?.let(HermesSocketShape::of)
+                if (shape == null) return@withLock stored?.relaysSessions ?: false
+                socketShapes[serverId] = shape
+                socketShapeRechecks.remove(serverId)
+                if (stored != null && stored.relaysSessions != shape.relays) {
+                    updateServerRelays(stored, shape)
+                }
+                return@withLock shape.relays
+            }
+            if (serverId !in socketShapeRechecks) return@withLock known.relays
+
+            val sentGeneration = currentAuthGeneration(serverUrl)
+            val status = try {
+                readSocketStatus(client, strict = true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                if (!socketShapeStillCurrent(serverId, serverUrl, sentGeneration)) {
+                    return@withLock socketShapes[serverId]?.relays ?: stored?.relaysSessions ?: false
+                }
+                throw error
+            } ?: run {
+                if (!socketShapeStillCurrent(serverId, serverUrl, sentGeneration)) {
+                    return@withLock socketShapes[serverId]?.relays ?: stored?.relaysSessions ?: false
+                }
+                throw ApiError.InvalidResponse("Hermes did not answer a status object.")
+            }
+            if (!socketShapeStillCurrent(serverId, serverUrl, sentGeneration)) {
+                return@withLock socketShapes[serverId]?.relays ?: stored?.relaysSessions ?: false
+            }
+            val shape = HermesSocketShape.of(status)
+            if (shape == known) {
+                socketShapeRechecks.remove(serverId)
+                return@withLock known.relays
+            }
+            signInForSocketShape(client, serverUrl, status, shape, sentGeneration)
+            socketShapes[serverId] = shape
+            socketShapeRechecks.remove(serverId)
+            shape.relays
+        }
+    }
+
+    private fun socketShapeLock(serverId: String): Mutex =
+        socketShapeLocks.getOrPut(serverId) { Mutex() }
+
+    private fun socketShapeStillCurrent(serverId: String, serverUrl: okhttp3.HttpUrl, generation: Long): Boolean {
+        if (currentAuthGeneration(serverUrl) != generation) return false
+        if (registry.isLoggedOut(serverId)) return false
+        return registry.snapshot.value.servers.any { it.id == serverId }
+    }
+
+    private suspend fun readSocketStatus(client: HermesApiClient, strict: Boolean): HostStatusResponse? {
+        return try {
+            val reply = client.hostStatus()
+            if (reply.statusCode !in 200..299) {
+                if (strict) throw ApiError.Http(reply.statusCode, reply.body)
+                return null
+            }
+            val status = decodeHostStatus(reply.body)
+            if (status == null && strict) {
+                throw ApiError.InvalidResponse("Hermes did not answer a status object.")
+            }
+            status
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            if (strict) throw error
+            null
+        }
+    }
+
+    private suspend fun updateServerRelays(stored: ServerAccount, shape: HermesSocketShape) {
+        val updated = withSecureStorage {
+            registry.update(stored.copy(relaysSessions = shape.relays))
+        } ?: return
+        publishUpdatedAccount(updated)
+    }
+
+    /**
+     * Signs in again after the public socket shape changed (#1931): clears the cached credential
+     * first so a browser refresh token is exchanged and an open dashboard re-reads its page,
+     * then re-runs the same password sign-in when the saved connection holds one, re-detects
+     * whether the sign-in reached a Webapp, and writes the new relay/gateway answer back.
+     */
+    private suspend fun signInForSocketShape(
+        client: HermesApiClient,
+        serverUrl: okhttp3.HttpUrl,
+        status: HostStatusResponse,
+        shape: HermesSocketShape,
+        generation: Long,
+    ) {
+        val serverId = ServerRegistry.normalizedId(serverUrl)
+        withAuthMutation(serverUrl) {
+            ensureCurrentAuthGeneration(serverUrl, generation)
+            val account = registry.snapshot.value.servers.firstOrNull { it.id == serverId }
+                ?: throw IllegalStateException("The server is no longer configured.")
+            clearCredential(serverUrl)
+            when {
+                account.oauth != null -> ensureBrowserCredential(account, serverUrl)
+                account.openDashboard -> ensureOpenDashboardCredential(account, serverUrl)
+                else -> {
+                    val saved = runCatching { botConnectionStore.load(serverUrl) }.getOrNull()
+                        ?: runCatching { botConnectionStore.load(account.urlString) }.getOrNull()
+                    if (saved != null && saved.username.isNotBlank() && saved.password.isNotEmpty()) {
+                        signInDashboard(client, serverUrl, generation, saved.username, saved.password)
+                    }
+                }
+            }
+            val host = detectedHostOf(status)
+            val gateway = signedInGateway(client, serverUrl, host)
+            val latest = registry.snapshot.value.servers.firstOrNull { it.id == serverId } ?: account
+            val updated = withSecureStorage {
+                registry.update(
+                    latest.copy(
+                        relaysSessions = shape.relays,
+                        hermesGateway = gateway,
+                        serverVersion = host.version ?: latest.serverVersion,
+                    ),
+                )
+            }
+            updated?.let(::publishUpdatedAccount)
+        }
+    }
+
+    private fun detectedHostOf(status: HostStatusResponse): DetectedHost = DetectedHost(
+        kind = ServerKind.Dashboard,
+        signInMethods = SignInMethods.offeredBy(status) ?: emptyList(),
+        version = status.version?.trim()?.takeIf { it.isNotEmpty() },
+        installId = status.installId?.trim()?.takeIf { it.isNotEmpty() },
+        relaysSessions = status.sessionRelay != null,
+    )
+
+    private fun publishUpdatedAccount(updated: ServerAccount) {
+        val current = _state.value
+        if (current is AuthState.LoggedIn && current.account.id == updated.id) {
+            _state.value = current.copy(account = updated)
+        }
+    }
+
+    private fun recordSocketShape(serverId: String, host: DetectedHost) {
+        socketShapes[serverId] = HermesSocketShape(
+            relays = host.relaysSessions,
+            namesInstall = host.installId != null,
+        )
+        socketShapeRechecks.remove(serverId)
+    }
+
+    private fun clearSocketShape(serverId: String) {
+        socketShapes.remove(serverId)
+        socketShapeRechecks.remove(serverId)
+    }
 
     /** The credential every `apiClient` for [serverUrl] attaches to same-origin requests. */
     fun credentialFor(serverUrl: okhttp3.HttpUrl): ServerCredential? =
@@ -270,6 +459,7 @@ class AuthRepository(
                         relaysSessions = host.relaysSessions,
                     )
                 }
+                recordSocketShape(ServerRegistry.normalizedId(url), host)
                 _state.value = AuthState.LoggedIn(url, account)
                 _sessionExpired.value = false
                 AddServerResult.Added(account)
@@ -367,6 +557,7 @@ class AuthRepository(
                         relaysSessions = host.relaysSessions,
                     )
                 }
+                recordSocketShape(serverId, host)
                 onServerForgotten(url.toString())
                 _state.value = AuthState.LoggedIn(url, account)
                 _sessionExpired.value = false
@@ -878,6 +1069,7 @@ class AuthRepository(
     }
 
     suspend fun forget(id: String) {
+        clearSocketShape(id)
         val account = registry.snapshot.value.servers.firstOrNull { it.id == id }
         val url = account?.let { runCatching { it.urlString.toHttpUrl() }.getOrNull() }
         if (url == null) {
@@ -1150,6 +1342,7 @@ class AuthRepository(
             }
             registry.activeServer()
         }
+        clearSocketShape(serverId)
         clearCredential(server)
         runCatching { clearCachedServer(server.toString()) }
         if (active?.id == serverId) {
