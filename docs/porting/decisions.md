@@ -2714,3 +2714,9 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #576 Android a11y adaptation: headings are 1dp transparent `clearAndSetSemantics { heading(); contentDescription }` nodes; VoiceOver-running ↔ `AccessibilityManager.isEnabled && isTouchExplorationEnabled`; announce via `announceForAccessibility`; agent heading „Assistant” (no Bot Chat profile name in ChatViewModel).
 - #571 uses MediaPlayer + MediaDataSource (Android counterpart of AVAssetResourceLoader).
 - #590: test-fixture-only barrier modelling real reconnect backoff.
+
+### F10: 2.6.0.1 fixes (rows 115–117)
+
+- #596: never call WebUI-only `GET /api/reasoning` on a Hermes host; an optional reasoning-refresh 404 never touches chat error/notice; model pill label falls back blank-safe (label→name→id→"Model").
+- #597: input pump guard is a boolean set before `scope.launch` (Job ref was clobbered by inline-completing launch on Main.immediate).
+- #566 (partial): bot live statuses from `session.active_list` + attention ordering; duplicate uses `profiles.create {clone_from}` + look configure.
