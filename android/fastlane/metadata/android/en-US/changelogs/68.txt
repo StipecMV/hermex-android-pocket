@@ -1,0 +1,1 @@
+Fixes session flag writes on the Hermes host: pins, unread and title changes now carry the fence the host requires, so pinning a chat persists, shows the pin icon and sorts it first.
