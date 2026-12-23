@@ -1,14 +1,18 @@
 package com.uzairansar.hermex.ui.chat
 
+import com.uzairansar.hermex.ui.bots.BotMentions
+import com.uzairansar.hermex.ui.bots.BotSummary
 import java.util.Locale
 
 /**
  * What a chip stands for. The kind picks the glyph and decides whether tapping the chip does
- * anything: a file opens on the source viewer; skills are inert.
+ * anything: a file opens on the source viewer; skills are inert; a bot mention names a roster
+ * bot in a Bot Chat (iOS `ComposerChipKind.bot`).
  */
 enum class ComposerChipKind {
     Skill,
     File,
+    Bot,
 }
 
 /**
@@ -48,6 +52,8 @@ data class ComposerChipCatalog(
     private val labelsBySlug: Map<String, String>,
     /** Workspace-relative paths, exactly as the server spells them. */
     private val filePaths: Set<String>,
+    /** Friendly mention form (lowercased) to the roster bot it names (iOS `bots`). */
+    val bots: Map<String, BotSummary> = emptyMap(),
 ) {
     /**
      * A slug that is also a built-in command is left out: `/model` is the command, whatever a
@@ -56,6 +62,7 @@ data class ComposerChipCatalog(
     constructor(
         skills: List<SlashSkillSuggestion>,
         filePaths: Set<String> = emptySet(),
+        bots: Map<String, BotSummary> = emptyMap(),
     ) : this(
         labelsBySlug = buildMap {
             for (skill in skills) {
@@ -65,10 +72,11 @@ data class ComposerChipCatalog(
             }
         },
         filePaths = filePaths,
+        bots = bots,
     )
 
     val isEmpty: Boolean
-        get() = labelsBySlug.isEmpty() && filePaths.isEmpty()
+        get() = labelsBySlug.isEmpty() && filePaths.isEmpty() && bots.isEmpty()
 
     fun labelForSlug(slug: String): String? = labelsBySlug[slug.lowercase(Locale.ROOT)]
 
@@ -80,7 +88,7 @@ data class ComposerChipCatalog(
 
     /** The same skills with [paths] as the files a chip may be drawn for. */
     fun withFilePaths(paths: Set<String>): ComposerChipCatalog =
-        ComposerChipCatalog(labelsBySlug = labelsBySlug, filePaths = paths)
+        ComposerChipCatalog(labelsBySlug = labelsBySlug, filePaths = paths, bots = bots)
 
     companion object {
         val empty = ComposerChipCatalog(emptyMap(), emptySet())
@@ -176,6 +184,33 @@ object ComposerChipTokenizer {
             )
         }
 
+        if (catalog.bots.isNotEmpty()) {
+            for ((range, form) in BotMentions.proseMentions(inDraft)) {
+                val bot = catalog.bots[form] ?: continue
+                val start = range.first
+                val end = range.last + 1
+                val source = inDraft.substring(start, end)
+                val isClosed = end < inDraft.length && isWhitespaceOrNewline(inDraft[end])
+                val isPreservedTail = end == inDraft.length &&
+                    (
+                        isComplete || preservingTrailing.any { token ->
+                            token.rangeStart == start && token.rangeEnd == end && token.source == source
+                        }
+                    )
+                if (!isClosed && !isPreservedTail) continue
+                if (tokens.any { it.rangeStart < end && it.rangeEnd > start }) continue
+                tokens.add(
+                    ComposerChipToken(
+                        rangeStart = start,
+                        rangeEnd = end,
+                        source = source,
+                        label = bot.name,
+                        kind = ComposerChipKind.Bot,
+                    ),
+                )
+            }
+            tokens.sortBy { it.rangeStart }
+        }
         return tokens
     }
 
