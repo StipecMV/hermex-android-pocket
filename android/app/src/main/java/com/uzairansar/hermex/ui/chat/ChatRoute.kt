@@ -75,6 +75,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -769,6 +770,8 @@ fun ChatRoute(
     var editDiscardContext by remember { mutableStateOf<MessageActionContext?>(null) }
     var regenerateDiscardContext by remember { mutableStateOf<MessageActionContext?>(null) }
     var editMessageDraft by remember { mutableStateOf("") }
+    var editingQueuedPrompt by remember { mutableStateOf<QueuedPrompt?>(null) }
+    var queuedPromptDraft by remember { mutableStateOf("") }
     var showsClearConversationConfirmation by rememberSaveable { mutableStateOf(false) }
     var showsStopConfirmation by rememberSaveable { mutableStateOf(false) }
     var pendingNotificationOffer by remember { mutableStateOf<NotificationOffer.Offer?>(null) }
@@ -1076,6 +1079,18 @@ fun ChatRoute(
     val copyText: (String) -> Unit = { text ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Hermex message", text))
+    }
+    val handleQueuedPromptAction: (String, QueuedPrompt.Action) -> Unit = { rowId, action ->
+        state.queuedPrompt(rowId)?.let { prompt ->
+            when (action) {
+                QueuedPrompt.Action.Edit -> {
+                    queuedPromptDraft = prompt.rawText
+                    editingQueuedPrompt = prompt
+                }
+                QueuedPrompt.Action.SteerNow -> viewModel.steerQueuedPrompt(prompt)
+                QueuedPrompt.Action.Delete -> viewModel.deleteQueuedPrompt(prompt)
+            }
+        }
     }
     val listenText: (MessageActionContext?, String) -> Unit = { actionContext, fallbackText ->
         val text = actionContext?.listenText ?: fallbackText
@@ -1860,11 +1875,14 @@ fun ChatRoute(
                         items = state.queuedPrompts,
                         key = { prompt -> queuedPromptRowId(prompt.admissionId) },
                     ) { prompt ->
+                        val rowId = queuedPromptRowId(prompt.admissionId)
                         QueuedPromptRow(
                             text = prompt.text,
                             attachments = emptyList(),
                             images = prompt.images,
+                            actions = state.queuedPromptActions[rowId].orEmpty(),
                             onCopy = copyText,
+                            onAction = { action -> handleQueuedPromptAction(rowId, action) },
                         )
                     }
                     items(
@@ -2191,6 +2209,26 @@ fun ChatRoute(
                 viewModel.editMessage(context, editMessageDraft)
                 editingMessageContext = null
                 editMessageDraft = ""
+            },
+        )
+    }
+
+    editingQueuedPrompt?.let { prompt ->
+        EditMessageSheet(
+            draft = queuedPromptDraft,
+            onDraftChange = { queuedPromptDraft = it },
+            onDismiss = {
+                editingQueuedPrompt = null
+                queuedPromptDraft = ""
+            },
+            title = localizedString("Edit Prompt"),
+            submitLabel = localizedString("Save"),
+            footer = localizedString("Saving moves this prompt to the end of the queue."),
+            onSubmit = {
+                val text = queuedPromptDraft
+                editingQueuedPrompt = null
+                queuedPromptDraft = ""
+                viewModel.replaceQueuedPrompt(prompt, text)
             },
         )
     }
@@ -6045,6 +6083,9 @@ private fun EditMessageSheet(
     onDraftChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
+    title: String? = null,
+    submitLabel: String? = null,
+    footer: String? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -6074,7 +6115,7 @@ private fun EditMessageSheet(
                     Text(localizedString("Cancel"))
                 }
                 Text(
-                    localizedString("Edit Message"),
+                    title ?: localizedString("Edit Message"),
                     modifier = Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -6086,7 +6127,7 @@ private fun EditMessageSheet(
                     enabled = draft.trim().isNotEmpty(),
                     modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
-                    Text(localizedString("Send"))
+                    Text(submitLabel ?: localizedString("Send"))
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -6106,6 +6147,14 @@ private fun EditMessageSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
+            footer?.let { text ->
+                Text(
+                    text,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -8999,8 +9048,11 @@ private fun QueuedPromptRow(
     text: String,
     attachments: List<UploadResponse>,
     images: List<MessageAttachment> = emptyList(),
+    actions: List<QueuedPrompt.Action> = emptyList(),
     onCopy: (String) -> Unit,
+    onAction: (QueuedPrompt.Action) -> Unit = {},
 ) {
+    var actionsExpanded by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -9047,6 +9099,79 @@ private fun QueuedPromptRow(
                 onClick = { onCopy(text) },
                 modifier = Modifier.size(28.dp),
             )
+            if (actions.isNotEmpty()) {
+                Box {
+                    HermexIconButton(
+                        label = localizedString("Queued prompt actions"),
+                        symbol = "\u22ef",
+                        onClick = { actionsExpanded = true },
+                        tonalContainerColor = Color.Transparent,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    DropdownMenu(
+                        expanded = actionsExpanded,
+                        onDismissRequest = { actionsExpanded = false },
+                    ) {
+                        actions.forEach { action ->
+                            when (action) {
+                                QueuedPrompt.Action.Edit -> DropdownMenuItem(
+                                    text = { Text(localizedString("Edit")) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(
+                                                com.uzairansar.hermex.R.drawable.ic_hermex_square_and_pencil,
+                                            ),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        actionsExpanded = false
+                                        onAction(action)
+                                    },
+                                )
+
+                                QueuedPrompt.Action.SteerNow -> DropdownMenuItem(
+                                    text = { Text(localizedString("Steer Now")) },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(
+                                                com.uzairansar.hermex.R.drawable.ic_hermex_message_arrow,
+                                            ),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        actionsExpanded = false
+                                        onAction(action)
+                                    },
+                                )
+
+                                QueuedPrompt.Action.Delete -> DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            localizedString("Delete"),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            painter = painterResource(
+                                                com.uzairansar.hermex.R.drawable.ic_hermex_trash,
+                                            ),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        actionsExpanded = false
+                                        onAction(action)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

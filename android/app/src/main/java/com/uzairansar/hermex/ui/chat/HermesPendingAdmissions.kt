@@ -62,9 +62,12 @@ object HermesPendingAdmissions {
         val visibleQueued = queued.filter { row -> row.text("display_kind") != "hidden" }
         val queuedPrompts = visibleQueued.mapNotNull { row ->
             val admissionId = row.text("admission_id") ?: return@mapNotNull null
+            val text = row.text("text").orEmpty()
             QueuedPrompt(
                 admissionId = admissionId,
-                text = row.text("text").orEmpty(),
+                text = text,
+                rawText = text,
+                controls = row.stringSet("controls"),
                 images = queuedImages[admissionId].orEmpty(),
             )
         }
@@ -92,6 +95,14 @@ object HermesPendingAdmissions {
             ?.takeIf { it.isString }
             ?.content
             ?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.stringSet(key: String): Set<String> =
+        (this[key] as? JsonArray)
+            ?.mapNotNull { element ->
+                (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+            ?.toSet()
+            .orEmpty()
 
     private fun JsonObject.integer(key: String): Int? =
         (this[key] as? JsonPrimitive)?.intOrNull
