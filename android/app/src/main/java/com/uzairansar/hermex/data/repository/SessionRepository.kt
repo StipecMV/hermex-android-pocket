@@ -21,6 +21,7 @@ import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.data.db.CacheDao
 import com.uzairansar.hermex.data.db.CachedSessionEntity
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.transport.HermesSessionRevision
 import kotlinx.coroutines.CancellationException
 import java.io.File
 
@@ -120,20 +121,31 @@ class SessionRepository(
     /**
      * Writes one Hermes session's host read mark (iOS `wire.updateSession(.unread)`, #1767):
      * Mark as Read/Unread and Mark All as Read go through the same host row Desktop reads.
+     * [revision] is the row's fence counters when the screen holds them (#558).
      */
-    suspend fun setHermesSessionUnread(profile: String, key: String, unread: Boolean) =
-        client.setHostSessionUnread(profile, key, unread)
+    suspend fun setHermesSessionUnread(
+        profile: String,
+        key: String,
+        unread: Boolean,
+        revision: HermesSessionRevision? = null,
+    ) = client.setHostSessionUnread(profile, key, unread, revision)
 
     /**
      * Pins or unpins one Hermes host session through `PATCH /api/sessions/{key}` with
-     * `{"pinned": …, "profile": …}` (#551, iOS `HermesREST.updateSession(.pinned)`): the row's
-     * Profile and key address it on the host, so a chat the server never opened is still written.
-     * The write is host-addressed, never hermes-webui's `POST /api/session/pin` (404 there). The
-     * offline cache mirrors the write once the host has taken it.
+     * `{"pinned": …, "profile": …}` and the host's fence (#551, #558, iOS
+     * `HermesREST.updateSession(.pinned)`): the row's Profile and key address it on the host, so a
+     * chat the server never opened is still written. The write is host-addressed, never
+     * hermes-webui's `POST /api/session/pin` (404 there). The offline cache mirrors the write once
+     * the host has taken it.
      */
-    suspend fun setHermesSessionPinned(profile: String, key: String, pinned: Boolean) {
+    suspend fun setHermesSessionPinned(
+        profile: String,
+        key: String,
+        pinned: Boolean,
+        revision: HermesSessionRevision? = null,
+    ) {
         val cacheGeneration = cacheOwnership.generation(serverUrl)
-        client.setHostSessionPinned(profile, key, pinned)
+        client.setHostSessionPinned(profile, key, pinned, revision)
         cacheOwnership.writeIfCurrent(serverUrl, cacheGeneration) {
             cacheDao.updateSessionPinned(serverUrl, key, pinned)
         }

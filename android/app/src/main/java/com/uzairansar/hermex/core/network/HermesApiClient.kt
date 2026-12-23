@@ -1,6 +1,9 @@
 package com.uzairansar.hermex.core.network
 
 import com.uzairansar.hermex.core.model.*
+import com.uzairansar.hermex.transport.HermesSessionRefusal
+import com.uzairansar.hermex.transport.HermesSessionRevision
+import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTicketRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -369,37 +372,124 @@ class HermesApiClient(
 
     /**
      * Sets one stored session's title, `PATCH /api/sessions/{key}` with `{"title": …, "profile": …}`
-     * (iOS `HermesREST.updateSession(.title)`): the row is addressed by its key under `profile`, not
-     * the dashboard's active session, so a chat the server never opened can still be written. A 400
-     * carries the host's own `detail`, such as a title already in use.
+     * and the host's fence (#558, iOS `HermesREST.updateSession(.title)`): the row is addressed
+     * by its key under `profile`, not the dashboard's active session, so a chat the server never
+     * opened can still be written. A 400 carries the host's own `detail`, such as a title already
+     * in use.
      */
-    suspend fun setHostSessionTitle(profile: String, key: String, title: String) =
-        patchHostSession(key, buildJsonObject { put("title", title); put("profile", profile) })
+    suspend fun setHostSessionTitle(
+        profile: String,
+        key: String,
+        title: String,
+        revision: HermesSessionRevision? = null,
+    ) = patchHostSession(profile, key, buildJsonObject { put("title", title) }, revision)
 
     /**
      * Pins or unpins one stored session, `PATCH /api/sessions/{key}` with
-     * `{"pinned": …, "profile": …}` (iOS `HermesREST.updateSession(.pinned)`). `pinned: true` also
-     * unhides the row host-side, so only a visible chat is ever pinned.
+     * `{"pinned": …, "profile": …}` and the host's fence (#558, iOS
+     * `HermesREST.updateSession(.pinned)`). `pinned: true` also unhides the row host-side, so only
+     * a visible chat is ever pinned.
      */
-    suspend fun setHostSessionPinned(profile: String, key: String, pinned: Boolean) =
-        patchHostSession(key, buildJsonObject { put("pinned", pinned); put("profile", profile) })
+    suspend fun setHostSessionPinned(
+        profile: String,
+        key: String,
+        pinned: Boolean,
+        revision: HermesSessionRevision? = null,
+    ) = patchHostSession(profile, key, buildJsonObject { put("pinned", pinned) }, revision)
 
     /**
      * Marks one stored session read or unread on the host, `PATCH /api/sessions/{key}` with
-     * `{"unread": …, "profile": …}` (iOS `HermesREST.updateSession(.unread)`, #1767). The host's
-     * read mark is what Desktop agrees with, so Mark All as Read and a single toggle use it.
+     * `{"unread": …, "profile": …}` and the host's fence (#558, iOS
+     * `HermesREST.updateSession(.unread)`, #1767). The host's read mark is what Desktop agrees
+     * with, so Mark All as Read and a single toggle use it.
      */
-    suspend fun setHostSessionUnread(profile: String, key: String, unread: Boolean) =
-        patchHostSession(key, buildJsonObject { put("unread", unread); put("profile", profile) })
+    suspend fun setHostSessionUnread(
+        profile: String,
+        key: String,
+        unread: Boolean,
+        revision: HermesSessionRevision? = null,
+    ) = patchHostSession(profile, key, buildJsonObject { put("unread", unread) }, revision)
 
-    /** The one write route both field writes take; its reply body is the host's, unread. */
-    private suspend fun patchHostSession(key: String, payload: JsonObject) {
-        val request = requestBuilder(Endpoint.SessionPatch(key))
-            .method("PATCH", json.encodeToString(payload).toRequestBody(jsonMediaType))
+    /**
+     * Archives or restores one stored session, `PATCH /api/sessions/{key}` with
+     * `{"archived": …, "profile": …}` and the host's fence (#558): the fourth sidebar flag, on the
+     * same fenced route as pin, unread and title.
+     */
+    suspend fun setHostSessionArchived(
+        profile: String,
+        key: String,
+        archived: Boolean,
+        revision: HermesSessionRevision? = null,
+    ) = patchHostSession(profile, key, buildJsonObject { put("archived", archived) }, revision)
+
+    /**
+     * The one write route every stored-session flag and title takes: `PATCH /api/sessions/{key}`
+     * with the flag, the Profile and the host's fence (#558) — a fresh `request_id` and the row's
+     * `runtime_revision` (and its `runtime_generation` when the row carried one). [revision] is
+     * the row the screen already read; without it the row is read here first, and a host whose
+     * row carries neither counter predates the fence and gets the plain body it always did.
+     *
+     * A 409 whose words name a session refusal travels as [ApiError.SessionWriteRefused]: the UI
+     * shows the refusal's copy instead of a raw code. A revision that moved under the write
+     * wrote nothing, so the row is read again and the write retried once under a fresh request id.
+     */
+    private suspend fun patchHostSession(
+        profile: String,
+        key: String,
+        payload: JsonObject,
+        revision: HermesSessionRevision? = null,
+    ) {
+        var known = revision
+        var attempt = 0
+        while (true) {
+            val request = patchRequest(profile, key, payload, known ?: readSessionRevision(profile, key))
+            val reply = try {
+                executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
+                return
+            } catch (error: ApiError.Http) {
+                error
+            }
+            val refusal = HermesSessionWrites.httpRefusal(reply.statusCode, reply.body)
+            if (refusal is HermesSessionRefusal.Changed && attempt == 0) {
+                known = null
+                attempt += 1
+                continue
+            }
+            if (refusal != null) {
+                throw ApiError.SessionWriteRefused(reply.statusCode, refusal, reply.body)
+            }
+            throw reply
+        }
+    }
+
+    /** The PATCH for one attempt: the flag, its Profile, and the fence when [revision] is known. */
+    private fun patchRequest(
+        profile: String,
+        key: String,
+        payload: JsonObject,
+        revision: HermesSessionRevision?,
+    ): Request {
+        val body = buildJsonObject {
+            payload.forEach { (name, value) -> put(name, value) }
+            put("profile", profile)
+            if (revision != null) {
+                HermesSessionWrites.patchFence(revision).forEach { (name, value) -> put(name, value) }
+            }
+        }
+        return requestBuilder(Endpoint.SessionPatch(key))
+            .method("PATCH", json.encodeToString(body).toRequestBody(jsonMediaType))
             .header("Accept", "application/json")
             .build()
-        executeData(client.newCall(request), MAX_JSON_RESPONSE_BYTES)
     }
+
+    /**
+     * The row's fence counters (`GET /api/sessions/{key}?profile=`), nil for a row without them (a
+     * host that predates the fence) or a row the host does not have (404).
+     */
+    private suspend fun readSessionRevision(profile: String, key: String): HermesSessionRevision? =
+        sessionRow(profile, key)?.let { row ->
+            row.runtimeRevision?.let { revision -> HermesSessionRevision(revision, row.runtimeGeneration) }
+        }
     /**
      * One page of `profile`'s sessions on a Hermes host (iOS `BotClient.sessionPage` /
      * `scheduledSessionPage`, `BotClient.swift:174-191`): the Sessions list's ordinary or

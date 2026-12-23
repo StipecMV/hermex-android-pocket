@@ -63,6 +63,12 @@ data class HermesSessionRow(
     val profile: String? = null,
     val parentSessionId: String? = null,
     val lineageRootId: String? = null,
+    /**
+     * The counters a sidebar write on the row is fenced on (#558): the host's `runtime_revision`
+     * and `runtime_generation`. Absent on a host that predates the fence.
+     */
+    val runtimeRevision: Int? = null,
+    val runtimeGeneration: Int? = null,
 ) {
     val identity: String
         get() = lineageRootId?.takeIf { it.isNotEmpty() } ?: id
@@ -109,6 +115,8 @@ data class HermesSessionRow(
                 lineageRoot = identity,
                 unread = unread == true,
                 isBotChat = isBotChat,
+                runtimeRevision = runtimeRevision,
+                runtimeGeneration = runtimeGeneration,
             ),
         )
     }
@@ -142,6 +150,8 @@ data class HermesSessionRow(
                 profile = row.lossyString("profile"),
                 parentSessionId = row.lossyString("parent_session_id"),
                 lineageRootId = root,
+                runtimeRevision = row.lossyInt("runtime_revision"),
+                runtimeGeneration = row.lossyInt("runtime_generation"),
             )
         }
 

@@ -209,4 +209,80 @@ class HermesSessionWritesTest {
         assertNull(HermesSessionWrites.refusal(code = -32601, reason = "method_not_found"))
         assertNull(HermesSessionWrites.refusal(code = 500, detail = "boom"))
     }
+
+    @Test
+    fun aPatchFenceCarriesTheRowsRevisionAndItsGenerationWhenItHasOne() {
+        assertEquals(
+            """{"request_id":"r-1","expected_revision":7,"expected_generation":3}""",
+            HermesSessionWrites.patchFence(HermesSessionRevision(7, 3), requestId = "r-1").toString(),
+        )
+        assertEquals(
+            """{"request_id":"r-2","expected_revision":0}""",
+            HermesSessionWrites.patchFence(HermesSessionRevision(0), requestId = "r-2").toString(),
+        )
+    }
+
+    @Test
+    fun aFreshRequestIdIsAFreshUuid() {
+        val ids = List(4) { HermesSessionWrites.newRequestId() }
+
+        ids.forEach { assertTrue(it, Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").matches(it)) }
+        assertEquals(4, ids.toSet().size)
+    }
+
+    @Test
+    fun aSidebar409IsTheRefusalItsDetailNames() {
+        assertEquals(
+            HermesSessionRefusal.UpdateRequired,
+            HermesSessionWrites.httpRefusal(
+                409,
+                """{"detail":"client_upgrade_required: this app is out of sync (different versions) with the Hermes backend"}""",
+            ),
+        )
+        assertEquals(
+            HermesSessionRefusal.Busy,
+            HermesSessionWrites.httpRefusal(409, """{"detail":"session_busy"}"""),
+        )
+        assertEquals(
+            HermesSessionRefusal.Changed,
+            HermesSessionWrites.httpRefusal(409, """{"detail":"revision_conflict"}"""),
+        )
+        assertEquals(
+            HermesSessionRefusal.Changed,
+            HermesSessionWrites.httpRefusal(409, """{"reason":"stale_generation"}"""),
+        )
+        assertEquals(
+            HermesSessionRefusal.UpdateRequired,
+            HermesSessionWrites.httpRefusal(409, """{"detail":"mutation_identity_required"}"""),
+        )
+    }
+
+    @Test
+    fun aStatusOtherThan409OrAnUnnamedBodyIsNoSidebarRefusal() {
+        assertNull(HermesSessionWrites.httpRefusal(400, """{"detail":"client_upgrade_required"}"""))
+        assertNull(HermesSessionWrites.httpRefusal(409, null))
+        assertNull(HermesSessionWrites.httpRefusal(409, "not json"))
+        assertNull(HermesSessionWrites.httpRefusal(409, """{"detail":{"errors":[]}}"""))
+        assertNull(HermesSessionWrites.httpRefusal(409, """{"detail":"agent_runtime_stale"}"""))
+    }
+
+    @Test
+    fun aRefusalShowsTheCopyTheScreenReads() {
+        assertEquals(
+            "This chat changed while you were editing it. Reload and try again.",
+            HermesSessionWrites.refusalMessage(HermesSessionRefusal.Changed),
+        )
+        assertEquals(
+            "This chat is still responding. Try again when it finishes.",
+            HermesSessionWrites.refusalMessage(HermesSessionRefusal.Busy),
+        )
+        assertEquals(
+            "Update the host or the app to make this change.",
+            HermesSessionWrites.refusalMessage(HermesSessionRefusal.UpdateRequired),
+        )
+        assertEquals(
+            "The host's words.",
+            HermesSessionWrites.refusalMessage(HermesSessionRefusal.Rejected("The host's words.")),
+        )
+    }
 }

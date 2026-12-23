@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.core.network
 
+import com.uzairansar.hermex.transport.HermesSessionRefusal
+import com.uzairansar.hermex.transport.HermesSessionWrites
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -13,6 +15,17 @@ sealed class ApiError(message: String, cause: Throwable? = null) : Exception(mes
          */
         val serverMessage: String? = serverErrorMessage(body)
     }
+    /**
+     * A session write the host refused with one of its session refusals (#558): a 409 whose
+     * words name `client_upgrade_required`, `session_busy`, `revision_conflict` or another
+     * reason [HermesSessionWrites.refusal] reads. Its message is the copy the refusal shows, in
+     * the same words a socket refusal gets (`HermesSessionWrites.refusalMessage`).
+     */
+    class SessionWriteRefused(
+        val statusCode: Int,
+        val refusal: HermesSessionRefusal,
+        val body: String?,
+    ) : ApiError(HermesSessionWrites.refusalMessage(refusal))
     data object Unauthorized : ApiError("Unauthorized.")
     class Decoding(cause: Throwable) : ApiError(cause.message ?: "Failed to decode response.", cause)
     class InvalidResponse(message: String) : ApiError(message)
