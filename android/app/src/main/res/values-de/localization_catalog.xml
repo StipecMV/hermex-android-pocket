@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"Darstellung"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple hat die Testmitteilung abgelehnt. Deaktiviere die Mitteilungen für diesen Server und aktiviere sie erneut."</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"Gilt auf diesem iPhone für alle Server."</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"Gilt beim nächsten Lauf dieser Karte."</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"Gilt für Sitzungen auf diesem Gerät."</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"Anwenden"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"Wende deine Header-Farbe auf diese primären Schaltflächen an."</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"Gehirn"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"Zweig"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"Zweige"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"Aufschlüsselung nicht verfügbar"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"Chats mitnehmen"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"Deine Chats von %@ mitnehmen? Hermex prüft, welche Hermes schon hat, und zeigt dir dann, was es kopiert, bevor es beginnt."</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"Nimm deine Chats zu Hermes mit."</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"Kontextverdichtung"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"Kontext komprimiert."</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"Kontext komprimiert.\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"Kontextdateien"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"Kontextnutzung"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"Kontextnutzung wird geladen"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"Fortfahren"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"%@ bearbeiten"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"Karte bearbeiten"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"Nachricht bearbeiten"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"Prompt bearbeiten"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"Antwort bearbeiten"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"Aufgabe bearbeiten"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"Nachricht bearbeiten"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"Fehler: %@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"Fehler %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"Esc"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"Geschätzt"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"Geschätzte Kosten"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"Vom Server anhand der Sitzungsmetadaten geschätzt."</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"Geschätzte Kosten"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"Nicht geprüft"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"Nicht verbunden"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"Nicht gezählt"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"Nicht geladen"</string>
     <string name="l10n_e45714907316a161" formatted="false">"Jetzt nicht"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"Reagiert nicht"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"Nicht geplant"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"Verarbeitete Tokens"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"Ergebnis wird verarbeitet"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"Profil"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"Profilstandard"</string>
     <string name="l10n_77574766df8de347" formatted="false">"Profilname"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"Profil: %@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"Profile"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"Eine Nachricht für die nächste Runde in die Warteschlange stellen"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"Eingereiht"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"Eingereihte Nachrichten werden verworfen und die ausstehende Freigabe wird abgelehnt."</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"Aktionen für eingereihten Prompt"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"Eingereiht, wird nach diesem Lauf gesendet"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"Schnellantworten"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"Schnellantwort"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"Auf dem Mac dieses Bots gespeichert. Hermex speichert es nie."</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"Gespeicherte Anmeldedaten, die Entwürfe dieser Verbindung und ihre Mitteilungsschlüssel werden gelöscht. Dieses iPhone erhält keine Mitteilungen dieses Hosts mehr. Bots und ihre Arbeit bleiben auf dem Host."</string>
     <string name="l10n_369c534df344ee14" formatted="false">"Sparen"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"Beim Speichern wird dieser Prompt ans Ende der Warteschlange verschoben."</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"Beim Speichern werden die vollständigen Anweisungen dieses Profils ersetzt."</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"Wird gespeichert…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"Sag der Gruppe etwas"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"Hier bleiben"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"Bleibt zurück"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"Anleiten"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"Jetzt anleiten"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"Aktive Antwort lenken"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"Anleitung gesendet"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"Die aktive Antwort steuern"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"Dadurch wird das installierte Plug-in mit dem hier gezeigten Commit überschrieben."</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"Dadurch wird das installierte Plug-in überschrieben. Beim Ersetzen wird außerdem alles durchgelassen, was der Sicherheitsscan von Hermes als „Vorsicht“ einstuft, ohne dass es dir angezeigt wird. Ein gefährliches Ergebnis wird weiterhin blockiert."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"Dieses Plug-in benötigt Hermes %@ oder neuer. Daher kann dieser Host es noch nicht installieren."</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"Dieser Prompt wurde bereits gestartet oder geändert."</string>
     <string name="l10n_bc15958918104240" formatted="false">"Dies lädt die neueste Hermes-Server-Version und startet ihn neu. Aktive Chats können kurz unterbrochen werden; die App verbindet sich wieder, sobald der Server zurück ist."</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"Dadurch wird %@ an sein Remote gepusht und auf GitHub ein Pull Request geöffnet, dessen Titel aus den Commits stammt."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"Dieser Verweis bezeichnet keine Datei auf dieser Bot-Verbindung."</string>

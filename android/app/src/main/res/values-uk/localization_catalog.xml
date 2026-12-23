@@ -719,6 +719,7 @@
     <string name="l10n_41def7a0febe741d" formatted="false">"Вигляд"</string>
     <string name="l10n_db806c1689645833" formatted="false">"Apple відхилила тестове сповіщення. Вимкніть і знову ввімкніть сповіщення для цього сервера."</string>
     <string name="l10n_5ab77595080b71aa" formatted="false">"Діє на цьому iPhone для всіх серверів."</string>
+    <string name="l10n_8de2a228cd280cf0" formatted="false">"Застосується під час наступного запуску цієї картки."</string>
     <string name="l10n_f98bae37001d9281" formatted="false">"Діє для сеансів на цьому пристрої."</string>
     <string name="l10n_cfea419c3b4e8b02" formatted="false">"Застосувати"</string>
     <string name="l10n_e5f5914c843b70ca" formatted="false">"Застосувати колір заголовка до цих основних кнопок."</string>
@@ -825,6 +826,7 @@
     <string name="l10n_97fb724268c2de1e" formatted="false">"Мозок"</string>
     <string name="l10n_1627510b242fdd96" formatted="false">"Гілка"</string>
     <string name="l10n_f578227926a03a85" formatted="false">"Гілки"</string>
+    <string name="l10n_158d5d566aa120e7" formatted="false">"Розподіл недоступний"</string>
     <string name="l10n_294e7b4147316356" formatted="false">"Перенести мої чати"</string>
     <string name="l10n_fd6f99ba18948c0a" formatted="false">"Перенести ваші чати з %@? Hermex перевірить, які з них уже є в Hermes, і покаже, що буде скопійовано, перш ніж почати."</string>
     <string name="l10n_dc31cf34bd2e822b" formatted="false">"Перенесіть свої чати в Hermes."</string>
@@ -1061,6 +1063,7 @@
     <string name="l10n_e2906e06a5e34fea" formatted="false">"Ущільнення контексту"</string>
     <string name="l10n_922e4825ec586ffa" formatted="false">"Контекст стиснуто."</string>
     <string name="l10n_203c28bd65a53e4f" formatted="false">"Контекст стиснуто.\n\n%@"</string>
+    <string name="l10n_062f9dc188b5cb5e" formatted="false">"Файли контексту"</string>
     <string name="l10n_af0144cfee8ebe4d" formatted="false">"Використання контексту"</string>
     <string name="l10n_903c03f7295b2f82" formatted="false">"Завантаження даних про використання контексту"</string>
     <string name="l10n_2e02623966f9391f" formatted="false">"Продовжити"</string>
@@ -1352,6 +1355,7 @@
     <string name="l10n_36119979d7cf1f46" formatted="false">"Редагувати %@"</string>
     <string name="l10n_4596379c38365c9c" formatted="false">"Редагувати картку"</string>
     <string name="l10n_2ee30cf2c2908397" formatted="false">"Редагувати повідомлення"</string>
+    <string name="l10n_94dbab80389617b9" formatted="false">"Редагувати запит"</string>
     <string name="l10n_0d08cabed0c36a22" formatted="false">"Редагувати відповідь"</string>
     <string name="l10n_9d0e05d653ce25e7" formatted="false">"Редагувати завдання"</string>
     <string name="l10n_96116a523d6a64a0" formatted="false">"Редагувати повідомлення"</string>
@@ -1392,6 +1396,7 @@
     <string name="l10n_09c1adde10c57e5f" formatted="false">"Помилка: %@"</string>
     <string name="l10n_6f30800ddde13c1f" formatted="false">"Помилки: %lld"</string>
     <string name="l10n_b4cfe1f435f06bea" formatted="false">"Escape"</string>
+    <string name="l10n_ae64c7cf8d54d4ef" formatted="false">"Оцінка"</string>
     <string name="l10n_35caa4ac4630bab1" formatted="false">"Орієнтовна вартість"</string>
     <string name="l10n_3612036dbfd3e9ed" formatted="false">"Сервер оцінив за метаданими сеансу."</string>
     <string name="l10n_516cbee26f0b3d46" formatted="false">"Орієнтовна вартість"</string>
@@ -2091,6 +2096,7 @@
     <string name="l10n_22705e738a7a182d" formatted="false">"Не перевірено"</string>
     <string name="l10n_8b02f3de39066694" formatted="false">"Немає з’єднання"</string>
     <string name="l10n_4f73753b26950032" formatted="false">"Не враховано"</string>
+    <string name="l10n_45096619457f1205" formatted="false">"Не завантажено"</string>
     <string name="l10n_e45714907316a161" formatted="false">"Не зараз"</string>
     <string name="l10n_00a1d8befbf53ae5" formatted="false">"Не відповідає"</string>
     <string name="l10n_9c367369e418a902" formatted="false">"Не заплановано"</string>
@@ -2307,6 +2313,7 @@
     <string name="l10n_08d4044be9a03894" formatted="false">"Оброблені токени"</string>
     <string name="l10n_2fc50ca28d0af98f" formatted="false">"Обробка результату"</string>
     <string name="l10n_ff4fc0276e960c34" formatted="false">"Профіль"</string>
+    <string name="l10n_ca1fc31e3869f4c6" formatted="false">"Стандартно для профілю"</string>
     <string name="l10n_77574766df8de347" formatted="false">"Назва профілю"</string>
     <string name="l10n_dbefcaf1ced7c489" formatted="false">"Профіль: %@"</string>
     <string name="l10n_0c2a93009914a157" formatted="false">"Профілі"</string>
@@ -2365,6 +2372,7 @@
     <string name="l10n_9ae3fd35374f7e56" formatted="false">"Поставити повідомлення в чергу на наступний хід"</string>
     <string name="l10n_6a599877d75384dd" formatted="false">"У черзі"</string>
     <string name="l10n_9386d8805acb889d" formatted="false">"Повідомлення в черзі буде відкинуто, а очікуване схвалення відхилено."</string>
+    <string name="l10n_914e25b6fb23aaa4" formatted="false">"Дії із запитом у черзі"</string>
     <string name="l10n_533644568d3389ba" formatted="false">"У черзі, надішлеться після завершення цього запуску"</string>
     <string name="l10n_4564dcbcc8136d31" formatted="false">"Швидкі відповіді"</string>
     <string name="l10n_a9db436138cbb775" formatted="false">"Швидка відповідь"</string>
@@ -2658,6 +2666,7 @@
     <string name="l10n_81f6370b73d240df" formatted="false">"Збережено на Mac цього бота. Hermex ніколи його не зберігає."</string>
     <string name="l10n_2e9887bdc3a5f6f1" formatted="false">"Збережені дані входу, чернетки цього з’єднання та його ключі сповіщень буде видалено. Цей iPhone більше не отримуватиме сповіщень від цього хоста. Боти та їхня робота залишаться на хості."</string>
     <string name="l10n_369c534df344ee14" formatted="false">"Збереження"</string>
+    <string name="l10n_c9e85fc091c868ce" formatted="false">"Збереження перемістить цей запит у кінець черги."</string>
     <string name="l10n_2086916e8cb3fe2e" formatted="false">"Збереження замінить усі інструкції цього профілю."</string>
     <string name="l10n_56a2285c5b111fcf" formatted="false">"Збереження…"</string>
     <string name="l10n_a08876f5cf397102" formatted="false">"Напишіть щось групі"</string>
@@ -2972,6 +2981,7 @@
     <string name="l10n_86a85009e90ac2af" formatted="false">"Залишитися тут"</string>
     <string name="l10n_52a4b70861bb5782" formatted="false">"Залишається"</string>
     <string name="l10n_02f4a3c6aac9f35c" formatted="false">"Скерувати"</string>
+    <string name="l10n_a58c785836521418" formatted="false">"Скерувати зараз"</string>
     <string name="l10n_4b7a2464b90bfc64" formatted="false">"Скерувати активну відповідь"</string>
     <string name="l10n_83ae5e9e954d9e7d" formatted="false">"Скерування надіслано"</string>
     <string name="l10n_5bea5aef731a9e2f" formatted="false">"Скерувати активну відповідь"</string>
@@ -3338,6 +3348,7 @@
     <string name="l10n_677fc640476c7e09" formatted="false">"Інстальований плагін буде перезаписано показаним тут комітом."</string>
     <string name="l10n_24129ef17712e1e0" formatted="false">"Інстальований плагін буде перезаписано. Під час заміни також пропускається все, що перевірка безпеки Hermes позначає як «обережно», без показу вам. Небезпечний результат однаково блокується."</string>
     <string name="l10n_c901b2411e781517" formatted="false">"Цьому плагіну потрібен Hermes %@ або новіший, тому цей хост поки не може його інсталювати."</string>
+    <string name="l10n_c120169c862773e7" formatted="false">"Цей запит уже розпочато або змінено."</string>
     <string name="l10n_bc15958918104240" formatted="false">"Буде отримано найновішу версію сервера Hermes і перезапущено його. Активні чати можуть ненадовго перерватися; програма під’єднається знову, щойно сервер запрацює."</string>
     <string name="l10n_1e45d71d7048644e" formatted="false">"Це надішле %@ до віддаленого репозиторію та відкриє на GitHub запит на злиття із заголовком з її комітів."</string>
     <string name="l10n_5d5b0ff65fd59627" formatted="false">"Це посилання не вказує на файл у цьому з’єднанні з ботом."</string>
