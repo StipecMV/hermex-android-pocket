@@ -1,1 +1,1 @@
-Hermes dashboard host fixes: pin/unpin works and pinned chats sort first; new chats start with the active profile and its default model; running chats show the Working dot and the Working filter finds them.
+Fixes session flag writes on the Hermes host: pins, unread and title changes now carry the fence the host requires, so pinning a chat persists, shows the pin icon and sorts it first.
