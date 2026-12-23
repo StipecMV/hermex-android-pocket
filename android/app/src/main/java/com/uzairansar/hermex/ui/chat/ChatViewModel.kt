@@ -31,6 +31,7 @@ import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProfilesResponse
 import com.uzairansar.hermex.core.model.SessionStatusResponse
 import com.uzairansar.hermex.core.model.SkillSummary
+import com.uzairansar.hermex.core.model.SpeechTextNormalizer
 import com.uzairansar.hermex.core.model.ToolCall
 import com.uzairansar.hermex.core.model.ToolCallGroup
 import com.uzairansar.hermex.core.model.ToolCallGroupResolver
@@ -715,6 +716,10 @@ data class ChatUiState(
     val isCancellingStream: Boolean = false,
     val activeStreamRecoveryState: ActiveStreamRecoveryState = ActiveStreamRecoveryState.Idle,
     val activeStreamId: String? = null,
+    /** The host socket's active turn identity, watched for read-aloud (#1936). */
+    val activeRunId: String? = null,
+    /** The last live Hermes completion's reply text, captured for read-aloud (#1936). */
+    val completedReply: ChatCompletedReply? = null,
     /** Every run-ended notification trigger is answered once; see `responseCompletionTrigger`. */
     val responseCompletionTrigger: Int = 0,
     /**
@@ -1183,6 +1188,7 @@ class ChatViewModel internal constructor(
     /** The admission the running turn started with (`message.start`), so a send's own receipt
      * landing after its frames is not counted as a follow-up (iOS `runningAdmission`). */
     private var runningAdmission: String? = null
+    private var hostRunSerial = 0L
     @Volatile private var isClearing = false
 
     init {
@@ -1997,6 +2003,7 @@ class ChatViewModel internal constructor(
                 // The admission this turn runs (iOS `runningAdmission`): a canonical
                 // `prompt.submit` receipt naming it is the send's own, not a follow-up.
                 runningAdmission = change.admissionId
+                val runId = "host:${++hostRunSerial}"
                 val wasStreaming = _state.value.isStreaming
                 if (!wasStreaming) {
                     notePlanTurnStart(
@@ -2055,6 +2062,7 @@ class ChatViewModel internal constructor(
                         messages = messages,
                         queuedPrompts = queuedPrompts,
                         isStreaming = true,
+                        activeRunId = runId,
                         liveReasoning = "",
                         liveToolActivity = null,
                         runningTools = emptyList(),
@@ -2178,6 +2186,18 @@ class ChatViewModel internal constructor(
         val failed = change.outcome == HostTurnOutcome.Failed
         // A failed turn's text is its error unless the host marked it a partial reply.
         if (!failed && reply != null) upsertStreamingAssistant(reply)
+        // Read-aloud capture (iOS `completedReply`, #1936): the run's own streamed/complete row
+        // is read here, before a queued next turn can replace it. Only a completed turn settles
+        // this host-socket path; legacy SSE completions and snapshot history never reach it.
+        val runId = _state.value.activeRunId
+        val completedReply = if (change.outcome == HostTurnOutcome.Completed && runId != null) {
+            _state.value.messages.lastOrNull { it.id == STREAMING_ASSISTANT_ID }
+                ?.displayText
+                ?.let(SpeechTextNormalizer::normalizedAssistantText)
+                ?.let { text -> ChatCompletedReply(runId = runId, text = text) }
+        } else {
+            null
+        }
         // How the turn ended (iOS `turnDidComplete`): a failure from the same frame, and the
         // billing link and warning only a live `message.complete` carries.
         val failure = if (failed) HermesTurnOutcome.failure(change.payload) else null
@@ -2191,6 +2211,8 @@ class ChatViewModel internal constructor(
                 },
                 isStreaming = false,
                 activeStreamId = null,
+                activeRunId = null,
+                completedReply = completedReply,
                 activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                 responseCompletionTrigger = current.responseCompletionTrigger + 1,
                 // The host's canonical transcript is the record; read it back after the turn.

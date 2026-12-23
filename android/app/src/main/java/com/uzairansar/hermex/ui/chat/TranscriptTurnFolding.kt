@@ -241,6 +241,50 @@ data class TranscriptTurnFolds private constructor(
         rowStateFor(renderID, expandedTurnKeys)
 }
 
+/** Who opens a turn in the transcript (iOS `TranscriptTurnSpeaker`, #1936). */
+enum class TranscriptTurnSpeaker {
+    User,
+    Agent;
+
+    /** The heading's default English label; Bot Chats replace [Agent] with the bot's name. */
+    fun headingLabel(agentName: String = "Assistant"): String = when (this) {
+        User -> "You"
+        Agent -> agentName
+    }
+}
+
+/**
+ * Port of iOS `TranscriptTurnHeadings.derive` (#1936): one heading per turn, on the prompt row
+ * and the first reply row that shows a bubble or activity. Later reply rows and tool rows are
+ * never headings, so TalkBack's heading navigation moves turn to turn.
+ */
+object TranscriptTurnHeadings {
+    fun derive(
+        transcriptMessages: List<TranscriptMessage>,
+        activityAnchorIDs: Set<String>,
+        rendersBubble: (ChatMessage) -> Boolean,
+    ): Map<String, TranscriptTurnSpeaker> {
+        val headings = linkedMapOf<String, TranscriptTurnSpeaker>()
+        var awaitsAgentHeading = true
+        for (transcriptMessage in transcriptMessages) {
+            val message = transcriptMessage.message
+            if (TranscriptTurnClassifier.isTurnBoundary(message)) {
+                awaitsAgentHeading = true
+                if (message.role == "user" && rendersBubble(message)) {
+                    headings[transcriptMessage.renderID] = TranscriptTurnSpeaker.User
+                }
+            } else if (
+                awaitsAgentHeading && message.role == "assistant" &&
+                (rendersBubble(message) || activityAnchorIDs.contains(transcriptMessage.anchorID))
+            ) {
+                headings[transcriptMessage.renderID] = TranscriptTurnSpeaker.Agent
+                awaitsAgentHeading = false
+            }
+        }
+        return headings
+    }
+}
+
 /** A displayed transcript row (iOS `TranscriptMessage`). */
 data class TranscriptMessage(
     val loadedIndex: Int,
