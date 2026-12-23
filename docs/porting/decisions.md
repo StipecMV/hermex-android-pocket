@@ -2703,3 +2703,14 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: HTTP session PATCH fence (row 98)
 
 `PATCH /api/sessions/{id}` on hermes-agent 1.0.6 is fenced: `request_id` + `expected_revision` (the row's `runtime_revision`) + optional `expected_generation`; without them it answers 409 `client_upgrade_required`. All flag writes go through one `patchHostSession(profile, key, payload, revision)`; refusals map through `HermesSessionWrites.httpRefusal`, `revision_conflict` retries once with a new request_id.
+
+### F10: backport 2.5.0 → 2.6.0 batch (rows 99–114)
+
+- #561: iOS plural substitutions `%N$#@argN@` are resolved by the catalog generator into positional Android formats (`%1$d`, `%2$s`…); `LocalizedText` honours positional indices; gate rejects any `#@`.
+- #562: unlike iOS (which pins only `target.copied`), pins are written for already-present chats too (never unpin); profile mapping adds KeepOnWebui and sole-Profile fallback so Apply is never a dead end.
+- #563: model pick is the fenced `session.mutate` (`operation:"model"`); `config.set {key:"model"}` kept only for non-canonical hosts.
+- #564: unknown behind (-1/null) shows „Update available” without count.
+- #569/580: parity tag now v2.6.0; socket shape re-read follows iOS #1931.
+- #576 Android a11y adaptation: headings are 1dp transparent `clearAndSetSemantics { heading(); contentDescription }` nodes; VoiceOver-running ↔ `AccessibilityManager.isEnabled && isTouchExplorationEnabled`; announce via `announceForAccessibility`; agent heading „Assistant” (no Bot Chat profile name in ChatViewModel).
+- #571 uses MediaPlayer + MediaDataSource (Android counterpart of AVAssetResourceLoader).
+- #590: test-fixture-only barrier modelling real reconnect backoff.
