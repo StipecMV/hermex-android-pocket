@@ -2699,3 +2699,7 @@ Profiles list from `profiles.list` has no `active`; the app no longer promotes `
 ### F10: Hermes session status polling (row 97)
 
 iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes list read even without a covering chat while states are live; the webui REST attention probe no longer clears Hermes states.
+
+### F10: HTTP session PATCH fence (row 98)
+
+`PATCH /api/sessions/{id}` on hermes-agent 1.0.6 is fenced: `request_id` + `expected_revision` (the row's `runtime_revision`) + optional `expected_generation`; without them it answers 409 `client_upgrade_required`. All flag writes go through one `patchHostSession(profile, key, payload, revision)`; refusals map through `HermesSessionWrites.httpRefusal`, `revision_conflict` retries once with a new request_id.
