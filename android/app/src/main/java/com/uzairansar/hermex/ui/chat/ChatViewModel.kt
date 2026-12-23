@@ -81,6 +81,8 @@ import com.uzairansar.hermex.transport.HermesSessionFence
 import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTurnRewind
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotChatMentions
+import com.uzairansar.hermex.ui.bots.BotMentions
 import com.uzairansar.hermex.ui.bots.BotDesktopTaskRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
@@ -964,6 +966,20 @@ data class ChatUiState(
 
     val showsProfileControl: Boolean
         get() = profileOptions.isNotEmpty() && !isSingleProfileMode
+
+    /**
+     * The `@mentions` this chat offers (iOS `HermesChatTurnCoordinator.mentions`): only a Bot
+     * Chat — the canonical host session — gets the roster minus the open bot; a session sends
+     * `@` text exactly as typed.
+     */
+    val botMentions: BotMentions?
+        get() {
+            if (!isHostSessionCanonical) return null
+            val active = listOf(hostSessionProfile, selectedProfile?.name, sessionProfile, activeProfileName)
+                .firstNotNullOfOrNull { name -> name?.trim()?.takeIf { it.isNotEmpty() } }
+                ?: return null
+            return BotChatMentions.of(profileOptions, active)
+        }
 
     val isUploadingAttachment: Boolean
         get() = attachmentUploadsInFlight > 0
@@ -5521,9 +5537,13 @@ class ChatViewModel internal constructor(
             if (failureMessage == null && generation == sendStartGeneration && currentCoroutineContext()[Job]!!.isActive) {
                 val promptText = (listOf(text) + references).filter { it.isNotEmpty() }.joinToString("\n\n")
                 submittedPromptText = promptText
+                // Desktop's identification note goes after the prompt, never after an attachment's
+                // `@file:` reference (iOS `HermesChatTurnCoordinator.submit`): the note resolves
+                // only what the user typed, and the chat shows the typed text.
+                val mentionNote = snapshot.botMentions?.annotation(text).orEmpty()
                 val params = HermesCalls.promptSubmit(
                     sessionId = snapshot.hostSessionId ?: sessionId,
-                    text = promptText,
+                    text = promptText + mentionNote,
                     submissionId = UUID.randomUUID().toString(),
                     fenceProfile = canonicalProfile,
                     attachments = images,

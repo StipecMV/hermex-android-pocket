@@ -270,6 +270,7 @@ import java.util.Locale
 import com.uzairansar.hermex.ui.bots.ApprovalScope
 import com.uzairansar.hermex.ui.bots.ApprovalTargetDetails
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
+import com.uzairansar.hermex.ui.bots.BotMentions
 import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
@@ -3627,6 +3628,8 @@ private fun FileAutocompleteSurface(
     matches: List<ComposerFilePathMatch>,
     isLoading: Boolean,
     onSelect: (ComposerFilePathMatch) -> Unit,
+    botCompletions: List<BotMentions.Completion> = emptyList(),
+    onSelectBot: (BotMentions.Completion) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -3637,7 +3640,7 @@ private fun FileAutocompleteSurface(
                 surfaceLevel = HermexSurfaceLevel.Floating,
             ),
     ) {
-        if (matches.isEmpty()) {
+        if (botCompletions.isEmpty() && matches.isEmpty()) {
             Text(
                 text = if (isLoading) localizedString("Searching files…") else localizedString("No matching files or folders."),
                 style = MaterialTheme.typography.bodyMedium,
@@ -3650,78 +3653,156 @@ private fun FileAutocompleteSurface(
             LazyColumn(
                 modifier = Modifier.heightIn(max = 280.dp),
             ) {
-                itemsIndexed(
-                    items = matches,
-                    key = { _, match -> match.path },
-                ) { index, match ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable { onSelect(match) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
+                if (botCompletions.isNotEmpty()) {
+                    // iOS `BotAtAutocompleteView`: a "Bots" section above the workspace files.
+                    item(key = "section:bots") {
+                        AtPanelSectionHeader(localizedString("Bots"))
+                    }
+                    itemsIndexed(
+                        items = botCompletions,
+                        key = { _, item -> "bot:${item.id}" },
+                    ) { index, item ->
+                        Row(
                             modifier = Modifier
-                                .size(28.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), RoundedCornerShape(7.dp)),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { onSelectBot(item) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("bot_at_row_${item.tag}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (match.isDirectory) {
-                                Image(
-                                    painter = painterResource(com.uzairansar.hermex.R.drawable.ic_lucide_folder),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
-                                )
-                            } else {
-                                Text(
-                                    text = WorkspaceFilePreviewPolicy.badgeLabel(match.name, isDirectory = false),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        Text(
-                            text = match.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (match.parentPath.isNotEmpty()) {
                             Text(
-                                text = match.parentPath,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "@${item.tag}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = item.profile.name,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
                             )
                         }
-                        if (match.isDirectory) {
-                            Image(
-                                painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_chevron_right),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                        if (index < botCompletions.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
                             )
                         }
                     }
-                    if (index < matches.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                        )
+                }
+                if (matches.isNotEmpty() || isLoading) {
+                    if (botCompletions.isNotEmpty()) {
+                        item(key = "section:files") {
+                            AtPanelSectionHeader(localizedString("Files"))
+                        }
+                    }
+                    if (matches.isEmpty()) {
+                        item(key = "files:searching") {
+                            Text(
+                                text = localizedString("Searching files…"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = matches,
+                            key = { _, match -> match.path },
+                        ) { index, match ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { onSelect(match) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), RoundedCornerShape(7.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (match.isDirectory) {
+                                        Image(
+                                            painter = painterResource(com.uzairansar.hermex.R.drawable.ic_lucide_folder),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = WorkspaceFilePreviewPolicy.badgeLabel(match.name, isDirectory = false),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = match.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (match.parentPath.isNotEmpty()) {
+                                    Text(
+                                        text = match.parentPath,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (match.isDirectory) {
+                                    Image(
+                                        painter = painterResource(com.uzairansar.hermex.R.drawable.ic_hermex_chevron_right),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
+                                    )
+                                }
+                            }
+                            if (index < matches.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** The uppercase section label the `@` panel gives "Bots" and "Files" (iOS `BotAtAutocompleteView`). */
+@Composable
+private fun AtPanelSectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -3869,6 +3950,16 @@ private fun ComposerSurface(
         }
     }
     val composerSelection = composerField.selection
+    val botMentions = remember(
+        state.profileOptions,
+        state.hostSessionProfile,
+        state.selectedProfile?.name,
+        state.sessionProfile,
+        state.activeProfileName,
+        state.isHostSessionCanonical,
+    ) {
+        state.botMentions
+    }
     val fileTrigger = remember(
         state.draft,
         composerSelection.start,
@@ -3876,8 +3967,9 @@ private fun ComposerSurface(
         state.offersFilePathSearch,
         state.isViewingCachedData,
         isVoiceDictating,
+        botMentions,
     ) {
-        if (!state.offersFilePathSearch || state.isViewingCachedData || isVoiceDictating) {
+        if ((!state.offersFilePathSearch && botMentions == null) || state.isViewingCachedData || isVoiceDictating) {
             null
         } else {
             ComposerFileTrigger.detect(
@@ -3904,8 +3996,12 @@ private fun ComposerSurface(
     LaunchedEffect(fileReferenceCandidates) {
         if (fileReferenceCandidates.isNotEmpty()) onLoadFileChipReferences(state.draft)
     }
-    val chipCatalog = remember(state.skillSuggestions, state.fileChipPaths) {
-        ComposerChipCatalog(skills = state.skillSuggestions, filePaths = state.fileChipPaths)
+    val chipCatalog = remember(state.skillSuggestions, state.fileChipPaths, botMentions) {
+        ComposerChipCatalog(
+            skills = state.skillSuggestions,
+            filePaths = state.fileChipPaths,
+            bots = botMentions?.chipReferences().orEmpty(),
+        )
     }
     var renderedChips by remember { mutableStateOf(emptyList<ComposerChipToken>()) }
     val chipTokens = remember(state.draft, chipCatalog) {
@@ -3954,6 +4050,7 @@ private fun ComposerSurface(
             voiceDictationError != null -> ComposerVoiceDictationStatus(voiceDictationError, isError = true)
         }
         if (fileTrigger != null) {
+            val botCompletions = botMentions?.completions(fileTrigger.query).orEmpty()
             FileAutocompleteSurface(
                 matches = state.filePathMatches,
                 isLoading = state.isLoadingFilePathMatches,
@@ -3965,6 +4062,12 @@ private fun ComposerSurface(
                     composerField = TextFieldValue(completed.draft, TextRange(completed.caret))
                     onDraftChange(completed.draft)
                     if (!match.isDirectory) onSelectFileReference(match.path)
+                },
+                botCompletions = botCompletions,
+                onSelectBot = { item ->
+                    val completed = fileTrigger.applying("@${item.tag} ", state.draft)
+                    composerField = TextFieldValue(completed.draft, TextRange(completed.caret))
+                    onDraftChange(completed.draft)
                 },
             )
         } else if (slashAutocompleteResult.isVisible) {
@@ -10194,8 +10297,12 @@ private val MessageAttachment.fileKindLabel: String
 private val MessageAttachment.badgeColor: Color
     get() = attachmentBadgeColor(fileExtension, mime)
 
-private fun ChatMessage.visibleDisplayText(hidesAttachmentPaths: Boolean): String =
-    if (hidesAttachmentPaths) displayText.withoutAttachedFilesMarker() else displayText
+private fun ChatMessage.visibleDisplayText(hidesAttachmentPaths: Boolean): String {
+    // A Bot Chat's prompt carries Desktop's `@mentions` note on the wire; the transcript shows
+    // the typed text (iOS `HermesTranscriptHistory` / `displayed` stripping it for user rows).
+    val text = if (role == "user") BotMentions.displayText(displayText) else displayText
+    return if (hidesAttachmentPaths) text.withoutAttachedFilesMarker() else text
+}
 
 private val ChatMessage.reasoningTexts: List<String>
     get() = reasoning.orEmpty().mapNotNull { segment ->

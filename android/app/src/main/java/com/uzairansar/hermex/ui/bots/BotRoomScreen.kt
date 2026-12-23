@@ -48,6 +48,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -668,9 +670,10 @@ private fun BotRoomActionCard(
 /**
  * The room composer (`BotRoomComposerView`): the member editor and, in the action slot,
  * Send or Stop. While any bot works the action is Stop ("Stop every bot in this room");
- * while stopping it reads Stopping...; otherwise Send. Mentions are plain text here:
- * Android has no mention autocomplete for rooms in S2, and room sends must never append
- * an identification annotation (iOS `BotRoomMentions`), so the draft goes verbatim.
+ * while stopping it reads Stopping...; otherwise Send. Caret `@` mentions complete seated
+ * member handles plus `@all`/`@everyone` (`BotRoomMentions`), while the draft itself stays
+ * plain text: room sends never append the Bot Chat identification note (iOS
+ * `BotRoomMentions`), so the draft goes verbatim.
  */
 @Composable
 private fun BotRoomComposer(
@@ -686,6 +689,33 @@ private fun BotRoomComposer(
     LaunchedEffect(state.replyRequest) {
         if (state.replyRequest > 0) runCatching { focusRequester.requestFocus() }
     }
+    // The room composer's caret `@` completion (iOS `BotRoomComposerView`): a seated member's
+    // handle or `@all`/`@everyone` replaces the typed trigger, and the draft stays verbatim text
+    // — a room send must never append the Bot Chat identification note.
+    var field by remember { mutableStateOf(TextFieldValue(draft)) }
+    LaunchedEffect(draft) {
+        if (field.text != draft) {
+            field = field.copy(text = draft, selection = TextRange(draft.length))
+        }
+    }
+    val selection = field.selection
+    val mentionTrigger = remember(field.text, selection, state.mayEditDraft) {
+        if (!state.mayEditDraft) {
+            null
+        } else {
+            BotMentionTrigger.detect(
+                text = field.text,
+                caret = selection.start,
+                selectionLength = (selection.end - selection.start).coerceAtLeast(0),
+            )
+        }
+    }
+    val everyoneName = localizedString("Everyone")
+    val mentionCompletions = remember(mentionTrigger?.query, state.room.members, everyoneName) {
+        mentionTrigger?.let { trigger ->
+            BotRoomMentions.completions(state.room, trigger.query, everyoneName)
+        }.orEmpty()
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -693,6 +723,43 @@ private fun BotRoomComposer(
             .testTag("room_composer"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (mentionTrigger != null && mentionCompletions.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("room_mention_autocomplete"),
+            ) {
+                mentionCompletions.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val completed = mentionTrigger.applying(item.tag, field.text)
+                                field = TextFieldValue(completed.draft, TextRange(completed.caret))
+                                reader.setDraft(completed.draft)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("room_mention_${item.tag}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "@${item.tag}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = item.profile.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
         state.reply?.let { reply ->
             BotRoomReplyChip(
                 reply = reply,
@@ -706,8 +773,11 @@ private fun BotRoomComposer(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
-                value = draft,
-                onValueChange = reader::setDraft,
+                value = field,
+                onValueChange = { next ->
+                    field = next
+                    reader.setDraft(next.text)
+                },
                 modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 enabled = state.mayEditDraft,
                 placeholder = {

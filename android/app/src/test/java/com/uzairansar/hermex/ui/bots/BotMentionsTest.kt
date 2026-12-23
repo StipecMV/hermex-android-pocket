@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.ProfileSummary
+import com.uzairansar.hermex.ui.chat.ChatUiState
 import com.uzairansar.hermex.ui.chat.ComposerChipCatalog
 import com.uzairansar.hermex.ui.chat.ComposerChipKind
 import com.uzairansar.hermex.ui.chat.ComposerChipTokenizer
@@ -269,5 +271,30 @@ class BotMentionsTest {
         assertEquals("Scholar", summary.displayName)
         assertNull(summary.title)
         assertFalse(BotMentions(listOf(summary), excluding = "dev").completions("sch").isEmpty())
+    }
+
+    @Test
+    fun chatOffersMentionsOnlyInACanonicalBotChatAndExcludesTheOpenBot() {
+        val profiles = listOf(
+            ProfileSummary(name = "default"),
+            ProfileSummary(name = "helper", botTitle = "Inbox Triage"),
+        )
+        val botChat = ChatUiState(
+            isHostSessionCanonical = true,
+            hostSessionProfile = "default",
+            profileOptions = profiles,
+        )
+        assertEquals(listOf("helper"), botChat.botMentions?.completions("")?.map { it.id })
+        assertEquals(
+            "inbox-triage",
+            botChat.botMentions?.completions("")?.first()?.tag,
+        )
+        val session = ChatUiState(
+            isHostSessionCanonical = false,
+            hostSessionProfile = "default",
+            profileOptions = profiles,
+        )
+        assertNull(session.botMentions)
+        assertNull(ChatUiState(isHostSessionCanonical = true, profileOptions = profiles).botMentions)
     }
 }

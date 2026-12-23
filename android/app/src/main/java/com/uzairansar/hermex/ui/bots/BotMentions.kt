@@ -1,5 +1,6 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.ui.chat.ComposerCompletion
 import com.uzairansar.hermex.ui.chat.ComposerFileTrigger
 import java.util.Locale
@@ -162,6 +163,21 @@ class BotMentions(
             if (!NOTE_LINES.matches(lines)) return text
             return text.substring(0, start)
         }
+    }
+}
+
+/**
+ * The `@mentions` of the Bot Chat open in the main chat screen (iOS
+ * `HermesChatTurnCoordinator.mentions` → `HermesChatSettings.mentions`): the same connection's
+ * roster with the open bot excluded. Android's bot-chat policy is the canonical host session
+ * (`ChatUiState.isHostSessionCanonical`), the same rule the `/rollback` refusal uses.
+ */
+object BotChatMentions {
+    fun of(profiles: List<ProfileSummary>, activeProfile: String?): BotMentions? {
+        val active = activeProfile?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val roster = BotRoster.fromProfiles(profiles)
+        if (roster.isEmpty()) return null
+        return BotMentions(roster, excluding = active)
     }
 }
 
