@@ -36,7 +36,39 @@ import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.StepState
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.TestStatus
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Copy
 import com.uzairansar.hermex.ui.push.HermesPushNotificationsPolicy.Tone
+import com.uzairansar.hermex.ui.settings.SettingsActionRow
 import com.uzairansar.hermex.ui.theme.HermexPillButton
+
+/**
+ * The section's rows in render order (#565), mirroring iOS
+ * `HermexPushSettingsPage.pushSettings` (`HermexPushSettingsPage.swift:80-113`): status,
+ * Relay, the preference surface, the "Tasks and Kanban" link directly after the toggles
+ * and before the test-notification row, then the detail, the steps, Send Test
+ * Notification, Turn off and any dialog. A pure list so a JVM test can lock the order.
+ */
+internal object HermesPushNotificationsSectionOrder {
+    /** The label key of the Tasks-and-Kanban row (iOS `NavigationLink("Tasks and Kanban")`). */
+    const val AUTOMATION_KEY = "Tasks and Kanban"
+
+    enum class Item {
+        Status, Relay, Preferences, Automation, Saving, PreferencesFailure, Detail, Steps,
+        TestAction, Action, Dialog,
+    }
+
+    fun items(snapshot: Snapshot, showAutomation: Boolean = true): List<Item> = buildList {
+        add(Item.Status)
+        if (snapshot.relayHost != null) add(Item.Relay)
+        if (snapshot.preferences != null) add(Item.Preferences)
+        if (showAutomation && snapshot.preferences != null) add(Item.Automation)
+        if (snapshot.preferencesSaving) add(Item.Saving)
+        if (snapshot.preferencesFailure != null) add(Item.PreferencesFailure)
+        add(Item.Detail)
+        if (snapshot.steps.isNotEmpty()) add(Item.Steps)
+        if (snapshot.testAction != null) add(Item.TestAction)
+        if (snapshot.action != null) add(Item.Action)
+        if (snapshot.dialog != null) add(Item.Dialog)
+    }
+}
 
 /**
  * The push row of the connection screen (iOS `HermexPushSectionView`, `f4b4f147`) as a pure
@@ -50,200 +82,216 @@ fun HermesPushNotificationsSection(
     onAction: (Action) -> Unit,
     onDismissDialog: () -> Unit,
     onPreferenceChanged: (Preference, Boolean) -> Unit = { _, _ -> },
+    onOpenAutomation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(toneColor(snapshot.tone), CircleShape),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = localizedString(snapshot.statusKey),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = toneColor(snapshot.tone),
-            )
-        }
-        snapshot.relayHost?.let { host ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = localizedString("Relay"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = host,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-        when (val preferences = snapshot.preferences) {
-            is Preferences.Editable -> {
-                preferences.toggles.forEach { toggle ->
-                    PreferenceToggleRow(
-                        titleKey = toggle.titleKey,
-                        checked = toggle.checked,
-                        enabled = !snapshot.preferencesSaving,
-                        onCheckedChange = { checked -> onPreferenceChanged(toggle.preference, checked) },
-                    )
-                }
-            }
-            is Preferences.PendingSync -> {
-                Text(
-                    text = localizedString(preferences.messageKey),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                HermexPillButton(
-                    label = localizedString(preferences.retry.labelKey),
-                    onClick = { onAction(preferences.retry.action) },
-                    enabled = preferences.retry.enabled && !snapshot.preferencesSaving,
-                    filled = false,
-                    modifier = Modifier.padding(top = 2.dp),
-                    outlinedContentColor = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            null -> Unit
-        }
-        if (snapshot.preferencesSaving) {
-            Text(
-                text = localizedString(HermesPushNotificationsPolicy.SAVING_KEY),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-        }
-        snapshot.preferencesFailure?.let { failure ->
-            Text(
-                text = localizedString(failure.titleKey),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Text(
-                text = localizedString(failure.messageKey),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Text(
-            text = resolve(snapshot.detail),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (snapshot.tone == Tone.Error) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.secondary
-            },
-        )
-        if (snapshot.steps.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                snapshot.steps.forEach { step ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        HermesPushNotificationsSectionOrder
+            .items(snapshot, showAutomation = onOpenAutomation != null)
+            .forEach { item ->
+                when (item) {
+                    HermesPushNotificationsSectionOrder.Item.Status -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
-                                .background(stepColor(step.state), CircleShape),
+                                .size(8.dp)
+                                .background(toneColor(snapshot.tone), CircleShape),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = localizedString(step.titleKey),
+                            text = localizedString(snapshot.statusKey),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = toneColor(snapshot.tone),
+                        )
+                    }
+                    HermesPushNotificationsSectionOrder.Item.Relay -> snapshot.relayHost?.let { host ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = localizedString("Relay"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = host,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    HermesPushNotificationsSectionOrder.Item.Preferences -> when (val preferences = snapshot.preferences) {
+                        is Preferences.Editable -> {
+                            preferences.toggles.forEach { toggle ->
+                                PreferenceToggleRow(
+                                    titleKey = toggle.titleKey,
+                                    checked = toggle.checked,
+                                    enabled = !snapshot.preferencesSaving,
+                                    onCheckedChange = { checked -> onPreferenceChanged(toggle.preference, checked) },
+                                )
+                            }
+                        }
+                        is Preferences.PendingSync -> {
+                            Text(
+                                text = localizedString(preferences.messageKey),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            HermexPillButton(
+                                label = localizedString(preferences.retry.labelKey),
+                                onClick = { onAction(preferences.retry.action) },
+                                enabled = preferences.retry.enabled && !snapshot.preferencesSaving,
+                                filled = false,
+                                modifier = Modifier.padding(top = 2.dp),
+                                outlinedContentColor = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        null -> Unit
+                    }
+                    // iOS `HermexPushSettingsPage.swift:96-102`: the Tasks-and-Kanban link sits
+                    // right after the preference toggles and before the test-notification row (#565).
+                    HermesPushNotificationsSectionOrder.Item.Automation -> onOpenAutomation?.let { open ->
+                        SettingsActionRow(
+                            label = HermesPushNotificationsSectionOrder.AUTOMATION_KEY,
+                            value = "",
+                            onClick = open,
+                        )
+                    }
+                    HermesPushNotificationsSectionOrder.Item.Saving -> if (snapshot.preferencesSaving) {
+                        Text(
+                            text = localizedString(HermesPushNotificationsPolicy.SAVING_KEY),
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (step.state == StepState.Running) {
-                                FontWeight.SemiBold
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    HermesPushNotificationsSectionOrder.Item.PreferencesFailure -> snapshot.preferencesFailure?.let { failure ->
+                        Text(
+                            text = localizedString(failure.titleKey),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = localizedString(failure.messageKey),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    HermesPushNotificationsSectionOrder.Item.Detail -> Text(
+                        text = resolve(snapshot.detail),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (snapshot.tone == Tone.Error) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                    )
+                    HermesPushNotificationsSectionOrder.Item.Steps -> if (snapshot.steps.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            snapshot.steps.forEach { step ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(stepColor(step.state), CircleShape),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = localizedString(step.titleKey),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (step.state == StepState.Running) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                        color = if (step.state == StepState.Waiting) {
+                                            MaterialTheme.colorScheme.secondary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HermesPushNotificationsSectionOrder.Item.TestAction -> snapshot.testAction?.let { button ->
+                        HermexPillButton(
+                            label = if (snapshot.testStatus == TestStatus.Sending) {
+                                localizedString("Sending…")
                             } else {
-                                FontWeight.Normal
+                                localizedString(button.labelKey)
                             },
-                            color = if (step.state == StepState.Waiting) {
-                                MaterialTheme.colorScheme.secondary
+                            onClick = { onAction(button.action) },
+                            enabled = button.enabled && snapshot.testStatus != TestStatus.Sending,
+                            filled = false,
+                            modifier = Modifier.padding(top = 2.dp),
+                            outlinedContentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                        when (val status = snapshot.testStatus) {
+                            TestStatus.Sending -> Unit
+                            TestStatus.Delivered -> Text(
+                                text = localizedString("Sent. It should arrive in a few seconds."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            is TestStatus.Failed -> {
+                                Text(
+                                    text = localizedString(status.titleKey),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Text(
+                                    text = resolve(status.message),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            null -> Unit
+                        }
+                    }
+                    HermesPushNotificationsSectionOrder.Item.Action -> snapshot.action?.let { button ->
+                        HermexPillButton(
+                            label = localizedString(button.labelKey),
+                            onClick = { onAction(button.action) },
+                            enabled = button.enabled,
+                            filled = !button.destructive,
+                            modifier = Modifier.padding(top = 2.dp),
+                            outlinedContentColor = if (button.destructive) {
+                                MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
                         )
                     }
-                }
-            }
-        }
-        snapshot.testAction?.let { button ->
-            HermexPillButton(
-                label = if (snapshot.testStatus == TestStatus.Sending) {
-                    localizedString("Sending…")
-                } else {
-                    localizedString(button.labelKey)
-                },
-                onClick = { onAction(button.action) },
-                enabled = button.enabled && snapshot.testStatus != TestStatus.Sending,
-                filled = false,
-                modifier = Modifier.padding(top = 2.dp),
-                outlinedContentColor = MaterialTheme.colorScheme.onSurface,
-            )
-            when (val status = snapshot.testStatus) {
-                TestStatus.Sending -> Unit
-                TestStatus.Delivered -> Text(
-                    text = localizedString("Sent. It should arrive in a few seconds."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                is TestStatus.Failed -> {
-                    Text(
-                        text = localizedString(status.titleKey),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Text(
-                        text = resolve(status.message),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                null -> Unit
-            }
-        }
-        snapshot.action?.let { button ->
-            HermexPillButton(
-                label = localizedString(button.labelKey),
-                onClick = { onAction(button.action) },
-                enabled = button.enabled,
-                filled = !button.destructive,
-                modifier = Modifier.padding(top = 2.dp),
-                outlinedContentColor = if (button.destructive) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
-        }
-        snapshot.dialog?.let { dialog ->
-            AlertDialog(
-                onDismissRequest = onDismissDialog,
-                title = { Text(localizedString(dialog.titleKey)) },
-                text = { Text(localizedString(dialog.messageKey)) },
-                confirmButton = {
-                    TextButton(onClick = { onAction(dialog.confirmAction) }) {
-                        Text(
-                            text = localizedString(dialog.confirmKey),
-                            color = if (dialog.destructive) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
+                    HermesPushNotificationsSectionOrder.Item.Dialog -> snapshot.dialog?.let { dialog ->
+                        AlertDialog(
+                            onDismissRequest = onDismissDialog,
+                            title = { Text(localizedString(dialog.titleKey)) },
+                            text = { Text(localizedString(dialog.messageKey)) },
+                            confirmButton = {
+                                TextButton(onClick = { onAction(dialog.confirmAction) }) {
+                                    Text(
+                                        text = localizedString(dialog.confirmKey),
+                                        color = if (dialog.destructive) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = onDismissDialog) {
+                                    Text(localizedString("Cancel"))
+                                }
                             },
                         )
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDismissDialog) {
-                        Text(localizedString("Cancel"))
-                    }
-                },
-            )
-        }
+                }
+            }
     }
 }
 
