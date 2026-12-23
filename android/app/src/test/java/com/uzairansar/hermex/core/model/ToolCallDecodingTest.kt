@@ -241,6 +241,17 @@ class ToolCallDecodingTest {
     }
 
     @Test
+    fun preservesImagePathRoundTrip() {
+        val toolCall = HermesJson.decodeFromString<ToolCall>(
+            """{"id":"call_1","name":"vision_analyze","is_error":false,"image_path":"/fixture/workspace/shot.png"}""",
+        )
+        assertEquals("/fixture/workspace/shot.png", toolCall.imagePath)
+
+        val roundTrip = HermesJson.decodeFromString<ToolCall>(HermesJson.encodeToString(ToolCall.serializer(), toolCall))
+        assertEquals("/fixture/workspace/shot.png", roundTrip.imagePath)
+    }
+
+    @Test
     fun persistedToolCallConvertsToToolCallWithDisplayName() {
         val persisted = PersistedToolCall(
             name = "read_file",
