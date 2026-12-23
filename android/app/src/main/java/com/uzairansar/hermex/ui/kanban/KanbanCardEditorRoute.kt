@@ -44,8 +44,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairansar.hermex.core.model.KanbanCardSummary
+import com.uzairansar.hermex.core.model.KanbanModelGroup
+import com.uzairansar.hermex.core.model.KanbanModelOption
+import com.uzairansar.hermex.core.model.ModelSummary
+import com.uzairansar.hermex.data.preferences.modelIdentifier
+import com.uzairansar.hermex.data.preferences.normalizedProvider
 import com.uzairansar.hermex.data.repository.KanbanBrowseDataSource
+import com.uzairansar.hermex.ui.chat.ReasoningEffortOption
 import com.uzairansar.hermex.ui.localization.localizedString
+import com.uzairansar.hermex.ui.shared.ModelPickerSelection
+import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
+import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
+import com.uzairansar.hermex.ui.shared.SharedPickerRow
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 import com.uzairansar.hermex.ui.theme.HermexPillButton
@@ -67,8 +77,9 @@ internal fun KanbanCardEditorRoute(
     onCancel: () -> Unit,
     onSaved: (String) -> Unit,
     onRefreshAndClose: () -> Unit,
+    backend: KanbanBackend = KanbanBackend.Webui,
 ) {
-    val factory = remember(repository, board, mode, sessionId) {
+    val factory = remember(repository, board, mode, sessionId, backend) {
         object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 @Suppress("UNCHECKED_CAST")
@@ -81,6 +92,7 @@ internal fun KanbanCardEditorRoute(
                     prerequisiteOptions = prerequisiteOptions,
                     baselineCards = baselineCards,
                     allowsMutation = allowsMutation,
+                    backend = backend,
                 ) as T
             }
         }
@@ -90,6 +102,7 @@ internal fun KanbanCardEditorRoute(
         factory = factory,
     )
     val state by model.state.collectAsStateWithLifecycle()
+    LaunchedEffect(model, backend) { model.loadModelOptions() }
     LaunchedEffect(allowsMutation) { model.updateAllowsMutation(allowsMutation) }
     LaunchedEffect(state.submission) {
         (state.submission as? KanbanCardEditorSubmission.Succeeded)?.let { onSaved(it.cardId) }
@@ -260,6 +273,15 @@ internal fun KanbanCardEditorContent(
                 }
             }
         }
+        if (state.offersModelOverrides) {
+            item("model") {
+                ModelOverrideFields(
+                    state = state,
+                    enabled = enabled,
+                    onDraft = onDraft,
+                )
+            }
+        }
         item("execution") {
             EditorSection(localizedString("Execution")) {
                 val createEnabled = enabled && mode == KanbanCardEditorMode.Create
@@ -376,6 +398,134 @@ private fun EditorSubmissionSection(
 }
 
 @Composable
+private fun ModelOverrideFields(
+    state: KanbanCardEditorUiState,
+    enabled: Boolean,
+    onDraft: ((KanbanCardEditorDraft) -> KanbanCardEditorDraft) -> Unit,
+) {
+    var showsModelPicker by remember { mutableStateOf(false) }
+    val draft = state.draft
+    EditorSection(
+        title = localizedString("Model"),
+        footer = if (state.overridesApplyOnNextRun) {
+            localizedString("Applies the next time this Card runs.")
+        } else {
+            null
+        },
+    ) {
+        HermexPillButton(
+            label = localizedString("Model") + ": " +
+                (draft.modelOverride?.displayName ?: localizedString("Profile default")),
+            onClick = { showsModelPicker = true },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("kanban_editor_model"),
+        )
+        EditorChoice(
+            label = localizedString("Thinking"),
+            value = draft.thinking?.let { kanbanThinkingTitle(it) } ?: localizedString("Profile default"),
+            options = listOf(null) + KanbanCardEditorViewModel.thinkingLevels(draft.thinking),
+            optionTitle = { level ->
+                if (level == null) localizedString("Profile default") else kanbanThinkingTitle(level)
+            },
+            enabled = enabled,
+            testTag = "kanban_editor_thinking",
+            onSelect = { selected -> onDraft { it.copy(thinking = selected) } },
+        )
+    }
+    if (showsModelPicker) {
+        KanbanCardModelPickerDialog(
+            groups = state.modelGroups.orEmpty(),
+            selected = draft.modelOverride,
+            onDismiss = { showsModelPicker = false },
+            onSelect = { option ->
+                onDraft { it.copy(modelOverride = option) }
+                showsModelPicker = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun KanbanCardModelPickerDialog(
+    groups: List<KanbanModelGroup>,
+    selected: KanbanModelOption?,
+    onDismiss: () -> Unit,
+    onSelect: (KanbanModelOption?) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val allOptions = remember(groups) { groups.flatMap { it.models } }
+    val filteredGroups = remember(groups, query) {
+        groups.mapNotNull { group ->
+            val models = group.models
+                .filter { option -> ModelPickerSelection.matchesQuery(option.toModelSummary(), query) }
+                .map { it.toModelSummary() }
+            if (models.isEmpty()) {
+                null
+            } else {
+                SharedModelPickerGroup(
+                    id = "kanban-model-${group.id}",
+                    title = group.name,
+                    providerId = group.providerId,
+                    models = models,
+                )
+            }
+        }
+    }
+    AlertDialog(
+        modifier = Modifier.testTag("kanban_model_picker"),
+        onDismissRequest = onDismiss,
+        title = { Text(localizedString("Choose Model")) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                if (query.isBlank()) {
+                    SharedPickerRow(
+                        title = localizedString("Profile default"),
+                        details = null,
+                        selected = selected == null,
+                        onClick = { onSelect(null) },
+                    )
+                }
+                SharedModelPickerSurface(
+                    query = query,
+                    onQueryChange = { query = it },
+                    groups = filteredGroups,
+                    hasCatalogModels = allOptions.isNotEmpty(),
+                    isSelected = { model ->
+                        ModelPickerSelection.isSelected(model, selected?.id, selected?.providerId)
+                    },
+                    onSelect = { model ->
+                        val id = model.modelIdentifier
+                        val provider = model.normalizedProvider
+                        val option = allOptions.firstOrNull { it.id == id && it.providerId == provider }
+                        if (option != null) onSelect(option)
+                    },
+                    enabled = true,
+                    searchTestTag = "kanban_model_search",
+                    listTestTag = "kanban_model_picker_list",
+                    emptyMessage = "No models available.",
+                    emptySearchMessage = "No models match the search.",
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(localizedString("Done")) }
+        },
+    )
+}
+
+private fun KanbanModelOption.toModelSummary(): ModelSummary = ModelSummary(
+    id = id,
+    name = displayName,
+    label = displayName,
+    provider = providerId,
+    providerId = providerId,
+)
+
+@Composable
+internal fun kanbanThinkingTitle(level: String): String =
+    if (level == "none") localizedString("Off") else ReasoningEffortOption.titleFor(level)
+
+@Composable
 private fun <T> EditorChoice(
     label: String,
     value: String,
@@ -410,6 +560,7 @@ private fun <T> EditorChoice(
 @Composable
 private fun EditorSection(
     title: String,
+    footer: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -421,6 +572,13 @@ private fun EditorSection(
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         content()
+        if (footer != null) {
+            Text(
+                footer,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
     }
 }
 
