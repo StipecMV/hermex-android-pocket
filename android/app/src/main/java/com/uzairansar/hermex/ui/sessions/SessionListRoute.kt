@@ -674,7 +674,10 @@ fun SessionListRoute(
             viewModel.refreshBotLiveStatuses()
         }
         DisposableEffect(Unit) {
-            onDispose { viewModel.stopBotLiveStatuses() }
+            onDispose {
+                viewModel.stopBotLiveStatuses()
+                viewModel.stopBotReconnect()
+            }
         }
         val roster = BotRoster.fromProfiles(state.profileOptions)
         // The roster's Desktop faces (#295): read once per roster/open, then again when rows move.
@@ -700,6 +703,13 @@ fun SessionListRoute(
             avatars = rosterAvatars,
             isLoading = state.isLoadingProfiles,
             error = state.profileError,
+            link = state.botLink,
+            routeAdvice = state.botRouteAdvice,
+            needsSignIn = state.botNeedsSignIn,
+            needsAddress = state.botNeedsAddress,
+            isReconnecting = state.botIsReconnecting,
+            onReconnect = viewModel::reconnectBots,
+            onUpdateSignIn = { showingBotConnection = true },
             onBack = {
                 editingBotSeed = null
                 showsBots = false

@@ -475,6 +475,98 @@ class HermesHostSessionsTest {
     }
 
     @Test
+    fun botsInboxShowsRouteAdviceAfterThreeRouteFailuresAndReconnects() = runTest {
+        var failProfiles: Int? = null
+        val defaultDispatcher = server.dispatcher!!
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/api/profiles") {
+                    failProfiles?.let { code ->
+                        requests += request
+                        return MockResponse.Builder()
+                            .code(code)
+                            .setHeader("Content-Type", "application/json")
+                            .body("down")
+                            .build()
+                    }
+                }
+                return defaultDispatcher.dispatch(request)
+            }
+        }
+        profilesBody = """{"profiles":[],"active":"default"}"""
+        val viewModel = viewModel(isHermesHost = true, wire = FakeSessionWriteWire { error("no write expected") })
+        awaitUntil { viewModel.state.value.botLink == com.uzairansar.hermex.ui.bots.BotInboxLink.Live }
+        assertTrue(viewModel.state.value.profileOptions.isEmpty())
+
+        failProfiles = 502
+        repeat(3) { attempt ->
+            val before = requests.count { it.url.encodedPath == "/api/profiles" }
+            viewModel.refreshProfiles()
+            awaitUntil {
+                requests.count { it.url.encodedPath == "/api/profiles" } > before &&
+                    !viewModel.state.value.isLoadingProfiles
+            }
+            if (attempt < 2) assertTrue(viewModel.state.value.botRouteAdvice == null)
+        }
+        val failed = viewModel.state.value
+        assertEquals(com.uzairansar.hermex.ui.bots.BotInboxLink.Disconnected, failed.botLink)
+        assertEquals(
+            "Your proxy answered, but Hermes didn't. Check that the dashboard is running on the host.",
+            failed.botRouteAdvice,
+        )
+        assertTrue(failed.botNeedsSignIn.not())
+        // No rows are on screen, so the advice replaces the reconnecting banner (iOS drop()).
+        assertTrue(failed.botIsReconnecting.not())
+
+        failProfiles = null
+        profilesBody = """{"profiles":[{"name":"alpha","bot_title":"Chief","is_active":true}],"active":"alpha"}"""
+        viewModel.reconnectBots()
+        awaitUntil {
+            viewModel.state.value.botLink == com.uzairansar.hermex.ui.bots.BotInboxLink.Live &&
+                viewModel.state.value.profileOptions.any { it.name == "alpha" }
+        }
+        assertTrue(viewModel.state.value.botRouteAdvice == null)
+        assertTrue(viewModel.state.value.botNeedsSignIn.not())
+        assertTrue(viewModel.state.value.botIsReconnecting.not())
+        viewModel.stopBotReconnect()
+    }
+
+    @Test
+    fun botsInboxSignInRefusalAsksForSignInAndStopsRetrying() = runTest {
+        var unauthorized = false
+        val defaultDispatcher = server.dispatcher!!
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/api/profiles" && unauthorized) {
+                    requests += request
+                    return MockResponse.Builder()
+                        .code(401)
+                        .setHeader("Content-Type", "application/json")
+                        .body("down")
+                        .build()
+                }
+                return defaultDispatcher.dispatch(request)
+            }
+        }
+        val viewModel = viewModel(isHermesHost = true, wire = FakeSessionWriteWire { error("no write expected") })
+        awaitUntil { viewModel.state.value.profileOptions.isNotEmpty() }
+
+        unauthorized = true
+        viewModel.refreshProfiles()
+        awaitUntil { viewModel.state.value.botNeedsSignIn }
+
+        val failed = viewModel.state.value
+        assertEquals(com.uzairansar.hermex.ui.bots.BotInboxLink.Disconnected, failed.botLink)
+        assertEquals("Hermes didn't accept the username or password.", failed.profileError)
+        assertTrue(failed.botRouteAdvice == null)
+        assertTrue(failed.botIsReconnecting.not())
+        // A non-retryable refusal schedules no retry: the roster stays put until the user acts.
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(31_000)
+        mainDispatcherRule.dispatcher.scheduler.runCurrent()
+        assertTrue(viewModel.state.value.botNeedsSignIn)
+    }
+
+    @Test
     fun hermesHostCoveredChatStillReadsActiveListForAnotherChat() = runTest {
         sessionsBody = """{"sessions":[
             {"id":"chat-1","title":"Open chat","last_active":100.0,"profile":"default"},

@@ -124,6 +124,18 @@ fun BotsPreviewScreen(
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
+    /** The inbox link state (iOS `BotInbox.link`, #566 S2). */
+    link: BotInboxLink = BotInboxLink.Idle,
+    /** Route advice after repeated failures with no rows (iOS `BotInbox.routeAdvice`). */
+    routeAdvice: String? = null,
+    /** The host refused the sign-in; the banner offers Update sign-in. */
+    needsSignIn: Boolean = false,
+    /** The host needs its connection address fixed; the banner offers Hermes connection. */
+    needsAddress: Boolean = false,
+    /** Stale rows are on screen while the inbox retries. */
+    isReconnecting: Boolean = false,
+    onReconnect: () -> Unit = {},
+    onUpdateSignIn: () -> Unit = {},
     onOpenBot: (BotSummary) -> Unit,
     modifier: Modifier = Modifier,
     avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
@@ -278,6 +290,67 @@ fun BotsPreviewScreen(
                 shape = HermexCardShape,
             )
         }
+        val banner = error ?: routeAdvice
+        if (banner != null) {
+            item(key = "bots_link_banner") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp)
+                        .testTag("bots_link_banner"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        banner,
+                        modifier = Modifier.testTag("bots_link_banner_message"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(
+                        onClick = {
+                            when {
+                                needsSignIn -> onUpdateSignIn()
+                                needsAddress -> onUpdateSignIn()
+                                else -> onReconnect()
+                            }
+                        },
+                        modifier = Modifier.testTag("bots_link_banner_action"),
+                    ) {
+                        Text(
+                            when {
+                                needsSignIn -> localizedString("Update sign-in")
+                                needsAddress -> localizedString("Hermes connection")
+                                else -> localizedString("Reconnect")
+                            },
+                        )
+                    }
+                }
+            }
+        } else if (isReconnecting || (link == BotInboxLink.Connecting && bots.isNotEmpty())) {
+            item(key = "bots_reconnecting_banner") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp)
+                        .testTag("bots_reconnecting_banner"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        localizedString("Reconnecting…"),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    TextButton(
+                        onClick = onReconnect,
+                        modifier = Modifier.testTag("bots_reconnect_action"),
+                    ) {
+                        Text(localizedString("Reconnect"))
+                    }
+                }
+            }
+        }
         if (!isSearching) {
             item(key = "bots_preview_note") {
                 Text(
@@ -294,16 +367,7 @@ fun BotsPreviewScreen(
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
             }
-        } else if (error != null && bots.isEmpty()) {
-            item(key = "bots_error") {
-                Text(
-                    error,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        } else if (bots.isEmpty() && rooms.isEmpty()) {
+        } else if (bots.isEmpty() && rooms.isEmpty() && banner == null) {
             item(key = "bots_empty") {
                 Text(
                     localizedString("No bots yet."),
