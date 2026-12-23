@@ -6635,7 +6635,7 @@ private fun TranscriptMediaPreviewSheet(
                         )
                         if (state.isPastPreviewCap) {
                             Text(
-                                "This file is too large to preview on this device (25 MB maximum).",
+                                localizedString("This file is too large to preview on this device (25 MB maximum)."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary,
                             )
