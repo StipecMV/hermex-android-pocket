@@ -194,7 +194,14 @@ internal class ScreenSession(
     private var pointer: Pair<Int, Int>? = null
     /** Input waiting for the socket (`ScreenInput.swift`'s `ScreenInputQueue`). */
     private var input = ScreenInputQueue()
-    private var inputPump: Job? = null
+
+    /**
+     * A pump is running, or about to: set before the launch, so it doesn't depend on the job
+     * reference surviving `scope.launch` returning. The app's scope is `Dispatchers.Main.immediate`,
+     * so a pump whose send never suspends finishes before the launch returns, and a job assigned
+     * afterwards would stay non-null for good and swallow every later gesture (#597).
+     */
+    private var isPumpingInput = false
 
     private var generation = 0
     private var stream: Job? = null
@@ -1093,8 +1100,9 @@ internal class ScreenSession(
 
     /** One send at a time. What piles up during a send goes out in the next frame. */
     private fun pumpInput() {
-        if (inputPump != null) return
-        inputPump = scope.launch {
+        if (isPumpingInput) return
+        isPumpingInput = true
+        scope.launch {
             try {
                 while (!input.isEmpty) {
                     val batch = input.drain()
@@ -1108,7 +1116,7 @@ internal class ScreenSession(
                     }
                 }
             } finally {
-                inputPump = null
+                isPumpingInput = false
             }
         }
     }
