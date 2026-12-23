@@ -41,6 +41,7 @@ import com.uzairansar.hermex.core.model.hasOlderMessages
 import com.uzairansar.hermex.core.model.isConfirmedMutation
 import com.uzairansar.hermex.core.model.resolvedMessagesOffset
 import com.uzairansar.hermex.core.network.HermesApiClient
+import com.uzairansar.hermex.core.network.HermesMediaFile
 import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.core.network.SseEvent
@@ -922,14 +923,37 @@ class ChatRepository(
         reference: TranscriptMediaReference,
         allowsEmpty: Boolean = false,
         maxBytes: Long = 20L * 1024L * 1024L,
-    ): ByteArray = client.transcriptMediaData(reference, sessionId, allowsEmpty, maxBytes)
+        profile: String? = null,
+    ): ByteArray {
+        val resolvedProfile = if (isHermesHost) resolveHostProfile(profile) else profile
+        return client.transcriptMediaData(reference, sessionId, allowsEmpty, maxBytes, resolvedProfile)
+    }
 
     /** A Hermes reply's HTML report for its inline render (#1623), bounded at [maxBytes]. */
     suspend fun transcriptHTMLReportData(
         sessionId: String,
         reference: TranscriptMediaReference,
         maxBytes: Long,
-    ): ByteArray = client.transcriptHTMLReportData(reference, sessionId, maxBytes)
+        profile: String? = null,
+    ): ByteArray {
+        val resolvedProfile = if (isHermesHost) resolveHostProfile(profile) else profile
+        return client.transcriptHTMLReportData(reference, sessionId, maxBytes, resolvedProfile)
+    }
+
+    /**
+     * A streaming/export handle for a Hermes video path (#571, iOS `HermesMediaFile`): the
+     * dashboard serves it over `/api/fs/download` under the chat's Profile. Null on a webui,
+     * which keeps the existing in-memory media path.
+     */
+    internal suspend fun mediaFile(
+        sessionId: String,
+        path: String,
+        profile: String? = null,
+    ): HermesMediaFile? {
+        if (!isHermesHost) return null
+        val resolvedProfile = resolveHostProfileForChat(profile)
+        return client.mediaFile(path = path, sessionId = sessionId, profile = resolvedProfile)
+    }
     suspend fun attachmentFile(sessionId: String, path: String): FileResponse = client.file(sessionId, path)
 
     /**

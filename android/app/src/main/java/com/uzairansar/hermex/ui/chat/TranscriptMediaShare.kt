@@ -54,6 +54,19 @@ internal suspend fun shareTranscriptMedia(
         val directory = File(context.cacheDir, TranscriptMediaSharePolicy.DIRECTORY).apply { mkdirs() }
         File(directory, TranscriptMediaSharePolicy.shareFileName(reference, bytes)).also { it.writeBytes(bytes) }
     }
+    shareTranscriptMediaFile(context, file, kind).getOrThrow()
+}
+
+/**
+ * Offers an already-written media file (under the FileProvider's `exports/` cache path) to the
+ * system share sheet. iOS `QuickLookTemporaryFile` + `FileShareSheet` share the downloaded
+ * original directly; the caller keeps ownership of [file] until its preview closes.
+ */
+internal suspend fun shareTranscriptMediaFile(
+    context: Context,
+    file: File,
+    kind: TranscriptMediaKind,
+): Result<File> = runCatching {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND)
         .setType(TranscriptMediaSharePolicy.mimeType(kind))
@@ -65,10 +78,16 @@ internal suspend fun shareTranscriptMedia(
 
 /**
  * The media's export name: its displayed name when it already carries an extension, otherwise the
- * display name made safe for a file plus [extension] (iOS `exportPayload().filename`).
+ * display name made safe for a file plus [extension] (iOS `exportPayload().filename`). A sent
+ * attachment's [name] takes precedence when given (#571, `videoFile(for:named:)`).
  */
-internal fun TranscriptMediaReference.exportFilename(extension: String): String {
-    val rawName = displayName.trim().takeIf { it.isNotBlank() } ?: "hermex-media"
+internal fun TranscriptMediaReference.exportFilename(extension: String, name: String? = null): String {
+    val givenName = name
+        ?.substringAfterLast('/')
+        ?.substringAfterLast('\\')
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+    val rawName = givenName ?: displayName.trim().takeIf { it.isNotBlank() } ?: "hermex-media"
     if (rawName.substringAfterLast('.', missingDelimiterValue = "").isNotBlank()) return rawName
     val stem = rawName
         .replace(Regex("[^A-Za-z0-9._-]+"), "_")
