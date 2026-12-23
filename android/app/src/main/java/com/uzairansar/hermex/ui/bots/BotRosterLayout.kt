@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import com.uzairansar.hermex.data.repository.HermesLiveStatus
+
 /**
  * The roster split the way Desktop draws it (iOS `BotInbox.Rows`, `BotInbox.swift:16-20`):
  * pinned bots first, the rest in the host's order, and hidden bots kept apart so the list can
@@ -220,6 +222,12 @@ object BotRosterLayout {
      * the flat list it always was. Rooms join the unfiled block only (never sectioned): a hidden
      * room lives there whether or not it is also pinned, exactly as a hidden bot does, so it can
      * always be unhidden (`:69`).
+     *
+     * With [statuses] or [seen] known, each block's bots are in [BotLiveStatuses.order] attention
+     * order — iOS sorts every block through `byAttention` (`BotInbox.swift:131-146`) — so the bot
+     * waiting for you leads, then the working one, then unread rows. Both empty keeps the host's
+     * order, as the caller's roster read sent it. Rooms stay in the block after the bots in host
+     * order (iOS sorts bots and rooms in one list; Android keeps the block's two shapes apart).
      */
     fun sections(bots: List<BotSummary>, showsHidden: Boolean = false): List<BotRosterSection> =
         sections(bots, emptyList(), BotRosterRoomLayoutFlags(), showsHidden)
@@ -230,6 +238,8 @@ object BotRosterLayout {
         flags: BotRosterRoomLayoutFlags,
         showsHidden: Boolean = false,
         placed: List<String> = emptyList(),
+        statuses: Map<String, HermesLiveStatus> = emptyMap(),
+        seen: Map<String, Double> = emptyMap(),
     ): List<BotRosterSection> {
         val rows = rows(bots, showsHidden = showsHidden)
         val filed = LinkedHashMap<String, MutableList<BotSummary>>()
@@ -245,13 +255,20 @@ object BotRosterLayout {
         val unfiledRooms = rooms.filter { room ->
             if (flags.isHidden(room)) showsHidden else !flags.isPinned(room)
         }
+        val byAttention = statuses.isNotEmpty() || seen.isNotEmpty()
+        val orderedFiled = if (byAttention) {
+            filed.mapValues { (_, list) -> BotLiveStatuses.order(list, statuses, seen).toMutableList() }
+        } else {
+            filed
+        }
+        val orderedUnfiled = if (byAttention) BotLiveStatuses.order(unfiled, statuses, seen) else unfiled
         val blocks = sectionNames(bots, placed).mapNotNull { section ->
-            filed[section.id]
+            orderedFiled[section.id]
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { BotRosterSection(id = "section:${section.id}", name = section.name, bots = it) }
         }.toMutableList()
-        if (unfiled.isNotEmpty()) {
-            blocks += BotRosterSection(id = "unfiled", name = null, bots = unfiled, rooms = unfiledRooms)
+        if (orderedUnfiled.isNotEmpty()) {
+            blocks += BotRosterSection(id = "unfiled", name = null, bots = orderedUnfiled, rooms = unfiledRooms)
         } else if (unfiledRooms.isNotEmpty()) {
             blocks += BotRosterSection(id = "unfiled", name = null, bots = emptyList(), rooms = unfiledRooms)
         }

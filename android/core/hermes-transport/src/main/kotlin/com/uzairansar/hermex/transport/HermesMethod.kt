@@ -13,6 +13,8 @@ object HermesMethod {
 
     const val ProfilesList = "profiles.list"
     const val ProfilesDescribe = "profiles.describe"
+    /** iOS `HermesCall.profilesCreate`: a new bot, cloned from a source or from scratch (#566). */
+    const val ProfilesCreate = "profiles.create"
     /** iOS `HermesCall.profilesGetAsset`: the one asset Hermex reads (`HermesCall.swift:650`). */
     const val ProfilesGetAsset = "profiles.get_asset"
     /** iOS `HermesCall.profilesConfigure`: the one persona write (description, soul, look). */

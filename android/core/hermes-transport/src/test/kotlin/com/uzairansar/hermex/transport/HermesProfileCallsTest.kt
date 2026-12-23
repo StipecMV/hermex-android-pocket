@@ -343,4 +343,77 @@ class HermesProfileCallsTest {
         assertNull(decode("""{}"""))
         assertNull(HermesProfileCalls.decodeAssetSet(null))
     }
+
+    @Test
+    fun createSendsTheSourceToCloneAndTheNewRole() {
+        val request = HermesProfileCalls.createRequest(
+            HermesNewProfile(
+                name = "chief-copy",
+                description = "Runs the household",
+                cloneFrom = "chief",
+                sharesCredentials = true,
+            ),
+        )
+
+        assertEquals("profiles.create", request.method)
+        assertEquals(
+            """{"name":"chief-copy","description":"Runs the household","clone_from":"chief","share_auth":true}""",
+            params(request.params),
+        )
+    }
+
+    @Test
+    fun createFromScratchSendsSoulModelAndSkillChoice() {
+        val request = HermesProfileCalls.createRequest(
+            HermesNewProfile(
+                name = "scout",
+                soul = "Be brief.",
+                model = HermesProfileModel(id = "gpt-x", provider = "openai"),
+                skipsBundledSkills = true,
+                sharesCredentials = false,
+            ),
+        )
+
+        assertEquals(
+            """{"name":"scout","soul":"Be brief.","model":"gpt-x","provider":"openai","no_skills":true,"mirror_credentials":false}""",
+            params(request.params),
+        )
+    }
+
+    @Test
+    fun anInadmissibleCreateNeverLeaves() {
+        // Reserved name, empty description, empty soul, empty clone source, empty model, and a
+        // clone that also asks to skip the bundled skills are all refused before the wire.
+        assertTrue(runCatching { HermesProfileCalls.createRequest(HermesNewProfile(name = "default")) }.isFailure)
+        assertTrue(runCatching { HermesProfileCalls.createRequest(HermesNewProfile(name = "Bad Name")) }.isFailure)
+        assertTrue(
+            runCatching {
+                HermesProfileCalls.createRequest(HermesNewProfile(name = "ok", description = ""))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                HermesProfileCalls.createRequest(HermesNewProfile(name = "ok", soul = ""))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                HermesProfileCalls.createRequest(HermesNewProfile(name = "ok", cloneFrom = ""))
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                HermesProfileCalls.createRequest(
+                    HermesNewProfile(name = "ok", model = HermesProfileModel(id = "m", provider = "")),
+                )
+            }.isFailure,
+        )
+        assertTrue(
+            runCatching {
+                HermesProfileCalls.createRequest(
+                    HermesNewProfile(name = "ok", cloneFrom = "src", skipsBundledSkills = true),
+                )
+            }.isFailure,
+        )
+    }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,8 +67,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.data.repository.BotRoomHost
+import com.uzairansar.hermex.data.repository.HermesLiveStatus
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexCardShape
+import com.uzairansar.hermex.ui.theme.HermexColors
 import com.uzairansar.hermex.ui.theme.HermexIconButton
 
 /**
@@ -125,6 +128,10 @@ fun BotsPreviewScreen(
     modifier: Modifier = Modifier,
     avatars: Map<String, BotAvatarStore.Avatar> = emptyMap(),
     seen: Map<String, Double> = emptyMap(),
+    /** Bot id → its canonical chat's live run status (iOS `inbox.liveStatuses`, `BotInbox.swift:143`). */
+    liveStatuses: Map<String, HermesLiveStatus> = emptyMap(),
+    /** True when the last live read failed after a good one: the label reads "Last known: …". */
+    liveStatusesAreStale: Boolean = false,
     returnedFrom: String? = null,
     onBotReturn: (BotSummary) -> Unit = {},
     /** True when the host carries `profiles.describe`/`configure` (a dashboard's gateway). */
@@ -179,8 +186,8 @@ fun BotsPreviewScreen(
     var filingBot by remember { mutableStateOf<BotSummary?>(null) }
     var newSectionName by remember { mutableStateOf("") }
     val rows = remember(bots, query, showsHidden) { BotRosterLayout.rows(bots, query, showsHidden) }
-    val sections = remember(bots, rooms, roomFlags, showsHidden, sectionOrder) {
-        BotRosterLayout.sections(bots, rooms, roomFlags, showsHidden, sectionOrder)
+    val sections = remember(bots, rooms, roomFlags, showsHidden, sectionOrder, liveStatuses, seen) {
+        BotRosterLayout.sections(bots, rooms, roomFlags, showsHidden, sectionOrder, liveStatuses, seen)
     }
     val pinnedRooms = remember(rooms, roomFlags) { BotRosterLayout.pinnedRooms(bots, rooms, roomFlags) }
     val sectionNames = remember(bots, sectionOrder) { BotRosterLayout.sectionNames(bots, sectionOrder) }
@@ -324,6 +331,8 @@ fun BotsPreviewScreen(
                         bot = bot,
                         avatar = avatars[bot.id],
                         isUnread = BotSeen.isUnread(bot, seen),
+                        status = liveStatuses[bot.id],
+                        statusIsStale = liveStatusesAreStale,
                         dimmed = bot.hidden,
                         onOpen = { onOpenBot(bot) },
                         canEdit = canEditBots,
@@ -360,10 +369,12 @@ fun BotsPreviewScreen(
             if (rows.pinned.isNotEmpty() || pinnedRooms.isNotEmpty()) {
                 item(key = "bots_pinned") {
                     PinnedBotTiles(
-                        bots = rows.pinned,
+                        bots = BotLiveStatuses.order(rows.pinned, liveStatuses, seen),
                         pinnedRooms = pinnedRooms,
                         avatars = avatars,
                         seen = seen,
+                        liveStatuses = liveStatuses,
+                        liveStatusesAreStale = liveStatusesAreStale,
                         onOpen = onOpenBot,
                         onOpenRoom = onOpenRoom,
                     )
@@ -398,6 +409,8 @@ fun BotsPreviewScreen(
                                 bot = bot,
                                 avatar = avatars[bot.id],
                                 isUnread = BotSeen.isUnread(bot, seen),
+                                status = liveStatuses[bot.id],
+                                statusIsStale = liveStatusesAreStale,
                                 dimmed = bot.hidden,
                                 onOpen = { onOpenBot(bot) },
                                 canEdit = canEditBots,
@@ -763,6 +776,8 @@ private fun PinnedBotTiles(
     pinnedRooms: List<BotRosterRow.Room> = emptyList(),
     avatars: Map<String, BotAvatarStore.Avatar>,
     seen: Map<String, Double>,
+    liveStatuses: Map<String, HermesLiveStatus> = emptyMap(),
+    liveStatusesAreStale: Boolean = false,
     onOpen: (BotSummary) -> Unit,
     onOpenRoom: (BotGroupRoom) -> Unit = {},
 ) {
@@ -783,6 +798,8 @@ private fun PinnedBotTiles(
                         bot = bot,
                         avatar = avatars[bot.id],
                         isUnread = BotSeen.isUnread(bot, seen),
+                        status = liveStatuses[bot.id],
+                        statusIsStale = liveStatusesAreStale,
                         onOpen = { onOpen(bot) },
                         modifier = Modifier.weight(1f),
                     )
@@ -846,6 +863,8 @@ private fun BotHeroTile(
     bot: BotSummary,
     avatar: BotAvatarStore.Avatar?,
     isUnread: Boolean,
+    status: HermesLiveStatus? = null,
+    statusIsStale: Boolean = false,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -859,19 +878,29 @@ private fun BotHeroTile(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         BotAvatarTile(bot = bot, avatar = avatar, size = HeroTileSize)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                bot.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (isUnread) {
-                BotUnreadDot(unreadLabel)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    bot.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isUnread) {
+                    BotUnreadDot(unreadLabel)
+                }
+            }
+            // iOS `BotHeroTile` draws the live status under the name; a tile without one keeps
+            // the same height there via a hidden label, Android's grid does not need the spacer.
+            if (status != null) {
+                BotLiveStatusLabel(status = status, isStale = statusIsStale)
             }
         }
     }
@@ -1075,6 +1104,8 @@ private fun BotRow(
     avatar: BotAvatarStore.Avatar?,
     isUnread: Boolean,
     dimmed: Boolean,
+    status: HermesLiveStatus? = null,
+    statusIsStale: Boolean = false,
     onOpen: () -> Unit,
     canEdit: Boolean,
     onEdit: () -> Unit,
@@ -1133,8 +1164,23 @@ private fun BotRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (isUnread) {
-                    BotUnreadDot(unreadLabel)
+                // iOS's trailing slot: the live status while there is one, else the last
+                // activity label; the unread dot sits with it on Android's narrower row.
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    when {
+                        status != null -> BotLiveStatusLabel(status = status, isStale = statusIsStale)
+                        bot.lastActiveAt != null -> Text(
+                            botInboxDateLabel(bot.lastActiveAt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isUnread) {
+                        BotUnreadDot(unreadLabel)
+                    }
                 }
             }
             if (menuOpen) {
@@ -1465,6 +1511,37 @@ private fun BotUnreadDot(label: String) {
             .size(8.dp)
             .background(MaterialTheme.colorScheme.primary, CircleShape)
             .semantics { contentDescription = label },
+    )
+}
+
+/**
+ * The live run status on a row or tile (iOS `BotLiveStatusLabel`, `BotsInboxView.swift:893-905`):
+ * "Working" in the working tint, "Waiting for you" in the approval tint, both greyed and read as
+ * "Last known: …" once the last read failed after a good one.
+ */
+@Composable
+private fun BotLiveStatusLabel(status: HermesLiveStatus, isStale: Boolean) {
+    val word = when (status) {
+        HermesLiveStatus.Working -> localizedString("Working")
+        HermesLiveStatus.Waiting -> localizedString("Waiting for you")
+    }
+    val dark = isSystemInDarkTheme()
+    val tint = when (status) {
+        HermesLiveStatus.Working ->
+            if (dark) HermexColors.AttentionWorkingDark else HermexColors.AttentionWorkingLight
+
+        HermesLiveStatus.Waiting ->
+            if (dark) HermexColors.AttentionApprovalDark else HermexColors.AttentionApprovalLight
+    }
+    val spoken = if (isStale) localizedString("Last known: %@", word) else word
+    Text(
+        word,
+        modifier = Modifier.semantics { contentDescription = spoken },
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = if (isStale) MaterialTheme.colorScheme.onSurfaceVariant else tint,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

@@ -5,9 +5,12 @@ import com.uzairansar.hermex.core.network.ApiError
 import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.transport.HermesProfileChanges
 import com.uzairansar.hermex.transport.HermesProfileLook
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -251,6 +254,35 @@ object BotRosterActions {
         }
     }
 
+    /**
+     * The Duplicate's create outcome (iOS `BotCreator.createProfile`, `BotCreator.swift:203-219`):
+     * the host answered `ok: true` — the bot exists; a refusal, a lost frame or a reply without
+     * `ok: true` created nothing.
+     */
+    fun createOutcome(reply: BotProfileReply): BotCreateOutcome = when (reply) {
+        is BotProfileReply.Refused -> BotCreateOutcome.Failed
+        is BotProfileReply.Answered -> {
+            val payload = reply.result as? JsonObject
+            val ok = (payload?.get("ok") as? JsonPrimitive)
+                ?.let { it.booleanOrNull ?: it.contentOrNull?.toBooleanStrictOrNull() }
+            if (ok == true) BotCreateOutcome.Created else BotCreateOutcome.Failed
+        }
+    }
+
+    /**
+     * The duplicate's look write (iOS `BotCreator.configureLook`, `BotCreator.swift:243-255`): the
+     * source's appearance under the new [title], written whole at revision 0 because the new
+     * Profile carries no look yet.
+     */
+    fun setLook(botId: String, appearance: JsonObject, title: String): BotRosterWrite.Configure =
+        BotRosterWrite.Configure(
+            botId = botId,
+            changes = HermesProfileChanges(
+                name = botId,
+                look = HermesProfileLook(fields = BotDuplicate.lookFields(appearance, title), revision = 0),
+            ),
+        )
+
     /** Builds the one `profiles.configure` write: whole block, read revision. */
     private fun configure(bot: BotSummary, changes: JsonObject): BotRosterWrite.Configure {
         val merged = JsonObject(bot.look + changes)
@@ -274,7 +306,22 @@ data class BotDuplicatePrefill(
     val cloneFrom: String,
     /** "Copies %@'s instructions, settings and skills…" — fact, not a promise the create made. */
     val sourceName: String,
+    /**
+     * The source's appearance keys (iOS `BotProfileAppearance(profile:)`), title left for the
+     * sheet: what the copy's look is written from once the host has created it.
+     */
+    val appearance: JsonObject = JsonObject(emptyMap()),
 )
+
+/**
+ * What a `profiles.create` answer says landed (iOS `BotCreator.createProfile`'s `ok` guard):
+ * only `ok` true means the host made the bot; anything else created nothing.
+ */
+sealed interface BotCreateOutcome {
+    data object Created : BotCreateOutcome
+
+    data object Failed : BotCreateOutcome
+}
 
 object BotDuplicate {
     /** `<source name> copy` (iOS `String(localized: "\(source.name) copy")`). */
@@ -283,7 +330,43 @@ object BotDuplicate {
         role = bot.description,
         cloneFrom = bot.id,
         sourceName = bot.name,
+        appearance = appearanceLook(bot.look),
     )
+
+    /**
+     * The source's look reduced to the keys a duplicate copies (iOS
+     * `BotProfileAppearance(profile:)` + `merging(into:)`, `BotProfileAppearance.swift:16-47`):
+     * `expression`, a generated face (`hermexAvatar`) and the custom drawn face (`custom`,
+     * `shape`, `color`, `imageKind`). Desktop's roster keys — `pinned`, `hidden`, `sectionId`,
+     * `sectionName`, `title` — stay behind: the copy starts unfiled and visible, and names
+     * itself from the sheet's title.
+     */
+    fun appearanceLook(look: JsonObject): JsonObject {
+        val result = LinkedHashMap<String, JsonElement>()
+        BotIdentity.text(look, "expression")?.let { result["expression"] = JsonPrimitive(it) }
+        look[GENERATED_LOOK_KEY]?.let { result[GENERATED_LOOK_KEY] = it }
+        val shape = BotIdentity.text(look, "shape")
+        val color = BotIdentity.text(look, "color")
+        val custom = BotIdentity.flag(look, "custom") || shape != null || color != null
+        if (custom) {
+            result["custom"] = JsonPrimitive(true)
+            shape?.let { result["shape"] = JsonPrimitive(it) }
+            color?.let { result["color"] = JsonPrimitive(it) }
+            BotIdentity.text(look, "imageKind")?.let { result["imageKind"] = JsonPrimitive(it) }
+        }
+        return JsonObject(result)
+    }
+
+    /** The duplicate's look as the host receives it: [appearance] under the new [title]. */
+    fun lookFields(appearance: JsonObject, title: String): JsonObject {
+        val merged = appearance.toMutableMap()
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) merged.remove("title") else merged["title"] = JsonPrimitive(trimmed)
+        return JsonObject(merged)
+    }
+
+    /** iOS `BotGeneratedAvatar.lookKey`: the look block's generated-face entry. */
+    const val GENERATED_LOOK_KEY = "hermexAvatar"
 
     /**
      * The Profile name the sheet will mint from [title] (iOS
