@@ -35,7 +35,8 @@ import java.util.UUID
  *
  * [history] is the phone-local saved history the reader writes its pages into (#566 S2
  * residual, iOS `BotRoomReader.cache`): the Bots search reads the same store, so a message the
- * user scrolled past stays findable.
+ * user scrolled past stays findable. [restore] is the same store read back: the room's saved
+ * transcript replays into the timeline while the socket connects.
  */
 @Composable
 fun BotRoomRoute(
@@ -45,6 +46,7 @@ fun BotRoomRoute(
     onBack: () -> Unit,
     initialDraft: String? = null,
     history: BotHistoryRecorder? = null,
+    restore: BotRoomRestorer? = null,
 ) {
     var room by remember(roomId) { mutableStateOf<BotGroupRoom?>(null) }
     var resolving by remember(roomId) { mutableStateOf(true) }
@@ -78,6 +80,7 @@ fun BotRoomRoute(
             hostFactory = { requireNotNull(hostFactory()) { "no host socket for a group room" } },
             scope = scope,
             history = history,
+            restore = restore,
         )
     }
     LaunchedEffect(reader, current.id) {

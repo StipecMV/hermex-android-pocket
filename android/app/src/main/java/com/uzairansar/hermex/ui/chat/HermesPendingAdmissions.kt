@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.core.model.MessageAttachment
+import com.uzairansar.hermex.ui.bots.BotMentions
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -65,7 +66,10 @@ object HermesPendingAdmissions {
             val text = row.text("text").orEmpty()
             QueuedPrompt(
                 admissionId = admissionId,
-                text = text,
+                // A Bot Chat's prompt carries Desktop's resolved `@mentions` note on the wire;
+                // the bubble shows the typed text and Edit keeps the row's own text (iOS
+                // `applyPending`'s `BotMentions.displayText` for `HermesQueuedPrompt`, `:1142-1144`).
+                text = BotMentions.displayText(text),
                 rawText = text,
                 controls = row.stringSet("controls"),
                 images = queuedImages[admissionId].orEmpty(),
@@ -79,7 +83,8 @@ object HermesPendingAdmissions {
             HostLostAdmission(
                 admissionId = admissionId,
                 generation = generation,
-                text = row.text("text").orEmpty(),
+                // Same note on a lost turn's bubble (`HermesChatTurnCoordinator.swift:1149`).
+                text = BotMentions.displayText(row.text("text").orEmpty()),
             )
         }
 
