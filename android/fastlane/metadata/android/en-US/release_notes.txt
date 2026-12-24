@@ -1,1 +1,1 @@
-Hermex 2.6.0.7: Bot Mode naplno (bez preview gate, toggle aj pre dashboard); oprava composer pillov (model vidno, Fast/Reasoning podľa capabilities), title z hosta (session.title), touch-drag na Bot Desktope.
+Hermex 2.6.0.8: live title v otvorenom chate — session.title z hosta sa aplikuje hneď (resume reply nesie session_key).
