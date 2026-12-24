@@ -2809,9 +2809,13 @@ class ChatViewModel internal constructor(
                     applyOpenRequests(projected["open_requests"])
                     applyQueueHoldSnapshot(projected["queue_held"])
                     // The stored key the host resumed: a `session.title` event names this or the
-                    // runtime id (#612).
-                    (snapshot["stored_session_id"] as? JsonPrimitive)?.contentOrNull
-                        ?.trim()?.takeIf { it.isNotEmpty() }?.let { storedId ->
+                    // runtime id (#612). The resume reply carries it as `session_key`
+                    // (`_resume_response`, tui_gateway/methods_session.py:799); `stored_session_id`
+                    // is the create/branch spelling — accept both (#616 follow-up).
+                    val resumedKey = ((snapshot["stored_session_id"] ?: snapshot["session_key"]) as? JsonPrimitive)
+                        ?.contentOrNull
+                        ?.trim()?.takeIf { it.isNotEmpty() }
+                    resumedKey?.let { storedId ->
                             _state.update { current ->
                                 if (current.hostStoredSessionId == storedId) current
                                 else current.copy(hostStoredSessionId = storedId)

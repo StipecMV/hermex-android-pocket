@@ -232,6 +232,28 @@ class ComposerPillsAndTitleFlowTest {
         }
     }
 
+    @Test
+    fun aResumeReplysSessionKeyLetsTheSessionTitleApply() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope, resumeSessionKeyOnly = true)
+            val viewModel = harness.viewModel
+            awaitUntil { viewModel.state.value.hostAttached && viewModel.state.value.hostSessionId == "session-1" }
+            awaitUntil { viewModel.state.value.hostStoredSessionId == "agent:personal:local:dm:key-1" }
+
+            harness.hostTransport.event(
+                "session.title",
+                buildJsonObject {
+                    put("session_id", "agent:personal:local:dm:key-1")
+                    put("title", "Ahoj test")
+                },
+            )
+            awaitUntil { viewModel.state.value.sessionTitle == "Ahoj test" }
+        } finally {
+            server.close()
+        }
+    }
+
     // ── harness ────────────────────────────────────────────────────────────────────────────────
 
     private class Harness(
@@ -244,6 +266,7 @@ class ComposerPillsAndTitleFlowTest {
         server: MockWebServer,
         scope: CoroutineScope,
         modelPresets: ModelPresetPersisting? = null,
+        resumeSessionKeyOnly: Boolean = false,
     ): Harness {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
@@ -346,7 +369,14 @@ class ComposerPillsAndTitleFlowTest {
                     id = id,
                     result = buildJsonObject {
                         put("session_id", "session-1")
-                        put("stored_session_id", "key-1")
+                        if (resumeSessionKeyOnly) {
+                            // The real `session.resume` reply (`_resume_response`) names the stored
+                            // key `session_key`; `session.title` events carry the same key.
+                            put("session_key", "agent:personal:local:dm:key-1")
+                            put("resumed", "agent:personal:local:dm:key-1")
+                        } else {
+                            put("stored_session_id", "key-1")
+                        }
                         put("subscription_id", "sub-1")
                         put("running", false)
                         put("revision", 4)
