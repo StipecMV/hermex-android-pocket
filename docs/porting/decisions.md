@@ -2728,3 +2728,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.3 Bot Mode slices (row 119)
 
 - #566 continued: bot mentions resolver/autocomplete/chips + resolved note; delegated-work completion card and results sheet; computer_use screen entry card (takeover from card route).
+
+### F10: 2.6.0.4 Bot Mode slices (row 120)
+
+- #566 continued: room message actions (Copy, Reply first), bot slash catalog + host skills, model confirmation dialog (canonical confirm / legacy confirm_expensive_model), BotDeepLink router + intent handling; S3/S5/S6 verified.
