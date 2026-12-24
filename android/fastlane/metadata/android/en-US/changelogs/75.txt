@@ -1,0 +1,1 @@
+Hermex 2.6.0.6: Bot Mode — room hneď po otvorení zobrazí uložený snapshot a plynule nadviaže na host; skrytá resolved @mentions poznámka v queued/lost správach.

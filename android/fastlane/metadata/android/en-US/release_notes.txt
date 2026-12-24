@@ -1,1 +1,1 @@
-Hermex 2.6.0.5: Bot Mode — lokálna história roomov (BotHistoryCache) a hľadanie v uložených správach (Messages saved on this device).
+Hermex 2.6.0.6: Bot Mode — room hneď po otvorení zobrazí uložený snapshot a plynule nadviaže na host; skrytá resolved @mentions poznámka v queued/lost správach.
