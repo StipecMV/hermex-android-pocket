@@ -1,1 +1,1 @@
-Hermex 2.6.0.6: Bot Mode — room hneď po otvorení zobrazí uložený snapshot a plynule nadviaže na host; skrytá resolved @mentions poznámka v queued/lost správach.
+Hermex 2.6.0.7: Bot Mode naplno (bez preview gate, toggle aj pre dashboard); oprava composer pillov (model vidno, Fast/Reasoning podľa capabilities), title z hosta (session.title), touch-drag na Bot Desktope.
