@@ -2732,3 +2732,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.4 Bot Mode slices (row 120)
 
 - #566 continued: room message actions (Copy, Reply first), bot slash catalog + host skills, model confirmation dialog (canonical confirm / legacy confirm_expensive_model), BotDeepLink router + intent handling; S3/S5/S6 verified.
+
+### F10: 2.6.0.5 saved room-history search (row 121)
+
+- #566 S2 residual: phone-local BotHistoryCache records room reads and feeds the Messages search scope beside host bot-chat search; room open still restores from the host window (iOS restore(cached) replay tracked separately).
