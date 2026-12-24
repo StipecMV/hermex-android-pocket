@@ -1,0 +1,1 @@
+Hermex 2.6.0.8: live title v otvorenom chate — session.title z hosta sa aplikuje hneď (resume reply nesie session_key).
