@@ -27,6 +27,8 @@ sealed interface HostCallReply {
         val detail: String? = null,
         val revision: Int? = null,
         val generation: Int? = null,
+        /** The JSON-RPC error's own `message`, the host's wording for the refusal (#612). */
+        val message: String? = null,
     ) : HostCallReply
 
     /**

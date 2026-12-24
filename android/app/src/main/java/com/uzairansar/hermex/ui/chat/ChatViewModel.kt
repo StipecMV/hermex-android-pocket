@@ -18,6 +18,7 @@ import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.MessageAttachment
 import com.uzairansar.hermex.core.model.HermesReferences
 import com.uzairansar.hermex.data.transport.FileAttachReply
+import com.uzairansar.hermex.data.transport.ModelCapabilities
 import com.uzairansar.hermex.data.transport.HermesComposerSnapshot
 import com.uzairansar.hermex.transport.HermesAttachment
 import com.uzairansar.hermex.core.model.MessageActionContext
@@ -586,6 +587,8 @@ private data class ComposerConfig(
     val agentCommands: List<AgentCommand>,
     /** The host's own default model for the Profile (`model.options` `model`/`provider`, #552). */
     val defaultModel: ModelSummary? = null,
+    /** `model.options` capability flags per favorite key (#612, iOS `HermesModelCatalog.capabilities`). */
+    val modelCapabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
 )
 
 enum class ActiveStreamRecoveryState(val label: String) {
@@ -626,6 +629,12 @@ data class ChatUiState(
     val reasoningOptions: List<String> = ReasoningEffortOption.optionsForSupportedEfforts(null).map { it.id },
     val supportedReasoningEfforts: List<String>? = null,
     val supportsReasoningEffort: Boolean? = null,
+    /**
+     * Each catalog model's capability flags from `model.options` (#612, iOS
+     * `HermesModelCatalog.capabilities`), keyed like [favoriteKeyOrNull]. Empty for a host that
+     * names none, which reads as allowed (`flag != false`).
+     */
+    val modelCapabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
     val workspaceRoots: List<WorkspaceRoot> = emptyList(),
     val workspaceSuggestions: List<String> = emptyList(),
     val skillSuggestions: List<SlashSkillSuggestion> = emptyList(),
@@ -691,6 +700,11 @@ data class ChatUiState(
     val isHermesWebapp: Boolean = false,
     /** The session the host attached, which a request's `session_id` must name to be this chat's. */
     val hostSessionId: String? = null,
+    /**
+     * The stored key a `session.resume` reply named (`stored_session_id`), when it differs from
+     * the id this chat opened with: a `session.title` event's `session_id` may be either form (#612).
+     */
+    val hostStoredSessionId: String? = null,
     /** The profile the host session resumed on, which a prompt's fence names (iOS `target.profile`). */
     val hostSessionProfile: String? = null,
     /**
@@ -830,6 +844,12 @@ data class ChatUiState(
     val openSessionsList: Boolean = false,
     val notice: String? = null,
     val error: String? = null,
+    /**
+     * The last transcript load itself failed (#612): only then does an empty chat show the
+     * full-page "Could Not Load Messages" screen; an action error (a refused Fast switch, a
+     * model pick the host declined) stays a notice above the composer.
+     */
+    val transcriptLoadFailed: Boolean = false,
     /**
      * How the last host turn failed (iOS `HermesChatActivity.failure`): from its
      * `message.complete`, and from every `session.resume`'s `inflight`, so a reattach rebuilds
@@ -982,11 +1002,44 @@ data class ChatUiState(
     val activeStreamRecoveryLabel: String?
         get() = activeStreamRecoveryState.takeUnless { it == ActiveStreamRecoveryState.Idle }?.label
 
+    /**
+     * The active model's capability flags from `model.options` (#612), or null when the host is
+     * not a Hermes dashboard or named none for this model. A provider-less selection matches a
+     * catalog entry for the same model id so a model restored from a session still finds its flags.
+     */
+    val activeModelCapabilities: ModelCapabilities?
+        get() {
+            val model = selectedModel ?: return null
+            val key = model.favoriteKeyOrNull() ?: return null
+            modelCapabilities[key]?.let { return it }
+            return modelCapabilities.entries.firstOrNull { entry ->
+                entry.key.modelId == key.modelId &&
+                    (entry.key.providerId == key.providerId || entry.key.providerId == null || key.providerId == null)
+            }?.value
+        }
+
+    /**
+     * Whether the composer's Fast pill shows (iOS `BotChatControls.showsFast`): the host reported
+     * a Fast mode (`session.info`), an active model is known, and Fast is on or the model's
+     * `fast` capability is not false. `selectedFast` alone never shows the pill (#612).
+     */
+    val showsFastControl: Boolean
+        get() = selectedFast != null && selectedModel != null &&
+            (selectedFast == true || activeModelCapabilities?.fast != false)
+
+    /**
+     * Whether the active model offers a Thinking ladder (iOS `BotChatControls.supportsEffort`):
+     * an active model is known and its `reasoning` capability is not false (#612).
+     */
+    val supportsModelReasoning: Boolean
+        get() = selectedModel != null && activeModelCapabilities?.reasoning != false
+
     val showsReasoningControl: Boolean
-        get() = ReasoningEffortOption.showsEffortControl(
-            supportsReasoningEffort = supportsReasoningEffort,
-            supportedEfforts = supportedReasoningEfforts,
-        )
+        get() = supportsModelReasoning &&
+            ReasoningEffortOption.showsEffortControl(
+                supportsReasoningEffort = supportsReasoningEffort,
+                supportedEfforts = supportedReasoningEfforts,
+            )
 
     val showsProfileControl: Boolean
         get() = profileOptions.isNotEmpty() && !isSingleProfileMode
@@ -1520,6 +1573,7 @@ class ChatViewModel internal constructor(
                     }
                 }
             }
+            is HermesEvent.SessionTitle -> applyHostSessionTitle(event)
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
             is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
@@ -1543,6 +1597,27 @@ class ChatViewModel internal constructor(
             }
             else -> Unit
         }
+    }
+
+    /**
+     * `session.title` (#612, iOS `HermesChatTurnCoordinator.apply`: `payload.session_id` must be
+     * the chat's stored key when it names one; a payload without an id is the socket's own chat):
+     * the host auto-titles the session after its first turn, so the open chat's header follows
+     * the host's title instead of staying "Untitled Session". The title goes through
+     * [HermesReferences.title] as the header already does (a photo-only title shows its image).
+     */
+    private fun applyHostSessionTitle(event: HermesEvent.SessionTitle) {
+        val named = event.sessionId?.trim()?.takeIf { it.isNotEmpty() }
+        if (named != null && !isThisChatSession(named)) return
+        val title = HermesReferences.title(event.title) ?: return
+        _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
+    }
+
+    /** Whether [id] names this chat: its key, the attached runtime id or the resume's stored id. */
+    private fun isThisChatSession(id: String): Boolean {
+        val state = _state.value
+        return listOfNotNull(sessionId, state.hostSessionId, state.hostStoredSessionId, legacyDraftAdoptedFor)
+            .any { known -> known.trim() == id }
     }
 
     /** The host event's wire type, matching `HermesChatTurnCoordinator.apply`'s switch (#1734). */
@@ -2489,7 +2564,7 @@ class ChatViewModel internal constructor(
         loadJob = viewModelScope.launch {
             val previousState = _state.value
             var cacheFirstMessages: List<ChatMessage>? = null
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.update { it.copy(isLoading = true, error = null, transcriptLoadFailed = false) }
             if (previousState.messages.isEmpty()) {
                 runSuspendCatching { repository.loadCachedSessionSnapshot(sessionId) }
                     .getOrNull()
@@ -2529,7 +2604,7 @@ class ChatViewModel internal constructor(
                         fromCache = result.fromCache,
                         messagesOverride = reloadedMessages,
                     ) {
-                        it.copy(isLoading = false, forkOrigin = loadedForkOrigin)
+                        it.copy(isLoading = false, forkOrigin = loadedForkOrigin, transcriptLoadFailed = false)
                     }
                     recoveryCoordinator.fenceUnlessStream(result.value.activeStreamId)
                     refreshReasoningForModel(_state.value.selectedModel, reportError = false)
@@ -2552,9 +2627,10 @@ class ChatViewModel internal constructor(
                                 completedToolCallGroups = previousState.completedToolCallGroups,
                                 isLoading = false,
                                 error = result.message,
+                                transcriptLoadFailed = true,
                             )
                         } else {
-                            current.copy(isLoading = false, error = result.message)
+                            current.copy(isLoading = false, error = result.message, transcriptLoadFailed = true)
                         }
                     }
                 }
@@ -2732,6 +2808,15 @@ class ChatViewModel internal constructor(
                     applyHostPending(projected["pending"])
                     applyOpenRequests(projected["open_requests"])
                     applyQueueHoldSnapshot(projected["queue_held"])
+                    // The stored key the host resumed: a `session.title` event names this or the
+                    // runtime id (#612).
+                    (snapshot["stored_session_id"] as? JsonPrimitive)?.contentOrNull
+                        ?.trim()?.takeIf { it.isNotEmpty() }?.let { storedId ->
+                            _state.update { current ->
+                                if (current.hostStoredSessionId == storedId) current
+                                else current.copy(hostStoredSessionId = storedId)
+                            }
+                        }
                     (projected["info"] as? JsonObject)?.let(::applyPromptCache)
                     // The resume reply carries the stored transcript unless the host was asked to
                     // omit it (iOS reads the REST page then); apply it when this chat has no rows
@@ -2879,6 +2964,7 @@ class ChatViewModel internal constructor(
                         ),
                         agentCommands = snapshot.commands,
                         defaultModel = snapshot.defaultModel,
+                        modelCapabilities = snapshot.capabilities,
                     ),
                     generation,
                 )
@@ -2951,6 +3037,7 @@ class ChatViewModel internal constructor(
             }
             it.copy(
                 modelOptions = config.models,
+                modelCapabilities = config.modelCapabilities,
                 agentCommands = config.agentCommands,
                 profileOptions = profileOptions,
                 activeProfileName = activeProfileName,
@@ -3274,7 +3361,9 @@ class ChatViewModel internal constructor(
             currentFast = current.selectedFast,
             effortLevels = current.reasoningOptions,
             showsEffort = current.showsReasoningControl,
-            showsFast = current.selectedFast != null,
+            // Capability-gated (#612, iOS `HermesChatSettings.applyPreset`): a model whose
+            // `fast` capability is false never gets a remembered `config.set fast`.
+            showsFast = current.showsFastControl,
         )
         if (plan.effort == null && plan.fast == null) return
         viewModelScope.launch {
@@ -3316,6 +3405,9 @@ class ChatViewModel internal constructor(
      */
     fun selectFast(enabled: Boolean) {
         val current = _state.value
+        // A model without the `fast` capability (or no known active model) cannot take the
+        // write: never send `config.set fast` the host would refuse (#612, iOS `mayChangeFast`).
+        if (!current.showsFastControl) return
         if (current.selectedFast == enabled) return
         val runtime = current.hostSessionId ?: return
         val profile = current.hostSessionProfile ?: current.selectedProfile?.name ?: current.sessionProfile ?: return
@@ -3327,18 +3419,17 @@ class ChatViewModel internal constructor(
                     HermesCalls.configSetFast(runtime, profile, enabled),
                 )
             }.onSuccess { reply ->
-                val result = (reply as? HostCallReply.Replied)?.result
-                val key = result?.text("key")
-                val value = result?.text("value")
-                val expected = if (enabled) "fast" else "normal"
-                if (result == null || (key != null && key != "fast") || (value != null && value != expected)) {
-                    _state.update { it.copy(error = "Could not switch Fast mode.") }
+                val failure = FastModeSwitchPolicy.failureMessage(reply, enabled)
+                if (failure != null) {
+                    _state.update { it.copy(error = failure) }
                     return@onSuccess
                 }
                 _state.update { it.copy(selectedFast = enabled, error = null) }
                 recordFastPreset(modelKey, enabled)
             }.onFailure { error ->
-                _state.update { it.copy(error = error.message ?: "Could not switch Fast mode.") }
+                _state.update {
+                    it.copy(error = error.message ?: FastModeSwitchPolicy.FALLBACK_MESSAGE)
+                }
             }
         }
     }

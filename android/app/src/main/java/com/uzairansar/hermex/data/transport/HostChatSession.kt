@@ -318,6 +318,8 @@ class HostChatSession(
                                     detail = (data?.get("detail") as? JsonPrimitive)?.contentOrNull,
                                     revision = (data?.get("revision") as? JsonPrimitive)?.intOrNull,
                                     generation = (data?.get("execution_generation") as? JsonPrimitive)?.intOrNull,
+                                    message = (frame.error["message"] as? JsonPrimitive)?.contentOrNull
+                                        ?.trim()?.takeIf { it.isNotEmpty() },
                                 ),
                             )
                         }

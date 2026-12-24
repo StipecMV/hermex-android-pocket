@@ -7,6 +7,7 @@ import com.uzairansar.hermex.core.model.SkillSummary
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.core.model.WorkspacesResponse
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
 import com.uzairansar.hermex.data.repository.HermesProjectTree
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
@@ -25,6 +26,17 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
+ * One model's capability flags from `model.options`
+ * (`providers[].capabilities[modelId]`, iOS `HermesModelCatalog.capabilities`).
+ * Null means the host said nothing about that flag, which iOS reads as allowed
+ * (`capabilities[key]["fast"].flag != false`); false is the only value that hides the control.
+ */
+data class ModelCapabilities(
+    val fast: Boolean? = null,
+    val reasoning: Boolean? = null,
+)
+
+/**
  * The chat composer's host data: the Profile roster, workspace folders, slash commands and model
  * catalog a Hermes host answers over `/api/ws` (iOS `HermesChatSettings` / `HermesSlashCommands` /
  * `BotChatControls`). Every field may be empty: a failed or unsupported call degrades silently and
@@ -41,6 +53,12 @@ data class HermesComposerSnapshot(
      * starts on (#552, iOS `HermesModelCatalog.defaultModel`). Null when the host named none.
      */
     val defaultModel: ModelSummary? = null,
+    /**
+     * Each catalog model's capability flags, keyed like the composer's favorite keys
+     * (`ModelFavoriteKey(modelId, providerId)`, iOS `HermesModelCatalog.capabilities`). Empty
+     * for a host that names none or does not answer `model.options`.
+     */
+    val capabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
 )
 
 /**
@@ -143,7 +161,9 @@ class HermesSocketChatConfig(
                 } else {
                     null
                 }
-                val models = modelsReply?.let(::parseModels).orEmpty()
+                val catalog = modelsReply?.let(::parseCatalog)
+                val models = catalog?.models.orEmpty()
+                val capabilities = catalog?.capabilities.orEmpty()
                 val defaultModel = modelsReply?.let(::parseDefaultModel)
 
                 HermesComposerSnapshot(
@@ -153,6 +173,7 @@ class HermesSocketChatConfig(
                     models = models,
                     skills = skills,
                     defaultModel = defaultModel,
+                    capabilities = capabilities,
                 )
             } finally {
                 transport.close(CLOSE_REASON)
@@ -227,10 +248,22 @@ class HermesSocketChatConfig(
         }
     }
 
-    private fun parseModels(reply: JsonObject): List<ModelSummary> {
-        val providers = reply["providers"] as? JsonArray ?: return emptyList()
+    private data class ModelCatalog(
+        val models: List<ModelSummary>,
+        val capabilities: Map<ModelFavoriteKey, ModelCapabilities>,
+    )
+
+    /**
+     * `model.options`' catalog and each model's `capabilities` (iOS `HermesModelCatalog.init`):
+     * one row per authenticated provider, each listed model keyed as `ModelFavoriteKey(id, slug)`
+     * with the provider row's `capabilities[id]` flags. Missing, non-boolean or malformed
+     * capability entries leave the flag null (allowed), so an older host never hides a control.
+     */
+    private fun parseCatalog(reply: JsonObject): ModelCatalog {
+        val providers = reply["providers"] as? JsonArray ?: return ModelCatalog(emptyList(), emptyMap())
         val seen = mutableSetOf<String>()
         val models = mutableListOf<ModelSummary>()
+        val capabilities = linkedMapOf<ModelFavoriteKey, ModelCapabilities>()
         for (element in providers) {
             val row = element as? JsonObject ?: continue
             val slug = row.text("slug") ?: continue
@@ -239,6 +272,7 @@ class HermesSocketChatConfig(
                 .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 .toSet()
             val values = row["models"] as? JsonArray ?: continue
+            val rowCapabilities = row["capabilities"] as? JsonObject
             for (value in values) {
                 val id = when (value) {
                     is JsonPrimitive -> value.contentOrNull?.trim()
@@ -247,9 +281,32 @@ class HermesSocketChatConfig(
                 }?.takeIf { it.isNotEmpty() && it !in unavailable } ?: continue
                 if (!seen.add("$slug\u001f$id")) continue
                 models += ModelSummary(id = id, name = id, label = id, provider = slug)
+                rowCapabilities?.get(id)?.let { raw ->
+                    capabilities[ModelFavoriteKey(modelId = id, providerId = slug)] = parseCapabilities(raw)
+                }
             }
         }
-        return models
+        return ModelCatalog(models, capabilities)
+    }
+
+    /** One `capabilities[modelId]` object, read tolerantly (iOS `BotJSON.flag`). */
+    private fun parseCapabilities(raw: JsonElement): ModelCapabilities {
+        val row = raw as? JsonObject ?: return ModelCapabilities()
+        return ModelCapabilities(
+            fast = row.flag("fast"),
+            reasoning = row.flag("reasoning"),
+        )
+    }
+
+    /**
+     * A capability flag: a bare JSON boolean, or an object carrying it under `flag`/`enabled`/
+     * `supported` (a newer host's shape). Anything else is null: the host did not say.
+     */
+    private fun JsonObject.flag(key: String): Boolean? = when (val value = get(key)) {
+        is JsonPrimitive -> value.booleanOrNull
+        is JsonObject -> listOf("flag", "enabled", "supported", "value")
+            .firstNotNullOfOrNull { nested -> (value[nested] as? JsonPrimitive)?.booleanOrNull }
+        else -> null
     }
 
     private fun JsonObject.text(key: String): String? =
