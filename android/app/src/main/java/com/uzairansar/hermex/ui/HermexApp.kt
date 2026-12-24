@@ -57,6 +57,7 @@ import com.uzairansar.hermex.ui.bots.BotDeepLinkOutcome
 import com.uzairansar.hermex.ui.bots.BotDeepLinkRouter
 import com.uzairansar.hermex.ui.bots.BotDestination
 import com.uzairansar.hermex.ui.bots.BotRoomRoute
+import com.uzairansar.hermex.ui.bots.restorer
 import com.uzairansar.hermex.ui.chat.ChatRoute
 import com.uzairansar.hermex.ui.git.GitRoute
 import com.uzairansar.hermex.ui.kanban.KanbanBackend
@@ -732,6 +733,8 @@ fun HermexApp(
                             initialDraft = entry.arguments?.getString("draft"),
                             // The room's pages are saved per server for the Bots search (#566 S2 residual).
                             history = container.botHistoryCache.recorder(ServerRegistry.normalizedId(loggedIn.server)),
+                            // ...and its saved transcript opens the room before the host answers.
+                            restore = container.botHistoryCache.restorer(ServerRegistry.normalizedId(loggedIn.server)),
                             onBack = { navController.popBackStack() },
                         )
                     } else {

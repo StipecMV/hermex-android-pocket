@@ -35,7 +35,8 @@ import kotlinx.serialization.json.intOrNull
  * approval-summary store and a reconnect schedule; the room screen has its reopen in the
  * composable (`revision`) and no approval-summary store, so those pieces are omitted rather
  * than invented — the wire contract, fences and poll cadence are the same. Its saved room
- * history is written through the optional [history] seam (#566 S2 residual).
+ * history is written through the optional [history] seam and replayed into the timeline when a
+ * room opens through the optional [restore] seam (#566 S2 residual).
  */
 class BotRoomReader(
     private val hostFactory: () -> BotRoomHost,
@@ -46,6 +47,13 @@ class BotRoomReader(
      * reader pure for callers that have no phone-local history.
      */
     private val history: BotHistoryRecorder? = null,
+    /**
+     * The phone-local saved transcript replayed into the timeline when the room opens, before
+     * the host answers (iOS `BotRoomReader.restore(cached)`, `BotRoomReader.swift:471-477`;
+     * `BotHistoryCache.roomHistory`). Null keeps the reader pure; a source that fails or has no
+     * snapshot leaves the room opening as if this phone had never seen it.
+     */
+    private val restore: BotRoomRestorer? = null,
 ) {
     enum class Link { Idle, Connecting, Live, Stopped }
 
@@ -177,6 +185,13 @@ class BotRoomReader(
                 reply = it?.reply,
                 replyRequest = it?.replyRequest ?: 0,
             )
+        }
+        // The saved snapshot goes on screen before the socket dials, so a room the user already
+        // read opens on its rows instead of an empty timeline awaiting the host
+        // (iOS `open`'s `restore(cached)` ahead of `client.connect()`).
+        restoredLog(room)?.let { saved ->
+            log = saved
+            publishLog()
         }
         val wire = hostFactory().also { host = it }
         _state.update { it?.copy(link = Link.Connecting, errorMessage = null) }
@@ -605,6 +620,26 @@ class BotRoomReader(
             _state.update { it?.copy(foreignAuthority = true) }
         }
         return moved
+    }
+
+    /**
+     * The timeline a saved snapshot of [room] replays into (iOS `restore(_ cached:)`,
+     * `BotRoomReader.swift:471-477`): only while this reader holds no recent transcript of its
+     * own — iOS's `hasRecentLog` is this reader's `log`, which a `leave`/`open` of the same room
+     * keeps ("BotRecentTranscripts" in memory). A missing, unreadable or throwing source reads as
+     * no snapshot (iOS `try? await cache.roomHistory(key)`), so the room still opens normally.
+     */
+    private suspend fun restoredLog(room: BotGroupRoom): BotRoomLog? {
+        if (log.cursor > 0 || log.events.isNotEmpty() || log.earlierBoundary > 0) return null
+        val source = restore ?: return null
+        val replay = try {
+            source.savedRoom(room.id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            null
+        }
+        return BotRoomRestore.restored(replay)
     }
 
     private fun publishLog() {

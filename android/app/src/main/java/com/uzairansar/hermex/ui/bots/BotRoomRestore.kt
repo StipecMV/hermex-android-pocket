@@ -1,5 +1,7 @@
 package com.uzairansar.hermex.ui.bots
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -111,3 +113,33 @@ object BotRoomRestore {
 
     private fun String?.orNull(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
 }
+
+/**
+ * Binds [serverKey]'s saved room history to the restorer a room reader replays from (iOS
+ * `BotHistoryCache.roomHistory`, `BotHistoryCache.swift:158-166`). The read hops to
+ * [Dispatchers.IO] so opening a room never touches the history file on a main thread; a snapshot
+ * that is missing, expired or undecodable answers null, which the reader treats as "this phone
+ * has never seen the room".
+ */
+fun BotHistoryCache.restorer(serverKey: String): BotRoomRestorer =
+    BotRoomRestorer { roomId ->
+        withContext(Dispatchers.IO) { roomHistory(serverKey, roomId)?.toReplay() }
+    }
+
+/** The replay half of a saved snapshot (iOS `Snapshot.replayPage` + `earlierBoundary`). */
+fun BotHistorySnapshot.toReplay(): BotRoomReplay = BotRoomReplay(
+    messages = messages.map { message ->
+        BotRoomReplayMessage(
+            role = message.role,
+            text = message.text,
+            seq = message.seq,
+            sender = message.sender,
+            memberId = message.memberId,
+            timestamp = message.timestamp,
+            threadId = message.threadId,
+            eventId = message.eventId,
+        )
+    },
+    cursor = cursor ?: 0,
+    earlierBoundary = earlierBoundary,
+)
