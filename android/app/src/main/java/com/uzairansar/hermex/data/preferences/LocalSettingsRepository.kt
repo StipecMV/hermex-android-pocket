@@ -178,8 +178,9 @@ class LocalSettingsRepository(context: Context) : SessionListSettingsStore, Kanb
     }
 
     /**
-     * Bot Mode preview flag (iOS `BotModeGate`, commit `2edc8166`): app-wide, default off,
-     * persisted under the same key iOS uses.
+     * Bot Mode switch (iOS `BotModeGate`, commit `2edc8166`): app-wide, persisted under the
+     * same key iOS uses. Bot Mode shipped in #566 S8 (#614), so unset storage reads on and
+     * only a stored `false` (the Settings toggle off) disables it.
      */
     override val botModeEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         BotModeGate.isEnabled(preferences[BOT_MODE_ENABLED])

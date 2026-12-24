@@ -1588,8 +1588,9 @@ private fun ScheduledSessionsScreen(
 }
 
 /**
- * iOS #498's Sessions/Bots switch. Shown only while the Bot Mode preview gate is on; picking
- * Bots swaps the session list for the Bots preview, and picking Sessions comes back.
+ * iOS #498's Sessions/Bots switch. Shown only while the Bot Mode switch is on (default-on since
+ * #566 S8 / #614; the Settings toggle turns it off); picking Bots swaps the session list for the
+ * Bots roster, and picking Sessions comes back.
  */
 @Composable
 private fun SessionsBotsSwitch(

@@ -6,8 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Bot Mode's Main Page row (#555) follows iOS `MainPageSettingsSection(includesWebuiEntries:)`:
- * shown for a hermes-webui server, hidden for a Hermes dashboard server or no server.
+ * Bot Mode's Main Page row (#555, shipped for Hermes dashboard hosts in #566 S8 / #614): every
+ * configured server gets the switch, the Webui server (iOS
+ * `MainPageSettingsSection(includesWebuiEntries:)`) and a Hermes dashboard account alike; no
+ * active server hides it.
  */
 class SettingsBotModeRowTest {
     @Test
@@ -16,8 +18,8 @@ class SettingsBotModeRowTest {
     }
 
     @Test
-    fun aHermesDashboardServerHidesTheBotModeToggle() {
-        assertFalse(showsMainPageBotModeToggle(ServerKind.Dashboard))
+    fun aHermesDashboardServerShowsTheBotModeToggle() {
+        assertTrue(showsMainPageBotModeToggle(ServerKind.Dashboard))
     }
 
     @Test

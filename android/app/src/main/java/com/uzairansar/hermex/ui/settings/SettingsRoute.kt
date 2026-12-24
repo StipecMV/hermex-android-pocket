@@ -728,7 +728,8 @@ fun SettingsRoute(
                         onValueChange = viewModel::setShowProjectsSection,
                     )
                     // iOS `MainPageSettingsSection` (`SettingsRows.swift`): Bot Mode is a
-                    // Main Page toggle for a hermes-webui server, not a separate Preview card.
+                    // Main Page toggle, not a separate Preview card. Shown for Hermes dashboard
+                    // hosts too since #566 S8 (#614); the label keeps iOS's wording.
                     if (showsMainPageBotModeToggle(activeAccount?.kind)) {
                         SettingsToggleRow(
                             label = localizedString("Bot Mode (beta)"),
