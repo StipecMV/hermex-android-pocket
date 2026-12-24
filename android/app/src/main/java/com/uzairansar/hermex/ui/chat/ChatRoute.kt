@@ -39,6 +39,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -2554,10 +2555,7 @@ private fun ChatUiState.showsAssistantTypingIndicator(showThinkingAndToolCards: 
 }
 
 private val ChatUiState.showsTranscriptErrorState: Boolean
-    get() = !isLoading &&
-        messages.isEmpty() &&
-        pendingClarification == null &&
-        !error.isNullOrBlank()
+    get() = ChatTranscriptErrorPolicy.shows(this)
 
 @Composable
 private fun ComposerAttachmentStrip(
@@ -4237,12 +4235,24 @@ private fun ComposerSurface(
                     }
                 },
             )
+            // #612: the model pill no longer shares a weighted row with the fixed mode pills
+            // and three 48dp buttons (which left it 0dp wide on a narrow phone). The mode pills
+            // share the model's row only when the model keeps a readable width; the buttons sit
+            // on the row below.
+            ComposerModelAndModePillsRow(
+                state = state,
+                onOpenModelPicker = onOpenModelPicker,
+                onOpenReasoningPicker = onOpenReasoningPicker,
+                onSelectFast = onSelectFast,
+                promptCacheDescription = promptCacheDescription,
+                promptCacheTrailing = promptCacheTrailing,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = ComposerPillLayout.HORIZONTAL_PADDING_DP.dp)
                     .padding(top = 2.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(ComposerPillLayout.PILL_GAP_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ComposerInlineIconButton(
@@ -4251,42 +4261,7 @@ private fun ComposerSurface(
                     onClick = onAttach,
                     enabled = !state.isUploadingAttachment && !state.isStreaming && !state.isViewingCachedData,
                 )
-                HermexSelectorPill(
-                    label = state.selectedModel?.label?.takeIf { it.isNotBlank() }
-                        ?: state.selectedModel?.name?.takeIf { it.isNotBlank() }
-                        ?: state.selectedModel?.id?.takeIf { it.isNotBlank() }
-                        ?: "Model",
-                    onClick = onOpenModelPicker,
-                    enabled = (state.selectedModel != null || state.modelOptions.isNotEmpty()) &&
-                        !state.isViewingCachedData && !state.isRunningSessionAction,
-                    modifier = Modifier.weight(1f),
-                    glassed = false,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                    trailingDescription = promptCacheDescription,
-                    trailing = promptCacheTrailing,
-                )
-                if (state.showsReasoningControl) {
-                    HermexSelectorPill(
-                        label = ReasoningEffortOption.titleFor(state.selectedReasoning),
-                        onClick = onOpenReasoningPicker,
-                        enabled = state.reasoningOptions.isNotEmpty() && !state.isStreaming && !state.isViewingCachedData && !state.isRunningSessionAction,
-                        leadingIcon = com.uzairansar.hermex.R.drawable.ic_lucide_brain,
-                        minWidth = 84.dp,
-                        maxWidth = 100.dp,
-                        glassed = false,
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 10.dp),
-                    )
-                }
-                state.selectedFast?.let { fast ->
-                    val fastLabel = if (fast) localizedString("Fast") else localizedString("Normal")
-                    HermexSelectorPill(
-                        label = fastLabel,
-                        onClick = { onSelectFast(!fast) },
-                        enabled = !state.isViewingCachedData && !state.isRunningSessionAction && state.hostAttached,
-                        glassed = false,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-                    )
-                }
+                Spacer(Modifier.weight(1f))
                 ComposerInlineIconButton(
                     label = localizedString("Voice dictation. Long press to record a voice note."),
                     iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_mic,
@@ -4367,6 +4342,136 @@ private fun ComposerSurface(
             onDismiss = { selectedQuote = null },
         )
     }
+}
+
+/**
+ * The composer's model pill beside its mode pills (#612). A `BoxWithConstraints` row measures the
+ * composer so [ComposerPillLayout] decides whether the Reasoning and Fast pills fit beside a
+ * readable model pill; when they do not, the mode pills wrap onto the line below and the model
+ * pill keeps the row's whole width. The attach/mic/Send buttons live on their own row below, so
+ * they never squeeze the model pill out of existence.
+ */
+@Composable
+private fun ComposerModelAndModePillsRow(
+    state: ChatUiState,
+    onOpenModelPicker: () -> Unit,
+    onOpenReasoningPicker: () -> Unit,
+    onSelectFast: (Boolean) -> Unit,
+    promptCacheDescription: String?,
+    promptCacheTrailing: (@Composable () -> Unit)?,
+) {
+    val showsReasoning = state.showsReasoningControl
+    val showsFast = state.showsFastControl
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val shareRow = ComposerPillLayout.modePillsShareModelRow(
+            screenWidthDp = maxWidth.value.toInt(),
+            showsReasoning = showsReasoning,
+            showsFast = showsFast,
+        )
+        val padding = Modifier.padding(horizontal = ComposerPillLayout.HORIZONTAL_PADDING_DP.dp)
+        if (shareRow) {
+            Row(
+                modifier = padding
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(ComposerPillLayout.PILL_GAP_DP.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ComposerModelPill(
+                    state = state,
+                    onOpenModelPicker = onOpenModelPicker,
+                    promptCacheDescription = promptCacheDescription,
+                    promptCacheTrailing = promptCacheTrailing,
+                    modifier = Modifier.weight(1f),
+                )
+                if (showsReasoning) ComposerReasoningPill(state, onOpenReasoningPicker)
+                if (showsFast) ComposerFastPill(state, onSelectFast)
+            }
+        } else {
+            Column(
+                modifier = padding
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(ComposerPillLayout.PILL_GAP_DP.dp),
+            ) {
+                ComposerModelPill(
+                    state = state,
+                    onOpenModelPicker = onOpenModelPicker,
+                    promptCacheDescription = promptCacheDescription,
+                    promptCacheTrailing = promptCacheTrailing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (showsReasoning || showsFast) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ComposerPillLayout.PILL_GAP_DP.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showsReasoning) ComposerReasoningPill(state, onOpenReasoningPicker)
+                        if (showsFast) ComposerFastPill(state, onSelectFast)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerModelPill(
+    state: ChatUiState,
+    onOpenModelPicker: () -> Unit,
+    promptCacheDescription: String?,
+    promptCacheTrailing: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    HermexSelectorPill(
+        label = state.selectedModel?.label?.takeIf { it.isNotBlank() }
+            ?: state.selectedModel?.name?.takeIf { it.isNotBlank() }
+            ?: state.selectedModel?.id?.takeIf { it.isNotBlank() }
+            ?: "Model",
+        onClick = onOpenModelPicker,
+        enabled = (state.selectedModel != null || state.modelOptions.isNotEmpty()) &&
+            !state.isViewingCachedData && !state.isRunningSessionAction,
+        modifier = modifier,
+        glassed = false,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+        trailingDescription = promptCacheDescription,
+        trailing = promptCacheTrailing,
+    )
+}
+
+@Composable
+private fun ComposerReasoningPill(
+    state: ChatUiState,
+    onOpenReasoningPicker: () -> Unit,
+) {
+    HermexSelectorPill(
+        label = ReasoningEffortOption.titleFor(state.selectedReasoning),
+        onClick = onOpenReasoningPicker,
+        enabled = state.reasoningOptions.isNotEmpty() && !state.isStreaming &&
+            !state.isViewingCachedData && !state.isRunningSessionAction,
+        leadingIcon = com.uzairansar.hermex.R.drawable.ic_lucide_brain,
+        minWidth = ComposerPillLayout.REASONING_PILL_WIDTH_DP.dp,
+        maxWidth = 100.dp,
+        glassed = false,
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun ComposerFastPill(
+    state: ChatUiState,
+    onSelectFast: (Boolean) -> Unit,
+) {
+    val fast = state.selectedFast ?: false
+    val fastLabel = if (fast) localizedString("Fast") else localizedString("Normal")
+    HermexSelectorPill(
+        label = fastLabel,
+        onClick = { onSelectFast(!fast) },
+        enabled = !state.isViewingCachedData && !state.isRunningSessionAction && state.hostAttached,
+        glassed = false,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+    )
 }
 
 /**
