@@ -145,6 +145,10 @@ fun BotsPreviewScreen(
     messageHits: List<BotChatHit> = emptyList(),
     isSearchingMessages: Boolean = false,
     messageSearchError: String? = null,
+    /** Message hits inside the rooms saved on this phone (iOS `BotHistoryCache.search`). */
+    roomMessageHits: List<BotHistoryHit> = emptyList(),
+    isSearchingRoomMessages: Boolean = false,
+    roomMessageSearchError: Boolean = false,
     onSearchMessages: (String) -> Unit = {},
     onOpenBot: (BotSummary) -> Unit,
     modifier: Modifier = Modifier,
@@ -492,14 +496,7 @@ fun BotsPreviewScreen(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    visibleHits.isEmpty() -> item(key = "bots_message_search_empty") {
-                        Text(
-                            localizedString("No saved messages found."),
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
+                    visibleHits.isEmpty() -> Unit
                     else -> items(items = visibleHits, key = { "message:${it.profileId}" }) { hit ->
                         val bot = bots.firstOrNull { it.id == hit.profileId } ?: return@items
                         BotMessageHitRow(
@@ -508,6 +505,45 @@ fun BotsPreviewScreen(
                             avatar = avatars[bot.id],
                             query = query.trim(),
                             onOpen = { onOpenBot(bot) },
+                        )
+                    }
+                }
+                // The rooms saved on this phone (#566 S2 residual, iOS `BotSearchView` cached hits):
+                // the header only appears with hits, the status line always speaks for the scope.
+                if (roomMessageHits.isNotEmpty()) {
+                    item(key = "bots_saved_messages_header") {
+                        Text(
+                            localizedString("Messages saved on this device"),
+                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    items(items = roomMessageHits, key = { "room-message:${it.id}" }) { hit ->
+                        val room = rooms.firstOrNull { it.id == hit.snapshot.roomId } ?: hit.snapshot.cachedRoom
+                        BotRoomMessageHitRow(
+                            hit = hit,
+                            room = room,
+                            query = query.trim(),
+                            onOpen = { onOpenRoom(room) },
+                        )
+                    }
+                }
+                val showsSavedStatus = isSearchingRoomMessages || roomMessageSearchError ||
+                    roomMessageHits.isEmpty() || roomMessageHits.size == BotHistoryCache.MAXIMUM_HITS
+                if (showsSavedStatus) {
+                    item(key = "bots_saved_messages_status") {
+                        val savedStatus = when {
+                            isSearchingRoomMessages -> localizedString("Searching…")
+                            roomMessageSearchError -> localizedString("Could not search saved messages.")
+                            roomMessageHits.isEmpty() -> localizedString("No saved messages found.")
+                            else -> localizedString("Showing the first 100 matches. Refine your search to find more.")
+                        }
+                        Text(
+                            savedStatus,
+                            modifier = Modifier.padding(bottom = 12.dp).testTag("bots_saved_messages_status"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
                         )
                     }
                 }
@@ -1655,6 +1691,70 @@ private fun BotMessageHitRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+/**
+ * One saved room message hit (iOS `BotSearchView.roomMessageResult`, `BotSearchView.swift:230-247`):
+ * the room's name and the message's sender (or bot) as the title, the excerpt with the matched
+ * query bolded, and the `Message` tag on the right. Tapping opens the room.
+ */
+@Composable
+private fun BotRoomMessageHitRow(
+    hit: BotHistoryHit,
+    room: BotGroupRoom,
+    query: String,
+    onOpen: () -> Unit,
+) {
+    val title = listOfNotNull(room.name, hit.message.sender).joinToString(" · ")
+    val excerpt = SessionSearchExcerpt.fromText(hit.excerpt, query)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 10.dp)
+            .testTag("bot_room_message_hit_${hit.snapshot.roomId}_${hit.message.id}"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    localizedString("Message"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                buildAnnotatedString {
+                    excerpt.highlighted.forEach { span ->
+                        if (span.isMatch) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+                        } else {
+                            append(span.text)
+                        }
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -188,14 +188,14 @@ class BotHistoryCache(
             roomName = room.name,
             savedAtMillis = maxOf(previous?.savedAtMillis ?: receivedAtMillis, receivedAtMillis),
             messages = rows,
-            cursor = if (overlaps) maxOf(previous?.cursor ?: 0, cursor) else cursor,
+            cursor = if (overlaps) maxOf(previous.cursor ?: 0, cursor) else cursor,
             earlierBoundary = boundary,
         )
         val cursorOnly = previous != null &&
             previous.messages == next.messages &&
             previous.earlierBoundary == next.earlierBoundary &&
             previous.roomName == next.roomName
-        if (cursorOnly && previous?.cursor == next.cursor) return
+        if (cursorOnly && previous.cursor == next.cursor) return
         snapshots.removeAll { it.serverKey == serverKey && it.roomId == room.id }
         snapshots += next
         if (cursorOnly && receivedAtMillis - lastRoomWriteAt < CURSOR_ONLY_SAVE_INTERVAL_MILLIS) return
@@ -236,9 +236,16 @@ class BotHistoryCache(
             appendRoom(serverKey, room, events, cursor, since, receivedAtMillis)
         }
 
-    /** Binds [serverKey] to the searcher the Bots search reads saved messages through. */
+    /**
+     * Binds [serverKey] to the searcher the Bots search reads saved messages through. The read
+     * hops to [kotlinx.coroutines.Dispatchers.IO] so a search never touches the file on a main thread.
+     */
     fun searcher(serverKey: String): BotHistorySearcher =
-        BotHistorySearcher { query, roomIds -> search(serverKey, query, roomIds) }
+        BotHistorySearcher { query, roomIds ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                search(serverKey, query, roomIds)
+            }
+        }
 
     private fun expired(snapshot: BotHistorySnapshot, nowMillis: Long): Boolean =
         nowMillis - snapshot.savedAtMillis >= LIFETIME_MILLIS
