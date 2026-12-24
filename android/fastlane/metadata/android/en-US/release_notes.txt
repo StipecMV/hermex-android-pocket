@@ -1,1 +1,1 @@
-Hermex 2.6.0.4: Bot Mode — actions na správy v roomoch (Copy, Reply), bot slash príkazy + skills, potvrdenie zmeny modelu, BotDeepLink (deep linky/intenty).
+Hermex 2.6.0.5: Bot Mode — lokálna história roomov (BotHistoryCache) a hľadanie v uložených správach (Messages saved on this device).
