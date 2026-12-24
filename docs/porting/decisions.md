@@ -2746,3 +2746,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #612: capability-gated Fast/Reasoning pills + model pill min-width layout + host Fast error copy + `session.title` handling.
 - #613: touch drag sends absolute pointer-move (`movePointerTo`); wheel scroll moves to two fingers (iOS parity).
 - #614 (#566 S8): Bot Mode gate default-on, dashboard toggle visible, preview notice removed; label keeps iOS parity „Bot Mode (beta)" (no plain key exists upstream).
+
+### F10: 2.6.0.8 session.title live (row 126)
+
+- #612 follow-up: resume reply's `session_key` is the stored key the `session.title` event names; accept `stored_session_id ?: session_key` for `hostStoredSessionId`.
