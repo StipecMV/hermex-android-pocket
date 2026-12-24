@@ -294,9 +294,12 @@ class HermesHostChatTest {
                                     listOf(
                                         JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("/help"), kotlinx.serialization.json.JsonPrimitive("Show help"))),
                                         JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("/model"), kotlinx.serialization.json.JsonPrimitive("Pick a model"))),
+                                        JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("/work"), kotlinx.serialization.json.JsonPrimitive("Do focused work"))),
                                     ),
                                 ),
                             )
+                            put("skills", buildJsonObject { put("/work", buildJsonObject { put("origin", "user") }) })
+                            put("canon", buildJsonObject { put("/model", "/model") })
                         },
                     )
                     HermesMethod.ModelOptions -> HermesServerFrame.Response(
@@ -343,7 +346,9 @@ class HermesHostChatTest {
             val state = viewModel.state.value
             assertEquals(listOf("personal"), state.profileOptions.map { it.name })
             assertEquals(listOf("/work/project"), state.workspaceRoots.map { it.path })
-            assertEquals(listOf("help", "model"), state.agentCommands.map { it.name })
+            assertEquals(listOf("help", "model", "work"), state.agentCommands.map { it.name })
+            assertEquals(listOf("work"), state.skillSuggestions.map { it.slug })
+            assertEquals("Do focused work", state.skillSuggestions.first().description)
             assertEquals("gpt-5", state.selectedModel?.id)
             assertEquals("openai", state.selectedModel?.provider)
             assertFalse(state.isLoadingComposerConfig)

@@ -126,6 +126,7 @@ import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.data.share.SharedDraft
 import com.uzairansar.hermex.ui.bots.BotCreateOutcome
 import com.uzairansar.hermex.ui.bots.BotCreatePhase
+import com.uzairansar.hermex.ui.bots.BotDeepLink
 import com.uzairansar.hermex.ui.bots.BotCreateSheet
 import com.uzairansar.hermex.ui.bots.BotCreator
 import com.uzairansar.hermex.ui.bots.BotDeleteOutcome
@@ -231,6 +232,8 @@ fun SessionListRoute(
     shortcutNonce: String? = null,
     shortcutProfile: String? = null,
     botWidgetEntity: String? = null,
+    /** A validated bot deep link's destination (`hermes-agent://bot?...`, iOS `BotDeepLink`). */
+    botDestination: String? = null,
     initialArchived: Boolean = false,
     selectedSessionId: String? = null,
     /**
@@ -253,6 +256,8 @@ fun SessionListRoute(
     onOpenRoom: (String) -> Unit = {},
     /** Opens a group room with the shared text already in its composer (#1918). */
     onOpenRoomWithDraft: (String, String) -> Unit = { roomId, _ -> onOpenRoom(roomId) },
+    /** Opens a bot's Screen; a bot deep link's `screen=1` asks for it after the chat opens. */
+    onOpenBotScreen: (String) -> Unit = {},
     /** Activity-scoped list model shared with the chat's cross-chat banner (#1874). */
     sharedViewModel: SessionListViewModel? = null,
 ) {
@@ -324,6 +329,21 @@ fun SessionListRoute(
         val bot = BotRoster.fromProfiles(state.profileOptions).firstOrNull { it.id == destination.profile }
             ?: return@LaunchedEffect
         viewModel.openBotChat(bot)
+    }
+    // A bot deep link (`hermes-agent://bot?server=&connection=&profile=…`, iOS `BotDeepLink`):
+    // HermexApp already routed the server and connection, so this waits for the roster and opens
+    // the named bot's own canonical chat; `screen=1` opens its Screen after the chat.
+    var openedBotDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(botDestination, state.profileOptions, state.isLoadingProfiles, state.profileError) {
+        val raw = botDestination?.takeIf { it != openedBotDestination } ?: return@LaunchedEffect
+        if (state.isLoadingProfiles) return@LaunchedEffect
+        if (state.profileOptions.isEmpty() && state.profileError == null) return@LaunchedEffect
+        openedBotDestination = raw
+        val destination = BotDeepLink.parseRouteValue(raw) ?: return@LaunchedEffect
+        val bot = BotRoster.fromProfiles(state.profileOptions).firstOrNull { it.id == destination.profile }
+            ?: return@LaunchedEffect
+        viewModel.openBotChat(bot)
+        if (destination.opensScreen) onOpenBotScreen(destination.profile)
     }
     // The Bot widget's snapshot is this server's roster as the Bots inbox just read it
     // (iOS `BotWidgetPublisher.publish`); an empty roster with no error drops the server.

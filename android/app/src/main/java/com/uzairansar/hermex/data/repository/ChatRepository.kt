@@ -129,6 +129,17 @@ data class ChatSessionConfiguration(
     val modelProvider: String? = null,
 )
 
+/**
+ * A guarded model change the host asked to confirm first (iOS `BotChatControls.Confirmation`):
+ * nothing was written, [confirmMessage] is the host's own wording, and [confirmToken] is the
+ * `confirm` token a canonical `session.mutate` resend must carry (nil on the legacy `config.set`
+ * arm, which resends with `confirm_expensive_model: true`).
+ */
+class ModelConfirmationRequiredException(
+    val confirmMessage: String,
+    val confirmToken: String?,
+) : Exception(confirmMessage)
+
 data class ChatSessionClearResult(
     val snapshot: ChatSessionSnapshot? = null,
     val error: String? = null,
@@ -690,6 +701,7 @@ class ChatRepository(
         sessionId: String,
         model: ModelSummary,
         profile: String? = null,
+        confirmExpensive: Boolean = false,
     ): ChatSessionConfiguration {
         val writes = sessionWrites ?: throw ApiError.InvalidResponse("Not connected to the host.")
         val profileName = resolveHostProfileForChat(profile)
@@ -699,7 +711,13 @@ class ChatRepository(
         val value = if (provider != null) "$modelId --provider $provider --session" else modelId
         val request = HermesHostRequest(
             HermesMethod.ConfigSet,
-            HermesCalls.configSet(sessionId = sessionId, profile = profileName, key = "model", value = value),
+            HermesCalls.configSet(
+                sessionId = sessionId,
+                profile = profileName,
+                key = "model",
+                value = value,
+                confirmExpensiveModel = confirmExpensive,
+            ),
         )
         return when (val reply = writes.call(request)) {
             is HermesSessionWriteReply.Answered -> {
@@ -709,6 +727,9 @@ class ChatRepository(
                     val message = result.textField("confirm_message")
                         ?.takeIf { it.isNotBlank() }
                         ?: "Confirm this model change on the host."
+                    if (!confirmExpensive) {
+                        throw ModelConfirmationRequiredException(message, confirmToken = null)
+                    }
                     throw ApiError.InvalidResponse(message)
                 }
                 ChatSessionConfiguration(model = modelId, modelProvider = provider)

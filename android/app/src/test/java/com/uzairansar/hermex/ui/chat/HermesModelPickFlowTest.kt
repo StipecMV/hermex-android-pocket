@@ -262,7 +262,7 @@ class HermesModelPickFlowTest {
     }
 
     @Test
-    fun aGuardedPickShowsTheHostsConfirmMessageAndPaintsNothingAsApplied() = runTest {
+    fun aGuardedPickAsksForConfirmationInsteadOfApplyingOrFailing() = runTest {
         val server = MockWebServer()
         try {
             val harness = harness(
@@ -285,11 +285,125 @@ class HermesModelPickFlowTest {
             val previousModel = viewModel.state.value.selectedModel
 
             viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
-            awaitUntil { viewModel.state.value.error != null }
+            awaitUntil { viewModel.state.value.pendingModelConfirmation != null }
 
-            assertEquals("This model costs more per turn.", viewModel.state.value.error)
+            val state = viewModel.state.value
+            assertEquals("This model costs more per turn.", state.pendingModelConfirmation?.message)
+            assertEquals("tok-1", state.pendingModelConfirmation?.token)
+            assertEquals("deepseek-v4.1-flash", state.pendingModelConfirmation?.model?.id)
+            assertEquals(null, state.error)
+            assertEquals(null, state.notice)
+            assertEquals(previousModel?.id, state.selectedModel?.id)
+
+            viewModel.dismissModelConfirmation()
+            assertEquals(null, viewModel.state.value.pendingModelConfirmation)
             assertEquals(previousModel?.id, viewModel.state.value.selectedModel?.id)
-            assertEquals(null, viewModel.state.value.notice)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun confirmingAGuardedPickResendsWithTheHostsTokenAndLands() = runTest {
+        val server = MockWebServer()
+        try {
+            val mutateCalls = CopyOnWriteArrayList<JsonObject>()
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 4,
+                resumeGeneration = 2,
+                mutateAnswer = { id, sent ->
+                    mutateCalls += sent
+                    val payload = sent["payload"] as JsonObject
+                    if (payload.text("confirm") == "tok-1") {
+                        HermesServerFrame.Response(
+                            id = id,
+                            result = buildJsonObject {
+                                put("operation", "model")
+                                put("model", "deepseek-v4.1-flash")
+                                put("provider", "opencode-go")
+                                put("revision", 5)
+                                put("execution_generation", 2)
+                            },
+                        )
+                    } else {
+                        HermesServerFrame.Response(
+                            id = id,
+                            result = buildJsonObject {
+                                put("status", "confirmation_required")
+                                put("confirm", "tok-1")
+                                put("confirm_message", "This model costs more per turn.")
+                            },
+                        )
+                    }
+                },
+            )
+            val viewModel = harness.viewModel
+
+            viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
+            awaitUntil { viewModel.state.value.pendingModelConfirmation != null }
+            assertTrue((mutateCalls.first()["payload"] as JsonObject).text("confirm") == null)
+
+            viewModel.confirmModelChange()
+            awaitUntil { viewModel.state.value.notice != null }
+
+            assertEquals(2, mutateCalls.size)
+            assertEquals("tok-1", (mutateCalls[1]["payload"] as JsonObject).text("confirm"))
+            assertEquals(null, viewModel.state.value.pendingModelConfirmation)
+            assertEquals("deepseek-v4.1-flash", viewModel.state.value.selectedModel?.id)
+            assertEquals(null, viewModel.state.value.error)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun theLegacyConfigModelConfirmResendsWithConfirmExpensiveModel() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 4,
+                resumeGeneration = 2,
+                canonical = false,
+                writesAnswer = { request ->
+                    val params = request.params
+                    val confirmed = (params["confirm_expensive_model"] as? JsonPrimitive)?.contentOrNull == "true"
+                    if (confirmed) {
+                        HermesSessionWriteReply.Answered(
+                            buildJsonObject {
+                                put("key", "model")
+                                put("scope", "session")
+                                put("value", "deepseek-v4.1-flash --provider opencode-go --session")
+                            },
+                        )
+                    } else {
+                        HermesSessionWriteReply.Answered(
+                            buildJsonObject {
+                                put("key", "model")
+                                put("confirm_required", true)
+                                put("confirm_message", "This model costs more per turn.")
+                            },
+                        )
+                    }
+                },
+            )
+            val viewModel = harness.viewModel
+
+            viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
+            awaitUntil { viewModel.state.value.pendingModelConfirmation != null }
+            assertEquals("This model costs more per turn.", viewModel.state.value.pendingModelConfirmation?.message)
+            assertEquals(null, viewModel.state.value.pendingModelConfirmation?.token)
+            assertEquals("false", harness.writes.requests.last().params.text("confirm_expensive_model"))
+
+            viewModel.confirmModelChange()
+            awaitUntil { viewModel.state.value.notice != null }
+
+            assertEquals("true", harness.writes.requests.last().params.text("confirm_expensive_model"))
+            assertEquals("deepseek-v4.1-flash", viewModel.state.value.selectedModel?.id)
+            assertEquals(null, viewModel.state.value.pendingModelConfirmation)
         } finally {
             server.close()
         }

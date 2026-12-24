@@ -12,6 +12,7 @@ import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTransportState
+import com.uzairansar.hermex.ui.bots.BotSlashCatalog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -117,6 +118,18 @@ class HermesSocketChatConfig(
                     null
                 }
                 val commands = commandsReply?.let(::parseCommands).orEmpty()
+                // `commands.catalog` also carries the host's skills (`skills` keys, `pairs`
+                // descriptions, `canon`/`commands` shadowing); iOS `BotSlashCatalog.skills`
+                // turns them into `/slug` suggestions for the composer and bot chats.
+                val skills = commandsReply?.let { reply ->
+                    BotSlashCatalog.skills(reply).map { skill ->
+                        SkillSummary(
+                            name = skill.name,
+                            description = skill.description,
+                            category = skill.category,
+                        )
+                    }
+                }.orEmpty()
 
                 val modelsReply = if (sessionId.isNotBlank()) {
                     call(
@@ -138,6 +151,7 @@ class HermesSocketChatConfig(
                     workspaces = workspaces,
                     commands = commands,
                     models = models,
+                    skills = skills,
                     defaultModel = defaultModel,
                 )
             } finally {
