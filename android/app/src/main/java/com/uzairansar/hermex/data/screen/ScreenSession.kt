@@ -1024,10 +1024,22 @@ internal class ScreenSession(
     fun movePointer(byX: Int, byY: Int, buttons: Int = 0) {
         if (!canSendInput) return
         val image = frames.latest ?: return
-        noteActivity()
         val from = pointer ?: (image.width / 2 to image.height / 2)
-        val to = (from.first + byX).coerceIn(0, image.width - 1) to
-            (from.second + byY).coerceIn(0, image.height - 1)
+        movePointerTo(from.first + byX, from.second + byY, buttons)
+    }
+
+    /**
+     * Puts the pointer where a finger touched the picture (#613): the touch panel's drag
+     * follows the finger in framebuffer pixels, while the trackpad's [movePointer] is relative
+     * to where the pointer already is. Both keep the pointer on the picture and send only
+     * while this phone holds control (`ScreenInput.swift`'s `movePointer` with an absolute
+     * destination).
+     */
+    fun movePointerTo(x: Int, y: Int, buttons: Int = 0) {
+        if (!canSendInput) return
+        val image = frames.latest ?: return
+        noteActivity()
+        val to = x.coerceIn(0, image.width - 1) to y.coerceIn(0, image.height - 1)
         pointer = to
         input.movePointer(to.first, to.second, buttons)
         pumpInput()

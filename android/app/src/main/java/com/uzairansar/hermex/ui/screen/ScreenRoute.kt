@@ -268,6 +268,7 @@ internal fun ScreenRoute(
                 onClick = viewModel::click,
                 onClickAtPointer = viewModel::clickAtPointer,
                 onMovePointer = viewModel::movePointer,
+                onMovePointerTo = viewModel::movePointerTo,
                 modifier = body,
             )
         } else {
@@ -549,6 +550,7 @@ private fun LiveScreen(
     onClick: (Int, Int, Int) -> Unit,
     onClickAtPointer: (Int) -> Unit,
     onMovePointer: (Int, Int, Int) -> Unit,
+    onMovePointerTo: (Int, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isMine = control == ScreenSession.Control.Mine
@@ -574,6 +576,7 @@ private fun LiveScreen(
                 isControlling = isMine,
                 typingActive = typing,
                 onClick = onClick,
+                onMovePointerTo = onMovePointerTo,
                 onHardwareKey = onHardwareKey,
                 onScroll = { deltaY, at ->
                     scrollTravel = ScreenWheel.spend(scrollTravel + deltaY) { button ->
@@ -689,10 +692,11 @@ private fun LiveScreen(
 
 /**
  * The picture itself: 32-bit BGRX pixels the decoder produced, drawn with its own aspect. While
- * [takesTouches], a tap clicks what's under it, a hold right-clicks, one finger pans the zoomed
- * picture (or scrolls the desktop when not zoomed) and a pinch zooms it, with an inset showing
- * where the view sits (`ScreenCanvas.swift:165-246`). The last tap is remembered as a fraction
- * of the picture and zoomed to while typing (`focusOnLastTap`).
+ * [takesTouches], a tap clicks what's under it, a hold right-clicks, one finger moves the host
+ * pointer to the pixel under it (or pans the zoomed picture) and two fingers scroll the desktop
+ * or pinch to zoom it, with an inset showing where the view sits (#613,
+ * `ScreenCanvas.swift:165-246`). The last tap is remembered as a fraction of the picture and
+ * zoomed to while typing (`focusOnLastTap`).
  */
 @Composable
 private fun ScreenPicture(
@@ -702,6 +706,7 @@ private fun ScreenPicture(
     isControlling: Boolean,
     typingActive: Boolean,
     onClick: (Int, Int, Int) -> Unit,
+    onMovePointerTo: (Int, Int, Int) -> Unit,
     onHardwareKey: (ScreenKey, Boolean) -> Unit,
     onScroll: (Float, Pair<Int, Int>) -> Unit,
     modifier: Modifier = Modifier,
@@ -761,16 +766,16 @@ private fun ScreenPicture(
         Modifier
     }
 
-    // iOS keeps one finger panning the zoomed scroll view and two fingers scrolling the desktop,
-    // and a pinch that has started is zooming, so it neither pans nor scrolls
-    // (`ScreenCanvas.swift:222-246`). Compose sees the same pointers in one loop: two or more
-    // pointers pinch and pan the view around their centroid; one pointer pans the zoomed picture
-    // and otherwise scrolls the desktop as the drag did before.
+    // iOS keeps one finger panning the zoomed scroll view, two fingers scrolling the desktop
+    // and a pinch zooming it (`ScreenCanvas.swift:215-246`). On the touch panel a one-finger
+    // drag on the unzoomed picture is the host's pointer following the finger (#613): it sends
+    // pointer moves, not wheel clicks, or the host would show a scrollbar instead of a pointer.
+    // Compose sees the same pointers in one loop, through [ScreenTouchPolicy].
     val gestureModifier = if (takesTouches && frame != null) {
         Modifier.pointerInput(takesTouches, frame != null) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                var wheelAt = pixelAt(down.position)
+                val wheelAt = pixelAt(down.position)
                 var pinching = false
                 while (true) {
                     val event = awaitPointerEvent()
@@ -781,25 +786,40 @@ private fun ScreenPicture(
                         val zoom = event.calculateZoom()
                         val pan = event.calculatePan()
                         val focus = event.calculateCentroid(useCurrent = false)
-                        if (zoom != 1f && focus != Offset.Unspecified) {
-                            viewport = ScreenViewportPolicy.zoomAround(viewport, focus, zoom, rect)
-                        }
-                        if (pan != Offset.Zero) {
-                            viewport = ScreenViewportPolicy.panBy(viewport, pan.x, pan.y, rect)
+                        when (val gesture = ScreenTouchPolicy.twoFinger(viewport.isZoomed, zoom, pan, focus)) {
+                            is ScreenTouchPolicy.TwoFinger.Picture -> {
+                                if (gesture.zoom != 1f && gesture.focus != Offset.Unspecified) {
+                                    viewport = ScreenViewportPolicy.zoomAround(viewport, gesture.focus, gesture.zoom, rect)
+                                }
+                                if (gesture.pan != Offset.Zero) {
+                                    viewport = ScreenViewportPolicy.panBy(viewport, gesture.pan.x, gesture.pan.y, rect)
+                                }
+                            }
+
+                            is ScreenTouchPolicy.TwoFinger.Scroll -> {
+                                val at = if (focus != Offset.Unspecified) pixelAt(focus) else null
+                                (at ?: wheelAt)?.let { pixel -> onScroll(gesture.dy, pixel) }
+                            }
+
+                            ScreenTouchPolicy.TwoFinger.None -> Unit
                         }
                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                     } else if (!pinching) {
                         val change = event.changes.firstOrNull { it.pressed } ?: continue
                         val delta = change.positionChange()
-                        if (delta != Offset.Zero) {
-                            val rect = fitRect() ?: continue
-                            if (viewport.isZoomed) {
-                                viewport = ScreenViewportPolicy.panBy(viewport, delta.x, delta.y, rect)
-                            } else {
-                                val at = wheelAt ?: pixelAt(change.position)
-                                if (at != null) onScroll(delta.y, at)
+                        when (val move = ScreenTouchPolicy.oneFinger(viewport.isZoomed, delta, pixelAt(change.position))) {
+                            is ScreenTouchPolicy.OneFinger.MovePointer -> {
+                                onMovePointerTo(move.x, move.y, 0)
+                                change.consume()
                             }
-                            change.consume()
+
+                            is ScreenTouchPolicy.OneFinger.Pan -> {
+                                val rect = fitRect() ?: continue
+                                viewport = ScreenViewportPolicy.panBy(viewport, move.dx, move.dy, rect)
+                                change.consume()
+                            }
+
+                            ScreenTouchPolicy.OneFinger.None -> Unit
                         }
                     }
                 }
