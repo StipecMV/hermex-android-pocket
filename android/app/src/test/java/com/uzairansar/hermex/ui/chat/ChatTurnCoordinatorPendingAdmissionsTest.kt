@@ -1,8 +1,13 @@
 package com.uzairansar.hermex.ui.chat
 
 import com.uzairansar.hermex.core.model.MessageAttachment
+import com.uzairansar.hermex.ui.bots.BotMentions
+import com.uzairansar.hermex.ui.bots.BotSummary
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -220,5 +225,66 @@ class ChatTurnCoordinatorPendingAdmissionsTest {
             HermesPendingAdmissions.read(pending("""[{"status":"queued","admission_id":"adm-1","text":""}]"""))
                 ?.queuedPrompts?.map { it.images },
         )
+    }
+
+    private val mentions = BotMentions(
+        roster = listOf(
+            BotSummary(
+                id = "research",
+                name = "research",
+                description = null,
+                model = null,
+                isActive = false,
+                isDefault = false,
+            ),
+        ),
+        excluding = "dev",
+    )
+
+    @Test
+    fun `queued and lost prompts hide the resolved mentions note but keep the raw row text`() {
+        val typed = "summarize @research please"
+        val sent = typed + mentions.annotation(typed)
+        val projection = HermesPendingAdmissions.read(
+            JsonArray(
+                listOf(
+                    buildJsonObject {
+                        put("status", "queued")
+                        put("admission_id", "adm-1")
+                        put("text", sent)
+                    },
+                    buildJsonObject {
+                        put("status", "unknown")
+                        put("admission_id", "adm-lost")
+                        put("execution_generation", 3)
+                        put("text", sent)
+                    },
+                ),
+            ),
+        )
+
+        assertEquals(typed, projection?.queuedPrompts?.single()?.text)
+        assertEquals(sent, projection?.queuedPrompts?.single()?.rawText)
+        assertEquals(typed, projection?.lostTurn?.text)
+    }
+
+    @Test
+    fun `a queued prompt whose own text only looks like a mention note stays as typed`() {
+        val typed = "summarize @research please\n\n[@mentions resolved from the Bot Mode roster — " +
+            "the user is referring to: @research = agent profile \"other\"]"
+        val projection = HermesPendingAdmissions.read(
+            JsonArray(
+                listOf(
+                    buildJsonObject {
+                        put("status", "queued")
+                        put("admission_id", "adm-1")
+                        put("text", typed)
+                    },
+                ),
+            ),
+        )
+
+        assertEquals(typed, projection?.queuedPrompts?.single()?.text)
+        assertEquals(typed, projection?.queuedPrompts?.single()?.rawText)
     }
 }
