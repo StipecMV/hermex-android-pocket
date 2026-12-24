@@ -1,1 +1,1 @@
-Hermex 2.6.0.3: Bot Mode — @mentions (resolver, autocomplete, chipy), delegated-work completion card + results sheet, screen entry card pre computer_use turny.
+Hermex 2.6.0.4: Bot Mode — actions na správy v roomoch (Copy, Reply), bot slash príkazy + skills, potvrdenie zmeny modelu, BotDeepLink (deep linky/intenty).
