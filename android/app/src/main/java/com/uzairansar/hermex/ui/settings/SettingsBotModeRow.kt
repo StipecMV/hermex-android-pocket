@@ -3,13 +3,13 @@ package com.uzairansar.hermex.ui.settings
 import com.uzairansar.hermex.core.model.ServerKind
 
 /**
- * Whether Settings' Main Page card shows the Bot Mode (beta) toggle (#555).
+ * Whether Settings' Main Page card shows the Bot Mode toggle (#555, #566 S8 / #614).
  *
- * Mirrors iOS `MainPageSettingsSection(includesWebuiEntries:)` (`SettingsRows.swift`):
- * `WebuiServerSettings` passes `true` for a hermes-webui server and `SettingsServerPage`
- * passes `false` for a Hermes dashboard server, so the switch belongs to the Webui page
- * only. The app-wide [com.uzairansar.hermex.ui.bots.BotModeGate] stays the default-off gate
- * behind the toggle; a missing active server shows no row.
+ * iOS `MainPageSettingsSection(includesWebuiEntries:)` (`SettingsRows.swift`) draws the row
+ * only on the Webui page; since Bot Mode shipped in #566 S8, Android shows it for the Hermes
+ * dashboard host too, so every configured server can switch Bot Mode off. The app-wide
+ * [com.uzairansar.hermex.ui.bots.BotModeGate] is default-on behind the toggle; a missing
+ * active server shows no row.
  */
 internal fun showsMainPageBotModeToggle(serverKind: ServerKind?): Boolean =
-    serverKind == ServerKind.Webui
+    serverKind == ServerKind.Webui || serverKind == ServerKind.Dashboard

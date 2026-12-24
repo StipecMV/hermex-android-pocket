@@ -247,7 +247,7 @@ data class SessionListUiState(
     val sessionRowDisplaySettings: SessionRowDisplaySettings = SessionRowDisplaySettings(),
     val mainPageDisplaySettings: MainPageDisplaySettings = MainPageDisplaySettings(),
     val tintPrimaryActionsWithThemeColor: Boolean = false,
-    /** Bot Mode preview gate (iOS `2edc8166`); default off, app-wide. */
+    /** Bot Mode switch (iOS `2edc8166`); default on since #566 S8 (#614), app-wide. */
     val botModeEnabled: Boolean = false,
     /** Bot roster seen watermarks, Profile name → the canonical chat's last read activity. */
     val botSeen: Map<String, Double> = emptyMap(),

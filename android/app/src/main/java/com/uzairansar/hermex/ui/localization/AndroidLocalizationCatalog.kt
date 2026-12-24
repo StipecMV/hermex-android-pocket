@@ -3526,7 +3526,6 @@ internal object AndroidLocalizationCatalog {
         "Back to attachment choices" to R.string.l10n_1ecebdc6c5e280e3,
         "Background stream recovery could not start." to R.string.l10n_9d0de6c0ee2fc2e7,
         "Board Actions" to R.string.l10n_61e0bbaa32c40c46,
-        "Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat." to R.string.l10n_b95b41267c085b9f,
         "Bot activity" to R.string.l10n_5a0914d043263682,
         "Camera options" to R.string.l10n_41558224d7124cf3,
         "Camera unavailable" to R.string.l10n_d9827fbedae2e2c8,

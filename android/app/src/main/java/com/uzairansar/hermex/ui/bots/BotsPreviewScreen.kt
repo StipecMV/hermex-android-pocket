@@ -94,8 +94,10 @@ data class BotRowActionCallbacks(
 )
 
 /**
- * The Bots roster (iOS `BotsInboxView`, commit `2edc8166`). The gate is default-off, so
- * this screen is reachable only from Settings' Preview card and the Sessions/Bots switch.
+ * The Bots roster (iOS `BotsInboxView`, commit `2edc8166`). Bot Mode shipped in #566 S8
+ * (#614): the gate is default-on, so the screen opens from the Sessions/Bots switch (and a
+ * `hermes-agent://bot` deep link) with nothing to enable, and Settings' Main Page toggle only
+ * turns it off.
  *
  * The roster draws Desktop's organization (`BotsInboxView.swift:229-256,360-384`): pinned bots
  * as large tiles above the list, named sections in [BotRosterLayout.sectionNames] order with the
@@ -393,16 +395,6 @@ fun BotsPreviewScreen(
                         Text(localizedString("Reconnect"))
                     }
                 }
-            }
-        }
-        if (!isSearching) {
-            item(key = "bots_preview_note") {
-                Text(
-                    localizedString("Bot Mode is a preview. Bots are the host's Profiles; tap one to open its chat."),
-                    modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
             }
         }
         if (isLoading && bots.isEmpty()) {
