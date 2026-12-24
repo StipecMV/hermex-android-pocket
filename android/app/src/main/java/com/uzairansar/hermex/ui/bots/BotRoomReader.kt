@@ -31,14 +31,21 @@ import kotlinx.serialization.json.intOrNull
  * send, reusing its id (`:309-330`).
  *
  * The pure half of the iOS class: this file holds the state and the suspend reads/writes the
- * screen drives, over the [BotRoomHost] seam a test can script. iOS also carries a history
- * cache, an approval-summary store and a reconnect schedule; the room screen has its reopen
- * in the composable (`revision`) and no disk cache yet, so those pieces are omitted rather
- * than invented — the wire contract, fences and poll cadence are the same.
+ * screen drives, over the [BotRoomHost] seam a test can script. iOS also carries an
+ * approval-summary store and a reconnect schedule; the room screen has its reopen in the
+ * composable (`revision`) and no approval-summary store, so those pieces are omitted rather
+ * than invented — the wire contract, fences and poll cadence are the same. Its saved room
+ * history is written through the optional [history] seam (#566 S2 residual).
  */
 class BotRoomReader(
     private val hostFactory: () -> BotRoomHost,
     private val scope: CoroutineScope,
+    /**
+     * Where the room's messages are saved while it is open (#566 S2 residual, iOS
+     * `BotRoomReader.cache`'s `appendRoom`, `BotRoomReader.swift:444-456`). Null keeps the
+     * reader pure for callers that have no phone-local history.
+     */
+    private val history: BotHistoryRecorder? = null,
 ) {
     enum class Link { Idle, Connecting, Live, Stopped }
 
@@ -557,7 +564,33 @@ class BotRoomReader(
             if (next <= cursor) throw BotRoomReaderFailure.Unsupported
             cursor = next
         }
+        recordHistory(pages, since)
         return pages
+    }
+
+    /**
+     * Saves the pages a `groups.log` read just returned into the phone-local history (iOS
+     * `readPages`'s projection + `cache.appendRoom`, `BotRoomReader.swift:444-456`): every event
+     * of the pages with the last page's cursor as the read's end, and this read's start as its
+     * `since`. Best-effort, like iOS's `try?`: a history write never breaks the room read.
+     */
+    private suspend fun recordHistory(pages: List<JsonObject>, since: Int) {
+        val recorder = history ?: return
+        val room = current()?.room ?: return
+        val last = pages.lastOrNull() ?: return
+        val cursor = (last["cursor"] as? JsonPrimitive)?.intOrNull ?: since
+        val events = pages.flatMap { page ->
+            (page["events"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(BotRoomEvent::fromJson) }
+        }
+        val receivedAt = System.currentTimeMillis()
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                recorder.appendRoom(room, events, cursor, since, receivedAt)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+        }
     }
 
     private fun observeAuthority(page: JsonObject?): Boolean {

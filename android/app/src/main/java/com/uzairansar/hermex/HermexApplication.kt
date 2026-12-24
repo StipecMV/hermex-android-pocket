@@ -92,6 +92,7 @@ import com.uzairansar.hermex.push.PushDeviceRegistrar
 import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.bots.BotAvatarStore
+import com.uzairansar.hermex.ui.bots.BotHistoryCache
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
 import com.uzairansar.hermex.ui.workspace.WorkspaceFileSearch
 import com.uzairansar.hermex.ui.createExportDirectory
@@ -109,6 +110,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import java.io.File
 import kotlin.coroutines.resume
 import com.uzairansar.hermex.widget.BotWidgetProvider
 import com.uzairansar.hermex.widget.BotWidgetPublisher
@@ -204,6 +206,12 @@ class AppContainer(private val application: Application) {
     val registry = ServerRegistry(secretStore)
     val secureStorageFailure: Throwable? = secretStoreResult.exceptionOrNull() ?: registry.loadFailure
     val localSettingsRepository = LocalSettingsRepository(application)
+
+    /**
+     * The phone-local saved room history (#566 S2 residual, iOS `BotHistoryCache.shared`):
+     * every room this phone has opened, bounded and keyed per server, read by the Bots search.
+     */
+    val botHistoryCache = BotHistoryCache(File(application.filesDir, "bot-history"))
     /** The app-wide lock (iOS `AppLock.shared`, #885); its persisted flag loads asynchronously. */
     val appLockAuthenticator = AndroidAppLockAuthenticator(application)
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -330,6 +338,8 @@ class AppContainer(private val application: Application) {
             // (`AuthManager.swift:687-689`).
             val serverKey = serverUrl.toHttpUrlOrNull()?.let(ServerRegistry::normalizedId) ?: serverUrl
             BotScreenSettings.remove(BotScreenSettings.preferences(application), serverKey)
+            // iOS `removeBotConnection` drops the server's saved room history (`AuthManager.swift:389`).
+            runCatching { botHistoryCache.removeServer(serverKey) }
             screenHolds.removeAll(serverKey)
             runCatching { pushUpdateOffers.clear(serverKey) }
             BotWidgetPublisher(

@@ -32,6 +32,10 @@ import java.util.UUID
  *
  * The reader lives exactly as long as the route: `open` on entry, `leave` on dispose closes the
  * socket and cancels the poll, as iOS's `BotRoomView`/`BotRoomReader.close` pair does.
+ *
+ * [history] is the phone-local saved history the reader writes its pages into (#566 S2
+ * residual, iOS `BotRoomReader.cache`): the Bots search reads the same store, so a message the
+ * user scrolled past stays findable.
  */
 @Composable
 fun BotRoomRoute(
@@ -40,6 +44,7 @@ fun BotRoomRoute(
     hostFactory: () -> BotRoomHost?,
     onBack: () -> Unit,
     initialDraft: String? = null,
+    history: BotHistoryRecorder? = null,
 ) {
     var room by remember(roomId) { mutableStateOf<BotGroupRoom?>(null) }
     var resolving by remember(roomId) { mutableStateOf(true) }
@@ -72,6 +77,7 @@ fun BotRoomRoute(
         BotRoomReader(
             hostFactory = { requireNotNull(hostFactory()) { "no host socket for a group room" } },
             scope = scope,
+            history = history,
         )
     }
     LaunchedEffect(reader, current.id) {

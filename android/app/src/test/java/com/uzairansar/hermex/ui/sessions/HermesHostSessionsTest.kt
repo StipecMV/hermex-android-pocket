@@ -18,6 +18,10 @@ import com.uzairansar.hermex.data.transport.HermesSessionWriteReply
 import com.uzairansar.hermex.data.transport.HermesSessionWriteWire
 import com.uzairansar.hermex.transport.HermesHostCallFailure
 import com.uzairansar.hermex.transport.HermesHostRequest
+import com.uzairansar.hermex.ui.bots.BotHistoryHit
+import com.uzairansar.hermex.ui.bots.BotHistoryMessage
+import com.uzairansar.hermex.ui.bots.BotHistorySearcher
+import com.uzairansar.hermex.ui.bots.BotHistorySnapshot
 import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -615,6 +619,67 @@ class HermesHostSessionsTest {
     }
 
     @Test
+    fun botsSearchIncludesSavedRoomMessageHitsBesideHostChatSearch() = runTest {
+        var askedQuery: String? = null
+        var askedRooms: Set<String>? = null
+        val saved = BotHistoryHit(
+            snapshot = BotHistorySnapshot(
+                id = "snap-1",
+                serverKey = "server",
+                roomId = "room-1",
+                roomName = "Deploy room",
+                savedAtMillis = 1_000L,
+                messages = emptyList(),
+                cursor = 3,
+            ),
+            message = BotHistoryMessage(id = "1", role = "message.member", text = "Deploy is green", seq = 1, sender = "Ops"),
+            excerpt = "Deploy is green",
+        )
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            botHistory = BotHistorySearcher { query, roomIds ->
+                askedQuery = query
+                askedRooms = roomIds
+                listOf(saved)
+            },
+        )
+
+        viewModel.searchBotMessages("deploy")
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(250)
+        awaitUntil { viewModel.state.value.botRoomMessageHits.size == 1 }
+
+        val state = viewModel.state.value
+        assertEquals("deploy", askedQuery)
+        assertTrue("no room list loaded searches every saved room", askedRooms == null)
+        assertEquals(listOf(saved), state.botRoomMessageHits)
+        assertEquals("message.member", state.botRoomMessageHits.single().message.role)
+        assertEquals("Ops", state.botRoomMessageHits.single().message.sender)
+        assertFalse(state.isSearchingRoomMessages)
+        assertFalse(state.botRoomMessageSearchError)
+
+        viewModel.searchBotMessages("")
+        assertTrue(viewModel.state.value.botRoomMessageHits.isEmpty())
+        assertFalse(viewModel.state.value.botRoomMessageSearchError)
+    }
+
+    @Test
+    fun botsSearchReportsAFailedSavedHistoryRead() = runTest {
+        val viewModel = viewModel(
+            isHermesHost = true,
+            wire = FakeSessionWriteWire { error("no write expected") },
+            botHistory = BotHistorySearcher { _, _ -> error("history disk unreadable") },
+        )
+
+        viewModel.searchBotMessages("deploy")
+        mainDispatcherRule.dispatcher.scheduler.advanceTimeBy(250)
+        awaitUntil { viewModel.state.value.botRoomMessageSearchError }
+
+        assertTrue(viewModel.state.value.botRoomMessageHits.isEmpty())
+        assertFalse(viewModel.state.value.isSearchingRoomMessages)
+    }
+
+    @Test
     fun hermesHostCoveredChatStillReadsActiveListForAnotherChat() = runTest {
         sessionsBody = """{"sessions":[
             {"id":"chat-1","title":"Open chat","last_active":100.0,"profile":"default"},
@@ -648,6 +713,7 @@ class HermesHostSessionsTest {
         isHermesHost: Boolean,
         wire: HermesSessionWriteWire,
         sessionActivity: HermesSessionActivity? = null,
+        botHistory: BotHistorySearcher? = null,
     ): SessionListViewModel {
         val url = server.url("/")
         val client = HermesApiClient(url, OkHttpClient())
@@ -659,6 +725,7 @@ class HermesHostSessionsTest {
             isHermesHost = isHermesHost,
             sessionActivity = sessionActivity,
             sessionWrites = wire,
+            botHistory = botHistory,
         ).also { mainDispatcherRule.trackViewModel(it) }
     }
 

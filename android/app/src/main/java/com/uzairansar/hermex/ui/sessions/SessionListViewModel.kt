@@ -59,6 +59,8 @@ import com.uzairansar.hermex.ui.bots.BotRoomCapabilities
 import com.uzairansar.hermex.ui.bots.BotRoster
 import com.uzairansar.hermex.ui.bots.BotRosterLayout
 import com.uzairansar.hermex.ui.bots.BotRosterRoomLayoutFlags
+import com.uzairansar.hermex.ui.bots.BotHistoryHit
+import com.uzairansar.hermex.ui.bots.BotHistorySearcher
 import com.uzairansar.hermex.ui.bots.BotSearch
 import com.uzairansar.hermex.ui.bots.BotSeen
 import com.uzairansar.hermex.ui.bots.BotSummary
@@ -294,6 +296,11 @@ data class SessionListUiState(
     val botMessageHits: List<BotChatHit> = emptyList(),
     val botMessageSearchError: String? = null,
     val isSearchingBotMessages: Boolean = false,
+    /** Message matches inside the rooms saved on this phone (iOS `BotHistoryCache.search`). */
+    val botRoomMessageHits: List<BotHistoryHit> = emptyList(),
+    /** True when the last saved-history search failed (iOS `BotSearchView.searchError`). */
+    val botRoomMessageSearchError: Boolean = false,
+    val isSearchingRoomMessages: Boolean = false,
     /**
      * The Profile the host last said has no working model provider (#1893); null when the host
      * has one or has not answered. [providerMissing] compares it with the list's Profile.
@@ -613,6 +620,12 @@ class SessionListViewModel(
     private val sessionWrites: HermesSessionWriteWire? = null,
     /** The phone-local draft index the Draft filter reads (#1767). */
     private val draftLookup: SessionDraftLookup? = null,
+    /**
+     * The phone-local saved room history the Bots search reads message hits from (#566 S2
+     * residual, iOS `BotSearchView.cache`). Null on a caller with no saved history, which
+     * searches the host's bot chats only.
+     */
+    private val botHistory: BotHistorySearcher? = null,
 ) : ViewModel() {
     private val eventChannel = Channel<SessionListEvent>(Channel.BUFFERED)
     internal val events = eventChannel.receiveAsFlow()
@@ -1911,24 +1924,84 @@ class SessionListViewModel(
 
     /**
      * The Bots search's message half (#566 S2, iOS `BotSearchView.searchMessages` /
-     * `BotInbox.searchBotChats`, `BotInbox.swift:222-236`): after a short debounce, read the
-     * host's per-Profile session search for every bot and keep only each bot's own Bot Chat hit.
-     * An empty query clears the results; a non-Hermes host has no `/api/sessions/search`.
+     * `BotInbox.searchBotChats`, `BotSearchView.swift:249-270`, `BotInbox.swift:222-236`): after
+     * a short debounce, search the rooms saved on this phone (`BotHistoryCache.search`, iOS
+     * `:258-261`) and read the host's per-Profile session search for every bot, keeping only
+     * each bot's own Bot Chat hit. An empty query clears every result; a non-Hermes host has no
+     * `/api/sessions/search`, so only its saved rooms are searched.
+     *
+     * The saved-history filter follows iOS `searchableRoomIDs`: once the host has named its
+     * room gate, only the rooms the roster still lists are searched; before that every saved
+     * room of this server is.
      */
     fun searchBotMessages(query: String) {
         val trimmed = query.trim()
         botMessageSearchJob?.cancel()
         botMessageSearchJob = null
-        if (trimmed.isEmpty() || !isHermesHost) {
+        if (trimmed.isEmpty()) {
             _state.update {
-                it.copy(botMessageHits = emptyList(), botMessageSearchError = null, isSearchingBotMessages = false)
+                it.copy(
+                    botMessageHits = emptyList(), botMessageSearchError = null, isSearchingBotMessages = false,
+                    botRoomMessageHits = emptyList(), botRoomMessageSearchError = false,
+                    isSearchingRoomMessages = false,
+                )
+            }
+            return
+        }
+        val history = botHistory
+        if (!isHermesHost && history == null) {
+            _state.update {
+                it.copy(
+                    botMessageHits = emptyList(), botMessageSearchError = null, isSearchingBotMessages = false,
+                    botRoomMessageHits = emptyList(), botRoomMessageSearchError = false,
+                    isSearchingRoomMessages = false,
+                )
             }
             return
         }
         botMessageSearchJob = viewModelScope.launch {
             delay(BOT_MESSAGE_SEARCH_DEBOUNCE_MILLIS)
             _state.update {
-                it.copy(isSearchingBotMessages = true, botMessageSearchError = null, botMessageHits = emptyList())
+                it.copy(
+                    botMessageHits = emptyList(),
+                    botMessageSearchError = null,
+                    botRoomMessageHits = emptyList(),
+                    botRoomMessageSearchError = false,
+                    isSearchingBotMessages = isHermesHost,
+                    isSearchingRoomMessages = history != null,
+                )
+            }
+            if (history != null) {
+                val roomIds = if (_state.value.botRoomCapabilities.enabled) {
+                    _state.value.botRooms.map { it.id }.toSet().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                runSuspendCatching { history.search(trimmed, roomIds) }
+                    .onSuccess { hits ->
+                        _state.update {
+                            it.copy(
+                                botRoomMessageHits = hits,
+                                botRoomMessageSearchError = false,
+                                isSearchingRoomMessages = false,
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update {
+                            it.copy(
+                                botRoomMessageHits = emptyList(),
+                                botRoomMessageSearchError = true,
+                                isSearchingRoomMessages = false,
+                            )
+                        }
+                    }
+            }
+            if (!isHermesHost) {
+                _state.update {
+                    it.copy(botMessageHits = emptyList(), botMessageSearchError = null, isSearchingBotMessages = false)
+                }
+                return@launch
             }
             val bots = BotRoster.fromProfiles(_state.value.profileOptions)
             runSuspendCatching {

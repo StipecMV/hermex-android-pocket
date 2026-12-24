@@ -145,6 +145,7 @@ import com.uzairansar.hermex.ui.bots.BotRosterWrite
 import com.uzairansar.hermex.ui.bots.BotRosterWriteOutcome
 import com.uzairansar.hermex.ui.bots.BotRowActionCallbacks
 import com.uzairansar.hermex.ui.bots.BotSummary
+import com.uzairansar.hermex.data.secure.ServerRegistry
 import com.uzairansar.hermex.ui.bots.BotsPreviewScreen
 import com.uzairansar.hermex.ui.bots.rememberBotProfileEditorState
 import com.uzairansar.hermex.ui.share.ShareDestination
@@ -217,6 +218,7 @@ fun rememberSharedSessionListViewModel(
                 hostSetup = container.hostSetup(loggedIn.server),
                 sessionWrites = container.sessionWrites(loggedIn.server),
                 draftLookup = container.sessionDraftIndex,
+                botHistory = container.botHistoryCache.searcher(ServerRegistry.normalizedId(loggedIn.server)),
             ) as T
         }
     }
@@ -285,6 +287,7 @@ fun SessionListRoute(
                 hostSetup = container.hostSetup(loggedIn.server),
                     sessionWrites = container.sessionWrites(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
+                    botHistory = container.botHistoryCache.searcher(ServerRegistry.normalizedId(loggedIn.server)),
                 ) as T
             }
 
@@ -305,6 +308,7 @@ fun SessionListRoute(
                 hostSetup = container.hostSetup(loggedIn.server),
                     sessionWrites = container.sessionWrites(loggedIn.server),
                     draftLookup = container.sessionDraftIndex,
+                    botHistory = container.botHistoryCache.searcher(ServerRegistry.normalizedId(loggedIn.server)),
                 ) as T
             }
         },
@@ -737,6 +741,9 @@ fun SessionListRoute(
             messageHits = state.botMessageHits,
             isSearchingMessages = state.isSearchingBotMessages,
             messageSearchError = state.botMessageSearchError,
+            roomMessageHits = state.botRoomMessageHits,
+            isSearchingRoomMessages = state.isSearchingRoomMessages,
+            roomMessageSearchError = state.botRoomMessageSearchError,
             onSearchMessages = viewModel::searchBotMessages,
             onBack = {
                 editingBotSeed = null

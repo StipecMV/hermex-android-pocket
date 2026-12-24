@@ -730,6 +730,8 @@ fun HermexApp(
                             rooms = rooms,
                             hostFactory = { container.botRoomHost(loggedIn.server) },
                             initialDraft = entry.arguments?.getString("draft"),
+                            // The room's pages are saved per server for the Bots search (#566 S2 residual).
+                            history = container.botHistoryCache.recorder(ServerRegistry.normalizedId(loggedIn.server)),
                             onBack = { navController.popBackStack() },
                         )
                     } else {
