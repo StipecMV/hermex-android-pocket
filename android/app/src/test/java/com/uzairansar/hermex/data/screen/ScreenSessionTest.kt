@@ -836,6 +836,81 @@ class ScreenSessionTest {
         }
     }
 
+    /**
+     * #613: a touch drag moves the host pointer to the pixel under the finger, move by move,
+     * while this phone holds the lease; a tap still clicks where it touched and handing back
+     * gates the drag again.
+     */
+    @Test
+    fun aTouchDragMovesTheHostPointerAndOnlyWhileHolding() = runTest {
+        val calls = FakeCalls()
+        val session = newSession(calls)
+        session.open()
+        runCurrent()
+        val socket = calls.sockets.single()
+        socket.feed(rfbHandshake(width = 4, height = 2))
+        socket.feed(
+            rfbRawUpdate(
+                width = 4,
+                height = 2,
+                pixels = intArrayOf(RED, GREEN, RED, GREEN, RED, GREEN, RED, GREEN),
+            ),
+        )
+        runCurrent()
+
+        fun inputFrames(): List<Byte> = socket.sent
+            .filter { it.isNotEmpty() && (it[0] == 4.toByte() || it[0] == 5.toByte()) }
+            .flatMap { it.toList() }
+
+        // A watcher's drag sends nothing.
+        session.movePointerTo(1, 0)
+        runCurrent()
+        assertTrue("a watcher sends no pointer moves", inputFrames().isEmpty())
+
+        session.takeOver()
+        runCurrent()
+        assertEquals(ScreenSession.Control.Mine, session.control.value)
+
+        // A finger drags across the picture: each position is a pointer move on the host.
+        for ((x, y) in listOf(1 to 0, 2 to 1, 3 to 1)) {
+            session.movePointerTo(x, y)
+            runCurrent()
+        }
+        assertArrayEquals(
+            RfbInputMessage.pointer(1, 0, 0) +
+                RfbInputMessage.pointer(2, 1, 0) +
+                RfbInputMessage.pointer(3, 1, 0),
+            inputFrames().toByteArray(),
+        )
+
+        // Off the picture stays on its edge, as the trackpad's pointer does.
+        session.movePointerTo(99, -5)
+        runCurrent()
+        assertArrayEquals(
+            RfbInputMessage.pointer(3, 0, 0),
+            inputFrames().drop(18).toByteArray(),
+        )
+
+        // A tap still clicks where it touched: move, press, release.
+        val beforeTap = inputFrames().size
+        session.click(2, 1, RfbButton.Left)
+        runCurrent()
+        assertArrayEquals(
+            RfbInputMessage.pointer(2, 1, 0) +
+                RfbInputMessage.pointer(2, 1, RfbButton.Left) +
+                RfbInputMessage.pointer(2, 1, 0),
+            inputFrames().drop(beforeTap).toByteArray(),
+        )
+
+        // Handing back gates the drag again.
+        val beforeHandBack = inputFrames().size
+        session.handBack()
+        runCurrent()
+        session.movePointerTo(0, 0)
+        runCurrent()
+        assertEquals(beforeHandBack, inputFrames().size)
+    }
+
     private fun TestScope.newSession(
         calls: FakeCalls,
         holds: ScreenHoldStore = ScreenHoldStore(MemorySecrets()),

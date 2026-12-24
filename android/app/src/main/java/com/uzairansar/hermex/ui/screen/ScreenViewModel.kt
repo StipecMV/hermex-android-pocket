@@ -93,6 +93,9 @@ internal class ScreenViewModel(environment: ScreenEnvironment) : ViewModel() {
     /** Moves the trackpad pointer, kept on the picture. */
     fun movePointer(byX: Int, byY: Int, buttons: Int = 0) = session.movePointer(byX, byY, buttons)
 
+    /** Puts the pointer where a finger touched the picture (#613). */
+    fun movePointerTo(x: Int, y: Int, buttons: Int = 0) = session.movePointerTo(x, y, buttons)
+
     /** A press and release where the trackpad's pointer is. */
     fun clickAtPointer(button: Int) = session.clickAtPointer(button)
 
