@@ -2736,3 +2736,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.5 saved room-history search (row 121)
 
 - #566 S2 residual: phone-local BotHistoryCache records room reads and feeds the Messages search scope beside host bot-chat search; room open still restores from the host window (iOS restore(cached) replay tracked separately).
+
+### F10: 2.6.0.6 room snapshot replay (row 122)
+
+- #566: room open replays the saved snapshot into the room log before dialing and continues from its cursor; resolved bot-mentions note stripped from queued/lost prompt bubbles.
