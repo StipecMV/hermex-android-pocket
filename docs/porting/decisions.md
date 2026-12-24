@@ -2740,3 +2740,9 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.6 room snapshot replay (row 122)
 
 - #566: room open replays the saved snapshot into the room log before dialing and continues from its cursor; resolved bot-mentions note stripped from queued/lost prompt bubbles.
+
+### F10: 2.6.0.7 composer pills, touch drag, Bot Mode gate removal (rows 123–125)
+
+- #612: capability-gated Fast/Reasoning pills + model pill min-width layout + host Fast error copy + `session.title` handling.
+- #613: touch drag sends absolute pointer-move (`movePointerTo`); wheel scroll moves to two fingers (iOS parity).
+- #614 (#566 S8): Bot Mode gate default-on, dashboard toggle visible, preview notice removed; label keeps iOS parity „Bot Mode (beta)" (no plain key exists upstream).
