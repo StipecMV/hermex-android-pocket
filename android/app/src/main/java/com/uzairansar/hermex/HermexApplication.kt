@@ -72,6 +72,8 @@ import com.uzairansar.hermex.data.repository.HermesProjectLanes
 import com.uzairansar.hermex.data.repository.HermesSessionRoster
 import com.uzairansar.hermex.data.repository.HermesSessionActivity
 import com.uzairansar.hermex.data.repository.HermesHostSetup
+import com.uzairansar.hermex.data.repository.HermesWorkspaceFiles
+import com.uzairansar.hermex.data.repository.WorkspaceFiles
 import com.uzairansar.hermex.data.transport.HermesSocketHostTransport
 import com.uzairansar.hermex.data.transport.HostAvatarSource
 import com.uzairansar.hermex.data.transport.HostProfileSession
@@ -701,6 +703,16 @@ class AppContainer(private val application: Application) {
     fun workspaceRepository(baseUrl: HttpUrl): WorkspaceRepository = WorkspaceRepository(apiClient(baseUrl))
 
     /**
+     * The Files screen's source for [baseUrl] (#651): a Hermes host reads its own workspace file
+     * routes (`/api/fs/list`, `/api/fs/read-text`, `/api/fs/download`) rooted at the chat's cwd;
+     * a webui keeps the workspace REST API.
+     */
+    fun workspaceFiles(baseUrl: HttpUrl): WorkspaceFiles {
+        val client = apiClient(baseUrl)
+        return if (isHermesHost(baseUrl)) HermesWorkspaceFiles(client) else WorkspaceRepository(client)
+    }
+
+    /**
      * Files' workspace-wide search for [sessionId] (#352, iOS `ChatView.workspaceFileSearch` →
      * `HermesChatTurnCoordinator.searchWorkspaceFiles`): a Hermes host's `complete.path` addressed
      * by the chat's folder (`cwd` + `profile`), on a socket of its own so the screen never attaches
@@ -717,20 +729,21 @@ class AppContainer(private val application: Application) {
     }
 
     /**
-     * The folder and Profile `complete.path` searches for one session: the same
-     * `/api/session` read the chat itself loads its workspace and Profile from (iOS reads them
-     * from `session.info`).
+     * The folder, Profile and stored key `complete.path` searches for one session (#651): the
+     * host's own session row (`GET /api/sessions/{key}` — the webui's `/api/session` does not
+     * exist on a Hermes host). The key travels so the gateway's `complete.path` resolves the
+     * session's folder and answers rows; its cwd-only form returns an empty list.
      */
     private suspend fun workspaceSearchContext(
         client: HermesApiClient,
         sessionId: String,
     ): WorkspaceSearchContext? {
-        val session = client.session(sessionId, includeMessages = false, limit = null).session
-        val cwd = session?.workspace?.trim()?.takeIf { it.isNotEmpty() }
-            ?: session?.cwd?.trim()?.takeIf { it.isNotEmpty() }
+        val row = client.sessionRow(profile = "", key = sessionId) ?: return null
+        val cwd = row.cwd?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val profile = row.profile?.trim()?.takeIf { it.isNotEmpty() }
+            ?: client.hermesActiveProfileName()?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
-        val profile = session?.profile?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return WorkspaceSearchContext(cwd = cwd, profile = profile)
+        return WorkspaceSearchContext(cwd = cwd, profile = profile, sessionId = sessionId)
     }
     fun kanbanRepository(baseUrl: HttpUrl): KanbanRepository {
         val authGeneration = authRepository.currentAuthGeneration(baseUrl)

@@ -3001,6 +3001,8 @@ data class SessionRowResponse(
     val hidden: Boolean? = null,
     /** The folder the chat opens in, which the host calls `cwd`. */
     val cwd: String? = null,
+    /** The Profile the row belongs to (`profile` on the host's row, #651). */
+    val profile: String? = null,
     @SerialName("parent_session_id") val parentSessionId: String? = null,
     /**
      * The row's model settings, read raw: a subagent's row carries `_delegate_from`, the

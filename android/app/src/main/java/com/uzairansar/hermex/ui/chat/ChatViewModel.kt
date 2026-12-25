@@ -86,6 +86,7 @@ import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesSessionFence
 import com.uzairansar.hermex.transport.HermesSessionWrites
 import com.uzairansar.hermex.transport.HermesTurnRewind
+import com.uzairansar.hermex.transport.HermesWorkspaceMove
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
 import com.uzairansar.hermex.ui.bots.BotChatMentions
 import com.uzairansar.hermex.ui.bots.BotMentions
@@ -3902,7 +3903,7 @@ class ChatViewModel internal constructor(
         workspaceSwitchJob = viewModelScope.launch {
             runSuspendCatching {
                 if (repository.isHermesHost) {
-                    repository.updateHostSessionWorkspace(sessionId, workspace, profileFromState())
+                    moveHermesWorkspace(workspace)
                 } else {
                     repository.updateSessionConfiguration(sessionId, workspace, snapshot.selectedModel)
                 }
@@ -3937,6 +3938,74 @@ class ChatViewModel internal constructor(
                         error = error.message ?: "Could not change workspace.",
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * A workspace move on a Hermes host (#651, iOS `HermesChatTurnCoordinator.moveFolder`,
+     * `HermesChatTurnCoordinator.swift:619-631`): a canonical host's attached session takes it as
+     * the revision-fenced `session.mutate {operation: "workspace", payload: {cwd}}` on the chat's
+     * own socket. The gateway answers the legacy `session.workspace.move` with `-32601
+     * unknown_method` — the banner this fixes — so that method is only the fallback for a host
+     * with no canonical session attached (the same split the model pick makes, [pickHermesHostModel]).
+     */
+    private suspend fun moveHermesWorkspace(workspace: String): ChatSessionConfiguration {
+        // iOS `selectHermesFolder`: the picker's folder suggestions end in `/`, the host's cwd
+        // names the folder without it.
+        val folder = if (workspace.length > 1) workspace.trimEnd('/').ifEmpty { workspace } else workspace
+        val fence = hostModelFence(_state.value)
+            ?: return repository.updateHostSessionWorkspace(sessionId, folder, profileFromState())
+        return mutateHermesSessionWorkspace(fence, folder)
+    }
+
+    /**
+     * The move itself and its answer (iOS `HermesConversation.mutate` + `moveFolder`): a committed
+     * receipt's `cwd` is the folder the host resolved and its `revision`/`execution_generation`
+     * become the chat's fence; a fence refusal names the host's fresh counters and is retried once
+     * under a new `request_id` (`gateway/session_controls.py:1077-1083`); any refusal shows
+     * [HermesWorkspaceMove.failureMessage], never the raw wire reason.
+     */
+    private suspend fun mutateHermesSessionWorkspace(
+        initial: HermesSessionFence,
+        workspace: String,
+    ): ChatSessionConfiguration {
+        var fence = initial
+        var attempt = 0
+        while (true) {
+            val request = HermesWorkspaceMove.mutate(fence, workspace)
+            when (val reply = repository.callHostSocket(request.method, request.params)) {
+                is HostCallReply.Replied -> {
+                    val result = reply.result
+                    _state.update { it.withHostFences(result) }
+                    if (!HermesWorkspaceMove.isWorkspaceReply(result)) {
+                        throw ApiError.InvalidResponse("The host did not change the workspace.")
+                    }
+                    return ChatSessionConfiguration(workspace = HermesWorkspaceMove.resolvedCwd(result, workspace))
+                }
+
+                is HostCallReply.Refused -> {
+                    val retry = if (attempt == 0) {
+                        HermesWorkspaceMove.retryFence(fence, reply.reason, reply.revision, reply.generation)
+                    } else {
+                        null
+                    }
+                    if (retry != null) {
+                        _state.update { it.withHostFences(retry.revision, retry.generation) }
+                        fence = retry
+                        attempt += 1
+                        continue
+                    }
+                    val hostWords = reply.detail?.trim()?.takeIf { it.isNotBlank() }
+                        ?: reply.message?.trim()?.takeIf { it.isNotBlank() && it != reply.reason }
+                    throw ApiError.InvalidResponse(
+                        HermesWorkspaceMove.failureMessage(reply.code, reply.reason, hostWords),
+                    )
+                }
+
+                HostCallReply.Uncertain -> throw ApiError.InvalidResponse(
+                    "The connection to the host was lost before the workspace change was answered.",
+                )
             }
         }
     }
@@ -4173,6 +4242,10 @@ class ChatViewModel internal constructor(
         val query = prefix.trim()
         val generation = ++workspaceSuggestionsGeneration
         workspaceSuggestionsJob?.cancel()
+        if (repository.isHermesHost) {
+            loadHermesWorkspaceSuggestions(query, generation)
+            return
+        }
         workspaceSuggestionsJob = viewModelScope.launch {
             if (query.isBlank()) {
                 if (generation == workspaceSuggestionsGeneration) {
@@ -4191,6 +4264,53 @@ class ChatViewModel internal constructor(
                 if (generation == workspaceSuggestionsGeneration) {
                     _state.update { it.copy(error = error.message ?: "Could not load workspace suggestions.") }
                 }
+            }
+        }
+    }
+
+    /**
+     * The workspace picker's suggestions on a Hermes host (#651, iOS
+     * `ChatViewModel.loadHermesFolderSuggestions`, `ChatViewModel.swift:1428-1445`): an absolute
+     * typed folder asks the host's `complete.path` (fenced to the chat's own session with
+     * `session_id`, which the gateway requires); any other text filters the picker's choices —
+     * the chat's current folder plus the Profile's project folders. The webui-only
+     * `/api/workspaces/suggest` route does not exist on a Hermes host (404).
+     */
+    private fun loadHermesWorkspaceSuggestions(query: String, generation: Long) {
+        workspaceSuggestionsJob = viewModelScope.launch {
+            val state = _state.value
+            if (HermesFolderCompletion.completes(query)) {
+                val session = state.hostSessionId?.takeIf { it.isNotBlank() }
+                val profile = state.hostSessionProfile?.takeIf { it.isNotBlank() }
+                val suggestions = if (session != null && profile != null) {
+                    when (
+                        val reply = repository.callHostSocket(
+                            HermesMethod.CompletePath,
+                            HermesCalls.completePath(word = query, sessionId = session, profile = profile),
+                        )
+                    ) {
+                        is HostCallReply.Replied -> HermesFolderCompletion.suggestions(reply.result, query)
+                        else -> emptyList()
+                    }
+                } else {
+                    emptyList()
+                }
+                if (generation == workspaceSuggestionsGeneration) {
+                    _state.update { it.copy(workspaceSuggestions = suggestions) }
+                }
+                return@launch
+            }
+            val choices = HermesFolderCompletion.choices(
+                current = state.selectedWorkspacePath,
+                roots = state.workspaceRoots.map { root -> root.path },
+            )
+            val suggestions = if (query.isEmpty()) {
+                choices
+            } else {
+                choices.filter { it.contains(query, ignoreCase = true) }
+            }
+            if (generation == workspaceSuggestionsGeneration) {
+                _state.update { it.copy(workspaceSuggestions = suggestions) }
             }
         }
     }

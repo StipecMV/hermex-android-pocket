@@ -682,7 +682,7 @@ fun HermexApp(
                         WorkspaceRoute(
                             sessionId = sessionId,
                             viewModelKey = "workspace:$activeServerKey:$sessionId",
-                            repository = container.workspaceRepository(server),
+                            repository = container.workspaceFiles(server),
                             localSettingsRepository = container.localSettingsRepository,
                             fileSearch = fileSearch,
                             onAddToPrompt = { markdown ->

@@ -1156,6 +1156,41 @@ class HermesApiClient(
         hermesRequestJson(plusSafeUrl(pathUrl(HERMES_FILES_UPLOAD_PATH)), "POST", payload)
     }
 
+    /**
+     * Files' folder listing on a Hermes host (#651): `GET /api/fs/list?path=` (iOS
+     * `HermesREST.fsList`, `HermesWorkspaceFileClient.directoryList`) for one absolute folder —
+     * the host answers `{"entries": [{"name", "path", "isDirectory"}]}`.
+     */
+    suspend fun hermesFsList(path: String): JsonObject {
+        val element = hermesRequestJson(
+            plusSafeUrl(pathUrl(HERMES_FS_LIST_PATH, listOf("path" to path))),
+            "GET",
+        )
+        return element as? JsonObject
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected JSON object from /api/fs/list."))
+    }
+
+    /**
+     * One file's text preview on a Hermes host (#651): `GET /api/fs/read-text?path=` (iOS
+     * `HermesREST.fsReadText`, `HermesWorkspaceFileClient.file`) —
+     * `{binary, byteSize, language, mimeType, path, text, truncated}`.
+     */
+    suspend fun hermesFsReadText(path: String): JsonObject {
+        val element = hermesRequestJson(
+            plusSafeUrl(pathUrl(HERMES_FS_READ_TEXT_PATH, listOf("path" to path))),
+            "GET",
+        )
+        return element as? JsonObject
+            ?: throw ApiError.Decoding(IllegalArgumentException("Expected JSON object from /api/fs/read-text."))
+    }
+
+    /**
+     * One file's bytes on a Hermes host (#651): `GET /api/fs/download?path=&profile=` (iOS
+     * `HermesREST.downloadArtifact`, `HermesWorkspaceFileClient.rawFileData`).
+     */
+    suspend fun hermesFsDownload(path: String, profile: String): ByteArray =
+        executeData(client.newCall(mediaDownloadRequest("", path, profile)), MAX_PREVIEW_RESPONSE_BYTES)
+
     suspend fun hermesAnalyticsUsageJson(days: Int, profile: String?): JsonObject =
         hermesAnalyticsJson(HERMES_ANALYTICS_USAGE_PATH, days, profile)
 
@@ -2341,6 +2376,7 @@ class HermesApiClient(
         private const val HERMES_ANALYTICS_MODELS_PATH = "/api/analytics/models"
         private const val HERMES_FILES_READ_PATH = "/api/files/read"
         private const val HERMES_FILES_UPLOAD_PATH = "/api/files/upload"
+        private const val HERMES_FS_LIST_PATH = "/api/fs/list"
         private const val HERMES_FS_READ_TEXT_PATH = "/api/fs/read-text"
         private const val HERMES_FS_DOWNLOAD_PATH = "/api/fs/download"
 
