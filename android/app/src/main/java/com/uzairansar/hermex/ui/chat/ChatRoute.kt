@@ -584,6 +584,9 @@ fun ChatRoute(
                 scope = botTurnScope,
             ),
             scope = botTurnScope,
+            // #623: StreamStatusNotifier is the one ongoing card on the chat surface (it also
+            // owns StreamRecoveryService), so the bot-turn relay must not post a second one.
+            streamCardActive = { true },
         )
     }
     val listenPlaybackController = remember(context) { ListenPlaybackController(context) }

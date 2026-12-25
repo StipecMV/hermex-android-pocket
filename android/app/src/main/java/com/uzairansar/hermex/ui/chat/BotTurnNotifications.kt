@@ -29,6 +29,13 @@ class BotTurnNotifications(
     private val sessionId: String,
     private val relay: BotTurnNotificationRelay,
     private val scope: CoroutineScope,
+    /**
+     * #623: the ChatRoute surface owns its single ongoing card through `StreamStatusNotifier`
+     * (it also owns `StreamRecoveryService`), so the bot-turn relay must not draw a second one
+     * for the same turn. Reading this on every delta lets a surface hand the card over cleanly;
+     * bot surfaces that do not use the stream card keep the default `false`.
+     */
+    private val streamCardActive: () -> Boolean = { false },
 ) {
     private var monitoring: Job? = null
     private var shownKey: BotTurnNotificationKey? = null
@@ -42,12 +49,17 @@ class BotTurnNotifications(
         return scope
             .launch {
                 state.collect { current ->
-                    val snapshot = current.runningBotTurnNotification(serverId, sessionId)
+                    val snapshot = if (streamCardActive()) {
+                        null
+                    } else {
+                        current.runningBotTurnNotification(serverId, sessionId)
+                    }
                     if (snapshot == null) {
-                        // The turn is over (or never started): a card already on screen must
-                        // go, and `finish` is the only call that removes it with a key the
-                        // relay no longer remembers. `push off` still removes it — the gate
-                        // forwards `clear` whatever the pairing says.
+                        // The turn is over (or never started), or the stream card owns the
+                        // turn now: a card already on screen must go, and `finish` is the only
+                        // call that removes it with a key the relay no longer remembers. `push
+                        // off` still removes it — the gate forwards `clear` whatever the
+                        // pairing says.
                         shownKey?.let(relay::finish)
                         shownKey = null
                     } else {

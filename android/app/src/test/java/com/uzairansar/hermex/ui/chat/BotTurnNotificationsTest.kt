@@ -80,11 +80,13 @@ class BotTurnNotificationsTest {
         session: HermesPushPairingSession,
         sink: RecordingSink,
         scope: CoroutineScope,
+        streamCardActive: () -> Boolean = { false },
     ) = BotTurnNotifications(
         serverId = serverKey,
         sessionId = sessionId,
         relay = BotTurnNotificationRelay(HermesPushNotificationGate.of(session, sink), scope),
         scope = scope,
+        streamCardActive = streamCardActive,
     )
 
     @Test
@@ -185,5 +187,74 @@ class BotTurnNotificationsTest {
         runCurrent()
 
         assertTrue("opening a transcript is not a turn", sink.posts.isEmpty() && sink.cleared.isEmpty())
+    }
+
+    @Test
+    fun theStreamCardOwnsTheOnlyOngoingNotificationForAChatTurn() = runTest {
+        val store = PushPairingStore(MemorySecrets()).also { it.save(serverKey, pairing()) }
+        val sink = RecordingSink()
+        val notifications = notifications(
+            session = session(store),
+            sink = sink,
+            scope = backgroundScope,
+            streamCardActive = { true },
+        )
+        val state = MutableStateFlow(ChatUiState())
+        notifications.monitor(state)
+        runCurrent()
+
+        state.value = ChatUiState(
+            sessionTitle = "Nightly build",
+            isStreaming = true,
+            activeStreamId = "turn-1",
+            liveToolActivity = "read_file",
+        )
+        runCurrent()
+
+        assertTrue(
+            "the stream card is already up: the bot-turn relay must not post a second card",
+            sink.posts.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aCardShownBeforeTheStreamCardTakesOverIsCleared() = runTest {
+        val store = PushPairingStore(MemorySecrets()).also { it.save(serverKey, pairing()) }
+        val sink = RecordingSink()
+        var streamCardActive = false
+        val notifications = notifications(
+            session = session(store),
+            sink = sink,
+            scope = backgroundScope,
+            streamCardActive = { streamCardActive },
+        )
+        val state = MutableStateFlow(ChatUiState(isStreaming = true, activeStreamId = "turn-1"))
+        notifications.monitor(state)
+        runCurrent()
+        assertEquals(1, sink.posts.size)
+        val shownKey = sink.posts.single().key
+
+        streamCardActive = true
+        state.value = ChatUiState(isStreaming = true, activeStreamId = "turn-1", liveToolActivity = "read_file")
+        runCurrent()
+
+        assertEquals("the stream card took over: the old bot card must go", listOf(shownKey), sink.cleared)
+        assertEquals("nothing new may be posted while the stream card owns the turn", 1, sink.posts.size)
+    }
+
+    @Test
+    fun releaseRemovesTheCardWhenTheChatGoesAway() = runTest {
+        val store = PushPairingStore(MemorySecrets()).also { it.save(serverKey, pairing()) }
+        val sink = RecordingSink()
+        val notifications = notifications(session(store), sink, backgroundScope)
+        val state = MutableStateFlow(ChatUiState(isStreaming = true, activeStreamId = "turn-1"))
+        notifications.monitor(state)
+        runCurrent()
+        val shownKey = sink.posts.single().key
+
+        notifications.release()
+        runCurrent()
+
+        assertEquals(listOf(shownKey), sink.cleared)
     }
 }
