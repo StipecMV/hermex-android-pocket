@@ -1,1 +1,1 @@
-Hermex 2.6.0.13: jeden stavový štítok „Working for Xs“ nad composerom (bez duplicít), notifikácia o práci a o dokončení ostáva aj po odchode z chatu.
+Hermex 2.6.0.14: prepnutie workspace v chate, výber workspace a Files fungujú na Hermes hoste (session.mutate, complete.path, /api/fs/*).
