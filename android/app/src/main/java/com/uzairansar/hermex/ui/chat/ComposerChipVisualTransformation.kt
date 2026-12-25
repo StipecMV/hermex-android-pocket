@@ -63,11 +63,17 @@ private class ComposerChipOffsetMapping(
                 return displayCursor + (bounded - sourceCursor).coerceAtLeast(0)
             }
             if (bounded < token.rangeEnd) {
-                return if (bounded <= token.rangeStart) {
-                    displayCursor + gap
+                // Inside a chip: spread the source range over the label instead of collapsing
+                // every inner offset onto the chip's end. A composition that lands inside the
+                // chip then still maps to a non-empty, in-bounds visual range (#642).
+                val sourceSpan = token.rangeEnd - token.rangeStart
+                val inside = bounded - token.rangeStart
+                val scaled = if (sourceSpan <= 0) {
+                    0
                 } else {
-                    displayCursor + gap + token.label.length
+                    ((inside.toLong() * token.label.length) / sourceSpan).toInt()
                 }
+                return displayCursor + gap + scaled.coerceIn(0, token.label.length)
             }
             sourceCursor = token.rangeEnd
             displayCursor += gap + token.label.length
@@ -77,8 +83,7 @@ private class ComposerChipOffsetMapping(
     }
 
     override fun transformedToOriginal(offset: Int): Int {
-        val displayLength = tokens.sumOf { it.label.length } +
-            (sourceLength - tokens.sumOf { it.rangeEnd - it.rangeStart })
+        val displayLength = displayLength()
         val bounded = offset.coerceIn(0, displayLength)
         var sourceCursor = 0
         var displayCursor = 0
@@ -98,5 +103,17 @@ private class ComposerChipOffsetMapping(
         }
 
         return sourceCursor + (bounded - displayCursor).coerceAtLeast(0)
+    }
+
+    /** The visual text's length over the tokens [ComposerChipVisualTransformation.filter] draws. */
+    private fun displayLength(): Int {
+        var sourceCursor = 0
+        var length = 0
+        for (token in tokens) {
+            if (token.rangeStart < sourceCursor || token.rangeEnd > sourceLength) continue
+            length += (token.rangeStart - sourceCursor) + token.label.length
+            sourceCursor = token.rangeEnd
+        }
+        return length + (sourceLength - sourceCursor)
     }
 }

@@ -4087,12 +4087,10 @@ private fun ComposerSurface(
     }
     var composerField by remember { mutableStateOf(TextFieldValue(state.draft)) }
     LaunchedEffect(state.draft) {
-        if (state.draft != composerField.text) {
-            composerField = composerField.copy(
-                text = state.draft,
-                selection = TextRange(state.draft.length),
-            )
-        }
+        // A programmatic replacement drops the IME's composition (#642):
+        // `copy(text = …)` would keep a stale composing range that the chip mapping turns into
+        // an empty visual range and the cursor anchor builder throws on.
+        composerFieldForReplacedDraft(composerField, state.draft)?.let { composerField = it }
     }
     val composerSelection = composerField.selection
     val botMentions = remember(
