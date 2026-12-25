@@ -1056,7 +1056,7 @@ data class ChatUiState(
             )
 
     val showsProfileControl: Boolean
-        get() = profileOptions.isNotEmpty() && !isSingleProfileMode
+        get() = profileOptions.isNotEmpty() && !isSingleProfileMode && chatPolicy.picksProfile
 
     /**
      * The `@mentions` this chat offers (iOS `HermesChatTurnCoordinator.mentions`): only a Bot
