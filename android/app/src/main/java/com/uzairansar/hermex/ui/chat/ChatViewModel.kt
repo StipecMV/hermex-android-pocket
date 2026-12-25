@@ -741,6 +741,14 @@ data class ChatUiState(
     val isEditingMessage: Boolean = false,
     val isForkingMessage: Boolean = false,
     val isStreaming: Boolean = false,
+    /**
+     * A canonical host turn is running in this chat (`session.resume`'s `running`, or a live
+     * `message.start`), whether or not this phone holds an HTTP stream for it (#630, iOS
+     * `HermesChatTurnCoordinator.activeStreamID` from `beginTurn`/`reconcile`). A transcript
+     * refresh that carries no stream of its own must not clear [isStreaming] or the restored
+     * running cards while this is true, and the inline working row reads it.
+     */
+    val hostTurnRunning: Boolean = false,
     /** The host is compacting context mid-run (iOS `isCompacting`, #1734). */
     val isCompacting: Boolean = false,
     /**
@@ -1222,6 +1230,12 @@ class ChatViewModel internal constructor(
 
     /** True once a socket open was started, so the profile resolved later does not open twice. */
     private var hostSessionAttempted = false
+    /**
+     * The `session.resume` reply of the canonical turn this chat reattached to, while it is still
+     * running (#630): re-applied after a REST transcript refresh that lands with no stream of its
+     * own, so the inflight prompt/reply and the running tool cards survive it.
+     */
+    private var hostRunningSnapshot: JsonObject? = null
     /** The compression-chain tip whose draft was adopted for this chat (#1869). */
     private var legacyDraftAdoptedFor: String? = null
 
@@ -2231,6 +2245,7 @@ class ChatViewModel internal constructor(
                         messages = messages,
                         queuedPrompts = queuedPrompts,
                         isStreaming = true,
+                        hostTurnRunning = true,
                         activeRunId = runId,
                         liveReasoning = "",
                         liveToolActivity = null,
@@ -2353,6 +2368,7 @@ class ChatViewModel internal constructor(
     private fun settleHostTurn(change: HostTranscriptChange.Settled) {
         flushPendingStreamingAssistant()
         applyPromptCache(change.payload)
+        hostRunningSnapshot = null
         val reply = change.text?.takeIf { it.isNotBlank() }
         val failed = change.outcome == HostTurnOutcome.Failed
         // A failed turn's text is its error unless the host marked it a partial reply.
@@ -2381,6 +2397,7 @@ class ChatViewModel internal constructor(
                     if (message.id == STREAMING_ASSISTANT_ID) message.copy(id = null) else message
                 },
                 isStreaming = false,
+                hostTurnRunning = false,
                 activeStreamId = null,
                 activeRunId = null,
                 completedReply = completedReply,
@@ -2659,7 +2676,12 @@ class ChatViewModel internal constructor(
             val nextSessionModel = snapshot.model.nonBlank() ?: current.sessionModel
             val nextSessionModelProvider = snapshot.modelProvider.nonBlank() ?: current.sessionModelProvider
             val sessionModelSelection = current.modelOptions.firstMatchingCatalogModel(nextSessionModel, nextSessionModelProvider)
-            transform(
+            // A REST refresh that carries no stream of its own must not clear a running turn this
+            // chat rebuilt from the host's attach snapshot (#630): its saved rows replace the
+            // transcript, then the running snapshot rebuilds the inflight prompt/reply and the
+            // running tool cards on top of them.
+            val keepHostTurn = current.hostTurnRunning && current.isStreaming && !snapshot.isStreaming
+            val next = transform(
                 current.copy(
                     messages = messagesOverride ?: snapshot.messages,
                     hasPersistedConversation = snapshot.messages.isNotEmpty() ||
@@ -2682,8 +2704,8 @@ class ChatViewModel internal constructor(
                     },
                     selectedWorkspacePath = snapshot.workspace.nonBlank() ?: current.selectedWorkspacePath,
                     isViewingCachedData = fromCache ?: current.isViewingCachedData,
-                    activeStreamId = snapshot.activeStreamId,
-                    isStreaming = snapshot.isStreaming,
+                    activeStreamId = if (keepHostTurn) current.activeStreamId else snapshot.activeStreamId,
+                    isStreaming = if (keepHostTurn) true else snapshot.isStreaming,
                     activeStreamRecoveryState = if (
                         current.isRecoveringStream &&
                         snapshot.isStreaming &&
@@ -2694,7 +2716,13 @@ class ChatViewModel internal constructor(
                         ActiveStreamRecoveryState.Idle
                     },
                 ),
-            ).withPlanState()
+            )
+            val restored = if (keepHostTurn) {
+                hostRunningSnapshot?.let { running -> next.withInflightTurn(running) } ?: next
+            } else {
+                next
+            }
+            restored.withPlanState()
         }
     }
 
@@ -2814,7 +2842,13 @@ class ChatViewModel internal constructor(
                     // projected into `open_requests` before the open requests are read, so an
                     // approval or clarify waiting in `prompts` reaches the card on reattach (#379).
                     val projected = HermesCanonicalPrompts.projecting(snapshot, activeHostSessionId)
-                    applyHostPending(projected["pending"])
+                    if (projected["pending"] is JsonArray) {
+                        applyHostPending(projected["pending"])
+                    } else if (snapshot.containsKey("queued")) {
+                        // iOS `reconcile`: an older snapshot lists only its one dashboard slot
+                        // (`queued.user`), with no `pending` array (#630).
+                        applyHostQueuedSlot(snapshot["queued"])
+                    }
                     applyOpenRequests(projected["open_requests"])
                     applyQueueHoldSnapshot(projected["queue_held"])
                     // The stored key the host resumed: a `session.title` event names this or the
@@ -2841,10 +2875,45 @@ class ChatViewModel internal constructor(
             viewModelScope.launch {
                 repository.hostSessionSnapshot.collect { snapshot ->
                     if (snapshot == null || snapshot.sessionId != sessionId) return@collect
+                    val running = snapshot.result.sessionRunning()
+                    hostRunningSnapshot = snapshot.result.takeIf { running }
+                    if (!running && _state.value.hostTurnRunning) {
+                        // The host settled the reattached turn while this socket was away (a
+                        // reconnect's resume says it is no longer running): stop showing the
+                        // running state and read the saved transcript back (#630).
+                        hostTranscript.reset()
+                        _state.update { current ->
+                            current.copy(
+                                messages = current.messages.map { message ->
+                                    if (message.id == STREAMING_ASSISTANT_ID) message.copy(id = null) else message
+                                },
+                                isStreaming = false,
+                                hostTurnRunning = false,
+                                activeStreamId = null,
+                                activeRunId = null,
+                                activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+                                responseCompletionTrigger = current.responseCompletionTrigger + 1,
+                                responseCompletionNeedsTranscriptRefresh = true,
+                                liveReasoning = "",
+                                liveToolActivity = null,
+                                runningTools = emptyList(),
+                                liveActivitySegments = emptyList(),
+                            )
+                        }
+                    }
                     _state.update {
                         it.withRetainedFailure(snapshot.result)
                             .withHostFences(snapshot.result)
                             .withInflightTurn(snapshot.result)
+                    }
+                    // A running turn the attach found is already open in the host stream: its next
+                    // delta or tool event belongs to it, and `message.complete` settles it (#630).
+                    if (running) {
+                        val liveText = _state.value.messages
+                            .lastOrNull { it.id == "streaming" }
+                            ?.displayText
+                            .orEmpty()
+                        hostTranscript.adoptRunningTurn(liveText)
                     }
                 }
             },
@@ -4661,15 +4730,40 @@ class ChatViewModel internal constructor(
         val projection = HermesPendingAdmissions.read(pending, queuedImages) ?: return
         hiddenQueuedAdmissions.clear()
         hiddenQueuedAdmissions += projection.hiddenQueuedAdmissionIds
+        val messages = _state.value.messages
+        // A queued prompt the transcript already ends on (the optimistic bubble or the saved
+        // user row of the running turn) is drawn once: that bubble already shows its text, so
+        // the Queued row would repeat it (#630).
+        val queuedPrompts = projection.queuedPrompts.filterNot { prompt ->
+            transcriptEndsOnLatestPrompt(messages, prompt.text)
+        }
         val lost = projection.lostTurn?.let { row ->
             LostTurn(
                 // Its bubble only when the transcript doesn't already end on that prompt.
-                prompt = row.text.takeIf { !transcriptEndsOnPrompt(_state.value.messages, it) },
+                prompt = row.text.takeIf { !transcriptEndsOnPrompt(messages, it) },
                 admissionId = row.admissionId,
                 generation = row.generation,
             )
         }
-        _state.update { it.copy(queuedPrompts = projection.queuedPrompts, lostTurn = lost) }
+        _state.update { it.copy(queuedPrompts = queuedPrompts, lostTurn = lost) }
+    }
+
+    /**
+     * The `queued` slot an older canonical snapshot carries instead of a `pending` array (iOS
+     * `reconcile`: `queued.user` is the dashboard's single queue slot, #630).
+     */
+    private fun applyHostQueuedSlot(element: kotlinx.serialization.json.JsonElement?) {
+        val text = ((element as? JsonObject)?.get("user") as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val messages = _state.value.messages
+        val queued = text
+            ?.takeIf { !transcriptEndsOnLatestPrompt(messages, it) }
+            ?.let { listOf(QueuedPrompt(admissionId = QueuedPrompt.DASHBOARD_SLOT, text = it, rawText = it)) }
+            .orEmpty()
+        _state.update { it.copy(queuedPrompts = queued) }
     }
 
     /**
@@ -5801,10 +5895,11 @@ class ChatViewModel internal constructor(
                         val current = _state.value
                         val ownTurnStarted = admissionId != null && admissionId == runningAdmission
                         // iOS `submit` (#1909): a send behind a held queue is a follow-up even
-                        // while the interrupted turn's stream is gone.
+                        // while the interrupted turn's stream is gone. A reattached running turn
+                        // (`hostTurnRunning`, #630) is one too.
                         val heldBehind = current.queueHeld
                         val turnRunning =
-                            ((current.activeStreamId != null || heldBehind) && !ownTurnStarted) ||
+                            ((current.activeStreamId != null || heldBehind || current.hostTurnRunning) && !ownTurnStarted) ||
                                 current.lostTurn != null
                         when {
                             voiceStopped -> acceptedNoTurn = true
@@ -5861,22 +5956,28 @@ class ChatViewModel internal constructor(
             if (queuedChips.isNotEmpty()) queuedImages[admission] = queuedChips
             val queuedText = submittedPromptText ?: text
             _state.update { current ->
+                // iOS `submitHermesPrompt`: a follow-up the host queued rolls its optimistic
+                // bubble back — the Queued row is the one bubble that shows it (#630).
+                val messages = current.messages.filterNot { message -> message.id == optimisticMessageId }
                 val listed = current.queuedPrompts.firstOrNull { it.admissionId == admission }
-                if (listed != null) {
-                    current.copy(
-                        queuedPrompts = current.queuedPrompts.map { prompt ->
-                            if (prompt.admissionId == admission) prompt.copy(images = queuedChips) else prompt
-                        },
-                    )
+                val queuedPrompts = if (listed != null) {
+                    current.queuedPrompts.map { prompt ->
+                        if (prompt.admissionId == admission) prompt.copy(images = queuedChips) else prompt
+                    }
                 } else {
-                    current.copy(
-                        queuedPrompts = current.queuedPrompts + QueuedPrompt(
-                            admissionId = admission,
-                            text = queuedText,
-                            images = queuedChips,
-                        ),
+                    current.queuedPrompts + QueuedPrompt(
+                        admissionId = admission,
+                        text = queuedText,
+                        images = queuedChips,
                     )
                 }
+                current.copy(
+                    messages = messages,
+                    queuedPrompts = queuedPrompts,
+                    // The host queued this behind a running turn: the run is live even if this
+                    // phone had not rebuilt it yet (#630).
+                    hostTurnRunning = true,
+                )
             }
         }
         if (startedTurn) {
@@ -6007,6 +6108,7 @@ class ChatViewModel internal constructor(
                             queueHold = it.queueHold?.let { _ -> false },
                             promptCacheWarmUntilMillis = null,
                             isStreaming = false,
+                            hostTurnRunning = false,
                             activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                             activeStreamId = null,
                             responseCompletionNeedsTranscriptRefresh = false,
@@ -6073,10 +6175,12 @@ class ChatViewModel internal constructor(
             streamRecoveryJob = null
             streamRecoveryAttempt = 0
             stopPendingPromptPolling(clearPrompts = true)
+            hostRunningSnapshot = null
             recordRunOutcome(TranscriptTurnRunOutcome.Ending.Cancelled)
             _state.update {
                 it.copy(
                     isStreaming = false,
+                    hostTurnRunning = false,
                     activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                     activeStreamId = null,
                     liveReasoning = "",
@@ -6126,10 +6230,12 @@ class ChatViewModel internal constructor(
         streamRecoveryJob = null
         streamJob?.cancel()
         stopPendingPromptPolling(clearPrompts = true)
+        hostRunningSnapshot = null
         recordRunOutcome(TranscriptTurnRunOutcome.Ending.Cancelled)
         _state.update {
             it.copy(
                 isStreaming = false,
+                hostTurnRunning = false,
                 activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
                 activeStreamId = null,
                 liveReasoning = "",
@@ -8076,7 +8182,8 @@ class ChatViewModel internal constructor(
                 draft = restoredDraft,
                 quotes = quotesAfterReturnedSend(current.draft, quotes, current.quotes),
                 pendingAttachments = (attachments + current.pendingAttachments).distinctBy { it.path ?: it.filename },
-                isStreaming = false,
+                // A failed follow-up never stops the host turn that was already running (#630).
+                isStreaming = current.hostTurnRunning,
                 activeStreamId = null,
                 error = message,
             )

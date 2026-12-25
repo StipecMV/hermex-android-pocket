@@ -98,12 +98,29 @@ internal class HostTranscriptStream(
         liveToolIds.clear()
     }
 
+    /**
+     * A `session.resume` snapshot saying the host is still running a turn (#630, iOS `reconcile`'s
+     * `beginTurn`): the turn is already open, with [liveText] the reply so far. The next delta
+     * appends to that row instead of starting a second one, the restored running tool cards stay
+     * until the host completes them, and `message.complete` settles the turn.
+     */
+    fun adoptRunningTurn(liveText: String = "") {
+        isTurnOpen = true
+        admissionId = null
+        this.liveText = liveText
+    }
+
     fun apply(event: HermesEvent): List<HostTranscriptChange> {
         val changes = mutableListOf<HostTranscriptChange>()
         when (event) {
             is HermesEvent.MessageStart -> {
                 // The same start replayed around a rebuild must not wipe what it already began.
                 if (isTurnOpen && event.admissionId != null && event.admissionId == admissionId) {
+                    return emptyList()
+                }
+                // An adopted running turn (#630) has no admission of its own: a start with none
+                // is the host repeating the turn already open, not a second one.
+                if (isTurnOpen && event.admissionId == null && admissionId == null) {
                     return emptyList()
                 }
                 liveText = ""

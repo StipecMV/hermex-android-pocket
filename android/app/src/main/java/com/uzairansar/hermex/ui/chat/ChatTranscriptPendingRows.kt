@@ -148,3 +148,13 @@ internal fun transcriptEndsOnPrompt(messages: List<ChatMessage>, prompt: String)
     return last.role == "user" &&
         last.content?.trim() == prompt.trim()
 }
+
+/**
+ * Whether the newest user bubble of the transcript already shows [prompt] — the optimistic send,
+ * the running turn's inflight prompt, or the saved user row: a queued prompt with that text is
+ * not drawn a second time (#630).
+ */
+internal fun transcriptEndsOnLatestPrompt(messages: List<ChatMessage>, prompt: String): Boolean {
+    val lastUser = messages.lastOrNull { it.role == "user" } ?: return false
+    return prompt.isNotBlank() && lastUser.displayText.trim() == prompt.trim()
+}
