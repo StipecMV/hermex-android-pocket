@@ -254,6 +254,40 @@ class ComposerPillsAndTitleFlowTest {
         }
     }
 
+    @Test
+    fun aSessionTitleNamingTheLongSessionKeyMatchesByItsRowIdTail() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope)
+            val viewModel = harness.viewModel
+            awaitUntil { viewModel.state.value.hostAttached && viewModel.state.value.hostSessionId == "session-1" }
+            awaitUntil { viewModel.state.value.hostStoredSessionId == "key-1" }
+
+            // A different bot's long key must not touch this chat.
+            harness.hostTransport.event(
+                "session.title",
+                buildJsonObject {
+                    put("session_id", "agent:personal:local:dm:another-session")
+                    put("title", "Another chat")
+                },
+            )
+            settle()
+            assertNull(viewModel.state.value.sessionTitle)
+
+            // The host's live session_key is `agent:<profile>:local:dm:<row id>` (#621).
+            harness.hostTransport.event(
+                "session.title",
+                buildJsonObject {
+                    put("session_id", "agent:personal:local:dm:key-1")
+                    put("title", "Ahoj test")
+                },
+            )
+            awaitUntil { viewModel.state.value.sessionTitle == "Ahoj test" }
+        } finally {
+            server.close()
+        }
+    }
+
     // ── harness ────────────────────────────────────────────────────────────────────────────────
 
     private class Harness(
