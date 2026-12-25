@@ -2762,3 +2762,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #630: `hostTurnRunning` keeps the stop state/running tool row/working clock across the REST refresh after attach; queued prompt deduped to one bubble (optimistic rollback).
 - #624: Saved Custom = pinned models; `custom:` provider prefix stripped (`custom:omniroute` → `omniroute`); all pinned rows stay visible, unresolved ones disabled with reason.
+
+### F10: 2.6.0.11 Hermes host send never uses webui REST (row 133)
+
+- #634: on a Hermes host `submitMessage` awaits `attachHostSession` (Mutex, joins in-flight attach, dials `openHostSession` if needed) then `prompt.submit`; never `chatStart` (405 from the dashboard StaticFiles); retries use canonical rewind; `ChatRepository.send` guarded.
