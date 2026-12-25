@@ -1616,8 +1616,13 @@ class ChatViewModel internal constructor(
     /** Whether [id] names this chat: its key, the attached runtime id or the resume's stored id. */
     private fun isThisChatSession(id: String): Boolean {
         val state = _state.value
-        return listOfNotNull(sessionId, state.hostSessionId, state.hostStoredSessionId, legacyDraftAdoptedFor)
-            .any { known -> known.trim() == id }
+        val known = listOfNotNull(sessionId, state.hostSessionId, state.hostStoredSessionId, legacyDraftAdoptedFor)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        // The host's `session.title` payload names the live `session_key`, which for a local row is
+        // `agent:<profile>:local:dm:<row id>` — a key the chat knows only by its `<row id>` tail
+        // (#621, hermes-agent `prompt_turn.py:893-895`). Accept both spellings, exact match first.
+        return known.any { k -> k == id || id.endsWith(":$k") || k.endsWith(":$id") }
     }
 
     /** The host event's wire type, matching `HermesChatTurnCoordinator.apply`'s switch (#1734). */
