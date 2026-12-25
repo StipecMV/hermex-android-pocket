@@ -121,6 +121,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -1230,6 +1232,13 @@ class ChatViewModel internal constructor(
 
     /** True once a socket open was started, so the profile resolved later does not open twice. */
     private var hostSessionAttempted = false
+    /**
+     * One host-session attach at a time: a Send on a Hermes host can await the attach the chat
+     * already started instead of posting the webui REST send (#634).
+     */
+    private val hostSessionAttachMutex = Mutex()
+    /** True once the socket's own collectors are subscribed; they live for the chat's lifetime. */
+    private var hostSessionCollectorsStarted = false
     /**
      * The `session.resume` reply of the canonical turn this chat reattached to, while it is still
      * running (#630): re-applied after a REST transcript refresh that lands with no stream of its
@@ -2822,6 +2831,26 @@ class ChatViewModel internal constructor(
         // so the socket attach never depends on the composer's REST/WS reads.
         if (knownProfile == null && !repository.isHermesHost) return
         hostSessionAttempted = true
+        startHostSessionCollectors()
+        viewModelScope.launch {
+            val attached = attachHostSession(knownProfile)
+            if (attached == null && hostSessionFailed) {
+                // The dashboard would not give a socket: the chat keeps the SSE stream it uses on
+                // a webui, and a run already waiting on the socket attaches it now.
+                _state.value.activeStreamId?.let { streamId -> attachStream(streamId) }
+            }
+        }
+    }
+
+    /**
+     * Subscribes the chat to the host socket's events, attach snapshots, resume snapshot,
+     * server requests and its own state. Started once and before any attach, so an event the
+     * host sends in the same tick as `session.resume`'s reply cannot land before there is a
+     * subscriber; a later re-attach (#634) reuses these collectors.
+     */
+    private fun startHostSessionCollectors() {
+        if (hostSessionCollectorsStarted) return
+        hostSessionCollectorsStarted = true
         hostEventsJob?.cancel()
         hostEventsJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.hostSessionEvents().collect { event -> applyHostEvent(event) }
@@ -2965,22 +2994,50 @@ class ChatViewModel internal constructor(
                 }
             },
         )
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val profile = knownProfile ?: repository.resolveHostProfile()
+    }
+
+    /**
+     * Attaches this chat's host session and returns once the host answered (iOS
+     * `BotClient.connect` -> `session.resume`). One attach runs at a time: a Send that lands
+     * while the chat's own attach is still in flight awaits that attach rather than dialling a
+     * second time (#634). Returns the attached session, or null when no Profile resolved or the
+     * socket refused / could not be reached — the caller then shows a reconnect message and
+     * never falls back to the webui REST send on a Hermes host.
+     */
+    private suspend fun attachHostSession(profileHint: String?): HostSessionState.Attached? {
+        if (!repository.canOpenHostSession) return null
+        startHostSessionCollectors()
+        return hostSessionAttachMutex.withLock {
+            (repository.hostSessionState.value as? HostSessionState.Attached)?.let { return@withLock it }
+            val hint = profileHint ?: profileFromState()
+            // A webui attaches with the roster's Profile; a Hermes host also resolves its
+            // Profile from the host when neither the state nor the composer config named one.
+            val profile = if (hint == null || repository.isHermesHost) {
+                runSuspendCatching { repository.resolveHostProfile(hint) }.getOrNull()
+            } else {
+                hint
+            }
             if (profile.isNullOrBlank()) {
                 hostSessionAttempted = false
-                return@launch
+                return@withLock null
             }
-            val result = repository.openHostSession(
-                sessionId = sessionId,
-                profile = profile,
-                omitMessages = _state.value.messages.isNotEmpty(),
-            )
-            if (result is ResultState.Error) {
-                // The dashboard would not give a socket: the chat keeps the SSE stream it uses on
-                // a webui, and a run already waiting on the socket attaches it now.
-                hostSessionFailed = true
-                _state.value.activeStreamId?.let { streamId -> attachStream(streamId) }
+            hostSessionAttempted = true
+            when (
+                repository.openHostSession(
+                    sessionId = sessionId,
+                    profile = profile,
+                    omitMessages = _state.value.messages.isNotEmpty(),
+                )
+            ) {
+                is ResultState.Data -> {
+                    hostSessionFailed = false
+                    repository.hostSessionState.value as? HostSessionState.Attached
+                }
+                is ResultState.Error -> {
+                    hostSessionFailed = true
+                    null
+                }
+                ResultState.Loading -> null
             }
         }
     }
@@ -5214,6 +5271,11 @@ class ChatViewModel internal constructor(
     }
 
     fun retryLastTurn() {
+        // A Hermes host has no webui `retrySession` route: its retry is the socket rewind (#634).
+        if (repository.isHermesHost) {
+            retryTurn()
+            return
+        }
         if (_state.value.isStreaming) {
             _state.update { it.copy(error = "Wait for the current response to finish before retrying.") }
             return
@@ -5270,11 +5332,36 @@ class ChatViewModel internal constructor(
      */
     fun retryTurn() {
         val state = _state.value
-        if (!state.isHostSessionCanonical) {
+        if (state.isHostSessionCanonical) {
+            retryHermesTurn(state)
+            return
+        }
+        if (!repository.isHermesHost) {
             retryLastTurn()
             return
         }
-        retryHermesTurn(state)
+        // A Hermes host whose session is not attached yet (#634): attach first, never the REST
+        // `retrySession`, then rewind and resubmit over the socket.
+        viewModelScope.launch {
+            val attached = attachHostSession(profileHint = null)
+            if (attached == null) {
+                _state.update { it.copy(error = HERMES_SEND_RECONNECT_MESSAGE) }
+                return@launch
+            }
+            _state.update { current ->
+                current.copy(
+                    hostAttached = true,
+                    isHostSessionCanonical = attached.canonical,
+                    hostSessionId = attached.sessionId,
+                    hostSessionProfile = attached.profile,
+                )
+            }
+            if (attached.canonical) {
+                retryHermesTurn(_state.value)
+            } else {
+                _state.update { it.copy(error = RETRY_RECONNECT_MESSAGE) }
+            }
+        }
     }
 
     /**
@@ -5586,6 +5673,56 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /**
+     * One Send on a Hermes host (#634): never the webui REST route. If the host session is not
+     * attached yet (a fresh chat, a resume, a dropped socket) the send waits for — or starts —
+     * the attach (`session.resume` over `/api/ws`), then submits canonically (`prompt.submit`).
+     * Only a socket that genuinely cannot be reached leaves the draft in the composer with a
+     * clear reconnect message.
+     */
+    private suspend fun submitHermesHostMessage(
+        text: String,
+        snapshot: ChatUiState,
+        appendOptimisticUser: Boolean,
+        requestNotificationOffer: Boolean,
+        restoredDraftText: String,
+    ): Boolean {
+        val attached = attachHostSession(profileHint = null)
+        if (attached == null) {
+            restoreFailedSend(
+                optimisticMessageId = null,
+                text = restoredDraftText,
+                attachments = snapshot.pendingAttachments,
+                hadPersistedConversation = snapshot.hasPersistedConversation,
+                message = HERMES_SEND_RECONNECT_MESSAGE,
+                quotes = snapshot.quotes,
+            )
+            return false
+        }
+        _state.update { current ->
+            current.copy(
+                hostAttached = true,
+                isHostSessionCanonical = attached.canonical,
+                hostSessionId = attached.sessionId,
+                hostSessionProfile = attached.profile,
+            )
+        }
+        val ready = snapshot.copy(
+            hostAttached = true,
+            isHostSessionCanonical = attached.canonical,
+            hostSessionId = attached.sessionId,
+            hostSessionProfile = attached.profile,
+            isStreaming = false,
+        )
+        return submitCanonicalMessage(
+            text = text,
+            snapshot = ready,
+            requestNotificationOffer = requestNotificationOffer,
+            restoredDraftText = restoredDraftText,
+            appendOptimisticUser = appendOptimisticUser,
+        )
+    }
+
     private suspend fun submitMessage(
         text: String,
         snapshot: ChatUiState,
@@ -5593,6 +5730,18 @@ class ChatViewModel internal constructor(
         requestNotificationOffer: Boolean = false,
         restoredDraftText: String = text,
     ): Boolean {
+        // A Hermes dashboard has no `/api/chat/start`: its root StaticFiles mount answers the
+        // webui POST with 405 Method Not Allowed (#634). Every send therefore goes over the host
+        // socket — awaiting the attach first when the session is not attached yet.
+        if (repository.isHermesHost) {
+            return submitHermesHostMessage(
+                text = text,
+                snapshot = snapshot,
+                appendOptimisticUser = appendOptimisticUser,
+                requestNotificationOffer = requestNotificationOffer,
+                restoredDraftText = restoredDraftText,
+            )
+        }
         // A canonical host takes a fresh Send itself, photos as the prompt's own attachments
         // (#1644/#404): the typed text goes alone and the host stores its own image notes, so
         // Desktop and this chat both show pictures. Only an idle send with a host session
@@ -5769,14 +5918,15 @@ class ChatViewModel internal constructor(
         snapshot: ChatUiState,
         requestNotificationOffer: Boolean = false,
         restoredDraftText: String = text,
+        appendOptimisticUser: Boolean = true,
     ): Boolean {
         invalidatePendingLoad()
         val operationJob = currentCoroutineContext()[Job]
         sendStartJob?.takeIf { it !== operationJob }?.cancel(CancellationException("Superseded by a newer send."))
         val generation = ++sendStartGeneration
         sendStartJob = operationJob
-        val optimisticMessageId: String? = "optimistic-${System.nanoTime()}"
-        notePlanTurnStart(promptMessageId = optimisticMessageId, showsPrompt = true)
+        val optimisticMessageId: String? = if (appendOptimisticUser) "optimistic-${System.nanoTime()}" else null
+        notePlanTurnStart(promptMessageId = optimisticMessageId, showsPrompt = appendOptimisticUser)
         val chips = snapshot.pendingAttachments.map { attachment ->
             MessageAttachment(
                 name = attachment.filename,
@@ -5788,12 +5938,16 @@ class ChatViewModel internal constructor(
         }
         _state.update {
             it.copy(
-                messages = it.messages + ChatMessage(
-                    id = optimisticMessageId,
-                    role = "user",
-                    content = text,
-                    attachments = chips.takeIf { attachments -> attachments.isNotEmpty() },
-                ),
+                messages = if (appendOptimisticUser) {
+                    it.messages + ChatMessage(
+                        id = optimisticMessageId,
+                        role = "user",
+                        content = text,
+                        attachments = chips.takeIf { attachments -> attachments.isNotEmpty() },
+                    )
+                } else {
+                    it.messages
+                },
                 hasPersistedConversation = true,
                 draft = draftAfterConsuming(it.draft, snapshot.draft),
                 quotes = quotesAfterConsuming(it.draft, snapshot.draft, it.quotes),
@@ -6323,7 +6477,7 @@ class ChatViewModel internal constructor(
             "goal" -> submitGoal(args)
             "compress", "compact" -> compressContext(args)
             "undo" -> undoLastExchange()
-            "retry" -> retryLastTurn()
+            "retry" -> retryTurn()
             "model" -> switchModel(args)
             "profile" -> switchProfile(args)
             "personality" -> setPersonalityFromSlashCommand(args)
@@ -8729,6 +8883,8 @@ private fun monotonicMillis(): Long = System.nanoTime() / 1_000_000L
 
 /** iOS `String(localized: "Reconnect to the server to retry messages.")` (#261). */
 private const val RETRY_RECONNECT_MESSAGE = "Reconnect to the server to retry messages."
+/** A Send on a Hermes host whose socket could not be attached (#634): never the REST 405. */
+private const val HERMES_SEND_RECONNECT_MESSAGE = "Reconnect to the server to send a message."
 
 /** iOS `RewoundButNotSent` copy (`ChatViewModel.swift:6494`). */
 private const val REWOUND_NOT_SENT_MESSAGE =

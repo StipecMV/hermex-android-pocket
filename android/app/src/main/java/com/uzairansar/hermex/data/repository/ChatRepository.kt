@@ -389,6 +389,9 @@ class ChatRepository(
         attachments: List<UploadResponse> = emptyList(),
         workspace: String? = null,
     ): String? {
+        // A Hermes dashboard has no `/api/chat/start` (its StaticFiles mount answers 405, #634):
+        // its sends go over `/api/ws` (`prompt.submit`), never this webui REST route.
+        if (isHermesHost) throw ApiError.InvalidResponse("Reconnect to the server to send a message.")
         val operationGeneration = cacheOwnership.generation(serverUrl)
         val streamId = client.chatStart(
             ChatStartRequest(
