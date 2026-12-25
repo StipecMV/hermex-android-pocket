@@ -1,1 +1,1 @@
-Hermex 2.6.0.8: live title v otvorenom chate — session.title z hosta sa aplikuje hneď (resume reply nesie session_key).
+Hermex 2.6.0.9: live title z hosta, trvalý running indikátor nad composerom, jedna notifikácia na turn (bez duplicít, čistí sa), Saved Custom modely fungujú aj na Hermes hoste.
