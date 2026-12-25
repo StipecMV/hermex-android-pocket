@@ -9,7 +9,7 @@ import com.uzairansar.hermex.core.runSuspendCatching
 import com.uzairansar.hermex.core.model.FileResponse
 import com.uzairansar.hermex.core.model.WorkspaceEntry
 import com.uzairansar.hermex.core.model.WorkspaceRoot
-import com.uzairansar.hermex.data.repository.WorkspaceRepository
+import com.uzairansar.hermex.data.repository.WorkspaceFiles
 import com.uzairansar.hermex.ui.chat.ComposerFilePathMatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +72,7 @@ data class BinaryPreview(
 
 class WorkspaceViewModel(
     private val sessionId: String,
-    private val repository: WorkspaceRepository,
+    private val repository: WorkspaceFiles,
     private val savedStateHandle: SavedStateHandle? = null,
     /** The host's workspace-wide search; null on a host without one, which filters the folder only. */
     private val fileSearch: WorkspaceFileSearch? = null,

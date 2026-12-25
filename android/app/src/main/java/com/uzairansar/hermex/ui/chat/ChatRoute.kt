@@ -2564,7 +2564,7 @@ fun ChatRoute(
             suggestions = state.workspaceSuggestions,
             onLoadSuggestions = viewModel::loadWorkspaceSuggestions,
             onDismiss = { showsWorkspacePicker = false },
-            onManage = workspaceRepository?.let {
+            onManage = workspaceRepository?.takeIf { !repository.isHermesHost }?.let {
                 {
                     showsWorkspacePicker = false
                     showsWorkspaceManager = true
@@ -2576,7 +2576,7 @@ fun ChatRoute(
             },
         )
     }
-    if (showsWorkspaceManager && workspaceRepository != null) {
+    if (showsWorkspaceManager && workspaceRepository != null && !repository.isHermesHost) {
         WorkspaceManagerDialog(
             viewModelKey = "workspace-manager:${repository.serverUrl}",
             repository = workspaceRepository,

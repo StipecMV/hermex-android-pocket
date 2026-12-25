@@ -360,6 +360,14 @@ object HermesCalls {
      */
     const val MUTATION_MODEL = "model"
 
+    /**
+     * The session's working-folder move as a policy mutation (#651): `payload {cwd}` on the
+     * canonical host, never the `session.workspace.move` legacy method the gateway answers with
+     * `-32601 unknown_method` (`tui_gateway/contracts/canonical.py:89-115`,
+     * `gateway/session_mutations.py:452-490`).
+     */
+    const val MUTATION_WORKSPACE = "workspace"
+
     fun promptSubmit(
         sessionId: String,
         text: String,

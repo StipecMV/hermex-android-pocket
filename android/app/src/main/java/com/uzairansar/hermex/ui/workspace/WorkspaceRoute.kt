@@ -71,7 +71,7 @@ import com.uzairansar.hermex.core.model.WorkspaceEntry
 import com.uzairansar.hermex.core.model.WorkspaceRoot
 import com.uzairansar.hermex.data.preferences.ChatDisplaySettings
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
-import com.uzairansar.hermex.data.repository.WorkspaceRepository
+import com.uzairansar.hermex.data.repository.WorkspaceFiles
 import com.uzairansar.hermex.ui.chat.ComposerFilePathMatch
 import com.uzairansar.hermex.ui.chat.HTMLReportSheetPage
 import com.uzairansar.hermex.ui.chat.MarkdownText
@@ -93,7 +93,7 @@ import com.uzairansar.hermex.ui.localization.localizedString
 fun WorkspaceRoute(
     sessionId: String,
     viewModelKey: String = "workspace:$sessionId",
-    repository: WorkspaceRepository,
+    repository: WorkspaceFiles,
     localSettingsRepository: LocalSettingsRepository? = null,
     /** The host's workspace-wide search (#352); null on a host without one. */
     fileSearch: WorkspaceFileSearch? = null,

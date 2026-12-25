@@ -52,7 +52,7 @@ class HostWorkspaceFileSearchTest {
             }
         }
         val search = HostWorkspaceFileSearch(
-            loadContext = { WorkspaceSearchContext(cwd = "/work/repo", profile = "default") },
+            loadContext = { WorkspaceSearchContext(cwd = "/work/repo", profile = "default", sessionId = "local-abc") },
             openTransport = { transport },
         )
 
@@ -67,7 +67,7 @@ class HostWorkspaceFileSearchTest {
         assertEquals(
             buildJsonObject {
                 put("word", "@file:Chat Notes")
-                put("cwd", "/work/repo")
+                put("session_id", "local-abc")
                 put("profile", "default")
             },
             sent.params,
@@ -77,6 +77,36 @@ class HostWorkspaceFileSearchTest {
         assertEquals("docs", matches.first().parentPath)
         assertEquals(1, transport.opened)
         assertEquals(1, transport.closed)
+    }
+
+    @Test
+    fun withoutAStoredKeyTheFolderFormIsStillSent() = runTest {
+        val transport = FakeChatHostTransport()
+        transport.answer = { method, id ->
+            if (method == HermesMethod.CompletePath) {
+                HermesServerFrame.Response(id = id, result = buildJsonObject { put("items", JsonArray(emptyList())) })
+            } else {
+                null
+            }
+        }
+        val search = HostWorkspaceFileSearch(
+            loadContext = { WorkspaceSearchContext(cwd = "/work/repo", profile = "default") },
+            openTransport = { transport },
+        )
+        val result = async { search.search("Chat") }
+        runCurrent()
+        transport.ready()
+        runCurrent()
+        result.await()
+
+        assertEquals(
+            buildJsonObject {
+                put("word", "@file:Chat")
+                put("cwd", "/work/repo")
+                put("profile", "default")
+            },
+            transport.sent.single().params,
+        )
     }
 
     @Test

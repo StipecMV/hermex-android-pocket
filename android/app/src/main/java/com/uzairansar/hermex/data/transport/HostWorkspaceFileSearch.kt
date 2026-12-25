@@ -15,6 +15,13 @@ data class WorkspaceSearchContext(
     /** The host path of the folder. Never shown, logged or persisted. */
     val cwd: String,
     val profile: String,
+    /**
+     * The chat's stored session key (#651): the gateway's `complete.path` resolves its folder
+     * from the session (`authority.sessions[session_id]`) and answers an empty list without a
+     * session id — the cwd-only form this search used to send (`completeWorkspacePath`) finds
+     * nothing on a Hermes host.
+     */
+    val sessionId: String = "",
 )
 
 /** The host could not answer the workspace search; Files shows "Workspace search unavailable". */
@@ -41,13 +48,14 @@ class HostWorkspaceFileSearch(
 
     override suspend fun search(query: String): List<ComposerFilePathMatch> {
         val context = loadContext() ?: throw WorkspaceFileSearchUnavailable()
+        val word = WorkspaceFileSearchPolicy.panelWord(query)
         val request = HermesHostRequest(
             method = HermesMethod.CompletePath,
-            params = HermesCalls.completeWorkspacePath(
-                word = WorkspaceFileSearchPolicy.panelWord(query),
-                cwd = context.cwd,
-                profile = context.profile,
-            ),
+            params = if (context.sessionId.isNotBlank()) {
+                HermesCalls.completePath(word = word, sessionId = context.sessionId, profile = context.profile)
+            } else {
+                HermesCalls.completeWorkspacePath(word = word, cwd = context.cwd, profile = context.profile)
+            },
         )
         val reply = withTimeoutOrNull(timeoutMillis) {
             val session = HostProfileSession(openTransport())
