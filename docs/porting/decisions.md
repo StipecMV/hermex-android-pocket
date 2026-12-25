@@ -2750,3 +2750,10 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.8 session.title live (row 126)
 
 - #612 follow-up: resume reply's `session_key` is the stored key the `session.title` event names; accept `stored_session_id ?: session_key` for `hostStoredSessionId`.
+
+### F10: 2.6.0.9 chat feedback fixes (rows 127–130)
+
+- #621: `session.title` session_key matches by row-id tail (`agent:<profile>:local:dm:<id>`).
+- #622: persistent compact running line above the composer at transcript bottom + `ChatWorkingRow`.
+- #623: single ongoing turn notification (StreamStatusNotifier owns it; BotTurn relay suppressed while active; release clears).
+- #624: Saved Custom entries resolved against host model.options (`@provider:model`), unresolvable hidden on Hermes hosts.
