@@ -2757,3 +2757,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #622: persistent compact running line above the composer at transcript bottom + `ChatWorkingRow`.
 - #623: single ongoing turn notification (StreamStatusNotifier owns it; BotTurn relay suppressed while active; release clears).
 - #624: Saved Custom entries resolved against host model.options (`@provider:model`), unresolvable hidden on Hermes hosts.
+
+### F10: 2.6.0.10 reattach running state + Saved Custom rework (rows 131–132)
+
+- #630: `hostTurnRunning` keeps the stop state/running tool row/working clock across the REST refresh after attach; queued prompt deduped to one bubble (optimistic rollback).
+- #624: Saved Custom = pinned models; `custom:` provider prefix stripped (`custom:omniroute` → `omniroute`); all pinned rows stay visible, unresolved ones disabled with reason.
