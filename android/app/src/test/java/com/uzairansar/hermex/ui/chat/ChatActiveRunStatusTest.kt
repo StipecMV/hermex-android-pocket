@@ -25,6 +25,132 @@ class ChatActiveRunStatusTest {
         )
     }
 
+    /** #622: the inline status above the composer stays visible at the transcript's bottom. */
+    @Test
+    fun persistentStatusShowsActiveRunAtBottom() {
+        val startedAt = now - 145_000L
+        val presentation = ChatActiveRunStatusPolicy.persistentPresentation(
+            isStartingChat = false,
+            hasActiveStream = true,
+            activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+            isCancellingStream = false,
+            activeRunStartedAtMillis = startedAt,
+        )
+
+        assertEquals(ChatActiveRunStatusKind.Active, presentation?.kind)
+        assertEquals(startedAt, presentation?.startedAtMillis)
+        assertEquals("2m 25s", ChatWorkingElapsedFormatter.label(startedAt, now))
+    }
+
+    /** #622: the inline status keeps every other kind's priority and elapsed-time rules. */
+    @Test
+    fun persistentStatusRespectsEveryNonActiveState() {
+        data class Case(
+            val isStartingChat: Boolean = false,
+            val hasActiveStream: Boolean = false,
+            val recovery: ActiveStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+            val isCancellingStream: Boolean = false,
+            val isWaitingForUser: Boolean = false,
+            val expected: ChatActiveRunStatusKind,
+        )
+
+        val cases = listOf(
+            Case(isCancellingStream = true, hasActiveStream = true, expected = ChatActiveRunStatusKind.Stopping),
+            Case(isStartingChat = true, expected = ChatActiveRunStatusKind.Starting),
+            Case(recovery = ActiveStreamRecoveryState.Checking, hasActiveStream = true, expected = ChatActiveRunStatusKind.Checking),
+            Case(recovery = ActiveStreamRecoveryState.Reconnecting, hasActiveStream = true, expected = ChatActiveRunStatusKind.Reconnecting),
+            Case(isWaitingForUser = true, expected = ChatActiveRunStatusKind.WaitingForUser),
+        )
+
+        for (case in cases) {
+            val presentation = ChatActiveRunStatusPolicy.persistentPresentation(
+                isStartingChat = case.isStartingChat,
+                hasActiveStream = case.hasActiveStream,
+                activeStreamRecoveryState = case.recovery,
+                isCancellingStream = case.isCancellingStream,
+                activeRunStartedAtMillis = now - 145_000L,
+                isWaitingForUser = case.isWaitingForUser,
+            )
+
+            assertEquals(case.expected, presentation?.kind)
+            assertNull("${case.expected} must not tick an elapsed counter", presentation?.startedAtMillis)
+        }
+    }
+
+    @Test
+    fun persistentStatusHidesWhenIdle() {
+        assertNull(
+            ChatActiveRunStatusPolicy.persistentPresentation(
+                isStartingChat = false,
+                hasActiveStream = false,
+                activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+                isCancellingStream = false,
+                activeRunStartedAtMillis = null,
+            ),
+        )
+    }
+
+    @Test
+    fun persistentStatusCarriesCompactingOnlyForAnActiveRun() {
+        val active = ChatActiveRunStatusPolicy.persistentPresentation(
+            isStartingChat = false,
+            hasActiveStream = true,
+            activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+            isCancellingStream = false,
+            activeRunStartedAtMillis = 1_000L,
+            isCompacting = true,
+        )
+        assertEquals(ChatActiveRunStatusKind.Active, active?.kind)
+        assertEquals(true, active?.isCompacting)
+
+        val waiting = ChatActiveRunStatusPolicy.persistentPresentation(
+            isStartingChat = false,
+            hasActiveStream = true,
+            activeStreamRecoveryState = ActiveStreamRecoveryState.Idle,
+            isCancellingStream = false,
+            activeRunStartedAtMillis = 1_000L,
+            isWaitingForUser = true,
+            isCompacting = true,
+        )
+        assertEquals(false, waiting?.isCompacting)
+    }
+
+    /** #622: iOS `ChatWorkingRowPolicy` hides the transcript's "Working for" row on stop or wait. */
+    @Test
+    fun workingRowStartsAtActiveRunUnlessStoppingOrWaitingForUser() {
+        val startedAt = now - 145_000L
+
+        assertEquals(
+            startedAt,
+            ChatWorkingRowPolicy.startedAt(
+                activeRunStartedAtMillis = startedAt,
+                isCancellingStream = false,
+                hasPendingClarificationPrompt = false,
+            ),
+        )
+        assertNull(
+            ChatWorkingRowPolicy.startedAt(
+                activeRunStartedAtMillis = startedAt,
+                isCancellingStream = true,
+                hasPendingClarificationPrompt = false,
+            ),
+        )
+        assertNull(
+            ChatWorkingRowPolicy.startedAt(
+                activeRunStartedAtMillis = startedAt,
+                isCancellingStream = false,
+                hasPendingClarificationPrompt = true,
+            ),
+        )
+        assertNull(
+            ChatWorkingRowPolicy.startedAt(
+                activeRunStartedAtMillis = null,
+                isCancellingStream = false,
+                hasPendingClarificationPrompt = false,
+            ),
+        )
+    }
+
     @Test
     fun statusShowsActiveRunWhenScrolledAwayFromBottom() {
         val presentation = ChatActiveRunStatusPolicy.presentation(

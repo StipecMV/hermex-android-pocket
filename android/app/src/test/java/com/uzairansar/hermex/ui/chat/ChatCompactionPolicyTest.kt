@@ -74,6 +74,8 @@ class ChatCompactionPolicyTest {
     fun compactingKeysMatchTheIOSCatalog() {
         assertEquals("Compacting context · %@", ChatWorkingRowLabel.compactingKey)
         assertEquals("Hermes is compacting context, working for %@", ChatWorkingRowLabel.compactingAccessibilityKey)
+        assertEquals("Working for %@", ChatWorkingRowLabel.workingKey)
+        assertEquals("Hermes has been working for %@", ChatWorkingRowLabel.workingAccessibilityKey)
     }
 
     @Test
