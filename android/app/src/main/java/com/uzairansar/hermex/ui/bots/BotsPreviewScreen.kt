@@ -94,6 +94,25 @@ data class BotRowActionCallbacks(
 )
 
 /**
+ * The header's single "+" menu (iOS `BotsInboxView.newChatMenu`,
+ * `BotsInboxView.swift:254-270`): "New Bot" when the caller offers the profile creator,
+ * "New Group Chat" when the host offers `groups.create` and the socket factory. The
+ * "+" itself shows only while at least one row is offered.
+ */
+object BotRosterNewChat {
+    /** One menu row: its catalog label key and its test tag. */
+    data class Entry(val label: String, val testTag: String)
+
+    const val NEW_BOT = "New Bot"
+    const val NEW_GROUP_CHAT = "New Group Chat"
+
+    fun entries(hasNewBot: Boolean, canCreateRoom: Boolean): List<Entry> = buildList {
+        if (hasNewBot) add(Entry(NEW_BOT, "bots_new_chat_menu_new_bot"))
+        if (canCreateRoom) add(Entry(NEW_GROUP_CHAT, "bots_new_chat_menu_new_group_chat"))
+    }
+}
+
+/**
  * The Bots roster (iOS `BotsInboxView`, commit `2edc8166`). Bot Mode shipped in #566 S8
  * (#614): the gate is default-on, so the screen opens from the Sessions/Bots switch (and a
  * `hermes-agent://bot` deep link) with nothing to enable, and Settings' Main Page toggle only
@@ -241,6 +260,7 @@ fun BotsPreviewScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 36.dp),
     ) {
         item(key = "bots_header") {
+            var newChatMenuOpen by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -272,28 +292,41 @@ fun BotsPreviewScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // iOS's New chat menu offers "New Bot" (iOS `BotCreateView`, #566 S4) beside
-                // "New Group Chat"; Android puts both entries in the header.
-                if (onNewBot != null) {
-                    HermexIconButton(
-                        label = localizedString("New Bot"),
-                        symbol = "+",
-                        onClick = onNewBot,
-                        modifier = Modifier.testTag("bots_new_bot"),
-                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    )
-                }
-                // iOS's inbox toolbar offers "New Group Chat" beside the room capabilities the
-                // roster read (`BotsInboxView.swift:300-315`, #390); it only shows while the host
-                //'s `groups.create` is offered.
-                if (canCreateRoom && roomHostFactory != null) {
-                    HermexIconButton(
-                        label = localizedString("New Group Chat"),
-                        symbol = "+",
-                        onClick = { creatingRoom = true },
-                        modifier = Modifier.testTag("bots_new_group_chat"),
-                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    )
+                // iOS's single new-chat menu (`BotsInboxView.newChatMenu`, `:254-270`): one "+"
+                // offering "New Bot" (iOS `BotCreateView`, #566 S4) and "New Group Chat"
+                // (`BotRoomCreateView`, #390, only while the host's `groups.create` is offered).
+                val newChatEntries = BotRosterNewChat.entries(
+                    hasNewBot = onNewBot != null,
+                    canCreateRoom = canCreateRoom && roomHostFactory != null,
+                )
+                if (newChatEntries.isNotEmpty()) {
+                    Box {
+                        HermexIconButton(
+                            label = localizedString("New chat"),
+                            symbol = "+",
+                            onClick = { newChatMenuOpen = true },
+                            modifier = Modifier.testTag("bots_new_chat_menu"),
+                            tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                        DropdownMenu(
+                            expanded = newChatMenuOpen,
+                            onDismissRequest = { newChatMenuOpen = false },
+                        ) {
+                            newChatEntries.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = { Text(localizedString(entry.label)) },
+                                    onClick = {
+                                        newChatMenuOpen = false
+                                        when (entry.label) {
+                                            BotRosterNewChat.NEW_BOT -> onNewBot?.invoke()
+                                            BotRosterNewChat.NEW_GROUP_CHAT -> creatingRoom = true
+                                        }
+                                    },
+                                    modifier = Modifier.testTag(entry.testTag),
+                                )
+                            }
+                        }
+                    }
                 }
                 // iOS's filter/new-chat menus carry "Reorder Sections…" (disabled below two
                 // headed sections); the Android idiom for that menu is this header button,
