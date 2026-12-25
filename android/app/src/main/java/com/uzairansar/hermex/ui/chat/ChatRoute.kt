@@ -283,6 +283,7 @@ import com.uzairansar.hermex.ui.bots.BotScreenCard
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
+import com.uzairansar.hermex.ui.shared.pickerRowKey
 import com.uzairansar.hermex.ui.git.ReviewProgressStore
 import com.uzairansar.hermex.ui.shared.SharedModelPickerGroup
 import com.uzairansar.hermex.ui.shared.SharedModelPickerSurface
@@ -5458,7 +5459,7 @@ private data class ModelProviderChoice(
     val name: String,
 )
 
-private fun customModelGroups(
+internal fun customModelGroups(
     catalogModels: List<ModelSummary>,
     selected: ModelSummary?,
     favoriteKeys: List<ModelFavoriteKey>,
@@ -5467,7 +5468,10 @@ private fun customModelGroups(
     isHermesHost: Boolean,
 ): List<SharedModelPickerGroup> {
     val catalogKeys = catalogModels.mapNotNull { it.favoriteKeyOrNull() }.toSet()
-    val storedCustomModels = SavedCustomModelResolver.resolveSavedCustomModels(
+    // #624: Saved Custom entries are pinned models — every one stays in the group. On a Hermes
+    // host a row resolves onto the host catalog when it can; a row that cannot still shows,
+    // disabled with a short reason (SharedModelPickerGroup.unavailableReasons).
+    val storedCustomRows = SavedCustomModelResolver.resolveSavedCustomModels(
         models = (catalogModels.visibleFavoriteModels(favoriteKeys) +
             catalogModels.visibleRecentModels(recentKeys, favoriteKeys))
             .distinctBy { it.favoriteKeyOrNull() }
@@ -5478,16 +5482,22 @@ private fun customModelGroups(
         catalogModels = catalogModels,
         isHermesHost = isHermesHost,
     )
+    val storedCustomModels = storedCustomRows.map { it.model }
     val resolvedSelected = selected?.let { model ->
         SavedCustomModelResolver.resolve(model, catalogModels, isHermesHost)
     }
-    val selectedCustom = resolvedSelected
+    val selectedCustom = (resolvedSelected ?: selected)
         ?.takeIf { selectedModel -> catalogModels.none { ModelPickerSelection.isSelected(it, selectedModel) } }
         ?.takeIf { ModelPickerSelection.matchesQuery(it, query) }
         ?.takeIf { selectedModel ->
             val selectedKey = selectedModel.favoriteKeyOrNull()
             selectedKey != null && storedCustomModels.none { it.favoriteKeyOrNull() == selectedKey }
         }
+    val selectedCustomReason = savedCustomUnavailableReason(
+        isHermesHost = isHermesHost,
+        resolvedSelected = resolvedSelected,
+        shownSelected = selectedCustom,
+    )
 
     return buildList {
         if (selectedCustom != null) {
@@ -5497,6 +5507,9 @@ private fun customModelGroups(
                     title = "Current Custom",
                     providerId = null,
                     models = listOf(selectedCustom),
+                    unavailableReasons = listOfNotNull(
+                        selectedCustomReason?.let { reason -> selectedCustom.pickerRowKey() to reason },
+                    ).toMap(),
                 ),
             )
         }
@@ -5508,10 +5521,23 @@ private fun customModelGroups(
                     providerId = null,
                     models = storedCustomModels,
                     allowsDelete = true,
+                    unavailableReasons = storedCustomRows.mapNotNull { row ->
+                        row.unavailableReason?.let { reason -> row.model.pickerRowKey() to reason }
+                    }.toMap(),
                 ),
             )
         }
     }
+}
+
+/** The reason a shown Current Custom row is disabled: the host catalog could not resolve it. */
+private fun savedCustomUnavailableReason(
+    isHermesHost: Boolean,
+    resolvedSelected: ModelSummary?,
+    shownSelected: ModelSummary?,
+): String? {
+    if (!isHermesHost || shownSelected == null || resolvedSelected != null) return null
+    return SavedCustomModelResolver.UNAVAILABLE_REASON
 }
 
 @Composable

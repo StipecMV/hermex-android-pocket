@@ -3188,8 +3188,9 @@ class ChatViewModel internal constructor(
         }
         // #624: a Hermes host resolves a saved custom entry against its `model.options` catalog
         // (`@opencode-go:deepseek-v4.1-flash` -> model `deepseek-v4.1-flash`, provider
-        // `opencode-go`). An entry the catalog lacks — an OmniRoute combo or an unknown
-        // provider/model — is never sent; the picker keeps the person on the sheet with this line.
+        // `opencode-go`; `personal-go` + `custom:omniroute` -> model `personal-go`, provider
+        // `omniroute`). An entry the catalog lacks is never sent; the picker keeps the person on
+        // the sheet with this line.
         val resolvedModel = resolveHostModelPick(model, snapshot) ?: run {
             _state.update {
                 it.copy(
@@ -3218,9 +3219,10 @@ class ChatViewModel internal constructor(
 
     /**
      * On a webui the stored entry is kept as-is. On a Hermes host it maps to the catalog's model
-     * and provider when that pair exists; a qualified `@provider:model` entry or a `custom:*`
-     * combo is a saved custom entry the host catalog must resolve, so a miss returns null and the
-     * pick never reaches the host. A plain custom entry still goes out when the host named no
+     * and provider when that pair exists (a `@provider:model` id, or a bare model id under its
+     * stored provider with the webui `custom:` prefix stripped, or uniquely across providers when
+     * no provider is stored). A saved custom entry the catalog cannot resolve returns null, so
+     * the pick never reaches the host. A plain custom entry still goes out when the host named no
      * catalog at all (an older dashboard without `model.options`).
      */
     private fun resolveHostModelPick(model: ModelSummary, snapshot: ChatUiState): ModelSummary? {
