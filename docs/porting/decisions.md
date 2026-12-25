@@ -2774,3 +2774,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #639: `steer()` on a canonical host calls `session.steer` (`HermesCalls.sessionSteer`) with the host fence; REST `/api/chat/steer` only for webui.
 - #641: `showsProfileControl` and the message action rows are gated by `HermesChatPolicy` (`MessageActionPolicy`).
 - #642: `composerFieldForReplacedDraft` drops the IME composition on a replaced draft; `ComposerChipOffsetMapping` maps inside-chip offsets proportionally so `addCharacterBounds` never gets an empty range.
+
+### F10: 2.6.0.13 one working pill + turn notifications after leaving the chat (rows 136–137)
+
+- #647: the status pill above the composer uses `chatActiveRunStatusLabelKey` — `Working for %@` / `Compacting context · %@` (other kinds keep `labelKey`); `ChatWorkingRow`, `AssistantTypingIndicator`, `ChatActiveRunStatusInline` and the floating pill overlay are removed; one in-flow `ChatActiveRunStatusPill` sits in the composer column for `persistentPresentation`.
+- #648: `TurnNotificationWatch` (app-level) takes a running turn over when its chat closes, polls `session.active_list`, keeps the card (`Working for Xs` / `Waiting for you`), posts `showResponseComplete` under `ResponseCompletionNotificationPolicy` when the session goes quiet, clears the card, times out after 30 min; `StreamStatusNotifier.release(clear)`/`show(contentOverride)` support it.
