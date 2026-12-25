@@ -1,0 +1,1 @@
+Hermex 2.6.0.14: prepnutie workspace v chate, výber workspace a Files fungujú na Hermes hoste (session.mutate, complete.path, /api/fs/*).

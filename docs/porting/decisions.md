@@ -2779,3 +2779,10 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #647: the status pill above the composer uses `chatActiveRunStatusLabelKey` — `Working for %@` / `Compacting context · %@` (other kinds keep `labelKey`); `ChatWorkingRow`, `AssistantTypingIndicator`, `ChatActiveRunStatusInline` and the floating pill overlay are removed; one in-flow `ChatActiveRunStatusPill` sits in the composer column for `persistentPresentation`.
 - #648: `TurnNotificationWatch` (app-level) takes a running turn over when its chat closes, polls `session.active_list`, keeps the card (`Working for Xs` / `Waiting for you`), posts `showResponseComplete` under `ResponseCompletionNotificationPolicy` when the session goes quiet, clears the card, times out after 30 min; `StreamStatusNotifier.release(clear)`/`show(contentOverride)` support it.
+
+### F11: 2.6.0.14 workspace switch, picker and Files on a Hermes host (row 138)
+
+- #651: workspace move on a canonical Hermes session = fenced `session.mutate {operation: "workspace", payload: {cwd}}` (`HermesWorkspaceMove`, one retry on `revision_conflict`/`stale_generation`/`admission_conflict`), legacy `session.workspace.move` only as fallback — the gateway answers it `-32601 unknown_method`.
+- #651: picker suggestions on a Hermes host = `complete.path {word, session_id, profile}` for a typed `/…`/`~/…` folder (`HermesFolderCompletion`) else current folder + `projects.tree` folders; never `/api/workspaces/suggest`.
+- #651: Files = `WorkspaceFiles` interface; `HermesWorkspaceFiles` over `/api/fs/list`, `/api/fs/read-text`, `/api/fs/download` rooted at the chat's cwd (`GET /api/sessions/{key}` → `cwd`, `profile`), `hermesWorkspaceHostPath` (relative entries, trailing-whitespace refusal), no Manage Workspaces on a Hermes host; `HostWorkspaceFileSearch` sends `complete.path` with the `session_id` and reads the host session row.
+- #653: host store repair (no app change) — `agent:personal:` rows/receipts migrated into the default store re-keyed to `agent:main:`; pin/unpin and `session.resume` verified.
