@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.model.ChatMessage
 import com.uzairansar.hermex.core.model.ToolCall
 import com.uzairansar.hermex.core.model.ToolCallFunction
 import com.uzairansar.hermex.core.model.ToolCallGroup
+import com.uzairansar.hermex.ui.bots.flag
 import com.uzairansar.hermex.ui.bots.text
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -244,11 +245,14 @@ fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
     if (!snapshot.sessionRunning()) return this
     val inflight = snapshot["inflight"] as? JsonObject
     val snapshotRows = (snapshot["messages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    val messagesOmitted = snapshot.flag("messages_omitted") == true
     val startedAt = (inflight?.get("started_at") as? JsonPrimitive)?.doubleOrNull
         ?: (snapshot["turn_started_at"] as? JsonPrimitive)?.doubleOrNull
     // A bare `running: true` with no inflight turn, no start and no rows is a host running
-    // something outside a turn this chat can show; leave the chat's own state alone.
-    if (inflight == null && startedAt == null && snapshotRows.isEmpty()) return this
+    // something outside a turn this chat can show; leave the chat's own state alone. When the
+    // snapshot omitted `messages` (the phone sent `omit_messages`), this chat's transcript
+    // holds the turn's rows, so it must still rebuild the running state (#638).
+    if (inflight == null && startedAt == null && snapshotRows.isEmpty() && !messagesOmitted) return this
     val prompt = inflight?.text("user")?.takeIf { it.isNotEmpty() }
     var nextMessages = messages
     var promptIsSaved = false
@@ -290,12 +294,21 @@ fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
         0 until runningTools.size,
         segments,
     )
+    // The working clock must agree with the folded turn's "Worked for" (`max(row.timestamp) −
+    // user timestamp`): when the snapshot carries no started_at/inflight, start the run at the
+    // transcript's latest user prompt (the turn boundary), falling back to the clock this chat
+    // already holds (#638).
+    val transcriptStart = nextMessages.lastOrNull { it.role == "user" }
+        ?.timestamp
+        ?.takeIf { it > 0 }
+    val runStartedAt = activeRunStartedAtMillis
+        ?: startedAt?.let { (it * 1_000).toLong() }
+        ?: transcriptStart?.let { (it * 1_000).toLong() }
     return copy(
         messages = nextMessages,
         isStreaming = true,
         hostTurnRunning = true,
-        activeRunStartedAtMillis = activeRunStartedAtMillis
-            ?: startedAt?.let { (it * 1_000).toLong() },
+        activeRunStartedAtMillis = runStartedAt,
         runningTools = runningTools,
         liveActivitySegments = if (segments.isNotEmpty() || liveActivitySegments.isEmpty()) {
             segments
