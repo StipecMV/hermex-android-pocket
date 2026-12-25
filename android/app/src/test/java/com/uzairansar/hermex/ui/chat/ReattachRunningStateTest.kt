@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.Dispatcher
@@ -87,6 +89,136 @@ class ReattachRunningStateTest {
         assertEquals(20_000L, next.activeRunStartedAtMillis)
         assertEquals(1, next.messages.count { it.role == "user" && it.displayText == "run the check" })
         assertEquals("Let me check.", next.messages.last().content)
+    }
+
+    @Test
+    fun anOmitMessagesSnapshotRestoresTheRunningTurnAndSeedsTheClockFromTheTranscript() {
+        val state = ChatUiState(
+            messages = listOf(
+                ChatMessage(id = "u1", messageId = "u1", role = "user", content = "run the check", timestamp = 20.0),
+                ChatMessage(
+                    id = "a1",
+                    messageId = "a1",
+                    role = "assistant",
+                    content = "",
+                    timestamp = 21.0,
+                    toolCalls = listOf(
+                        ToolCall(
+                            id = "call-9",
+                            type = "function",
+                            function = ToolCallFunction(name = "terminal", arguments = "{\"command\":\"cd /work\"}"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val snapshot = buildJsonObject {
+            put("running", true)
+            put("messages", JsonArray(emptyList()))
+            put("messages_omitted", true)
+        }
+
+        val next = state.withInflightTurn(snapshot)
+
+        assertTrue("the omitted-message snapshot still starts the run", next.isStreaming)
+        assertTrue(next.hostTurnRunning)
+        assertEquals(listOf("call-9"), next.runningTools.map { it.id })
+        assertEquals("terminal", next.liveToolActivity)
+        assertTrue(next.liveActivitySegments.isNotEmpty())
+        assertEquals(20_000L, next.activeRunStartedAtMillis)
+
+        // A bare `running: true` with no rows and no omit flag still leaves the chat alone.
+        val bare = ChatUiState(messages = state.messages)
+            .withInflightTurn(buildJsonObject { put("running", true) })
+        assertFalse(bare.isStreaming)
+        assertFalse(bare.hostTurnRunning)
+    }
+
+    @Test
+    fun reattachingWithOmittedMessagesRestoresTheStopStateAndClockFromTheTranscript() = runTest {
+        val messagesLoaded = CountDownLatch(1)
+        val server = MockWebServer()
+        try {
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                    "/api/sessions/session-1/messages" -> {
+                        messagesLoaded.countDown()
+                        json(transcript())
+                    }
+                    "/api/profiles/active", "/api/profiles" -> {
+                        // The chat must hold its transcript before it attaches, so resume carries
+                        // `omit_messages: true` (the real ordering on a device).
+                        messagesLoaded.await(5, TimeUnit.SECONDS)
+                        Thread.sleep(150)
+                        baseRoutes(request)
+                    }
+                    else -> baseRoutes(request)
+                }
+            }
+            server.start()
+            val transport = runningTransport(
+                running = true,
+                messages = JsonArray(emptyList()),
+                messagesOmitted = true,
+            )
+            val viewModel = ChatViewModel(
+                sessionId = "session-1",
+                repository = hermesRepository(server, transport, backgroundScope),
+                pendingStateStore = InMemoryPendingStateStore(),
+            ).also { mainDispatcherRule.trackViewModel(it) }
+
+            viewModel.load()
+            awaitUntil { viewModel.state.value.messages.any { it.role == "user" } }
+            viewModel.loadComposerConfig()
+            awaitUntil { transport.opened == 1 }
+            transport.ready(canonical = true)
+            awaitUntil { viewModel.state.value.isStreaming }
+
+            val resume = transport.sent.first { it.method == HermesMethod.SessionResume }
+            assertEquals(
+                "a chat holding a transcript asks the host to omit messages",
+                true,
+                (resume.params["omit_messages"] as? JsonPrimitive)?.booleanOrNull,
+            )
+
+            val attached = viewModel.state.value
+            assertTrue(attached.isHostSessionCanonical)
+            assertTrue("the reattach must show the stop state", attached.isStreaming)
+            assertTrue(attached.hostTurnRunning)
+            assertEquals(listOf("call-9"), attached.runningTools.map { it.id })
+            assertEquals("terminal", attached.liveToolActivity)
+            assertTrue("the live tool row must show", attached.liveActivitySegments.isNotEmpty())
+            assertEquals(20_000L, attached.activeRunStartedAtMillis)
+            assertEquals(
+                1,
+                attached.messages.count { it.role == "user" && it.displayText == "run the check" },
+            )
+
+            // The REST refresh that follows the attach keeps the stop state, the running tool
+            // and the transcript-seeded clock.
+            viewModel.load()
+            awaitUntil { !viewModel.state.value.isLoading }
+            val refreshed = viewModel.state.value
+            assertTrue("the REST refresh must not clear the stop state", refreshed.isStreaming)
+            assertTrue(refreshed.hostTurnRunning)
+            assertEquals(listOf("call-9"), refreshed.runningTools.map { it.id })
+            assertTrue(refreshed.liveActivitySegments.isNotEmpty())
+            assertEquals(20_000L, refreshed.activeRunStartedAtMillis)
+            assertEquals(
+                1,
+                refreshed.messages.count { it.role == "user" && it.displayText == "run the check" },
+            )
+
+            // A following delta must not restart the turn or reset the clock.
+            transport.event("message.delta", buildJsonObject { put("text", " more") }, seq = 2)
+            settle()
+            val afterDelta = viewModel.state.value
+            assertTrue(afterDelta.isStreaming)
+            assertEquals(listOf("call-9"), afterDelta.runningTools.map { it.id })
+            assertEquals(20_000L, afterDelta.activeRunStartedAtMillis)
+        } finally {
+            server.close()
+        }
     }
 
     @Test
@@ -442,6 +574,8 @@ class ReattachRunningStateTest {
         inflight: JsonObject? = null,
         pending: String? = null,
         queueHeld: Boolean? = null,
+        messages: JsonArray? = null,
+        messagesOmitted: Boolean? = null,
     ): FakeChatHostTransport = FakeChatHostTransport().apply {
         answer = { method, id ->
             when (method) {
@@ -457,6 +591,8 @@ class ReattachRunningStateTest {
                         inflight?.get("started_at")?.let { put("turn_started_at", it) }
                         pending?.let { put("pending", kotlinx.serialization.json.Json.parseToJsonElement(it)) }
                         queueHeld?.let { put("queue_held", it) }
+                        messages?.let { put("messages", it) }
+                        messagesOmitted?.let { put("messages_omitted", it) }
                     },
                 )
                 else -> null
@@ -492,6 +628,17 @@ class ReattachRunningStateTest {
         }
         scheduler.runCurrent()
         assertTrue("the awaited state did not arrive", condition())
+    }
+
+    /** Lets the host coroutines and paced streaming work settle. */
+    private fun settle(millis: Long = 300) {
+        val scheduler = mainDispatcherRule.dispatcher.scheduler
+        val deadline = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < deadline) {
+            scheduler.runCurrent()
+            Thread.sleep(5)
+        }
+        scheduler.runCurrent()
     }
 
     private fun json(body: String): MockResponse = MockResponse.Builder()

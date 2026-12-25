@@ -1056,7 +1056,7 @@ data class ChatUiState(
             )
 
     val showsProfileControl: Boolean
-        get() = profileOptions.isNotEmpty() && !isSingleProfileMode
+        get() = profileOptions.isNotEmpty() && !isSingleProfileMode && chatPolicy.picksProfile
 
     /**
      * The `@mentions` this chat offers (iOS `HermesChatTurnCoordinator.mentions`): only a Bot
@@ -1593,6 +1593,7 @@ class ChatViewModel internal constructor(
                 applyHostPending(event.payload["pending"])
                 applyHostQueueHeld(event.payload)
                 applyPromptCache(event.payload)
+                applyHostInfoTitle(event.payload)
                 _state.update { current ->
                     current.withHostFences(event.payload).let { next ->
                         val fast = event.payload.flag("fast")
@@ -1637,6 +1638,19 @@ class ChatViewModel internal constructor(
         val named = event.sessionId?.trim()?.takeIf { it.isNotEmpty() }
         if (named != null && !isThisChatSession(named)) return
         val title = HermesReferences.title(event.title) ?: return
+        _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
+    }
+
+    /**
+     * The host's `info.title` (#637, iOS `HermesChatTurnCoordinator.applyInfo` /
+     * `reconcile`): on a canonical host the auto-title arrives in `session.info` (and in the
+     * resume reply's `info`), never as a `session.title` event — that one is `tui_gateway`
+     * only. Resolves through [HermesReferences.title] like the header does; a missing or
+     * blank title leaves the open chat's header alone.
+     */
+    private fun applyHostInfoTitle(info: JsonObject?) {
+        val raw = info?.text("title") ?: return
+        val title = HermesReferences.title(raw) ?: return
         _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
     }
 
@@ -2893,7 +2907,10 @@ class ChatViewModel internal constructor(
                                 else current.copy(hostStoredSessionId = storedId)
                             }
                         }
-                    (projected["info"] as? JsonObject)?.let(::applyPromptCache)
+                    (projected["info"] as? JsonObject)?.let { info ->
+                        applyPromptCache(info)
+                        applyHostInfoTitle(info)
+                    }
                     // The resume reply carries the stored transcript unless the host was asked to
                     // omit it (iOS reads the REST page then); apply it when this chat has no rows
                     // yet (a failed transcript read, a fresh chat), so the attach itself can fill
@@ -6644,8 +6661,17 @@ class ChatViewModel internal constructor(
     }
 
     private fun steer(text: String) {
-        if (!_state.value.isStreaming) {
+        val snapshot = _state.value
+        if (!snapshot.isStreaming) {
             _state.update { it.copy(error = "No active response to steer.") }
+            return
+        }
+        // A canonical host steers its running turn over the socket (`session.steer`, iOS
+        // `HermesCall.sessionSteer`); `/api/chat/steer` exists only in Hermes WebUI, so a
+        // dashboard answers 405 and the text silently queues (#639).
+        val host = snapshot.hostSessionId
+        if (host != null && snapshot.hostAttached && snapshot.isHostSessionCanonical) {
+            steerHost(host, text)
             return
         }
         viewModelScope.launch {
@@ -6688,6 +6714,122 @@ class ChatViewModel internal constructor(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * Steer the attached canonical host turn with `session.steer` (#639, iOS
+     * `BotPromptMode.steer` -> `HermesCall.sessionSteer`): `{session_id, profile,
+     * execution_generation, text, voice_aside}`. A missing fence (no profile/generation) or
+     * any refusal/uncertain receipt queues the text for the next turn with the fallback
+     * notice, never resending it into a turn that may have taken it.
+     */
+    private fun steerHost(host: String, text: String) {
+        val fence = hostChatFence()
+        if (fence == null || fence.generation == null) {
+            queueDraft(text, _state.value)
+            _state.update {
+                it.copy(
+                    isRunningSessionAction = false,
+                    error = null,
+                    notice = SteerFallbackPolicy.notice(null),
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(isRunningSessionAction = true, error = null, notice = null) }
+            runSuspendCatching {
+                repository.callHostSocket(
+                    HermesMethod.SessionSteer,
+                    HermesCalls.sessionSteer(host, text, fence),
+                )
+            }.onSuccess { reply ->
+                when (reply) {
+                    is HostCallReply.Replied -> {
+                        val payload = reply.result
+                        _state.update { it.withHostFences(payload) }
+                        when (payload.text("status")?.lowercase()) {
+                            "queued", "redirected" -> {
+                                _state.update {
+                                    it.copy(
+                                        draft = draftAfterConsuming(it.draft, text),
+                                        isRunningSessionAction = false,
+                                        notice = "Steering sent.",
+                                        error = null,
+                                    )
+                                }
+                            }
+                            "rejected" -> {
+                                // Only `delivered: false` proves the text never landed
+                                // (iOS `definitelyRejected`): re-admit it to the queue then.
+                                // A plain rejection leaves the composer alone, never resends.
+                                val definitelyRejected =
+                                    (payload["delivered"] as? JsonPrimitive)?.booleanOrNull == false
+                                if (definitelyRejected) {
+                                    queueDraft(text, _state.value)
+                                    _state.update {
+                                        it.copy(
+                                            isRunningSessionAction = false,
+                                            error = null,
+                                            notice = SteerFallbackPolicy.notice(null),
+                                        )
+                                    }
+                                } else {
+                                    _state.update {
+                                        it.copy(
+                                            isRunningSessionAction = false,
+                                            error = payload.text("reason")
+                                                ?: payload.text("message")
+                                                ?: "The active response could not be steered.",
+                                            notice = null,
+                                        )
+                                    }
+                                }
+                            }
+                            else -> {
+                                queueDraft(text, _state.value)
+                                _state.update {
+                                    it.copy(
+                                        isRunningSessionAction = false,
+                                        error = null,
+                                        notice = SteerFallbackPolicy.notice(payload.text("reason")),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    is HostCallReply.Refused -> {
+                        queueDraft(text, _state.value)
+                        _state.update {
+                            it.copy(
+                                isRunningSessionAction = false,
+                                error = null,
+                                notice = SteerFallbackPolicy.notice(reply.message ?: reply.reason),
+                            )
+                        }
+                    }
+                    HostCallReply.Uncertain -> {
+                        queueDraft(text, _state.value)
+                        _state.update {
+                            it.copy(
+                                isRunningSessionAction = false,
+                                error = null,
+                                notice = SteerFallbackPolicy.notice(null),
+                            )
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                queueDraft(text, _state.value)
+                _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        error = null,
+                        notice = SteerFallbackPolicy.notice(error.message),
+                    )
+                }
+            }
         }
     }
 

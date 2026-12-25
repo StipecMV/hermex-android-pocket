@@ -233,6 +233,68 @@ class ComposerPillsAndTitleFlowTest {
     }
 
     @Test
+    fun aSessionInfoTitleUpdatesTheOpenChatTitle() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope)
+            val viewModel = harness.viewModel
+            awaitUntil { viewModel.state.value.hostAttached && viewModel.state.value.hostSessionId == "session-1" }
+            assertNull(viewModel.state.value.sessionTitle)
+
+            // The canonical host republishes its auto-title inside `session.info` (#637).
+            harness.hostTransport.event(
+                "session.info",
+                buildJsonObject { put("title", "Overiť CI po bug fixoch v hermex pocket") },
+            )
+            awaitUntil { viewModel.state.value.sessionTitle == "Overiť CI po bug fixoch v hermex pocket" }
+
+            // An info without a title leaves the header alone.
+            harness.hostTransport.event("session.info", buildJsonObject { put("fast", false) })
+            settle()
+            assertEquals(
+                "Overiť CI po bug fixoch v hermex pocket",
+                viewModel.state.value.sessionTitle,
+            )
+
+            // A blank title is ignored too.
+            harness.hostTransport.event("session.info", buildJsonObject { put("title", "   ") })
+            settle()
+            assertEquals(
+                "Overiť CI po bug fixoch v hermex pocket",
+                viewModel.state.value.sessionTitle,
+            )
+
+            // An attachment-reference title resolves through HermesReferences.title.
+            harness.hostTransport.event(
+                "session.info",
+                buildJsonObject {
+                    put(
+                        "title",
+                        "@file:`/Users/someone/.hermes/attachments/" +
+                            "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed-report.pdf`",
+                    )
+                },
+            )
+            awaitUntil { viewModel.state.value.sessionTitle == "report.pdf" }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aResumeReplysInfoTitleShowsOnOpen() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope, resumeInfoTitle = "Resumed chat title")
+            val viewModel = harness.viewModel
+            awaitUntil { viewModel.state.value.hostAttached && viewModel.state.value.hostSessionId == "session-1" }
+            awaitUntil { viewModel.state.value.sessionTitle == "Resumed chat title" }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun aResumeReplysSessionKeyLetsTheSessionTitleApply() = runTest {
         val server = MockWebServer()
         try {
@@ -301,6 +363,7 @@ class ComposerPillsAndTitleFlowTest {
         scope: CoroutineScope,
         modelPresets: ModelPresetPersisting? = null,
         resumeSessionKeyOnly: Boolean = false,
+        resumeInfoTitle: String? = null,
     ): Harness {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
@@ -412,6 +475,9 @@ class ComposerPillsAndTitleFlowTest {
                             put("stored_session_id", "key-1")
                         }
                         put("subscription_id", "sub-1")
+                        if (resumeInfoTitle != null) {
+                            put("info", buildJsonObject { put("title", resumeInfoTitle) })
+                        }
                         put("running", false)
                         put("revision", 4)
                         put("execution_generation", 2)

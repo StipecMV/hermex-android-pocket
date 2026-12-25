@@ -280,6 +280,7 @@ import com.uzairansar.hermex.ui.bots.BotPendingRequest
 import com.uzairansar.hermex.ui.bots.BotPendingRequestCard
 import com.uzairansar.hermex.ui.bots.BotQuestionAnswer
 import com.uzairansar.hermex.ui.bots.BotScreenCard
+import com.uzairansar.hermex.ui.bots.HermesChatPolicy
 import com.uzairansar.hermex.ui.localization.localizedPluralString
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.shared.ModelPickerSelection
@@ -1728,6 +1729,7 @@ fun ChatRoute(
                                     htmlReportLoader = htmlReportLoader,
                                     transcriptCacheNamespace = "$serverId|$sessionId",
                                     actionContext = actionContext,
+                                    chatPolicy = state.chatPolicy,
                                     isListening = listenPlaybackState.activeMessageId == actionContext?.messageId,
                                     messageActionEnabled = !state.isViewingCachedData && !state.isStreaming && !state.isRunningSessionAction,
                                     isRegeneratingMessage = state.isRegeneratingMessage,
@@ -6136,6 +6138,7 @@ private fun MessageRow(
     htmlReportLoader: TranscriptHTMLReportLoader?,
     transcriptCacheNamespace: String,
     actionContext: MessageActionContext?,
+    chatPolicy: HermesChatPolicy,
     isListening: Boolean,
     messageActionEnabled: Boolean,
     isRegeneratingMessage: Boolean,
@@ -6312,6 +6315,7 @@ private fun MessageRow(
     if (showsMessageActions && actionContext != null) {
         MessageActionSheet(
             context = actionContext,
+            chatPolicy = chatPolicy,
             isListening = isListening,
             messageActionEnabled = messageActionEnabled,
             isRegeneratingMessage = isRegeneratingMessage,
@@ -9760,6 +9764,7 @@ private fun UserMessageBubble(
 @Composable
 private fun MessageActionSheet(
     context: MessageActionContext,
+    chatPolicy: HermesChatPolicy,
     isListening: Boolean,
     messageActionEnabled: Boolean,
     isRegeneratingMessage: Boolean,
@@ -9774,6 +9779,7 @@ private fun MessageActionSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val actionRows = MessageActionPolicy.rows(chatPolicy)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -9798,14 +9804,16 @@ private fun MessageActionSheet(
                     symbol = "T",
                     onClick = onSelectText,
                 )
-                MessageActionSheetRow(
-                    title = localizedString("Regenerate Response"),
-                    symbol = "\u21bb",
-                    enabled = messageActionEnabled && !isRegeneratingMessage,
-                    onClick = onRegenerate,
-                )
+                if (actionRows.regenerate) {
+                    MessageActionSheetRow(
+                        title = localizedString("Regenerate Response"),
+                        symbol = "\u21bb",
+                        enabled = messageActionEnabled && !isRegeneratingMessage,
+                        onClick = onRegenerate,
+                    )
+                }
             }
-            if (context.role == MessageActionRole.User) {
+            if (context.role == MessageActionRole.User && actionRows.edit) {
                 MessageActionSheetRow(
                     title = localizedString("Edit Message"),
                     symbol = "\u270e",
@@ -9813,12 +9821,14 @@ private fun MessageActionSheet(
                     onClick = onEdit,
                 )
             }
-            MessageActionSheetRow(
-                title = localizedString("Fork From Here"),
-                symbol = "\u21b1",
-                enabled = messageActionEnabled && !isForkingMessage,
-                onClick = onFork,
-            )
+            if (actionRows.fork) {
+                MessageActionSheetRow(
+                    title = localizedString("Fork From Here"),
+                    symbol = "\u21b1",
+                    enabled = messageActionEnabled && !isForkingMessage,
+                    onClick = onFork,
+                )
+            }
             MessageActionSheetRow(
                 title = localizedString("Copy"),
                 symbol = "\u2398",
