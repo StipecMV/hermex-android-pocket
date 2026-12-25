@@ -210,12 +210,15 @@ import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
+import com.uzairansar.hermex.data.preferences.SavedCustomModelResolver
 import com.uzairansar.hermex.data.preferences.SharedPreferencesModelPresetStore
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
 import com.uzairansar.hermex.data.preferences.displayModelTitle
+import com.uzairansar.hermex.data.preferences.fallbackModel
 import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.data.preferences.matchesSelection
+import com.uzairansar.hermex.data.preferences.savedFavoriteKeyAliases
 import com.uzairansar.hermex.data.preferences.modelIdentifier
 import com.uzairansar.hermex.data.preferences.normalizedProvider
 import com.uzairansar.hermex.data.preferences.visibleFavoriteModels
@@ -771,6 +774,8 @@ fun ChatRoute(
         }
     }
     var showsModelPicker by rememberSaveable { mutableStateOf(false) }
+    var modelPickerPendingModel by remember { mutableStateOf<ModelSummary?>(null) }
+    var modelPickerError by remember { mutableStateOf<String?>(null) }
     var showsProfilePicker by rememberSaveable { mutableStateOf(false) }
     var showsReasoningPicker by rememberSaveable { mutableStateOf(false) }
     var showsWorkspacePicker by rememberSaveable { mutableStateOf(false) }
@@ -2121,7 +2126,11 @@ fun ChatRoute(
                                 viewModel.submitStreamingDraft(behavior)
                             },
                             onCancel = requestStop,
-                            onOpenModelPicker = { showsModelPicker = true },
+                            onOpenModelPicker = {
+                                modelPickerError = null
+                                modelPickerPendingModel = null
+                                showsModelPicker = true
+                            },
                             onOpenProfilePicker = { showsProfilePicker = true },
                             onOpenReasoningPicker = { showsReasoningPicker = true },
                             onSelectFast = viewModel::selectFast,
@@ -2463,26 +2472,68 @@ fun ChatRoute(
             selected = state.selectedModel,
             favoriteKeys = favoriteModelKeys,
             recentKeys = recentModelKeys,
-            onDismiss = { showsModelPicker = false },
-            onSelect = { model ->
+            isHermesHost = repository.isHermesHost,
+            errorMessage = modelPickerError,
+            onDismiss = {
                 showsModelPicker = false
+                modelPickerPendingModel = null
+                modelPickerError = null
+            },
+            onSelect = { model ->
+                modelPickerError = null
+                modelPickerPendingModel = model
+                viewModel.clearError()
                 viewModel.selectModel(model)
-                modelPickerScope.launch {
-                    localSettingsRepository?.recordRecentModel(model)
-                }
             },
             onToggleFavorite = { model ->
+                val aliases = model.savedFavoriteKeyAliases()
+                val isFavorite = aliases.any { it in favoriteModelKeys }
                 modelPickerScope.launch {
-                    localSettingsRepository?.toggleFavoriteModel(model)
+                    val settings = localSettingsRepository ?: return@launch
+                    if (isFavorite) {
+                        aliases.forEach { alias -> settings.removeFavoriteModel(alias.fallbackModel()) }
+                    } else {
+                        settings.toggleFavoriteModel(model)
+                    }
                 }
             },
             onDeleteSavedCustom = { model ->
+                val aliases = model.savedFavoriteKeyAliases()
                 modelPickerScope.launch {
-                    localSettingsRepository?.removeFavoriteModel(model)
-                    localSettingsRepository?.removeRecentModel(model)
+                    val settings = localSettingsRepository ?: return@launch
+                    aliases.forEach { alias ->
+                        settings.removeFavoriteModel(alias.fallbackModel())
+                        settings.removeRecentModel(alias.fallbackModel())
+                    }
                 }
             },
         )
+        // A refused pick stays on the picker showing the host's own words (#624) instead of
+        // closing the sheet and leaving the person on a dead-end chat banner.
+        LaunchedEffect(
+            showsModelPicker,
+            modelPickerPendingModel,
+            state.isRunningSessionAction,
+            state.error,
+            state.pendingModelConfirmation,
+        ) {
+            val pending = modelPickerPendingModel ?: return@LaunchedEffect
+            if (!showsModelPicker || state.isRunningSessionAction) return@LaunchedEffect
+            val error = state.error
+            if (error != null) {
+                modelPickerError = error
+                modelPickerPendingModel = null
+            } else if (state.pendingModelConfirmation != null) {
+                showsModelPicker = false
+                modelPickerPendingModel = null
+            } else {
+                showsModelPicker = false
+                modelPickerPendingModel = null
+                modelPickerScope.launch {
+                    localSettingsRepository?.recordRecentModel(pending)
+                }
+            }
+        }
     }
     if (showsProfilePicker && state.showsProfileControl) {
         ProfilePickerDialog(
@@ -5214,6 +5265,8 @@ private fun ModelPickerDialog(
     selected: ModelSummary?,
     favoriteKeys: List<ModelFavoriteKey>,
     recentKeys: List<ModelFavoriteKey>,
+    isHermesHost: Boolean,
+    errorMessage: String?,
     onDismiss: () -> Unit,
     onSelect: (ModelSummary) -> Unit,
     onToggleFavorite: (ModelSummary) -> Unit,
@@ -5235,13 +5288,14 @@ private fun ModelPickerDialog(
             null
         }
     }
-    val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query) {
+    val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query, isHermesHost) {
         customModelGroups(
             catalogModels = models,
             selected = selected,
             favoriteKeys = favoriteKeys,
             recentKeys = recentKeys,
             query = query,
+            isHermesHost = isHermesHost,
         ) + ModelPickerSelection.groups(models, emptyList(), query, idPrefix = "catalog")
     }
 
@@ -5260,6 +5314,7 @@ private fun ModelPickerDialog(
             onQueryChange = { searchText = it },
             groups = modelGroups,
             hasCatalogModels = models.isNotEmpty(),
+            errorMessage = errorMessage,
             isSelected = { model -> ModelPickerSelection.isSelected(model, selected) },
             onSelect = onSelect,
             header = {
@@ -5268,7 +5323,7 @@ private fun ModelPickerDialog(
                     providerId = customProviderId,
                     providerChoices = providerChoices,
                     customOption = customOption,
-                    isFavorite = customOption?.favoriteKeyOrNull()?.let { it in favoriteKeys } == true,
+                    isFavorite = customOption?.savedFavoriteKeyAliases()?.any { it in favoriteKeys } == true,
                     onModelIdChange = { customModelId = it },
                     onProviderIdChange = { customProviderId = it },
                     onUseCustom = { option -> onSelect(option) },
@@ -5276,14 +5331,15 @@ private fun ModelPickerDialog(
                 )
             },
             rowTrailing = { model, allowsDelete ->
+                val isFavorite = model.savedFavoriteKeyAliases().any { it in favoriteKeys }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = { onToggleFavorite(model) },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            if (model.favoriteKeyOrNull()?.let { it in favoriteKeys } == true) "\u2605" else "\u2606",
-                            color = if (model.favoriteKeyOrNull()?.let { it in favoriteKeys } == true) {
+                            if (isFavorite) "\u2605" else "\u2606",
+                            color = if (isFavorite) {
                                 Color(0xFFFFB300)
                             } else {
                                 MaterialTheme.colorScheme.secondary
@@ -5406,16 +5462,24 @@ private fun customModelGroups(
     favoriteKeys: List<ModelFavoriteKey>,
     recentKeys: List<ModelFavoriteKey>,
     query: String,
+    isHermesHost: Boolean,
 ): List<SharedModelPickerGroup> {
     val catalogKeys = catalogModels.mapNotNull { it.favoriteKeyOrNull() }.toSet()
-    val storedCustomModels = (catalogModels.visibleFavoriteModels(favoriteKeys) +
-        catalogModels.visibleRecentModels(recentKeys, favoriteKeys))
-        .distinctBy { it.favoriteKeyOrNull() }
-        .filter { model ->
-            val key = model.favoriteKeyOrNull()
-            key != null && key !in catalogKeys && ModelPickerSelection.matchesQuery(model, query)
-        }
-    val selectedCustom = selected
+    val storedCustomModels = SavedCustomModelResolver.resolveSavedCustomModels(
+        models = (catalogModels.visibleFavoriteModels(favoriteKeys) +
+            catalogModels.visibleRecentModels(recentKeys, favoriteKeys))
+            .distinctBy { it.favoriteKeyOrNull() }
+            .filter { model ->
+                val key = model.favoriteKeyOrNull()
+                key != null && key !in catalogKeys && ModelPickerSelection.matchesQuery(model, query)
+            },
+        catalogModels = catalogModels,
+        isHermesHost = isHermesHost,
+    )
+    val resolvedSelected = selected?.let { model ->
+        SavedCustomModelResolver.resolve(model, catalogModels, isHermesHost)
+    }
+    val selectedCustom = resolvedSelected
         ?.takeIf { selectedModel -> catalogModels.none { ModelPickerSelection.isSelected(it, selectedModel) } }
         ?.takeIf { ModelPickerSelection.matchesQuery(it, query) }
         ?.takeIf { selectedModel ->
