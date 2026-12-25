@@ -1593,6 +1593,7 @@ class ChatViewModel internal constructor(
                 applyHostPending(event.payload["pending"])
                 applyHostQueueHeld(event.payload)
                 applyPromptCache(event.payload)
+                applyHostInfoTitle(event.payload)
                 _state.update { current ->
                     current.withHostFences(event.payload).let { next ->
                         val fast = event.payload.flag("fast")
@@ -1637,6 +1638,19 @@ class ChatViewModel internal constructor(
         val named = event.sessionId?.trim()?.takeIf { it.isNotEmpty() }
         if (named != null && !isThisChatSession(named)) return
         val title = HermesReferences.title(event.title) ?: return
+        _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
+    }
+
+    /**
+     * The host's `info.title` (#637, iOS `HermesChatTurnCoordinator.applyInfo` /
+     * `reconcile`): on a canonical host the auto-title arrives in `session.info` (and in the
+     * resume reply's `info`), never as a `session.title` event — that one is `tui_gateway`
+     * only. Resolves through [HermesReferences.title] like the header does; a missing or
+     * blank title leaves the open chat's header alone.
+     */
+    private fun applyHostInfoTitle(info: JsonObject?) {
+        val raw = info?.text("title") ?: return
+        val title = HermesReferences.title(raw) ?: return
         _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
     }
 
@@ -2893,7 +2907,10 @@ class ChatViewModel internal constructor(
                                 else current.copy(hostStoredSessionId = storedId)
                             }
                         }
-                    (projected["info"] as? JsonObject)?.let(::applyPromptCache)
+                    (projected["info"] as? JsonObject)?.let { info ->
+                        applyPromptCache(info)
+                        applyHostInfoTitle(info)
+                    }
                     // The resume reply carries the stored transcript unless the host was asked to
                     // omit it (iOS reads the REST page then); apply it when this chat has no rows
                     // yet (a failed transcript read, a fresh chat), so the attach itself can fill
