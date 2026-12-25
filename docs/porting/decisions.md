@@ -2766,3 +2766,11 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F10: 2.6.0.11 Hermes host send never uses webui REST (row 133)
 
 - #634: on a Hermes host `submitMessage` awaits `attachHostSession` (Mutex, joins in-flight attach, dials `openHostSession` if needed) then `prompt.submit`; never `chatStart` (405 from the dashboard StaticFiles); retries use canonical rewind; `ChatRepository.send` guarded.
+
+### F10: 2.6.0.12 title from session.info, omit_messages reattach, host steer, bot chat gates, chip composition (rows 134–135)
+
+- #637: the canonical host title rides in `session.info` (`title`), not `session.title`; `applyHostInfoTitle` reads `SessionInfo` and the attach snapshot `info`.
+- #638: `withInflightTurn` restores the running turn when `messages_omitted` is true and seeds `activeRunStartedAtMillis` from the transcript's last user prompt.
+- #639: `steer()` on a canonical host calls `session.steer` (`HermesCalls.sessionSteer`) with the host fence; REST `/api/chat/steer` only for webui.
+- #641: `showsProfileControl` and the message action rows are gated by `HermesChatPolicy` (`MessageActionPolicy`).
+- #642: `composerFieldForReplacedDraft` drops the IME composition on a replaced draft; `ComposerChipOffsetMapping` maps inside-chip offsets proportionally so `addCharacterBounds` never gets an empty range.

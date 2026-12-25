@@ -1,4 +1,4 @@
 {
-  "tag": "android-v2.6.0.11",
-  "name": "Hermex Pocket v2.6.0.11 (first Send awaits host attach, no REST 405)"
+  "tag": "android-v2.6.0.12",
+  "name": "Hermex Pocket v2.6.0.12 (title from session.info, reattach running, host steer, bot mode polish, skill-slash crash)"
 }
