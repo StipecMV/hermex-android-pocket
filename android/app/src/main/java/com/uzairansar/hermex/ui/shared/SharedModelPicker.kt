@@ -37,6 +37,13 @@ import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import java.util.Locale
 
+/**
+ * Stable per-row key for group metadata such as [SharedModelPickerGroup.unavailableReasons]
+ * (same identity [ModelPickerSelection.isSelected] compares: model id plus provider).
+ */
+fun ModelSummary.pickerRowKey(): String =
+    "${modelIdentifier.orEmpty()}|${normalizedProvider.orEmpty()}".lowercase(Locale.US)
+
 /** A group of models rendered by the shared picker surface. */
 data class SharedModelPickerGroup(
     val id: String,
@@ -44,6 +51,8 @@ data class SharedModelPickerGroup(
     val providerId: String?,
     val models: List<ModelSummary>,
     val allowsDelete: Boolean = false,
+    /** Rows keyed by [pickerRowKey] that stay visible but disabled with this short reason. */
+    val unavailableReasons: Map<String, String> = emptyMap(),
 )
 
 data class SharedModelProviderChoice(
@@ -392,14 +401,16 @@ fun SharedModelPickerSurface(
                             group.models,
                             key = { model -> "model-${group.id}-${model.modelIdentifier ?: model.hashCode()}-${model.normalizedProvider ?: ""}" },
                         ) { model ->
+                            val unavailableReason = group.unavailableReasons[model.pickerRowKey()]
                             SharedPickerRow(
                                 title = model.displayModelTitle,
                                 details = listOfNotNull(
                                     model.modelIdentifier?.takeIf { it != model.displayModelTitle },
                                     model.normalizedProvider,
+                                    unavailableReason?.let { reason -> localizedString(reason) },
                                 ).joinToString(" - ").takeIf { it.isNotBlank() },
                                 selected = isSelected(model),
-                                enabled = enabled,
+                                enabled = enabled && unavailableReason == null,
                                 onClick = { onSelect(model) },
                                 trailing = rowTrailing?.let { trailing ->
                                     { trailing(model, group.allowsDelete) }

@@ -538,6 +538,57 @@ class HermesModelPickFlowTest {
     }
 
     @Test
+    fun aSavedCustomOmnirouteComboResolvesToTheHostOmnirouteCatalogAndSendsModelAndProvider() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 4,
+                resumeGeneration = 2,
+                includesOmnirouteProvider = true,
+                mutateAnswer = { id, _ ->
+                    HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject {
+                            put("operation", "model")
+                            put("model", "personal-go")
+                            put("provider", "omniroute")
+                            put("revision", 5)
+                            put("execution_generation", 2)
+                        },
+                    )
+                },
+            )
+            val viewModel = harness.viewModel
+
+            viewModel.selectModel(
+                ModelSummary(
+                    id = "personal-go",
+                    name = "personal-go",
+                    label = "personal-go",
+                    provider = "custom:omniroute",
+                ),
+            )
+            awaitUntil {
+                harness.hostTransport.sent.any { it.method == HermesMethod.SessionMutate } &&
+                    viewModel.state.value.selectedModel?.provider == "omniroute"
+            }
+
+            val mutate = harness.hostTransport.sent.last { it.method == HermesMethod.SessionMutate }.params
+            val payload = mutate["payload"] as JsonObject
+            assertEquals("personal-go", payload.text("model"))
+            assertEquals("omniroute", payload.text("provider"))
+            val state = viewModel.state.value
+            assertEquals("personal-go", state.selectedModel?.id)
+            assertEquals("omniroute", state.selectedModel?.provider)
+            assertEquals(null, state.error)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun anUnresolvableSavedCustomComboIsNeverSentToTheHost() = runTest {
         val server = MockWebServer()
         try {
@@ -621,6 +672,7 @@ class HermesModelPickFlowTest {
         writesAnswer: ((HermesHostRequest) -> HermesSessionWriteReply)? = null,
         reasoningNotFound: Boolean = false,
         requestPaths: MutableList<String>? = null,
+        includesOmnirouteProvider: Boolean = false,
     ): Harness {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -686,7 +738,7 @@ class HermesModelPickFlowTest {
                         put(
                             "providers",
                             JsonArray(
-                                listOf(
+                                listOfNotNull(
                                     buildJsonObject {
                                         put("slug", "opencode-go")
                                         put("name", "OpenCode Go")
@@ -700,6 +752,25 @@ class HermesModelPickFlowTest {
                                                 ),
                                             ),
                                         )
+                                    },
+                                    if (includesOmnirouteProvider) {
+                                        buildJsonObject {
+                                            put("slug", "omniroute")
+                                            put("name", "OmniRoute")
+                                            put("authenticated", true)
+                                            put(
+                                                "models",
+                                                JsonArray(
+                                                    listOf(
+                                                        JsonPrimitive("personal-go"),
+                                                        JsonPrimitive("personal-experiment"),
+                                                        JsonPrimitive("personal-experiment2"),
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                    } else {
+                                        null
                                     },
                                 ),
                             ),
