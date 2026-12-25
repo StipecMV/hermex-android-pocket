@@ -1785,21 +1785,6 @@ fun ChatRoute(
                             }
                         }
                     }
-                    val workingRowStartedAtMillis = ChatWorkingRowPolicy.startedAt(
-                        activeRunStartedAtMillis = state.activeRunStartedAtMillis,
-                        isCancellingStream = state.isCancellingStream,
-                        hasPendingClarificationPrompt = state.pendingApproval != null ||
-                            state.pendingClarification != null ||
-                            state.pendingServerRequest != null,
-                    )
-                    if (workingRowStartedAtMillis != null) {
-                        item("working-row") {
-                            ChatWorkingRow(
-                                startedAtMillis = workingRowStartedAtMillis,
-                                isCompacting = state.isCompacting,
-                            )
-                        }
-                    }
                     if (chatDisplaySettings.showThinkingAndToolCards && state.liveActivitySegments.isNotEmpty()) {
                         val lastReasoningIndex = state.liveActivitySegments.indexOfLast {
                             it.kind == LiveActivitySegment.Kind.Reasoning
@@ -1865,11 +1850,6 @@ fun ChatRoute(
                                 work = state.delegatedWork,
                                 onOpen = openDelegatedWork,
                             )
-                        }
-                    }
-                    if (state.showsAssistantTypingIndicator(chatDisplaySettings.showThinkingAndToolCards)) {
-                        item("assistant-typing-indicator") {
-                            AssistantTypingIndicator()
                         }
                     }
                     if (state.showsTurnOutcome) {
@@ -2075,8 +2055,9 @@ fun ChatRoute(
                                     .fillMaxWidth(),
                             )
                         }
-                        // #622: the pill above hides at the transcript's bottom, so the compact
-                        // status line stays above the composer to keep the active run visible.
+                        // #647: one status pill above the composer, in the composer's own column so
+                        // it never sits over the transcript text; it is the only working indicator
+                        // (the transcript row, the typing dot and the overlay pill are gone).
                         val persistentRunStatus = ChatActiveRunStatusPolicy.persistentPresentation(
                             isStartingChat = state.isStreaming && state.activeRunStartedAtMillis == null,
                             hasActiveStream = state.isStreaming,
@@ -2086,10 +2067,13 @@ fun ChatRoute(
                             isWaitingForUser = state.pendingServerRequest != null,
                             isCompacting = state.isCompacting,
                         )
-                        if (isTranscriptNearBottomNow && persistentRunStatus != null) {
-                            ChatActiveRunStatusInline(
+                        if (persistentRunStatus != null) {
+                            ChatActiveRunStatusPill(
                                 presentation = persistentRunStatus,
-                                modifier = Modifier.testTag("chat_active_run_status_inline"),
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 6.dp)
+                                    .testTag("chat_active_run_status"),
                             )
                         }
                         ComposerSurface(
@@ -2162,27 +2146,6 @@ fun ChatRoute(
                 }
             }
             val showsJumpToLatest = !isTranscriptNearBottomNow && (!state.isStreaming || !followsTranscriptBottom)
-            // iOS `ChatView.activeRunStatusPresentation` / `ChatActiveRunStatusPolicy`: the pill
-            // above the composer while the transcript is scrolled away from its bottom.
-            val activeRunStatus = ChatActiveRunStatusPolicy.presentation(
-                isStartingChat = state.isStreaming && state.activeRunStartedAtMillis == null,
-                hasActiveStream = state.isStreaming,
-                activeStreamRecoveryState = state.activeStreamRecoveryState,
-                isCancellingStream = state.isCancellingStream,
-                isScrolledNearBottom = isTranscriptNearBottomNow,
-                activeRunStartedAtMillis = state.activeRunStartedAtMillis,
-                isWaitingForUser = state.pendingServerRequest != null,
-                isCompacting = state.isCompacting,
-            )
-            if (activeRunStatus != null) {
-                ChatActiveRunStatusPill(
-                    presentation = activeRunStatus,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = composerHeight + if (showsJumpToLatest) 76.dp else 20.dp)
-                        .testTag("chat_active_run_status"),
-                )
-            }
             if (showsJumpToLatest) {
                 HermexIconButton(
                     label = localizedString("Go to latest message"),
@@ -2625,19 +2588,6 @@ fun ChatRoute(
             },
         )
     }
-}
-
-private fun ChatUiState.showsAssistantTypingIndicator(showThinkingAndToolCards: Boolean): Boolean {
-        // A canonical host turn has no HTTP stream id of its own: `hostTurnRunning` is the
-        // equivalent live state (#630).
-        if (!isStreaming || (activeStreamId.isNullOrBlank() && !hostTurnRunning)) return false
-        if (pendingApproval != null || pendingClarification != null) return false
-        if (showThinkingAndToolCards && (liveReasoning.isNotBlank() || !liveToolActivity.isNullOrBlank())) return false
-        return messages.none { message ->
-            message.role == "assistant" &&
-                message.id == "streaming" &&
-                message.displayText.isNotBlank()
-            }
 }
 
 private val ChatUiState.showsTranscriptErrorState: Boolean
@@ -8318,56 +8268,6 @@ private fun LiveToolActivityCard(
 }
 
 /**
- * The transcript's tail row while a run is active (iOS `ChatWorkingRowView` / `ChatWorkingRowPolicy`,
- * #1734/#622): "Working for 12s", or "Compacting context · 1m 3s" while the host compacts context.
- */
-@Composable
-private fun ChatWorkingRow(startedAtMillis: Long, isCompacting: Boolean) {
-    var nowMillis by remember(startedAtMillis) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(startedAtMillis) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val elapsed = ChatWorkingElapsedFormatter.label(startedAtMillis = startedAtMillis, nowMillis = nowMillis)
-    val text = if (isCompacting) {
-        localizedString(ChatWorkingRowLabel.compactingKey, elapsed)
-    } else {
-        localizedString(ChatWorkingRowLabel.workingKey, elapsed)
-    }
-    val spoken = ChatWorkingElapsedFormatter.spokenLabel(startedAtMillis = startedAtMillis, nowMillis = nowMillis)
-    val accessibility = if (isCompacting) {
-        localizedString(ChatWorkingRowLabel.compactingAccessibilityKey, spoken)
-    } else {
-        localizedString(ChatWorkingRowLabel.workingAccessibilityKey, spoken)
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp)
-            .testTag("chat_working_row")
-            .clearAndSetSemantics { contentDescription = accessibility },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondary),
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
  * The newest host notice above the composer (iOS `HostNoticeRow`, #1746): a level marker, the
  * host's text as sent (a notice with `detail` shows two lines and opens the full detail on tap;
  * one without shows up to six lines) and a close button.
@@ -8454,50 +8354,6 @@ private fun HostNoticeRow(
                     Text(localizedString("OK"))
                 }
             },
-        )
-    }
-}
-
-@Composable
-private fun AssistantTypingIndicator() {
-    val typingDescription = localizedString("Hermex is preparing a response")
-    val transition = rememberInfiniteTransition(label = "assistant-typing")
-    val scale by transition.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.16f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "assistant-typing-scale",
-    )
-    val opacity by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "assistant-typing-opacity",
-    )
-    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = typingDescription },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
-                .size(16.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = opacity
-                }
-                .clip(CircleShape)
-                .background(dotColor),
         )
     }
 }
@@ -10819,8 +10675,9 @@ private fun String.lastPathComponentFallback(): String {
 
 
 /**
- * The label and spoken label of a run-status presentation at [nowMillis] (#622), shared by the
- * pill above the transcript and the persistent line above the composer.
+ * The label and spoken label of a run-status presentation at [nowMillis] (#622, #647), for the
+ * single status pill above the composer. The active run reads the same words the transcript's
+ * working row used to: "Working for %@" (or "Compacting context · %@" while the host compacts).
  */
 @Composable
 private fun chatActiveRunStatusWords(
@@ -10831,11 +10688,8 @@ private fun chatActiveRunStatusWords(
     val elapsed = startedAtMillis?.let {
         ChatWorkingElapsedFormatter.label(startedAtMillis = it, nowMillis = nowMillis)
     }
-    val label = when {
-        elapsed != null && presentation.isCompacting -> localizedString(ChatWorkingRowLabel.compactingKey, elapsed)
-        elapsed != null -> localizedString("Hermes is working · %@", elapsed)
-        else -> localizedString(presentation.kind.labelKey)
-    }
+    val labelKey = chatActiveRunStatusLabelKey(presentation.kind, elapsed != null, presentation.isCompacting)
+    val label = if (elapsed != null) localizedString(labelKey, elapsed) else localizedString(labelKey)
     val accessibility = when {
         presentation.isCompacting && startedAtMillis != null -> localizedString(
             ChatWorkingRowLabel.compactingAccessibilityKey,
@@ -10851,52 +10705,10 @@ private fun chatActiveRunStatusWords(
 }
 
 /**
- * The compact run-status line above the composer while the transcript is at its bottom (#622):
- * same label and semantics as [ChatActiveRunStatusPill], without the glass capsule.
- */
-@Composable
-internal fun ChatActiveRunStatusInline(
-    presentation: ChatActiveRunStatusPresentation,
-    modifier: Modifier = Modifier,
-) {
-    val startedAtMillis = presentation.startedAtMillis
-    var nowMillis by remember(startedAtMillis) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(startedAtMillis) {
-        while (startedAtMillis != null) {
-            nowMillis = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val (label, accessibility) = chatActiveRunStatusWords(presentation, startedAtMillis, nowMillis)
-    Row(
-        modifier = modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 6.dp)
-            .fillMaxWidth()
-            .clearAndSetSemantics { contentDescription = accessibility },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondary),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
  * The run-status pill above the composer (iOS `ChatActiveRunStatusView`): a static dot and a label;
  * an active run's elapsed time ticks once a second in a loop that wraps only this label, so
- * nothing else re-renders and the tick stops when the pill hides.
+ * nothing else re-renders and the tick stops when the pill hides. Since #647 it is the chat's only
+ * working indicator, drawn in the composer's column above the composer.
  */
 @Composable
 internal fun ChatActiveRunStatusPill(

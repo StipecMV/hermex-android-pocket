@@ -25,6 +25,21 @@ internal enum class ChatActiveRunStatusKind(val labelKey: String, val accessibil
 }
 
 /**
+ * The label key of the status pill for [kind] at [elapsed] (#647): an active run reads the
+ * transcript working row's own copy ("Working for %@" / "Compacting context · %@"), every other
+ * kind its single label. The pill is the only working indicator since #647.
+ */
+internal fun chatActiveRunStatusLabelKey(
+    kind: ChatActiveRunStatusKind,
+    hasElapsed: Boolean,
+    isCompacting: Boolean,
+): String = when {
+    kind == ChatActiveRunStatusKind.Active && hasElapsed && isCompacting -> ChatWorkingRowLabel.compactingKey
+    kind == ChatActiveRunStatusKind.Active && hasElapsed -> ChatWorkingRowLabel.workingKey
+    else -> kind.labelKey
+}
+
+/**
  * The pill's state. [startedAtMillis] is the start of the active run, or null when the pill shows
  * no time: only [ChatActiveRunStatusKind.Active] keeps it, so only an active run ticks.
  */
