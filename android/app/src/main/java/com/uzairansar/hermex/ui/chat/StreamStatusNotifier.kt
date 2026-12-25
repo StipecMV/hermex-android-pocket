@@ -116,10 +116,12 @@ class StreamStatusNotifier(private val context: Context) {
 
     /**
      * The chat surface went away: stop following the stream and remove the ongoing card so
-     * nothing is left on the shade until the user swipes it (#623).
+     * nothing is left on the shade until the user swipes it (#623). [clear] false keeps the card
+     * for the app-level [TurnNotificationWatch] that takes the turn over when the chat screen
+     * closes while it still runs (#648).
      */
-    fun release(serverId: String, sessionId: String) {
-        monitors.release(serverId, sessionId)
+    fun release(serverId: String, sessionId: String, clear: Boolean = true) {
+        monitors.release(serverId, sessionId, clear)
     }
 
     @SuppressLint("MissingPermission")
@@ -131,6 +133,7 @@ class StreamStatusNotifier(private val context: Context) {
         toolActivity: String?,
         preview: String?,
         sessionTitle: String? = null,
+        contentOverride: String? = null,
     ) {
         ensureChannel()
         if (!canPostNotifications(CHANNEL_ID)) return
@@ -145,6 +148,7 @@ class StreamStatusNotifier(private val context: Context) {
                     toolActivity = toolActivity,
                     preview = preview,
                     sessionTitle = sessionTitle,
+                    contentOverride = contentOverride,
                 ),
             )
         }
@@ -158,6 +162,7 @@ class StreamStatusNotifier(private val context: Context) {
         toolActivity: String? = null,
         preview: String? = null,
         sessionTitle: String? = null,
+        contentOverride: String? = null,
     ): Notification {
         ensureChannel()
         val copy = streamStatusNotificationCopy(
@@ -170,6 +175,7 @@ class StreamStatusNotifier(private val context: Context) {
             checkingLabel = context.localizedString("Checking stream"),
             reconnectingTitleLabel = context.localizedString("Hermes is reconnecting the response stream"),
             reconnectingContentLabel = context.localizedString("Reconnecting stream"),
+            contentOverride = contentOverride,
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_hermex_launcher_monochrome)
@@ -287,6 +293,7 @@ internal fun streamStatusNotificationCopy(
     checkingLabel: String,
     reconnectingTitleLabel: String,
     reconnectingContentLabel: String,
+    contentOverride: String? = null,
 ): StreamStatusNotificationCopy {
     val normalizedRecoveryLabel = recoveryLabel?.takeIf { it.isNotBlank() }
     val checking = normalizedRecoveryLabel?.startsWith("Checking", ignoreCase = true) == true
@@ -296,7 +303,7 @@ internal fun streamStatusNotificationCopy(
         else -> reconnectingTitleLabel
     }
     val title = sessionTitle?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle
-    val content = when {
+    val content = contentOverride?.takeIf { it.isNotBlank() } ?: when {
         normalizedRecoveryLabel != null && checking -> checkingLabel
         normalizedRecoveryLabel != null -> reconnectingContentLabel
         else -> toolActivity?.takeIf { it.isNotBlank() }
@@ -326,9 +333,9 @@ internal class StreamStatusMonitorRegistry(
         }
     }
 
-    fun release(serverId: String, sessionId: String) {
+    fun release(serverId: String, sessionId: String, clear: Boolean = true) {
         registrations.remove(key(serverId, sessionId))?.job?.cancel()
-        clearNotification(serverId, sessionId)
+        if (clear) clearNotification(serverId, sessionId)
     }
 
     private fun key(serverId: String, sessionId: String): String = "$serverId\u0000$sessionId"

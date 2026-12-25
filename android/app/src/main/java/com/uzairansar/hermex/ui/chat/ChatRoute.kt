@@ -1207,6 +1207,11 @@ fun ChatRoute(
         onDispose { botTurnNotifications.release() }
     }
 
+    // #648: the open chat owns its turn card again — an app-level watch for it goes quiet.
+    LaunchedEffect(serverId, sessionId) {
+        TurnNotificationWatchRegistry.watch?.stop(serverId, sessionId)
+    }
+
     LaunchedEffect(state.isStreaming) {
         if (state.isStreaming) {
             streamNotifier.monitor(
@@ -1220,7 +1225,29 @@ fun ChatRoute(
     }
 
     DisposableEffect(streamNotifier, serverId, sessionId) {
-        onDispose { streamNotifier.release(serverId, sessionId) }
+        onDispose {
+            val current = viewModel.state.value
+            val watch = TurnNotificationWatchRegistry.watch
+            // #648: a turn that still runs when the chat screen closes keeps its card. A canonical
+            // Hermes host turn has no WebUI stream id for StreamRecoveryService to follow, so the
+            // app-level watch polls `session.active_list`, keeps the card updated and posts the
+            // response-complete notification when the session goes quiet. Everything else is
+            // cleared on leave as #623 asks.
+            val handedOver = watch != null &&
+                (current.isStreaming || current.hostTurnRunning) &&
+                current.activeStreamId.isNullOrBlank()
+            streamNotifier.release(serverId, sessionId, clear = !handedOver)
+            if (handedOver) {
+                watch.watch(
+                    serverId = serverId,
+                    serverUrl = repository.serverUrl,
+                    sessionId = sessionId,
+                    keys = listOfNotNull(current.hostStoredSessionId, current.hostSessionId, sessionId),
+                    title = current.sessionTitle,
+                    startedAtMillis = current.activeRunStartedAtMillis,
+                )
+            }
+        }
     }
 
     LaunchedEffect(state.responseCompletionTrigger) {
