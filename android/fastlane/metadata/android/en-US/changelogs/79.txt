@@ -1,0 +1,1 @@
+Hermex 2.6.0.10: po návrate do bežiaceho chatu ostane running stav (Stop, Running riadok, working čas), queued správa raz; Saved Custom = pripnuté modely — všetky vidno, omniroute combá fungujú.

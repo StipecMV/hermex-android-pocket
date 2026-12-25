@@ -1,1 +1,1 @@
-Hermex 2.6.0.9: live title z hosta, trvalý running indikátor nad composerom, jedna notifikácia na turn (bez duplicít, čistí sa), Saved Custom modely fungujú aj na Hermes hoste.
+Hermex 2.6.0.10: po návrate do bežiaceho chatu ostane running stav (Stop, Running riadok, working čas), queued správa raz; Saved Custom = pripnuté modely — všetky vidno, omniroute combá fungujú.
