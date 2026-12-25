@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class StreamStatusNotifier(private val context: Context) {
     private val notificationManager = NotificationManagerCompat.from(context)
+    private val monitors = StreamStatusMonitorRegistry { serverId, sessionId -> clear(serverId, sessionId) }
 
     fun monitor(
         serverId: String,
@@ -43,7 +44,6 @@ class StreamStatusNotifier(private val context: Context) {
         showResponseExcerpts: () -> Boolean,
         appIsActive: () -> Boolean = AppVisibilityTracker::isActive,
     ) {
-        val key = monitorKey(serverId, sessionId)
         val owner = Any()
         val job = monitorScope.launch(start = CoroutineStart.LAZY) {
             var previousCompletionTrigger = state.value.responseCompletionTrigger
@@ -78,6 +78,7 @@ class StreamStatusNotifier(private val context: Context) {
                             toolActivity = current.liveToolActivity,
                             preview = current.messages.lastOrNull { it.role == "assistant" }?.displayText
                                 ?.takeIf { showResponseExcerpts() },
+                            sessionTitle = current.sessionTitle,
                         )
                     } else {
                         clear(serverId, sessionId)
@@ -97,9 +98,7 @@ class StreamStatusNotifier(private val context: Context) {
                             showResponseComplete(serverId, sessionId)
                         }
                         if (observedStreaming) {
-                            monitorJobs.computeIfPresent(key) { _, registration ->
-                                registration.takeUnless { it.owner === owner }
-                            }
+                            monitors.removeIfOwner(serverId, sessionId, owner)
                             cancel()
                         }
                     }
@@ -111,12 +110,16 @@ class StreamStatusNotifier(private val context: Context) {
                 }
             }
         }
-        monitorJobs.put(key, MonitorRegistration(owner, job))?.job?.cancel()
+        monitors.register(serverId, sessionId, owner, job)
         job.start()
     }
 
+    /**
+     * The chat surface went away: stop following the stream and remove the ongoing card so
+     * nothing is left on the shade until the user swipes it (#623).
+     */
     fun release(serverId: String, sessionId: String) {
-        monitorJobs.remove(monitorKey(serverId, sessionId))?.job?.cancel()
+        monitors.release(serverId, sessionId)
     }
 
     @SuppressLint("MissingPermission")
@@ -127,13 +130,22 @@ class StreamStatusNotifier(private val context: Context) {
         recoveryLabel: String?,
         toolActivity: String?,
         preview: String?,
+        sessionTitle: String? = null,
     ) {
         ensureChannel()
         if (!canPostNotifications(CHANNEL_ID)) return
         runCatching {
             notificationManager.notify(
                 notificationId(serverId, sessionId),
-                ongoingNotification(serverId, sessionId, streamId, recoveryLabel, toolActivity, preview),
+                ongoingNotification(
+                    serverId = serverId,
+                    sessionId = sessionId,
+                    streamId = streamId,
+                    recoveryLabel = recoveryLabel,
+                    toolActivity = toolActivity,
+                    preview = preview,
+                    sessionTitle = sessionTitle,
+                ),
             )
         }
     }
@@ -145,33 +157,25 @@ class StreamStatusNotifier(private val context: Context) {
         recoveryLabel: String? = null,
         toolActivity: String? = null,
         preview: String? = null,
+        sessionTitle: String? = null,
     ): Notification {
         ensureChannel()
-        val normalizedRecoveryLabel = recoveryLabel?.takeIf { it.isNotBlank() }
-        val title = if (normalizedRecoveryLabel != null) {
-            if (normalizedRecoveryLabel.startsWith("Checking", ignoreCase = true)) {
-                context.localizedString("Checking stream")
-            } else {
-                context.localizedString("Hermes is reconnecting the response stream")
-            }
-        } else {
-            context.localizedString("Responding")
-        }
-        val content = normalizedRecoveryLabel?.let { label ->
-            if (label.startsWith("Checking", ignoreCase = true)) {
-                context.localizedString("Checking stream")
-            } else {
-                context.localizedString("Reconnecting stream")
-            }
-        }
-            ?: toolActivity
-            ?: preview?.takeIf { it.isNotBlank() }?.take(120)
-            ?: context.localizedString("Streaming")
+        val copy = streamStatusNotificationCopy(
+            sessionTitle = sessionTitle,
+            recoveryLabel = recoveryLabel,
+            toolActivity = toolActivity,
+            preview = preview,
+            respondingLabel = context.localizedString("Responding"),
+            streamingLabel = context.localizedString("Streaming"),
+            checkingLabel = context.localizedString("Checking stream"),
+            reconnectingTitleLabel = context.localizedString("Hermes is reconnecting the response stream"),
+            reconnectingContentLabel = context.localizedString("Reconnecting stream"),
+        )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_hermex_launcher_monochrome)
-            .setContentTitle(title)
-            .setContentText(content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setContentTitle(copy.title)
+            .setContentText(copy.content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(copy.content))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -259,16 +263,77 @@ class StreamStatusNotifier(private val context: Context) {
 
     fun canPostCompletionNotifications(): Boolean = canPostNotifications(COMPLETION_CHANNEL_ID)
 
-    private fun monitorKey(serverId: String, sessionId: String): String = "$serverId\u0000$sessionId"
-
     private companion object {
         const val CHANNEL_ID = "chat_stream_status"
         const val COMPLETION_CHANNEL_ID = "response_completion"
         val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val monitorJobs = ConcurrentHashMap<String, MonitorRegistration>()
+    }
+}
+
+/**
+ * One live card's presentation (#623): the chat title when the transcript knows one, else the
+ * existing stream copy. Recovery labels stay on the body so the user still sees why the card is
+ * up while the stream is being reconnected.
+ */
+internal data class StreamStatusNotificationCopy(val title: String, val content: String)
+
+internal fun streamStatusNotificationCopy(
+    sessionTitle: String?,
+    recoveryLabel: String?,
+    toolActivity: String?,
+    preview: String?,
+    respondingLabel: String,
+    streamingLabel: String,
+    checkingLabel: String,
+    reconnectingTitleLabel: String,
+    reconnectingContentLabel: String,
+): StreamStatusNotificationCopy {
+    val normalizedRecoveryLabel = recoveryLabel?.takeIf { it.isNotBlank() }
+    val checking = normalizedRecoveryLabel?.startsWith("Checking", ignoreCase = true) == true
+    val fallbackTitle = when {
+        normalizedRecoveryLabel == null -> respondingLabel
+        checking -> checkingLabel
+        else -> reconnectingTitleLabel
+    }
+    val title = sessionTitle?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle
+    val content = when {
+        normalizedRecoveryLabel != null && checking -> checkingLabel
+        normalizedRecoveryLabel != null -> reconnectingContentLabel
+        else -> toolActivity?.takeIf { it.isNotBlank() }
+            ?: preview?.takeIf { it.isNotBlank() }?.take(120)
+            ?: streamingLabel
+    }
+    return StreamStatusNotificationCopy(title, content)
+}
+
+/**
+ * The live monitor registrations of [StreamStatusNotifier], kept free of Android types so the
+ * release path — cancel the collector and clear its notification (#623) — can be asserted on
+ * the JVM.
+ */
+internal class StreamStatusMonitorRegistry(
+    private val clearNotification: (serverId: String, sessionId: String) -> Unit,
+) {
+    private val registrations = ConcurrentHashMap<String, Registration>()
+
+    fun register(serverId: String, sessionId: String, owner: Any, job: Job) {
+        registrations.put(key(serverId, sessionId), Registration(owner, job))?.job?.cancel()
     }
 
-    private data class MonitorRegistration(val owner: Any, val job: Job)
+    fun removeIfOwner(serverId: String, sessionId: String, owner: Any) {
+        registrations.computeIfPresent(key(serverId, sessionId)) { _, registration ->
+            registration.takeUnless { it.owner === owner }
+        }
+    }
+
+    fun release(serverId: String, sessionId: String) {
+        registrations.remove(key(serverId, sessionId))?.job?.cancel()
+        clearNotification(serverId, sessionId)
+    }
+
+    private fun key(serverId: String, sessionId: String): String = "$serverId\u0000$sessionId"
+
+    private data class Registration(val owner: Any, val job: Job)
 }
 
 internal fun notificationIdentifier(namespace: String, serverId: String, sessionId: String): Int {
