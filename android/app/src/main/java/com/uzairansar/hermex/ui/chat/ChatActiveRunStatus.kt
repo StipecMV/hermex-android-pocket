@@ -57,7 +57,31 @@ internal object ChatActiveRunStatusPolicy {
         isCompacting: Boolean = false,
     ): ChatActiveRunStatusPresentation? {
         if (isScrolledNearBottom) return null
+        return persistentPresentation(
+            isStartingChat = isStartingChat,
+            hasActiveStream = hasActiveStream,
+            activeStreamRecoveryState = activeStreamRecoveryState,
+            isCancellingStream = isCancellingStream,
+            activeRunStartedAtMillis = activeRunStartedAtMillis,
+            isWaitingForUser = isWaitingForUser,
+            isCompacting = isCompacting,
+        )
+    }
 
+    /**
+     * The compact status above the composer that stays visible even when the transcript is at its
+     * bottom (#622): the same states and priority as [presentation], without the scroll-away
+     * guard. Only [ChatActiveRunStatusKind.Active] keeps its start so only it ticks.
+     */
+    fun persistentPresentation(
+        isStartingChat: Boolean,
+        hasActiveStream: Boolean,
+        activeStreamRecoveryState: ActiveStreamRecoveryState,
+        isCancellingStream: Boolean,
+        activeRunStartedAtMillis: Long?,
+        isWaitingForUser: Boolean = false,
+        isCompacting: Boolean = false,
+    ): ChatActiveRunStatusPresentation? {
         if (isCancellingStream) {
             return ChatActiveRunStatusPresentation(ChatActiveRunStatusKind.Stopping)
         }

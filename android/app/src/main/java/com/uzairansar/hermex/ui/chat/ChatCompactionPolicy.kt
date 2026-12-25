@@ -50,3 +50,21 @@ internal object ChatWorkingRowLabel {
     const val workingKey: String = "Working for %@"
     const val workingAccessibilityKey: String = "Hermes has been working for %@"
 }
+
+/**
+ * When the transcript's tail row counts ("Working for %@", or the compacting note) — iOS
+ * `ChatWorkingRowPolicy`: only while a run is active, not while Stop is in flight or a request
+ * waits for the user (#622).
+ */
+internal object ChatWorkingRowPolicy {
+    fun startedAt(
+        activeRunStartedAtMillis: Long?,
+        isCancellingStream: Boolean,
+        hasPendingClarificationPrompt: Boolean,
+    ): Long? {
+        if (activeRunStartedAtMillis == null || isCancellingStream || hasPendingClarificationPrompt) {
+            return null
+        }
+        return activeRunStartedAtMillis
+    }
+}
