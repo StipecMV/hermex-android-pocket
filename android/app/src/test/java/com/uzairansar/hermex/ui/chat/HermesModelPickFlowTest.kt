@@ -5,6 +5,7 @@ import com.uzairansar.hermex.core.model.ModelSummary
 import com.uzairansar.hermex.core.network.HermesApiClient
 import com.uzairansar.hermex.core.network.SseStreamClient
 import com.uzairansar.hermex.data.db.ServerCacheOwnership
+import com.uzairansar.hermex.data.preferences.SavedCustomModelResolver
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import com.uzairansar.hermex.data.transport.FakeChatHostTransport
@@ -497,6 +498,103 @@ class HermesModelPickFlowTest {
             assertTrue(
                 "no later refresh calls /api/reasoning either: $requestPaths",
                 requestPaths.none { it == "/api/reasoning" },
+            )
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aSavedCustomQualifiedIdResolvesToTheHostCatalogModelAndProviderBeforeSending() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope, resumeRevision = 4, resumeGeneration = 2)
+            val viewModel = harness.viewModel
+
+            viewModel.selectModel(
+                ModelSummary(
+                    id = "@opencode-go:deepseek-v4.1-flash",
+                    name = "@opencode-go:deepseek-v4.1-flash",
+                    label = "@opencode-go:deepseek-v4.1-flash",
+                    provider = "opencode-go",
+                ),
+            )
+            awaitUntil {
+                harness.hostTransport.sent.any { it.method == HermesMethod.SessionMutate } &&
+                    viewModel.state.value.selectedModel?.id == "deepseek-v4.1-flash"
+            }
+
+            val mutate = harness.hostTransport.sent.last { it.method == HermesMethod.SessionMutate }.params
+            val payload = mutate["payload"] as JsonObject
+            assertEquals("deepseek-v4.1-flash", payload.text("model"))
+            assertEquals("opencode-go", payload.text("provider"))
+            val state = viewModel.state.value
+            assertEquals("deepseek-v4.1-flash", state.selectedModel?.id)
+            assertEquals("opencode-go", state.selectedModel?.provider)
+            assertEquals(null, state.error)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun anUnresolvableSavedCustomComboIsNeverSentToTheHost() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(server, backgroundScope, resumeRevision = 4, resumeGeneration = 2)
+            val viewModel = harness.viewModel
+            val previousModel = viewModel.state.value.selectedModel
+
+            viewModel.selectModel(ModelSummary(id = "personal-go", provider = "custom:omniroute"))
+            awaitUntil { viewModel.state.value.error != null }
+            settle()
+
+            val state = viewModel.state.value
+            assertEquals(SavedCustomModelResolver.MODEL_RESOLUTION_FAILED_MESSAGE, state.error)
+            assertEquals(previousModel?.id, state.selectedModel?.id)
+            assertTrue(
+                "an unresolvable saved custom entry never reaches the host: ${harness.hostTransport.sent.map { it.method }}",
+                harness.hostTransport.sent.none { it.method == HermesMethod.SessionMutate },
+            )
+            assertTrue(harness.writes.requests.isEmpty())
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aHostModelRefusalPrefersTheHostsOwnMessage() = runTest {
+        val server = MockWebServer()
+        try {
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 4,
+                resumeGeneration = 2,
+                mutateAnswer = { id, _ ->
+                    HermesServerFrame.Failure(
+                        id = id,
+                        error = buildJsonObject {
+                            put("code", 4001)
+                            put("message", "deepseek-v4.1-flash is not available on this profile")
+                            put(
+                                "data",
+                                buildJsonObject {
+                                    put("reason", "model_resolution_failed")
+                                },
+                            )
+                        },
+                    )
+                },
+            )
+            val viewModel = harness.viewModel
+
+            viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
+            awaitUntil { viewModel.state.value.error != null }
+
+            assertEquals(
+                "deepseek-v4.1-flash is not available on this profile",
+                viewModel.state.value.error,
             )
         } finally {
             server.close()

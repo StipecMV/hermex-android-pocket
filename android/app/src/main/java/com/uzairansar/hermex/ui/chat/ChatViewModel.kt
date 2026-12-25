@@ -55,8 +55,12 @@ import com.uzairansar.hermex.data.preferences.AppAppearanceStore
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
 import com.uzairansar.hermex.data.preferences.ModelPresetPersisting
 import com.uzairansar.hermex.data.preferences.ModelPresetPolicy
+import com.uzairansar.hermex.data.preferences.SavedCustomModelResolver
 import com.uzairansar.hermex.data.preferences.SessionDraftIndex
 import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
+import com.uzairansar.hermex.data.preferences.modelIdentifier
+import com.uzairansar.hermex.data.preferences.normalizedProvider
+import com.uzairansar.hermex.data.preferences.qualifiedModelReferenceOrNull
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.ChatSessionConfiguration
@@ -3108,21 +3112,50 @@ class ChatViewModel internal constructor(
             _state.update { it.copy(error = "Reconnect to the server to change models.") }
             return
         }
+        // #624: a Hermes host resolves a saved custom entry against its `model.options` catalog
+        // (`@opencode-go:deepseek-v4.1-flash` -> model `deepseek-v4.1-flash`, provider
+        // `opencode-go`). An entry the catalog lacks — an OmniRoute combo or an unknown
+        // provider/model — is never sent; the picker keeps the person on the sheet with this line.
+        val resolvedModel = resolveHostModelPick(model, snapshot) ?: run {
+            _state.update {
+                it.copy(
+                    error = SavedCustomModelResolver.MODEL_RESOLUTION_FAILED_MESSAGE,
+                    notice = null,
+                )
+            }
+            return
+        }
         if (snapshot.isStreaming) {
             // iOS defers a pick made while a response runs to the turn's end (#1770/#1775); the
             // remembered Thinking/Fast are applied once the host runs it.
             _state.update {
                 it.copy(
-                    selectedModel = model,
+                    selectedModel = resolvedModel,
                     pendingExplicitModelPick = true,
-                    pendingModelPick = model,
+                    pendingModelPick = resolvedModel,
                     error = null,
                     notice = null,
                 )
             }
             return
         }
-        applyModelSelection(model, snapshot)
+        applyModelSelection(resolvedModel, snapshot)
+    }
+
+    /**
+     * On a webui the stored entry is kept as-is. On a Hermes host it maps to the catalog's model
+     * and provider when that pair exists; a qualified `@provider:model` entry or a `custom:*`
+     * combo is a saved custom entry the host catalog must resolve, so a miss returns null and the
+     * pick never reaches the host. A plain custom entry still goes out when the host named no
+     * catalog at all (an older dashboard without `model.options`).
+     */
+    private fun resolveHostModelPick(model: ModelSummary, snapshot: ChatUiState): ModelSummary? {
+        if (!repository.isHermesHost) return model
+        val id = model.modelIdentifier?.trim()?.takeIf { it.isNotBlank() } ?: return model
+        val savedCustomEntry = id.qualifiedModelReferenceOrNull() != null ||
+            model.normalizedProvider?.lowercase()?.startsWith("custom:") == true
+        if (snapshot.modelOptions.isEmpty() && !savedCustomEntry) return model
+        return SavedCustomModelResolver.resolve(model, snapshot.modelOptions, isHermesHost = true)
     }
 
     /**
@@ -3337,8 +3370,10 @@ class ChatViewModel internal constructor(
                         attempt += 1
                         continue
                     }
+                    val hostWords = reply.detail?.trim()?.takeIf { it.isNotBlank() }
+                        ?: reply.message?.trim()?.takeIf { it.isNotBlank() && it != reply.reason }
                     throw ApiError.InvalidResponse(
-                        HermesModelPick.failureMessage(reply.code, reply.reason, reply.detail),
+                        HermesModelPick.failureMessage(reply.code, reply.reason, hostWords),
                     )
                 }
 
