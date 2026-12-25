@@ -34,8 +34,8 @@ android {
         applicationId = "sk.stipecmv.hermex.pocket"
         minSdk = 26
         targetSdk = 36
-        versionCode = 80
-        versionName = "2.6.0.11"
+        versionCode = 81
+        versionName = "2.6.0.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

@@ -1,1 +1,1 @@
-Hermex 2.6.0.11: prvý Send na novom chate (alebo po návrate do appky) už nepadá na HTTP 405 — počká na host attach a pošle kanonicky.
+Hermex 2.6.0.12: title hneď po prvej odpovedi, running stav a správny čas po návrate do chatu, Steer cez session.steer, Bot Mode bez profile chipu, jedno „+“ menu, oprava pádu pri skille.
