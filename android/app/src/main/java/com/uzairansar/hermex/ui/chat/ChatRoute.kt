@@ -2625,7 +2625,9 @@ fun ChatRoute(
 }
 
 private fun ChatUiState.showsAssistantTypingIndicator(showThinkingAndToolCards: Boolean): Boolean {
-        if (!isStreaming || activeStreamId.isNullOrBlank()) return false
+        // A canonical host turn has no HTTP stream id of its own: `hostTurnRunning` is the
+        // equivalent live state (#630).
+        if (!isStreaming || (activeStreamId.isNullOrBlank() && !hostTurnRunning)) return false
         if (pendingApproval != null || pendingClarification != null) return false
         if (showThinkingAndToolCards && (liveReasoning.isNotBlank() || !liveToolActivity.isNullOrBlank())) return false
         return messages.none { message ->

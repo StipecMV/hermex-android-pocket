@@ -9,7 +9,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
 
 /**
  * One round's reasoning, ported from iOS `ReasoningGroup` (v2.5.0, #1877). The `activityOrder`
@@ -147,6 +149,44 @@ object HermesTranscriptProjection {
     }
 
     /**
+     * The same unanswered calls over the transcript this chat already holds. A canonical host's
+     * `session.resume` reply omits `messages` when the phone sent `omit_messages` (its local
+     * transcript already covers the session), so the saved call with no result is only in these
+     * rows (#630, iOS rebuilds from its own history rows).
+     */
+    fun unansweredCallsIn(messages: List<ChatMessage>, since: Double?): List<ToolCall> {
+        val rows = messages.mapNotNull { message ->
+            if (message.id == null && message.messageId == null) return@mapNotNull null
+            buildJsonObject {
+                message.id?.let { put("id", it) }
+                message.messageId?.let { put("message_id", it) }
+                message.role?.let { put("role", it) }
+                message.timestamp?.let { put("timestamp", it) }
+                message.toolCallId?.let { put("tool_call_id", it) }
+                message.toolUseId?.let { put("call_id", it) }
+                message.toolCalls?.takeIf { it.isNotEmpty() }?.let { calls ->
+                    put("tool_calls", JsonArray(calls.mapNotNull { call ->
+                        val id = call.id ?: return@mapNotNull null
+                        buildJsonObject {
+                            put("id", id)
+                            put("type", call.type)
+                            val name = call.name ?: call.function?.name
+                            if (name != null || call.function?.arguments != null) {
+                                put("function", buildJsonObject {
+                                    name?.let { put("name", it) }
+                                    call.function?.arguments?.let { put("arguments", it) }
+                                })
+                            }
+                            call.name?.let { put("name", it) }
+                        }
+                    }))
+                }
+            }
+        }
+        return unansweredCalls(rows, since)
+    }
+
+    /**
      * The inbound reply without the saved assistant rows the host already holds after the turn's
      * prompt: prefixes are matched in order, whitespace between them ignored, stopping at the first
      * saved reply the text doesn't start with. Blank lines before the new text drop, the first new
@@ -186,15 +226,30 @@ object HermesTranscriptProjection {
  * `messages`, iOS `HermesChatTurnCoordinator.rebuild`, #1833/#1835): shows the turn's prompt if
  * it is not saved yet, keeps only the unsaved part of the inflight reply (each saved interim
  * reply shows once), and turns saved calls with no result into running tool cards.
+ *
+ * `running` is the snapshot's flag or its `info.running` (iOS `reconcile`, #630). A running
+ * snapshot with no `inflight` still starts the run; when the reply omits `messages` (the phone
+ * sent `omit_messages`), the saved call with no result is read from the transcript this chat
+ * already holds.
  */
+internal fun JsonObject.sessionRunning(): Boolean =
+    (this["running"] as? JsonPrimitive)?.booleanOrNull
+        ?: ((this["info"] as? JsonObject)?.get("running") as? JsonPrimitive)?.booleanOrNull
+        ?: false
+
 fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
-    val running = (snapshot["running"] as? JsonPrimitive)?.booleanOrNull == true
-    if (!running) return this
-    val inflight = snapshot["inflight"] as? JsonObject ?: return this
-    val rows = (snapshot["messages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-    val startedAt = (inflight["started_at"] as? JsonPrimitive)?.doubleOrNull
+    // iOS `reconcile`: `running` is the snapshot's own flag, or its `info.running` when the
+    // top-level one is absent (#630). A host running a turn with no `inflight` object yet is
+    // still a running turn: the composer must show Stop and the working row.
+    if (!snapshot.sessionRunning()) return this
+    val inflight = snapshot["inflight"] as? JsonObject
+    val snapshotRows = (snapshot["messages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    val startedAt = (inflight?.get("started_at") as? JsonPrimitive)?.doubleOrNull
         ?: (snapshot["turn_started_at"] as? JsonPrimitive)?.doubleOrNull
-    val prompt = inflight.text("user")?.takeIf { it.isNotEmpty() }
+    // A bare `running: true` with no inflight turn, no start and no rows is a host running
+    // something outside a turn this chat can show; leave the chat's own state alone.
+    if (inflight == null && startedAt == null && snapshotRows.isEmpty()) return this
+    val prompt = inflight?.text("user")?.takeIf { it.isNotEmpty() }
     var nextMessages = messages
     var promptIsSaved = false
     if (prompt != null) {
@@ -209,7 +264,7 @@ fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
             )
         }
     }
-    val reply = inflight.text("assistant").orEmpty()
+    val reply = inflight?.text("assistant").orEmpty()
     val unsaved = if (promptIsSaved) HermesTranscriptProjection.unsavedReply(reply, nextMessages) else reply
     if (reply.isNotEmpty()) {
         val list = nextMessages.toMutableList()
@@ -221,7 +276,14 @@ fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
         }
         nextMessages = list
     }
-    val runningTools = HermesTranscriptProjection.unansweredCalls(rows, startedAt)
+    // A resume reply that omits `messages` (the phone sent `omit_messages`) still has the turn's
+    // saved rows in this transcript; the saved call with no result is there (#630).
+    val runningTools = if (snapshotRows.isNotEmpty()) {
+        HermesTranscriptProjection.unansweredCalls(snapshotRows, startedAt)
+    } else {
+        HermesTranscriptProjection.unansweredCallsIn(nextMessages, startedAt)
+            .ifEmpty { this.runningTools }
+    }
     val segments = mutableListOf<LiveActivitySegment>()
     LiveActivitySegment.append(
         LiveActivitySegment.Kind.Tools,
@@ -231,8 +293,15 @@ fun ChatUiState.withInflightTurn(snapshot: JsonObject): ChatUiState {
     return copy(
         messages = nextMessages,
         isStreaming = true,
+        hostTurnRunning = true,
+        activeRunStartedAtMillis = activeRunStartedAtMillis
+            ?: startedAt?.let { (it * 1_000).toLong() },
         runningTools = runningTools,
-        liveActivitySegments = segments,
-        liveToolActivity = runningTools.lastOrNull()?.displayName,
+        liveActivitySegments = if (segments.isNotEmpty() || liveActivitySegments.isEmpty()) {
+            segments
+        } else {
+            liveActivitySegments
+        },
+        liveToolActivity = runningTools.lastOrNull()?.displayName ?: liveToolActivity,
     )
 }
