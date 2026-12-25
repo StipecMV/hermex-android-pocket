@@ -93,7 +93,12 @@ import com.uzairansar.hermex.push.PushPairingStore
 import com.uzairansar.hermex.push.RelayMessagingIntake
 import com.uzairansar.hermex.ui.bots.BotAvatarStore
 import com.uzairansar.hermex.ui.bots.BotHistoryCache
+import com.uzairansar.hermex.ui.chat.ResponseCompletionNotificationPolicy
 import com.uzairansar.hermex.ui.chat.StreamRecoveryService
+import com.uzairansar.hermex.ui.chat.StreamStatusNotifier
+import com.uzairansar.hermex.ui.chat.TurnNotificationWatch
+import com.uzairansar.hermex.ui.chat.TurnNotificationWatchRegistry
+import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.workspace.WorkspaceFileSearch
 import com.uzairansar.hermex.ui.createExportDirectory
 import com.uzairansar.hermex.ui.git.ReviewProgressStore
@@ -127,6 +132,7 @@ class HermexApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.usageReports.ensureInstallDate()
+        installTurnNotificationWatch()
         AppVisibilityTracker.register(
             application = this,
             onForeground = {
@@ -143,6 +149,46 @@ class HermexApplication : Application() {
         installDiagnosticsLog()
         reportPushToken()
         pushScope.launch { container.localSettingsRepository.migrateLegacyThinkingAndToolCards() }
+    }
+
+    /**
+     * #648: the app-level turn watch that takes a running turn's card over when its chat screen
+     * closes and posts the response-complete notification once the session goes quiet
+     * (`TurnNotificationWatch`). The chat surface hands turns to it through
+     * `TurnNotificationWatchRegistry`.
+     */
+    private fun installTurnNotificationWatch() {
+        val notifier = StreamStatusNotifier(this)
+        TurnNotificationWatchRegistry.watch = TurnNotificationWatch(
+            showCard = { card ->
+                notifier.show(
+                    serverId = card.serverId,
+                    sessionId = card.sessionId,
+                    streamId = null,
+                    recoveryLabel = null,
+                    toolActivity = null,
+                    preview = null,
+                    sessionTitle = card.title,
+                    contentOverride = card.content,
+                )
+            },
+            clearCard = { serverId, sessionId -> notifier.clear(serverId, sessionId) },
+            showComplete = { serverId, sessionId -> notifier.showResponseComplete(serverId, sessionId) },
+            activityFor = { url -> url.toHttpUrlOrNull()?.let { container.sessionActivity(it) } },
+            completionAllowed = {
+                ResponseCompletionNotificationPolicy.shouldSchedule(
+                    preferenceEnabled = container.localSettingsRepository
+                        .responseCompletionNotificationsEnabled.first(),
+                    canPostNotifications = notifier.canPostCompletionNotifications(),
+                    completedNormally = true,
+                    appIsActive = AppVisibilityTracker.isActive(),
+                )
+            },
+            label = { template, argument ->
+                val text = this.localizedString(template)
+                if (argument == null) text else text.replace("%@", argument)
+            },
+        )
     }
 
     /**
@@ -331,6 +377,7 @@ class AppContainer(private val application: Application) {
         cookieJar = cookieJar,
         clearCachedServer = { serverUrl ->
             StreamRecoveryService.clearServer(application, serverUrl)
+            TurnNotificationWatchRegistry.watch?.stopAll(clearCards = true)
             cacheOwnership.invalidateAndClear(serverUrl) { database.cacheDao().clearServer(serverUrl) }
         },
         onServerForgotten = { serverUrl ->

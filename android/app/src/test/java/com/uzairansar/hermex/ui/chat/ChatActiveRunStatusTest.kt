@@ -295,6 +295,32 @@ class ChatActiveRunStatusTest {
         assertEquals("Waiting for you", ChatActiveRunStatusKind.WaitingForUser.labelKey)
     }
 
+    /**
+     * #647: the pill is the only working indicator and reads the transcript row's own copy —
+     * "Working for %@" (or "Compacting context · %@"), every other kind its label.
+     */
+    @Test
+    fun theActivePillReadsTheWorkingRowCopy() {
+        assertEquals(
+            ChatWorkingRowLabel.workingKey,
+            chatActiveRunStatusLabelKey(ChatActiveRunStatusKind.Active, hasElapsed = true, isCompacting = false),
+        )
+        assertEquals(
+            ChatWorkingRowLabel.compactingKey,
+            chatActiveRunStatusLabelKey(ChatActiveRunStatusKind.Active, hasElapsed = true, isCompacting = true),
+        )
+        assertEquals(
+            "Hermes is working",
+            chatActiveRunStatusLabelKey(ChatActiveRunStatusKind.Active, hasElapsed = false, isCompacting = false),
+        )
+        for (kind in ChatActiveRunStatusKind.entries.filter { it != ChatActiveRunStatusKind.Active }) {
+            assertEquals(
+                kind.labelKey,
+                chatActiveRunStatusLabelKey(kind, hasElapsed = true, isCompacting = true),
+            )
+        }
+    }
+
     @Test
     fun workingElapsedLabelUsesCompactUnits() {
         val startedAt = 1_700_000_000_000L

@@ -100,6 +100,42 @@ class StreamStatusNotifierNotificationTest {
         assertEquals(listOf("server" to "session"), cleared)
     }
 
+    /** #648: a turn handed to the app-level watch keeps its card on leaving the chat. */
+    @Test
+    fun aHandedOverReleaseCancelsTheMonitorButKeepsTheCard() {
+        val cleared = mutableListOf<Pair<String, String>>()
+        val registry = StreamStatusMonitorRegistry { serverId, sessionId ->
+            cleared += serverId to sessionId
+        }
+        val job = Job()
+        registry.register("server", "session", Any(), job)
+
+        registry.release("server", "session", clear = false)
+
+        assertTrue("the chat surface's monitor still stops", job.isCancelled)
+        assertTrue("the app-level watch owns the card now", cleared.isEmpty())
+    }
+
+    /** #648: the watch writes its own body ("Working for 12s" / "Waiting for you"). */
+    @Test
+    fun theWatchContentOverridesTheCardBody() {
+        val copy = streamStatusNotificationCopy(
+            sessionTitle = "Nightly build",
+            recoveryLabel = null,
+            toolActivity = null,
+            preview = null,
+            respondingLabel = labels.responding,
+            streamingLabel = labels.streaming,
+            checkingLabel = labels.checking,
+            reconnectingTitleLabel = labels.reconnectingTitle,
+            reconnectingContentLabel = labels.reconnectingContent,
+            contentOverride = "Working for 12s",
+        )
+
+        assertEquals("Nightly build", copy.title)
+        assertEquals("Working for 12s", copy.content)
+    }
+
     @Test
     fun theStreamCardAndTheBotTurnCardNeverShareANotificationId() {
         val server = "https://example.com/"
