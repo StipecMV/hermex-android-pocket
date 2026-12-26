@@ -2786,3 +2786,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #651: picker suggestions on a Hermes host = `complete.path {word, session_id, profile}` for a typed `/…`/`~/…` folder (`HermesFolderCompletion`) else current folder + `projects.tree` folders; never `/api/workspaces/suggest`.
 - #651: Files = `WorkspaceFiles` interface; `HermesWorkspaceFiles` over `/api/fs/list`, `/api/fs/read-text`, `/api/fs/download` rooted at the chat's cwd (`GET /api/sessions/{key}` → `cwd`, `profile`), `hermesWorkspaceHostPath` (relative entries, trailing-whitespace refusal), no Manage Workspaces on a Hermes host; `HostWorkspaceFileSearch` sends `complete.path` with the `session_id` and reads the host session row.
 - #653: host store repair (no app change) — `agent:personal:` rows/receipts migrated into the default store re-keyed to `agent:main:`; pin/unpin and `session.resume` verified.
+
+### F12: 2.6.0.15 notification tap opens the chat (row 139)
+
+- #655: a notification link's `serverId` is resolved against the saved accounts as an address (`account.id`, `account.urlString`, `BotConnectionAddress.sameAddress`) — never exact string equality with `account.id`; another saved account switches (as before), an unmatched chat link opens on the signed-in account instead of `navigateSingleTop("sessions")`.
+- #655: pending-auth route carries the resolved account id or `null` ("any") and the `LaunchedEffect(activeServerKey)` matches a `null` id too; logout keeps a pending route while one waits.
