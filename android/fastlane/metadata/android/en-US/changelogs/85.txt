@@ -1,0 +1,1 @@
+Hermex 2.6.0.16: domovské obrazovky vzhľadom bližšie k originálu — spoločná hlavička HERMEX, spodná lišta (filter · Bots|Sessions · compose), ikonové dlaždice v Sessions a náhľad poslednej správy v riadkoch Bots.
