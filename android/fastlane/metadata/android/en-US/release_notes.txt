@@ -1,1 +1,1 @@
-Hermex 2.6.0.15: ťuknutie na notifikáciu o dokončení chatu otvorí ten chat (nie zoznam chatov).
+Hermex 2.6.0.16: hlavička HERMEX, spodná lišta (filter · Bots|Sessions · compose), ikonové dlaždice v Sessions a náhľad poslednej správy v Bots.
