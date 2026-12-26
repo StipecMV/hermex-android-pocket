@@ -58,6 +58,12 @@ data class BotSummary(
      * seconds); the watermark seen/unread compares against. Null when the host reports none.
      */
     val lastActiveAt: Double? = null,
+    /**
+     * The canonical chat's last message preview (`canonical_session.preview`, iOS
+     * `BotProfile.preview` in `BotConnection.swift:163`); the row's subtitle in the 2.7 inbox
+     * (`BotsInboxView.swift:423-427`). Null when the host sends none.
+     */
+    val lastMessagePreview: String? = null,
     /** Desktop pinned this bot to the top of the inbox (`hermes-bots.pinned`, literal `true`). */
     val pinned: Boolean = false,
     /** Desktop hid this bot behind the inbox's "Show hidden" toggle (`hermes-bots.hidden`). */
@@ -153,6 +159,7 @@ object BotRoster {
             canonicalChatRoot = canonical?.id?.trim()?.takeIf { it.isNotEmpty() },
             canonicalChatTip = canonical?.resolvedId?.trim()?.takeIf { it.isNotEmpty() },
             lastActiveAt = canonical?.lastActive,
+            lastMessagePreview = canonical?.preview?.trim()?.takeIf { it.isNotEmpty() },
             pinned = BotIdentity.flag(look, "pinned"),
             hidden = BotIdentity.flag(look, "hidden"),
             sectionId = BotIdentity.text(look, "sectionId"),

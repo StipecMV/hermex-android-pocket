@@ -32,7 +32,7 @@ class HermesSocketBotCanonicalSessionsTest {
             answer = Json.parseToJsonElement(
                 """
                 {"profiles":[
-                  {"name":"review","canonical_session":{"id":"root-1","resolved_id":"tip-1","last_active":1730000000.5}},
+                  {"name":"review","canonical_session":{"id":"root-1","resolved_id":"tip-1","last_active":1730000000.5,"preview":"The intro is 30 seconds now."}},
                   {"name":"writer","canonical_session":{"id":"root-2","resolved_id":"root-2"}}
                 ]}
                 """.trimIndent(),
@@ -47,6 +47,9 @@ class HermesSocketBotCanonicalSessionsTest {
         assertEquals("root-1", sessions["review"]?.id)
         assertEquals("tip-1", sessions["review"]?.resolvedId)
         assertEquals(1730000000.5, requireNotNull(sessions["review"]?.lastActive), 0.001)
+        // #660: the row subtitle preview rides on the same canonical chat (iOS
+        // `BotConnection.swift:163`).
+        assertEquals("The intro is 30 seconds now.", sessions["review"]?.preview)
         assertEquals("root-2", sessions["writer"]?.id)
     }
 

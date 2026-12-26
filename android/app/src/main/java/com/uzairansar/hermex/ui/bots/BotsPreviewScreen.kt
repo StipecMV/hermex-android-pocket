@@ -73,6 +73,9 @@ import com.uzairansar.hermex.ui.sessions.SessionSearchExcerpt
 import androidx.compose.ui.unit.dp
 import com.uzairansar.hermex.data.repository.BotRoomHost
 import com.uzairansar.hermex.data.repository.HermesLiveStatus
+import com.uzairansar.hermex.ui.home.HomeBottomBar
+import com.uzairansar.hermex.ui.home.HomeMenuCheckItem
+import com.uzairansar.hermex.ui.home.HomeMenuItem
 import com.uzairansar.hermex.ui.localization.localizedString
 import com.uzairansar.hermex.ui.theme.HermexCardShape
 import com.uzairansar.hermex.ui.theme.HermexColors
@@ -219,6 +222,21 @@ fun BotsPreviewScreen(
     onOpenConnection: () -> Unit = {},
     /** Opens the New Bot creator (iOS `BotCreateView`, #566 S4); null hides the entry. */
     onNewBot: (() -> Unit)? = null,
+    /**
+     * The shared home header (#658), drawn by the caller (iOS `SessionsHeader`): the HERMEX
+     * wordmark, the search capsule (its query drives this screen's search) and the avatar.
+     */
+    header: @Composable (
+        query: String,
+        onQueryChange: (String) -> Unit,
+        expanded: Boolean,
+        onExpandedChange: (Boolean) -> Unit,
+        onSearch: () -> Unit,
+        onClear: () -> Unit,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    /** True while the bottom Bots | Sessions switch is drawn (the Bots tab is current). */
+    showSwitch: Boolean = false,
+    onShowsBotsChange: (Boolean) -> Unit = {},
 ) {
     LaunchedEffect(bots, returnedFrom) {
         if (returnedFrom == null) return@LaunchedEffect
@@ -228,6 +246,7 @@ fun BotsPreviewScreen(
     var showsHidden by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var searchScope by rememberSaveable { mutableStateOf(BotSearchScope.All) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(query, searchScope) {
         onSearchMessages(if (searchScope.showsMessages) query else "")
     }
@@ -252,111 +271,32 @@ fun BotsPreviewScreen(
     val hiddenCount = remember(bots, rooms, roomFlags) { BotRosterLayout.hiddenCount(bots, rooms, roomFlags) }
     val isSearching = query.isNotEmpty()
     val headed = sections.any { it.name != null }
+    val newChatEntries = BotRosterNewChat.entries(
+        hasNewBot = onNewBot != null,
+        canCreateRoom = canCreateRoom && roomHostFactory != null,
+    )
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("bots_inbox"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 112.dp),
     ) {
         item(key = "bots_header") {
-            var newChatMenuOpen by remember { mutableStateOf(false) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HermexIconButton(
-                    label = localizedString("Back"),
-                    symbol = "<",
-                    onClick = onBack,
-                    tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                )
-                Text(
-                    localizedString("Bots"),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                HermexIconButton(
-                    label = localizedString("Bot connection"),
-                    symbol = "⚙",
-                    onClick = onOpenConnection,
-                    modifier = Modifier.testTag("bots_connection"),
-                    tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                )
-                if (bots.isNotEmpty()) {
-                    Text(
-                        bots.size.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // iOS's single new-chat menu (`BotsInboxView.newChatMenu`, `:254-270`): one "+"
-                // offering "New Bot" (iOS `BotCreateView`, #566 S4) and "New Group Chat"
-                // (`BotRoomCreateView`, #390, only while the host's `groups.create` is offered).
-                val newChatEntries = BotRosterNewChat.entries(
-                    hasNewBot = onNewBot != null,
-                    canCreateRoom = canCreateRoom && roomHostFactory != null,
-                )
-                if (newChatEntries.isNotEmpty()) {
-                    Box {
-                        HermexIconButton(
-                            label = localizedString("New chat"),
-                            symbol = "+",
-                            onClick = { newChatMenuOpen = true },
-                            modifier = Modifier.testTag("bots_new_chat_menu"),
-                            tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        )
-                        DropdownMenu(
-                            expanded = newChatMenuOpen,
-                            onDismissRequest = { newChatMenuOpen = false },
-                        ) {
-                            newChatEntries.forEach { entry ->
-                                DropdownMenuItem(
-                                    text = { Text(localizedString(entry.label)) },
-                                    onClick = {
-                                        newChatMenuOpen = false
-                                        when (entry.label) {
-                                            BotRosterNewChat.NEW_BOT -> onNewBot?.invoke()
-                                            BotRosterNewChat.NEW_GROUP_CHAT -> creatingRoom = true
-                                        }
-                                    },
-                                    modifier = Modifier.testTag(entry.testTag),
-                                )
-                            }
-                        }
-                    }
-                }
-                // iOS's filter/new-chat menus carry "Reorder Sections…" (disabled below two
-                // headed sections); the Android idiom for that menu is this header button,
-                // drawn only when there is something to reorder.
-                if (reorderableSectionNames.size >= 2) {
-                    HermexIconButton(
-                        label = localizedString("Reorder Sections…"),
-                        symbol = "↕",
-                        onClick = { showingSectionOrder = true },
-                        modifier = Modifier.testTag("bots_reorder_sections"),
-                        tonalContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    )
-                }
-            }
+            header(
+                query,
+                { query = it },
+                searchExpanded,
+                { searchExpanded = it },
+                {},
+                { query = "" },
+            )
         }
-        item(key = "bots_search") {
-            // iOS reaches this search from the inbox's toolbar ("Search bots and messages"),
-            // with All/Bots/Messages scopes (iOS `BotSearchView.Scope`, #566 S2).
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .testTag("bots_search_field"),
-                    placeholder = { Text(localizedString("Search bots and messages")) },
-                    singleLine = true,
-                    shape = HermexCardShape,
-                )
+        if (searchExpanded || query.isNotBlank()) {
+            item(key = "bots_search") {
+                // iOS `BotSearchView.Scope` (#566 S2): the header capsule carries the query, these
+                // chips scope it (All / Bots / Messages).
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BotSearchScope.entries.forEach { scope ->
                         FilterChip(
@@ -676,6 +616,55 @@ fun BotsPreviewScreen(
                 }
             }
         }
+    }
+        // #658: the 2.7 home chrome — filter menu on the left (Show hidden, Reorder Sections…,
+        // Bot connection), the Bots | Sessions switch in the centre and the New Chat menu on the
+        // right (New Bot / New Group Chat).
+        HomeBottomBar(
+            showsBots = true,
+            showSwitch = showSwitch,
+            onShowsBotsChange = onShowsBotsChange,
+            filterEnabled = true,
+            filterMenu = {
+                if (hiddenCount > 0 || showsHidden) {
+                    HomeMenuCheckItem(
+                        label = localizedString("Show hidden (%lld)", hiddenCount),
+                        checked = showsHidden,
+                        testTag = "bots_hidden_toggle",
+                        onClick = { showsHidden = !showsHidden },
+                    )
+                }
+                if (reorderableSectionNames.size >= 2) {
+                    HomeMenuItem(
+                        label = localizedString("Reorder Sections…"),
+                        testTag = "bots_reorder_sections",
+                        onClick = { showingSectionOrder = true },
+                    )
+                }
+                HomeMenuItem(
+                    label = localizedString("Bot connection"),
+                    testTag = "bots_connection",
+                    onClick = onOpenConnection,
+                )
+            },
+            composeEnabled = newChatEntries.isNotEmpty(),
+            composeLabel = localizedString("New chat"),
+            composeMenu = {
+                newChatEntries.forEach { entry ->
+                    DropdownMenuItem(
+                        text = { Text(localizedString(entry.label)) },
+                        onClick = {
+                            when (entry.label) {
+                                BotRosterNewChat.NEW_BOT -> onNewBot?.invoke()
+                                BotRosterNewChat.NEW_GROUP_CHAT -> creatingRoom = true
+                            }
+                        },
+                        modifier = Modifier.testTag(entry.testTag),
+                    )
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
     // "New Group Chat" (iOS `BotRoomCreateView`/`BotRoomCreator`, #390): each opening owns one
     // create attempt; a landed room goes to the caller, and a reconcile read replaces the rooms.
@@ -1278,7 +1267,8 @@ private fun BotRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BotAvatarTile(bot = bot, avatar = avatar)
+                // iOS 2.7 `BotInboxAvatar(size: 56)` (#660).
+                BotAvatarTile(bot = bot, avatar = avatar, size = 56.dp)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1291,7 +1281,10 @@ private fun BotRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        bot.description ?: bot.id,
+                        // iOS 2.7 (#660): the canonical chat's last message preview is the row's
+                        // subtitle; the profile description is only a fallback for a host that
+                        // sent no preview.
+                        bot.lastMessagePreview ?: bot.description ?: bot.id,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

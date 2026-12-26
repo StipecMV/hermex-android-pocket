@@ -587,6 +587,8 @@ private fun HermexIconButtonContent(
 private fun hermexIconResource(label: String, symbol: String): Int? =
     when {
         label == "Back" -> R.drawable.ic_hermex_chevron_left
+        label == "Filter" -> R.drawable.ic_hermex_filter
+        label == "New Session" || label == "New chat" -> R.drawable.ic_hermex_square_and_pencil
         label == "Refresh" -> R.drawable.ic_hermex_refresh
         label == "Send" -> R.drawable.ic_hermex_arrow_up
         label == "Stop" -> R.drawable.ic_hermex_stop_fill
@@ -594,7 +596,7 @@ private fun hermexIconResource(label: String, symbol: String): Int? =
         label == "Files" -> R.drawable.ic_lucide_folder
         label == "Git" -> R.drawable.ic_hermex_git_branch
         label == "Clear" || label == "Close search" -> R.drawable.ic_hermex_xmark
-        label == "Search sessions" || label == "Go" -> R.drawable.ic_hermex_search
+        label == "Search sessions" || label == "Search bots and messages" || label == "Go" -> R.drawable.ic_hermex_search
         label == "Up" -> R.drawable.ic_hermex_arrow_up
         label == "Panels" -> R.drawable.ic_hermex_ellipsis
         label == "Attach" || label == "Add project" -> R.drawable.ic_hermex_plus

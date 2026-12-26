@@ -69,6 +69,33 @@ class BotRosterCanonicalTest {
         assertNull(bots.single().canonicalChatRoot)
     }
 
+    @Test
+    fun aGatewayCanonicalPreviewBecomesTheRowSubtitle() {
+        // #660: iOS `BotProfile.preview` (`BotConnection.swift:163`) — the Bots row shows the
+        // canonical chat's last message, not the profile description.
+        val rest = restRoster(
+            """{"profiles":[{"name":"review","display_name":"Review","description":"Reviews pull requests."}]}""",
+        )
+        val canonical = mapOf(
+            "review" to CanonicalSessionSummary(id = "bot-chat-root", preview = "The intro is 30 seconds now."),
+        )
+
+        val bot = BotRoster.fromProfiles(BotRoster.withCanonicalChats(rest, canonical)).single()
+
+        assertEquals("The intro is 30 seconds now.", bot.lastMessagePreview)
+        assertEquals("Reviews pull requests.", bot.description)
+    }
+
+    @Test
+    fun aBlankOrMissingCanonicalPreviewLeavesTheRowPreviewEmpty() {
+        val rest = restRoster("""{"profiles":[{"name":"review","display_name":"Review"}]}""")
+        val canonical = mapOf("review" to CanonicalSessionSummary(id = "bot-chat-root", preview = "  "))
+
+        val bot = BotRoster.fromProfiles(BotRoster.withCanonicalChats(rest, canonical)).single()
+
+        assertNull(bot.lastMessagePreview)
+    }
+
     private fun restRoster(payload: String) =
         requireNotNull(HermesJson.decodeFromString<ProfilesResponse>(payload).profiles)
 }

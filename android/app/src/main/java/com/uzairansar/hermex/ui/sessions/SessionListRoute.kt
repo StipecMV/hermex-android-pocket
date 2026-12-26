@@ -156,6 +156,12 @@ import com.uzairansar.hermex.transport.HermesProfileCalls
 import com.uzairansar.hermex.ui.ShortcutDestination
 import com.uzairansar.hermex.ui.ProfileShortcutPublisher
 import com.uzairansar.hermex.ui.SavedStatePolicy
+import com.uzairansar.hermex.ui.home.HomeBottomBar
+import com.uzairansar.hermex.ui.home.HomeTabSwitch
+import com.uzairansar.hermex.ui.home.HomeHeader
+import com.uzairansar.hermex.ui.home.HomeMenuCheckItem
+import com.uzairansar.hermex.ui.home.HomeMenuItem
+import com.uzairansar.hermex.ui.home.HomeMenuSection
 import com.uzairansar.hermex.ui.theme.HermesHeaderLogo
 import com.uzairansar.hermex.data.settings.APIKeysModel
 import com.uzairansar.hermex.ui.settings.APIKeysRoute
@@ -811,6 +817,32 @@ fun SessionListRoute(
             } else {
                 null
             },
+            // #658: the Bots tab wears the same 2.7 header as Sessions (HERMEX + search capsule +
+            // avatar) and the bottom Bots | Sessions switch; the query drives the inbox's search.
+            header = { query, onQueryChange, expanded, onExpandedChange, onSearch, onClear ->
+                HomeHeader(
+                    avatarInitials = loggedIn.account.initials.ifBlank { "MU" },
+                    avatarColorHex = headerLogoColorHex,
+                    servers = serverSwitcherModel,
+                    query = query,
+                    searchExpanded = expanded,
+                    onSearchExpandedChange = onExpandedChange,
+                    onQueryChange = onQueryChange,
+                    onSearch = onSearch,
+                    onClear = onClear,
+                    onSettings = onOpenSettings,
+                    onSwitchServer = { id ->
+                        serverSwitchScope.launch {
+                            runSuspendCatching { container.authRepository.activate(id) }
+                        }
+                    },
+                    onAddServer = onAddServer,
+                    onManageServers = onOpenSettings,
+                    searchLabel = localizedString("Search bots and messages"),
+                )
+            },
+            showSwitch = state.botModeEnabled,
+            onShowsBotsChange = { showsBots = it },
         )
     } else if (viewingAllScheduledSessions) {
         ScheduledSessionsScreen(
@@ -852,7 +884,7 @@ fun SessionListRoute(
                 ),
             ) {
                 item {
-                    SessionsHeader(
+                    HomeHeader(
                         avatarInitials = loggedIn.account.initials.ifBlank { "MU" },
                         avatarColorHex = headerLogoColorHex,
                         servers = serverSwitcherModel,
@@ -872,7 +904,7 @@ fun SessionListRoute(
                         onManageServers = onOpenSettings,
                     )
                 }
-                if (state.botModeEnabled && !state.showArchived) {
+                if (state.botModeEnabled && !state.showArchived && !state.isHermesHost) {
                     item(key = "bots_switch") {
                         SessionsBotsSwitch(
                             showsBots = showsBots,
@@ -910,9 +942,10 @@ fun SessionListRoute(
                                 settings = state.mainPageDisplaySettings,
                                 onOpenPanel = onOpenPanel,
                                 onOpenKanban = onOpenKanban,
+                                tiles = state.isHermesHost,
                             )
                         }
-                        if (state.mainPageDisplaySettings.showActiveProfile && !state.isSingleProfileMode) {
+                        if (!state.isHermesHost && state.mainPageDisplaySettings.showActiveProfile && !state.isSingleProfileMode) {
                             item {
                                 ActiveProfileSection(
                                     state = state,
@@ -947,15 +980,6 @@ fun SessionListRoute(
                 }
                 item {
                     StatusStack(state = state)
-                }
-                if (state.isHermesHost && !state.showArchived) {
-                    item(key = "session_status_filters") {
-                        HermesStatusFilterBar(
-                            state = state,
-                            onSelectFilter = viewModel::selectStatusFilter,
-                            onMarkAllRead = viewModel::markAllRead,
-                        )
-                    }
                 }
                 if (state.isLoading && state.sessions.isEmpty()) {
                     item {
@@ -1051,16 +1075,33 @@ fun SessionListRoute(
         }
 
         if (!searchExpanded) {
-            NewChatFloatingButton(
-                onClick = { viewModel.createSession() },
-                enabled = !state.isMutating,
-                tintColor = primaryActionTintColor,
-                compact = usesCompactFloatingAction,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 24.dp, bottom = 22.dp),
-            )
+            if (state.isHermesHost) {
+                // #658: the 2.7 bottom chrome (iOS `HermesHomeChrome.bottomBarItems`) — the filter
+                // menu, the Bots | Sessions switch and the compose button float over the list's
+                // bottom edge; the white "Chat" pill and the inline switch/filter chips are gone.
+                HomeBottomBar(
+                    showsBots = false,
+                    showSwitch = state.botModeEnabled && !state.showArchived,
+                    onShowsBotsChange = { showsBots = it },
+                    filterEnabled = !state.showArchived,
+                    filterMenu = { SessionsFilterMenu(state = state, viewModel = viewModel) },
+                    composeEnabled = !state.isMutating,
+                    composeLabel = localizedString("New Session"),
+                    onCompose = { viewModel.createSession() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                NewChatFloatingButton(
+                    onClick = { viewModel.createSession() },
+                    enabled = !state.isMutating,
+                    tintColor = primaryActionTintColor,
+                    compact = usesCompactFloatingAction,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 24.dp, bottom = 22.dp),
+                )
+            }
         }
         // The archive's Undo sits at the list's bottom edge, clear of the New Chat pill
         // (iOS shows the toast on the screen its row was swiped on).
@@ -1588,9 +1629,8 @@ private fun ScheduledSessionsScreen(
 }
 
 /**
- * iOS #498's Sessions/Bots switch. Shown only while the Bot Mode switch is on (default-on since
- * #566 S8 / #614; the Settings toggle turns it off); picking Bots swaps the session list for the
- * Bots roster, and picking Sessions comes back.
+ * The webui's (non-Hermes host) Sessions/Bots switch: the same 2.7 segmented control as the
+ * bottom bar, kept inline in the list because the webui home has no bottom chrome (#658).
  */
 @Composable
 private fun SessionsBotsSwitch(
@@ -1600,193 +1640,10 @@ private fun SessionsBotsSwitch(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp)
-            .testTag("sessions_bots_switch"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.Center,
     ) {
-        FilterChip(
-            selected = !showsBots,
-            onClick = { onShowsBotsChange(false) },
-            label = { Text(localizedString("Sessions")) },
-            modifier = Modifier.weight(1f),
-        )
-        FilterChip(
-            selected = showsBots,
-            onClick = { onShowsBotsChange(true) },
-            label = { Text(localizedString("Bots")) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun SessionsHeader(
-    avatarInitials: String,
-    avatarColorHex: String,
-    servers: HomeServerSwitcherModel,
-    query: String,
-    searchExpanded: Boolean,
-    onSearchExpandedChange: (Boolean) -> Unit,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-    onClear: () -> Unit,
-    onSettings: () -> Unit,
-    onSwitchServer: (String) -> Unit,
-    onAddServer: () -> Unit,
-    onManageServers: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (searchExpanded) 0.dp else 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!searchExpanded) {
-            HermesHeaderLogo(
-                modifier = Modifier
-                    .width(160.dp)
-                    .height(46.dp),
-                tint = hermexColorFromHex(avatarColorHex) ?: HermexColors.HeaderGold,
-            )
-            Spacer(Modifier.weight(1f))
-        }
-        SessionSearchChrome(
-            query = query,
-            avatarInitials = avatarInitials,
-            avatarColorHex = avatarColorHex,
-            servers = servers,
-            expanded = searchExpanded,
-            onExpandedChange = onSearchExpandedChange,
-            onQueryChange = onQueryChange,
-            onSearch = onSearch,
-            onClear = onClear,
-            onSettings = onSettings,
-            onSwitchServer = onSwitchServer,
-            onAddServer = onAddServer,
-            onManageServers = onManageServers,
-            modifier = if (searchExpanded) Modifier.weight(1f) else Modifier,
-        )
-    }
-}
-
-@Composable
-private fun SessionSearchChrome(
-    query: String,
-    avatarInitials: String,
-    avatarColorHex: String,
-    servers: HomeServerSwitcherModel,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-    onClear: () -> Unit,
-    onSettings: () -> Unit,
-    onSwitchServer: (String) -> Unit,
-    onAddServer: () -> Unit,
-    onManageServers: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var switcherExpanded by rememberSaveable { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
-    Row(
-        modifier = modifier
-            .height(48.dp)
-            .then(if (expanded) Modifier.fillMaxWidth() else Modifier.width(96.dp))
-            .hermexGlass(shape = CircleShape, castsShadow = false)
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (expanded) 8.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (expanded) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 14.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isBlank()) {
-                    Text(
-                        stringResource(R.string.search_sessions),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .testTag("session_search_field"),
-                )
-            }
-            if (query.isNotBlank()) {
-                HermexIconButton(localizedString("Clear"), "x", onClear, tonalContainerColor = Color.Transparent)
-            }
-        } else {
-            HermexIconButton(
-                label = stringResource(R.string.search_sessions),
-                symbol = "⌕",
-                onClick = { onExpandedChange(true) },
-                tonalContainerColor = Color.Transparent,
-            )
-        }
-        Box {
-            HermexIconButton(
-                label = if (expanded) stringResource(R.string.close_search) else stringResource(R.string.settings_title),
-                symbol = if (expanded) "x" else avatarInitials,
-                onClick = {
-                    if (expanded) {
-                        keyboardController?.hide()
-                        onClear()
-                        onExpandedChange(false)
-                    } else {
-                        onSettings()
-                    }
-                },
-                filled = !expanded,
-                filledContainerColor = hermexColorFromHex(avatarColorHex) ?: HermexColors.HeaderGold,
-                filledContentColor = Color.Black,
-                tonalContainerColor = Color.Transparent,
-                onLongClick = if (expanded) null else ({ switcherExpanded = true }),
-                onLongClickLabel = if (expanded) null else localizedString("Switch"),
-            )
-            if (!expanded) {
-                DropdownMenu(
-                    expanded = switcherExpanded,
-                    onDismissRequest = { switcherExpanded = false },
-                ) {
-                    HomeServerSwitcherMenu(
-                        model = servers,
-                        onSwitchServer = { id ->
-                            switcherExpanded = false
-                            onSwitchServer(id)
-                        },
-                        onAddServer = {
-                            switcherExpanded = false
-                            onAddServer()
-                        },
-                        onManageServers = {
-                            switcherExpanded = false
-                            onManageServers()
-                        },
-                    )
-                }
-            }
-        }
+        HomeTabSwitch(showsBots = showsBots, onShowsBotsChange = onShowsBotsChange)
     }
 }
 
@@ -1889,41 +1746,91 @@ private fun UtilityRows(
     settings: com.uzairansar.hermex.data.preferences.MainPageDisplaySettings,
     onOpenPanel: (String) -> Unit,
     onOpenKanban: () -> Unit,
+    tiles: Boolean = true,
 ) {
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        val rows = buildList {
-            if (settings.showTasks) add(UtilityDestination(R.string.nav_tasks, R.drawable.ic_lucide_calendar_clock) { onOpenPanel("tasks") })
-            if (settings.showKanban) add(UtilityDestination(R.string.nav_kanban, R.drawable.ic_lucide_columns_3, onOpenKanban))
-            if (settings.showSkills) add(UtilityDestination(R.string.nav_skills, R.drawable.ic_lucide_hammer) { onOpenPanel("skills") })
-            if (settings.showMemory) add(UtilityDestination(R.string.nav_memory, R.drawable.ic_lucide_brain) { onOpenPanel("memory") })
-            if (settings.showInsights) add(UtilityDestination(R.string.nav_insights, R.drawable.ic_lucide_chart_column_increasing) { onOpenPanel("insights") })
-        }
-        if (isLandscape) {
-            rows.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth()) {
-                    pair.forEach { destination ->
-                        UtilityRow(stringResource(destination.label), destination.icon, destination.onOpen, Modifier.weight(1f))
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        } else {
+    val rows = buildList {
+        if (settings.showTasks) add(UtilityDestination(localizedString("Tasks"), R.drawable.ic_lucide_calendar_clock, "tasks") { onOpenPanel("tasks") })
+        if (settings.showKanban) add(UtilityDestination(localizedString("Kanban"), R.drawable.ic_lucide_columns_3, "kanban", onOpenKanban))
+        if (settings.showSkills) add(UtilityDestination(localizedString("Skills"), R.drawable.ic_lucide_hammer, "skills") { onOpenPanel("skills") })
+        if (settings.showMemory) add(UtilityDestination(localizedString("Memory"), R.drawable.ic_lucide_brain, "memory") { onOpenPanel("memory") })
+        // iOS 2.7 titles this utility "Usage" (`SessionListComponents.swift:767`); the destination
+        // is still the insights panel.
+        if (settings.showInsights) add(UtilityDestination(localizedString("Usage"), R.drawable.ic_lucide_chart_column_increasing, "usage") { onOpenPanel("insights") })
+    }
+    if (tiles) {
+        // iOS 2.7 `SessionUtilityLayout.icons` (#659): compact tiles — the icon in a 44×42 surface
+        // square (radius 14), the caption centred under it, one row, spacing 6, padding 14.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
             rows.forEach { destination ->
-                UtilityRow(stringResource(destination.label), destination.icon, destination.onOpen)
+                UtilityTile(destination, Modifier.weight(1f))
+            }
+        }
+    } else {
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (isLandscape) {
+                rows.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth()) {
+                        pair.forEach { destination ->
+                            UtilityRow(destination.label, destination.icon, destination.onOpen, Modifier.weight(1f))
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                rows.forEach { destination ->
+                    UtilityRow(destination.label, destination.icon, destination.onOpen)
+                }
             }
         }
     }
 }
 
+@Composable
+private fun UtilityTile(destination: UtilityDestination, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = destination.onOpen)
+            .padding(vertical = 4.dp)
+            .testTag("utility_tile_${destination.key}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(44.dp)
+                .height(42.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            SidebarUtilityIcon(iconRes = destination.icon)
+        }
+        Text(
+            destination.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 private data class UtilityDestination(
-    @param:androidx.annotation.StringRes val label: Int,
+    val label: String,
     @param:DrawableRes val icon: Int,
+    val key: String,
     val onOpen: () -> Unit,
 )
 
@@ -2622,38 +2529,46 @@ private fun StatusLine(text: String, color: Color) {
  * shown before the tap and is off while nothing in scope can be marked or a Mark All writes.
  */
 @Composable
-private fun HermesStatusFilterBar(
+private fun SessionsFilterMenu(
     state: SessionListUiState,
-    onSelectFilter: (HermesSessionStatusFilter) -> Unit,
-    onMarkAllRead: () -> Unit,
+    viewModel: SessionListViewModel,
 ) {
-    val unread = state.unreadRowsInScope(state.selectedProjectId)
-    val canMarkAll = unread.isNotEmpty() && !state.isMarkingAllRead
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .testTag("session_status_filters")
-            .padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HermesSessionStatusFilter.choices.forEach { filter ->
-            FilterChip(
-                selected = state.statusFilter == filter,
-                onClick = { onSelectFilter(filter) },
-                label = { Text(localizedString(filter.titleKey)) },
-                modifier = Modifier.testTag("session_filter_${filter.name.lowercase()}"),
-            )
-        }
-        TextButton(
-            onClick = onMarkAllRead,
-            enabled = canMarkAll,
-            modifier = Modifier.testTag("mark_all_read"),
-        ) {
-            Text(localizedPluralString("Mark %lld Chats as Read", unread.size))
-        }
+    // iOS 2.7 `profileFilter` (HermesSessionListView.swift:791-838): the Profile picker and the
+    // status toggles live in the bottom-left Filter menu — the inline chip bar is gone (#658).
+    val profileLocked = state.isSwitchingProfile || state.isViewingCachedData
+    HomeMenuCheckItem(
+        label = localizedString("All Profiles"),
+        checked = state.showsAllProfiles,
+        enabled = !profileLocked,
+        testTag = "session_filter_profile_all",
+        onClick = { if (!state.showsAllProfiles) viewModel.showAllHermesProfiles() },
+    )
+    state.profileOptions.forEach { profile ->
+        val name = profile.name ?: return@forEach
+        HomeMenuCheckItem(
+            label = name,
+            checked = !state.showsAllProfiles && name == state.activeProfileName,
+            enabled = !profileLocked,
+            testTag = "session_filter_profile_$name",
+            onClick = { if (name != state.activeProfileName || state.showsAllProfiles) viewModel.switchProfile(profile) },
+        )
     }
+    HomeMenuSection(localizedString("Filter"))
+    HermesSessionStatusFilter.choices.forEach { filter ->
+        HomeMenuCheckItem(
+            label = localizedString(filter.titleKey),
+            checked = state.statusFilter == filter,
+            testTag = "session_filter_${filter.name.lowercase()}",
+            onClick = { viewModel.selectStatusFilter(filter) },
+        )
+    }
+    val unread = state.unreadRowsInScope(state.selectedProjectId)
+    HomeMenuItem(
+        label = localizedPluralString("Mark %lld Chats as Read", unread.size),
+        enabled = unread.isNotEmpty() && !state.isMarkingAllRead,
+        testTag = "mark_all_read",
+        onClick = { viewModel.markAllRead() },
+    )
 }
 
 @Composable
