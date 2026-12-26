@@ -262,15 +262,16 @@ fun HermexApp(
                     // A Bot or Limits widget's tap names its server by URL digest; the link carries
                     // no account id, so the registry resolves it here, and an unknown server opens
                     // nothing (iOS `PendingLinks.open`).
+                    val accounts = container.authRepository.servers.value.servers
                     val botWidget = intent.botWidgetDestination()
                     val usageDestination = intent.usageDestination()
                     if (botWidget != null || usageDestination != null) container.usageReports.record(UsageFeature.HomeWidget)
                     val requestedServerId = intent.hermexServerId() ?: botDeepLinkServerId ?: botWidget?.let { destination ->
-                        container.authRepository.servers.value.servers
+                        accounts
                             .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
                             ?.id
                     } ?: usageDestination?.let { destination ->
-                        container.authRepository.servers.value.servers
+                        accounts
                             .firstOrNull { BotWidgetDestination.serverKey(it.urlString) == destination.serverKey }
                             ?.id
                     }
@@ -280,21 +281,24 @@ fun HermexApp(
                     if (isDebugFixture) {
                         navController.navigateSingleTop(route)
                     } else if (loggedIn != null) {
-                        if (requestedServerId != null && requestedServerId != loggedIn.account.id) {
-                            val account = container.authRepository.servers.value.servers.firstOrNull { it.id == requestedServerId }
-                            if (account != null) {
+                        // #655: the link's `serverId` is whatever the notification carried (the
+                        // account id, `HttpUrl.toString()` of the server, or a relay pairing's
+                        // stored key) — resolve it as an address and open the route on the
+                        // signed-in account instead of dumping an unmatched server on the
+                        // sessions screen.
+                        when (val target = linkServerOutcome(requestedServerId, loggedIn.account.id, accounts)) {
+                            LinkServerOutcome.Open -> navController.navigateSingleTop(route)
+                            is LinkServerOutcome.SwitchTo -> {
                                 pendingAuthenticatedRoute = route
-                                pendingAuthenticatedServerId = requestedServerId
-                                container.authRepository.activate(requestedServerId)
-                            } else {
-                                navController.navigateSingleTop("sessions")
+                                pendingAuthenticatedServerId = target.accountId
+                                container.authRepository.activate(target.accountId)
                             }
-                        } else {
-                            navController.navigateSingleTop(route)
                         }
                     } else {
                         pendingAuthenticatedRoute = route
-                        pendingAuthenticatedServerId = requestedServerId
+                        // Null waits for whichever account signs in next: a link whose server
+                        // cannot be resolved must still open after sign-in (#655).
+                        pendingAuthenticatedServerId = LinkServerResolver.resolve(requestedServerId, accounts)?.id
                         navController.navigate("onboarding") {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
@@ -313,8 +317,9 @@ fun HermexApp(
         if (activeServerKey == null) {
             if (wasLoggedIn) {
                 wasLoggedIn = false
-                val isWaitingForTargetServerLogin =
-                    pendingAuthenticatedRoute != null && pendingAuthenticatedServerId != null
+                // #655: a pending route with no account id waits for any account, so only a
+                // logout without a pending route clears the waiting state.
+                val isWaitingForTargetServerLogin = pendingAuthenticatedRoute != null
                 if (!isWaitingForTargetServerLogin) {
                     pendingAuthenticatedRoute = null
                     pendingAuthenticatedServerId = null
@@ -334,7 +339,7 @@ fun HermexApp(
         wasLoggedIn = true
         if (changedServer) profileShortcutPublisher.publish(emptyList())
         val pendingRouteForServer = pendingAuthenticatedRoute?.takeIf {
-            pendingAuthenticatedServerId == activeServerKey
+            pendingAuthenticatedServerId == null || pendingAuthenticatedServerId == activeServerKey
         }
         if (changedServer || pendingRouteForServer != null) {
             navController.navigate("sessions") {
