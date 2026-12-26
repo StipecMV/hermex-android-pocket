@@ -2791,3 +2791,9 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #655: a notification link's `serverId` is resolved against the saved accounts as an address (`account.id`, `account.urlString`, `BotConnectionAddress.sameAddress`) — never exact string equality with `account.id`; another saved account switches (as before), an unmatched chat link opens on the signed-in account instead of `navigateSingleTop("sessions")`.
 - #655: pending-auth route carries the resolved account id or `null` ("any") and the `LaunchedEffect(activeServerKey)` matches a `null` id too; logout keeps a pending route while one waits.
+
+### F13: 2.6.0.16 home chrome, utility tiles, Bots row preview (rows 140–142)
+
+- #658: the upstream home chrome on a Hermes host only — shared `HomeHeader` (HERMEX + search capsule + avatar) on Sessions and Bots; `HomeBottomBar` = filter menu (Profile picker + Working/Unread/Draft + Mark N Chats as Read on Sessions; Show hidden / Reorder Sections… / Bot connection on Bots) · `HomeTabSwitch` Bots|Sessions · compose (New Session; New Bot / New Group Chat); inline switch, inline status chips and the white "Chat" pill removed there; webui keeps the old chrome.
+- #659: Hermes-host utility shortcuts = the upstream compact icon tiles (Tasks, Kanban, Skills, Memory, Usage); Active Profile section webui-only.
+- #660: Bots row subtitle = `canonical_session.preview` (description only as fallback), row avatar 56dp.
