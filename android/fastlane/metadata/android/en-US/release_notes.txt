@@ -1,1 +1,1 @@
-Hermex 2.6.0.16: hlavička HERMEX, spodná lišta (filter · Bots|Sessions · compose), ikonové dlaždice v Sessions a náhľad poslednej správy v Bots.
+Hermex 2.6.0.17: zmena modelu/providera na Hermes hoste funguje v každom chate; obľúbené modely (hviezdička) sú hore v kategórii Favorites; pridať fotku/screenshot aj počas bežiacej odpovede (Steer s prílohou pôjde ako Queue); Edit a Regenerate správy už nekončí chybou HTTP 405.

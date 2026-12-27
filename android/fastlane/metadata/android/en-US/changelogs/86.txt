@@ -1,0 +1,1 @@
+Hermex 2.6.0.17: výber modelu/providera na Hermes hoste (aj keď chat ešte nie je pripojený k socketu), kategória Favorites pre obľúbené modely, prílohy (+, foto/screenshot) aj počas bežiacej odpovede a Edit/Regenerate cez kanonický rewind namiesto HTTP 405.
