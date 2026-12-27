@@ -51,6 +51,8 @@ data class SharedModelPickerGroup(
     val providerId: String?,
     val models: List<ModelSummary>,
     val allowsDelete: Boolean = false,
+    /** Open on first draw while the search is blank (Favorites, #664); the header still toggles. */
+    val expandedByDefault: Boolean = false,
     /** Rows keyed by [pickerRowKey] that stay visible but disabled with this short reason. */
     val unavailableReasons: Map<String, String> = emptyMap(),
 )
@@ -322,6 +324,7 @@ fun SharedModelPickerSurface(
     rowTrailing: (@Composable (ModelSummary, Boolean) -> Unit)? = null,
 ) {
     var expandedGroupIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var collapsedDefaultGroupIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var collapsedSearchGroupIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
 
     LaunchedEffect(query) {
@@ -373,7 +376,11 @@ fun SharedModelPickerSurface(
                 }
                 else -> groups.forEach { group ->
                     val expanded = if (query.isBlank()) {
-                        group.id in expandedGroupIds
+                        if (group.expandedByDefault) {
+                            group.id !in collapsedDefaultGroupIds
+                        } else {
+                            group.id in expandedGroupIds
+                        }
                     } else {
                         group.id !in collapsedSearchGroupIds
                     }
@@ -384,7 +391,15 @@ fun SharedModelPickerSurface(
                             expanded = expanded,
                             onToggle = {
                                 if (query.isBlank()) {
-                                    expandedGroupIds = if (expanded) expandedGroupIds - group.id else expandedGroupIds + group.id
+                                    if (group.expandedByDefault) {
+                                        collapsedDefaultGroupIds = if (expanded) {
+                                            collapsedDefaultGroupIds + group.id
+                                        } else {
+                                            collapsedDefaultGroupIds - group.id
+                                        }
+                                    } else {
+                                        expandedGroupIds = if (expanded) expandedGroupIds - group.id else expandedGroupIds + group.id
+                                    }
                                 } else {
                                     collapsedSearchGroupIds = if (expanded) {
                                         collapsedSearchGroupIds + group.id

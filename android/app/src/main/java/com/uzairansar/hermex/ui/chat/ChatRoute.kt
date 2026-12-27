@@ -210,6 +210,7 @@ import com.uzairansar.hermex.data.preferences.ComposerPreferences
 import com.uzairansar.hermex.data.preferences.DictationProviderPreference
 import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
+import com.uzairansar.hermex.data.preferences.ResolvedSavedCustomModel
 import com.uzairansar.hermex.data.preferences.SavedCustomModelResolver
 import com.uzairansar.hermex.data.preferences.SharedPreferencesModelPresetStore
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
@@ -4320,7 +4321,9 @@ private fun ComposerSurface(
                     label = localizedString("Attach"),
                     iconRes = com.uzairansar.hermex.R.drawable.ic_hermex_plus,
                     onClick = onAttach,
-                    enabled = !state.isUploadingAttachment && !state.isStreaming && !state.isViewingCachedData,
+                    // #665: an attachment may be staged mid-run (iOS `allowsAttaching =
+                    // allowsHostControls`): a Steer with files queues them on a canonical host.
+                    enabled = !state.isUploadingAttachment && !state.isViewingCachedData,
                 )
                 Spacer(Modifier.weight(1f))
                 ComposerInlineIconButton(
@@ -4362,7 +4365,14 @@ private fun ComposerSurface(
                         HermexPillButton(localizedString("Queue"), submitDraft, enabled = !state.isRunningSessionAction, filled = true)
                     }
                     HermexPillButton(
-                        streamingSendBehavior.actionLabel,
+                        // #665: with staged files a canonical host's Steer queues (iOS
+                        // `ChatComposerSendButton.runningBehavior`), so the pill names the route
+                        // the tap takes.
+                        if (stagedFilesDropSteer && streamingSendBehavior == StreamingSendBehavior.Steer) {
+                            StreamingSendBehavior.Queue.actionLabel
+                        } else {
+                            streamingSendBehavior.actionLabel
+                        },
                         submitStreamingDraft,
                         enabled = !state.isRunningSessionAction,
                         filled = true,
@@ -5436,6 +5446,8 @@ private data class ModelProviderChoice(
     val name: String,
 )
 
+internal const val FAVORITES_MODEL_GROUP_ID = "favorite-models"
+
 internal fun customModelGroups(
     catalogModels: List<ModelSummary>,
     selected: ModelSummary?,
@@ -5445,13 +5457,21 @@ internal fun customModelGroups(
     isHermesHost: Boolean,
 ): List<SharedModelPickerGroup> {
     val catalogKeys = catalogModels.mapNotNull { it.favoriteKeyOrNull() }.toSet()
-    // #624: Saved Custom entries are pinned models — every one stays in the group. On a Hermes
-    // host a row resolves onto the host catalog when it can; a row that cannot still shows,
-    // disabled with a short reason (SharedModelPickerGroup.unavailableReasons).
+    // #664: Favorites — every starred model at the top of the picker (iOS
+    // `ModelFavoritesStore.visibleFavoriteOptions`): resolved against the host catalog so a
+    // webui-era key (`@opencode-go:deepseek-v4.1-flash`) shows as the catalog model, and a row
+    // the catalog cannot place still shows, disabled with a short reason.
+    val favoriteRows = catalogModels.visibleFavoriteModels(favoriteKeys)
+        .map { model -> resolveFavoriteRow(model, catalogModels, isHermesHost) }
+        .distinctBy { row -> row.model.favoriteKeyOrNull() }
+        .filter { row -> ModelPickerSelection.matchesQuery(row.model, query) }
+    val favoriteModels = favoriteRows.map { it.model }
+    // #624/#664: Saved Custom entries are pinned models that are not favorites — the custom
+    // (OmniRoute) entries a chat pins on use. Every one stays in the group. On a Hermes host a
+    // row resolves onto the host catalog when it can; a row that cannot still shows, disabled
+    // with a short reason (SharedModelPickerGroup.unavailableReasons).
     val storedCustomRows = SavedCustomModelResolver.resolveSavedCustomModels(
-        models = (catalogModels.visibleFavoriteModels(favoriteKeys) +
-            catalogModels.visibleRecentModels(recentKeys, favoriteKeys))
-            .distinctBy { it.favoriteKeyOrNull() }
+        models = catalogModels.visibleRecentModels(recentKeys, favoriteKeys)
             .filter { model ->
                 val key = model.favoriteKeyOrNull()
                 key != null && key !in catalogKeys && ModelPickerSelection.matchesQuery(model, query)
@@ -5468,7 +5488,8 @@ internal fun customModelGroups(
         ?.takeIf { ModelPickerSelection.matchesQuery(it, query) }
         ?.takeIf { selectedModel ->
             val selectedKey = selectedModel.favoriteKeyOrNull()
-            selectedKey != null && storedCustomModels.none { it.favoriteKeyOrNull() == selectedKey }
+            selectedKey != null && selectedKey !in favoriteKeys &&
+                storedCustomModels.none { it.favoriteKeyOrNull() == selectedKey }
         }
     val selectedCustomReason = savedCustomUnavailableReason(
         isHermesHost = isHermesHost,
@@ -5477,6 +5498,20 @@ internal fun customModelGroups(
     )
 
     return buildList {
+        if (favoriteModels.isNotEmpty()) {
+            add(
+                SharedModelPickerGroup(
+                    id = FAVORITES_MODEL_GROUP_ID,
+                    title = "Favorites",
+                    providerId = null,
+                    models = favoriteModels,
+                    expandedByDefault = true,
+                    unavailableReasons = favoriteRows.mapNotNull { row ->
+                        row.unavailableReason?.let { reason -> row.model.pickerRowKey() to reason }
+                    }.toMap(),
+                ),
+            )
+        }
         if (selectedCustom != null) {
             add(
                 SharedModelPickerGroup(
@@ -5504,6 +5539,26 @@ internal fun customModelGroups(
                 ),
             )
         }
+    }
+}
+
+/**
+ * One Favorites row after resolution against the host catalog (#664): a catalog model stays
+ * itself, a webui-era key (`@opencode-go:deepseek-v4.1-flash`) maps onto its catalog model, and
+ * a row neither can place keeps its stored model, disabled with a short reason. A webui keeps
+ * the stored model as-is.
+ */
+private fun resolveFavoriteRow(
+    model: ModelSummary,
+    catalogModels: List<ModelSummary>,
+    isHermesHost: Boolean,
+): ResolvedSavedCustomModel {
+    if (!isHermesHost) return ResolvedSavedCustomModel(model = model)
+    val resolved = SavedCustomModelResolver.resolve(model, catalogModels, isHermesHost = true)
+    return if (resolved != null) {
+        ResolvedSavedCustomModel(model = resolved)
+    } else {
+        ResolvedSavedCustomModel(model = model, unavailableReason = SavedCustomModelResolver.UNAVAILABLE_REASON)
     }
 }
 

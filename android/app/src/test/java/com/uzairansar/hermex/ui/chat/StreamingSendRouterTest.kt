@@ -51,6 +51,44 @@ class StreamingSendRouterTest {
     // --- Hermes-chat slash routing (#403, iOS a6c2535c) ---
 
     @Test
+    fun aSteerWithStagedFilesOnACanonicalHostQueuesInsteadOfSendingBareText() {
+        // #665: `session.steer` carries no attachments, so the files ride with a queued prompt
+        // (iOS `submitHermesStreamingMessage`: steer + pendingAttachments -> queue).
+        assertEquals(
+            StreamingSendRoute.Queue,
+            StreamingSendRouter.route(
+                "look at this",
+                attachmentCount = 1,
+                isStreaming = true,
+                behavior = StreamingSendBehavior.Steer,
+                stagedFilesDropSteer = true,
+            ),
+        )
+        assertEquals(
+            "without staged files Steer stays Steer",
+            StreamingSendRoute.Steer,
+            StreamingSendRouter.route(
+                "more",
+                attachmentCount = 0,
+                isStreaming = true,
+                behavior = StreamingSendBehavior.Steer,
+                stagedFilesDropSteer = false,
+            ),
+        )
+        assertEquals(
+            "a webui Steer keeps the files with the steer",
+            StreamingSendRoute.Steer,
+            StreamingSendRouter.route(
+                "look at this",
+                attachmentCount = 1,
+                isStreaming = true,
+                behavior = StreamingSendBehavior.Steer,
+                stagedFilesDropSteer = false,
+            ),
+        )
+    }
+
+    @Test
     fun hermesSlashCommandsSendWhenIdle() {
         for (behavior in StreamingSendBehavior.entries) {
             assertEquals(
