@@ -212,6 +212,7 @@ import com.uzairansar.hermex.data.preferences.LocalSettingsRepository
 import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
 import com.uzairansar.hermex.data.preferences.ResolvedSavedCustomModel
 import com.uzairansar.hermex.data.preferences.SavedCustomModelResolver
+import com.uzairansar.hermex.data.preferences.canonicalProviderIdOrNull
 import com.uzairansar.hermex.data.preferences.SharedPreferencesModelPresetStore
 import com.uzairansar.hermex.data.preferences.StreamingSendBehavior
 import com.uzairansar.hermex.data.repository.WorkspaceRepository
@@ -2467,6 +2468,7 @@ fun ChatRoute(
             favoriteKeys = favoriteModelKeys,
             recentKeys = recentModelKeys,
             isHermesHost = repository.isHermesHost,
+            customProviders = state.customModelProviders,
             errorMessage = modelPickerError,
             onDismiss = {
                 showsModelPicker = false
@@ -5256,6 +5258,7 @@ private fun ModelPickerDialog(
     favoriteKeys: List<ModelFavoriteKey>,
     recentKeys: List<ModelFavoriteKey>,
     isHermesHost: Boolean,
+    customProviders: Set<String> = emptySet(),
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSelect: (ModelSummary) -> Unit,
@@ -5278,7 +5281,7 @@ private fun ModelPickerDialog(
             null
         }
     }
-    val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query, isHermesHost) {
+    val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query, isHermesHost, customProviders) {
         customModelGroups(
             catalogModels = models,
             selected = selected,
@@ -5286,6 +5289,7 @@ private fun ModelPickerDialog(
             recentKeys = recentKeys,
             query = query,
             isHermesHost = isHermesHost,
+            customProviders = customProviders,
         ) + ModelPickerSelection.groups(models, emptyList(), query, idPrefix = "catalog")
     }
 
@@ -5455,6 +5459,7 @@ internal fun customModelGroups(
     recentKeys: List<ModelFavoriteKey>,
     query: String,
     isHermesHost: Boolean,
+    customProviders: Set<String> = emptySet(),
 ): List<SharedModelPickerGroup> {
     val catalogKeys = catalogModels.mapNotNull { it.favoriteKeyOrNull() }.toSet()
     // #664: Favorites — every starred model at the top of the picker (iOS
@@ -5466,15 +5471,22 @@ internal fun customModelGroups(
         .distinctBy { row -> row.model.favoriteKeyOrNull() }
         .filter { row -> ModelPickerSelection.matchesQuery(row.model, query) }
     val favoriteModels = favoriteRows.map { it.model }
-    // #624/#664: Saved Custom entries are pinned models that are not favorites — the custom
-    // (OmniRoute) entries a chat pins on use. Every one stays in the group. On a Hermes host a
-    // row resolves onto the host catalog when it can; a row that cannot still shows, disabled
-    // with a short reason (SharedModelPickerGroup.unavailableReasons).
+    // #624/#664/#669: Saved Custom entries are the pinned models of a **custom provider** that
+    // are not favorites — the OmniRoute personal/memory combos a chat pins on use, and nothing
+    // else: a pinned catalog-provider recent (`@opencode-go:deepseek-v4.1-flash`) stays in its
+    // provider group (or Favorites when starred). Every custom entry stays in the group. On a
+    // Hermes host a row resolves onto the host catalog when it can; a row that cannot still
+    // shows, disabled with a short reason (SharedModelPickerGroup.unavailableReasons).
     val storedCustomRows = SavedCustomModelResolver.resolveSavedCustomModels(
         models = catalogModels.visibleRecentModels(recentKeys, favoriteKeys)
             .filter { model ->
-                val key = model.favoriteKeyOrNull()
-                key != null && key !in catalogKeys && ModelPickerSelection.matchesQuery(model, query)
+                val key = model.favoriteKeyOrNull() ?: return@filter false
+                ModelPickerSelection.matchesQuery(model, query) &&
+                    if (isHermesHost) {
+                        isCustomProviderModel(model, customProviders)
+                    } else {
+                        key !in catalogKeys
+                    }
             },
         catalogModels = catalogModels,
         isHermesHost = isHermesHost,
@@ -5540,6 +5552,20 @@ internal fun customModelGroups(
             )
         }
     }
+}
+
+/**
+ * Whether a pinned model belongs in Saved Custom on a Hermes host (#669): only a model of the
+ * Profile's own provider (`model.options` `is_user_defined`, the OmniRoute combos) qualifies —
+ * its stored provider may be the webui-era `custom:<slug>` spelling or the catalog slug itself,
+ * and such a model stays pinned even when the host catalog also lists it under its provider. A
+ * host that named no user-defined provider falls back to the `custom:` spelling.
+ */
+private fun isCustomProviderModel(model: ModelSummary, customProviders: Set<String>): Boolean {
+    val raw = model.normalizedProvider?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    val slug = raw.canonicalProviderIdOrNull() ?: raw
+    if (customProviders.isNotEmpty()) return customProviders.any { it.equals(slug, ignoreCase = true) }
+    return raw.startsWith("custom:", ignoreCase = true)
 }
 
 /**

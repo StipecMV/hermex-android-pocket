@@ -596,6 +596,8 @@ private data class ComposerConfig(
     val defaultModel: ModelSummary? = null,
     /** `model.options` capability flags per favorite key (#612, iOS `HermesModelCatalog.capabilities`). */
     val modelCapabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
+    /** `model.options` provider slugs with `is_user_defined: true` (#669): the Saved Custom group. */
+    val customProviders: Set<String> = emptySet(),
 )
 
 enum class ActiveStreamRecoveryState(val label: String) {
@@ -642,6 +644,12 @@ data class ChatUiState(
      * names none, which reads as allowed (`flag != false`).
      */
     val modelCapabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
+    /**
+     * The host's user-defined provider slugs (`model.options` `is_user_defined: true`, #669):
+     * the composer's Saved Custom group lists only these providers' pinned models (the OmniRoute
+     * combos).
+     */
+    val customModelProviders: Set<String> = emptySet(),
     val workspaceRoots: List<WorkspaceRoot> = emptyList(),
     val workspaceSuggestions: List<String> = emptyList(),
     val skillSuggestions: List<SlashSkillSuggestion> = emptyList(),
@@ -3122,6 +3130,7 @@ class ChatViewModel internal constructor(
                         agentCommands = snapshot.commands,
                         defaultModel = snapshot.defaultModel,
                         modelCapabilities = snapshot.capabilities,
+                        customProviders = snapshot.customProviders,
                     ),
                     generation,
                 )
@@ -3195,6 +3204,7 @@ class ChatViewModel internal constructor(
             it.copy(
                 modelOptions = config.models,
                 modelCapabilities = config.modelCapabilities,
+                customModelProviders = config.customProviders,
                 agentCommands = config.agentCommands,
                 profileOptions = profileOptions,
                 activeProfileName = activeProfileName,
