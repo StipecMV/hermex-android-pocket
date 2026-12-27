@@ -3431,6 +3431,14 @@ class ChatViewModel internal constructor(
      *
      * A host with no canonical session attached (a pre-1.0 Hermes dashboard, the SSE fallback, or
      * a flag-off build) keeps the legacy `config.set` pick; a WebUI host never gets here.
+     *
+     * #663: a chat that is not attached yet (a fresh chat, a dropped or failed socket attach, a
+     * resume whose snapshot has not been adopted) carries no fence — the legacy branch used to
+     * take over there and hermes-agent 1.0.6 refuses its `config.set` with
+     * `use_session_mutation_model` ("Update the host or the app to change models."). The pick now
+     * attaches the chat first and adopts the resume reply's revision/generation, then sends the
+     * same fenced `session.mutate`; only a genuinely non-canonical attach still takes the legacy
+     * verb, and a canonical host whose attach failed says to reconnect instead.
      */
     private suspend fun pickHermesHostModel(
         model: ModelSummary,
@@ -3440,8 +3448,7 @@ class ChatViewModel internal constructor(
         val state = _state.value
         val modelId = (model.id ?: model.name)?.trim()?.takeIf { it.isNotBlank() }
         val provider = (model.provider ?: model.providerId)?.trim()?.takeIf { it.isNotBlank() }
-        val fence = hostModelFence(state)
-        if (modelId == null || provider == null || fence == null) {
+        if (modelId == null || provider == null) {
             return repository.updateHostSessionModel(
                 sessionId,
                 model,
@@ -3449,7 +3456,44 @@ class ChatViewModel internal constructor(
                 confirmExpensive = confirmExpensive,
             )
         }
-        return mutateHermesSessionModel(fence, modelId, provider, confirmToken)
+        val knownFence = hostModelFence(state)
+        if (knownFence != null) return mutateHermesSessionModel(knownFence, modelId, provider, confirmToken)
+        val refreshedFence = attachForHostModelPick()
+        if (refreshedFence != null) return mutateHermesSessionModel(refreshedFence, modelId, provider, confirmToken)
+        if (_state.value.isHostSessionCanonical) {
+            throw ApiError.InvalidResponse(HERMES_MODEL_PICK_RECONNECT_MESSAGE)
+        }
+        return repository.updateHostSessionModel(
+            sessionId,
+            model,
+            profileFromState(),
+            confirmExpensive = confirmExpensive,
+        )
+    }
+
+    /**
+     * Attaches this chat's host session so a model pick has a fence to go under (#663, the wait
+     * `submitHermesHostMessage` does before a Send since #634): the resume reply names the
+     * session's `revision` and `execution_generation` (`HostChatSession.onResumeReply`) and its
+     * snapshot flow carries them into [ChatUiState.withHostFences]. Null while the socket path is
+     * off, the attach failed, or the attach is not canonical (a pre-1.0 host keeps `config.set`).
+     */
+    private suspend fun attachForHostModelPick(): HermesSessionFence? {
+        if (!repository.canOpenHostSession) return null
+        val attached = attachHostSession(profileHint = null) ?: return null
+        _state.update { current ->
+            current.copy(
+                hostAttached = true,
+                isHostSessionCanonical = attached.canonical,
+                hostSessionId = attached.sessionId,
+                hostSessionProfile = attached.profile,
+            )
+        }
+        if (!attached.canonical) return null
+        repository.hostSessionSnapshot.value?.let { snapshot ->
+            _state.update { it.withHostFences(snapshot.result) }
+        }
+        return hostModelFence(_state.value)
     }
 
     /**
@@ -5175,6 +5219,12 @@ class ChatViewModel internal constructor(
                 attachmentCount = snapshot.pendingAttachments.size,
                 isStreaming = snapshot.isStreaming,
                 behavior = behavior,
+                // #665: a canonical host's Steer carries no files — queue them instead of sending
+                // a bare steer and leaving the staged attachments behind.
+                stagedFilesDropSteer = ChatSendChoicePolicy.stagedFilesDropSteer(
+                    hasStagedAttachments = snapshot.pendingAttachments.isNotEmpty(),
+                    isHostSessionCanonical = snapshot.isHostSessionCanonical,
+                ),
             )
         ) {
             StreamingSendRoute.Ignore -> return
@@ -5665,6 +5715,17 @@ class ChatViewModel internal constructor(
             _state.update { it.copy(error = "Wait for the current response to finish before editing.") }
             return
         }
+        // #666: a canonical Hermes host has no webui transcript truncate (it answers 405): its
+        // edit is the fenced rewind + prompt.submit iOS runs (`rewindHermesTranscript`).
+        if (repository.isHermesHost) {
+            rewindHermesMessage(
+                context = context,
+                text = editedText,
+                editing = true,
+                reconnect = "Reconnect to the server to edit a message.",
+            )
+            return
+        }
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -5726,6 +5787,16 @@ class ChatViewModel internal constructor(
             _state.update { it.copy(error = "Load older messages before regenerating this response.") }
             return
         }
+        // #666: the same fenced rewind as Edit, resending the turn's own prompt.
+        if (repository.isHermesHost) {
+            rewindHermesMessage(
+                context = context,
+                text = userText,
+                editing = false,
+                reconnect = "Reconnect to the server to regenerate a response.",
+            )
+            return
+        }
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -5763,6 +5834,148 @@ class ChatViewModel internal constructor(
                         )
                     }
                 }
+        }
+    }
+
+    /**
+     * Edit and Regenerate on a Hermes host (#666, iOS `editHermesMessage` /
+     * `regenerateHermesResponse` → `rewindHermesTranscript`, `ChatViewModel.swift:5781-5815`,
+     * `HermesChatTurnCoordinator.rewind`, `:685-720`): a canonical transcript is cut with the
+     * fenced `session.mutate {operation: "rewind", payload: {target_message_id}}` at the user
+     * prompt row that opens the turn ([HermesTranscriptRewind.promptRowId]), then [text] goes out
+     * as `prompt.submit`. The webui `truncateSessionSnapshot` REST call this replaces answers
+     * HTTP 405 on a Hermes host. A refused cut changes nothing; a cut that went through and a
+     * send that did not leaves the text in the composer (iOS `RewoundButNotSent`).
+     */
+    private fun rewindHermesMessage(
+        context: MessageActionContext,
+        text: String,
+        editing: Boolean,
+        reconnect: String,
+    ) {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isRunningSessionAction = true,
+                    isEditingMessage = editing,
+                    isRegeneratingMessage = !editing,
+                    error = null,
+                    notice = null,
+                )
+            }
+            fun fail(message: String) {
+                _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        isEditingMessage = false,
+                        isRegeneratingMessage = false,
+                        error = message,
+                    )
+                }
+            }
+            var state = _state.value
+            if (!state.hostAttached || !state.isHostSessionCanonical ||
+                state.hostSessionProfile.isNullOrBlank() || state.hostSessionRevision == null
+            ) {
+                // #634/#663: a chat whose socket attach has not landed yet attaches first; the
+                // resume reply names the fence the rewind goes under.
+                val attached = attachHostSession(profileHint = null)
+                if (attached == null) {
+                    fail(reconnect)
+                    return@launch
+                }
+                _state.update { current ->
+                    current.copy(
+                        hostAttached = true,
+                        isHostSessionCanonical = attached.canonical,
+                        hostSessionId = attached.sessionId,
+                        hostSessionProfile = attached.profile,
+                    )
+                }
+                repository.hostSessionSnapshot.value?.let { snapshot ->
+                    _state.update { it.withHostFences(snapshot.result) }
+                }
+                state = _state.value
+            }
+            val profile = state.hostSessionProfile?.takeIf { it.isNotBlank() }
+            val revision = state.hostSessionRevision
+            if (!state.isHostSessionCanonical || profile == null || revision == null) {
+                fail(reconnect)
+                return@launch
+            }
+            val targetRow = HermesTranscriptRewind.promptRowId(state.messages, context.visibleIndex)
+            if (targetRow == null) {
+                fail(HermesTranscriptRewind.UNCUTTABLE_MESSAGE)
+                return@launch
+            }
+            val session = state.hostSessionId?.takeIf { it.isNotBlank() } ?: sessionId
+            val fence = HermesSessionFence(
+                profile = profile,
+                sessionId = session,
+                requestId = UUID.randomUUID().toString(),
+                revision = revision,
+                generation = state.hostSessionGeneration,
+            )
+            val cut = HermesTurnRewind.mutate(fence, targetRow)
+            when (val reply = repository.callHostSocket(cut.method, cut.params)) {
+                is HostCallReply.Refused -> {
+                    fail(TurnRetryRewind.failureMessage(reply.code, reply.reason, reply.detail))
+                    return@launch
+                }
+
+                HostCallReply.Uncertain -> {
+                    fail(reconnect)
+                    return@launch
+                }
+
+                is HostCallReply.Replied -> _state.update { it.withHostFences(reply.result) }
+            }
+            // The cut stands: its rows leave this transcript and the prompt takes their place
+            // (iOS `removeCutRows`).
+            val promptRow = ChatMessage(
+                id = "optimistic-rewind-${System.nanoTime()}",
+                role = "user",
+                content = text,
+                timestamp = System.currentTimeMillis() / 1_000.0,
+            )
+            _state.update { current ->
+                current.copy(
+                    messages = TurnRetryRewind.cut(current.messages, targetRow, promptRow) ?: current.messages,
+                    turnOutcome = null,
+                    turnNotice = null,
+                    retryPrompt = null,
+                    retryRowId = null,
+                )
+            }
+            val send = HermesTurnRewind.submit(
+                sessionId = session,
+                text = text,
+                submissionId = UUID.randomUUID().toString(),
+                profile = profile,
+            )
+            val accepted = repository.callHostSocket(HermesMethod.PromptSubmit, send)
+            if (accepted is HostCallReply.Replied && HermesTurnRewind.admitted(accepted.result)) {
+                _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        isEditingMessage = false,
+                        isRegeneratingMessage = false,
+                        isStreaming = true,
+                    )
+                }
+            } else {
+                // The rows went but the prompt did not (iOS `RewoundButNotSent`): it waits in the
+                // composer rather than being lost.
+                _state.update {
+                    it.copy(
+                        isRunningSessionAction = false,
+                        isEditingMessage = false,
+                        isRegeneratingMessage = false,
+                        draft = it.draft.ifBlank { text },
+                        error = REWOUND_NOT_SENT_MESSAGE,
+                    )
+                }
+            }
         }
     }
 
@@ -9147,6 +9360,8 @@ private fun monotonicMillis(): Long = System.nanoTime() / 1_000_000L
 private const val RETRY_RECONNECT_MESSAGE = "Reconnect to the server to retry messages."
 /** A Send on a Hermes host whose socket could not be attached (#634): never the REST 405. */
 private const val HERMES_SEND_RECONNECT_MESSAGE = "Reconnect to the server to send a message."
+/** A model pick on a canonical host whose attach could not name a fence (#663): never config.set. */
+private const val HERMES_MODEL_PICK_RECONNECT_MESSAGE = "Reconnect to the server to change models."
 
 /** iOS `RewoundButNotSent` copy (`ChatViewModel.swift:6494`). */
 private const val REWOUND_NOT_SENT_MESSAGE =

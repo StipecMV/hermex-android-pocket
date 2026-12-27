@@ -123,6 +123,53 @@ class HermesModelPickFlowTest {
     }
 
     @Test
+    fun aPickOnAnUnattachedCanonicalChatAttachesFirstAndSendsTheFencedMutate() = runTest {
+        // Issue #663: the chat's socket attach has not succeeded yet (no fence in state), so the
+        // pick used to fall back to the legacy `config.set` picker that hermes-agent 1.0.6
+        // refuses with `use_session_mutation_model` ("Update the host or the app to change
+        // models."). The pick must attach the chat, adopt the resume fences and mutate.
+        val server = MockWebServer()
+        try {
+            val harness = harness(
+                server,
+                backgroundScope,
+                resumeRevision = 6,
+                resumeGeneration = 4,
+                attachOnLoad = false,
+            )
+            val viewModel = harness.viewModel
+            awaitUntil { !viewModel.state.value.hostAttached && viewModel.state.value.hostSessionRevision == null }
+
+            viewModel.selectModel(ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"))
+            awaitUntil { harness.hostTransport.opened > 0 }
+            harness.hostTransport.ready(canonical = true)
+
+            awaitUntil { harness.hostTransport.sent.any { it.method == HermesMethod.SessionMutate } }
+            awaitUntil { viewModel.state.value.notice != null || viewModel.state.value.error != null }
+
+            val mutate = harness.hostTransport.sent.last { it.method == HermesMethod.SessionMutate }.params
+            assertEquals("model", mutate.text("operation"))
+            assertEquals("deepseek-v4.1-flash", (mutate["payload"] as JsonObject).text("model"))
+            assertEquals("opencode-go", (mutate["payload"] as JsonObject).text("provider"))
+            assertEquals(6, mutate.int("expected_revision"))
+            assertEquals(4, mutate.int("expected_generation"))
+            assertTrue(
+                "the legacy config.set verb must never go out: ${harness.hostTransport.sent.map { it.method }}",
+                harness.hostTransport.sent.none { it.method == HermesMethod.ConfigSet },
+            )
+            assertTrue("no legacy session write socket is used", harness.writes.requests.isEmpty())
+            val state = viewModel.state.value
+            assertEquals(null, state.error)
+            assertEquals("deepseek-v4.1-flash", state.selectedModel?.id)
+            assertEquals("opencode-go", state.selectedModel?.provider)
+            assertEquals(7, state.hostSessionRevision)
+            assertEquals(4, state.hostSessionGeneration)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun modelPickOnARunningSessionIsTheSameFencedMutateAndTheDeferredPickIsAccepted() = runTest {
         val server = MockWebServer()
         try {
@@ -668,6 +715,7 @@ class HermesModelPickFlowTest {
         resumeGeneration: Int,
         resumeRunning: Boolean = false,
         canonical: Boolean = true,
+        attachOnLoad: Boolean = true,
         mutateAnswer: ((Long, JsonObject) -> HermesServerFrame)? = null,
         writesAnswer: ((HermesHostRequest) -> HermesSessionWriteReply)? = null,
         reasoningNotFound: Boolean = false,
@@ -830,12 +878,14 @@ class HermesModelPickFlowTest {
         awaitUntil { configTransport.listeners.isNotEmpty() }
         configTransport.ready(canonical = true)
         awaitUntil { viewModel.state.value.modelOptions.isNotEmpty() && viewModel.state.value.selectedModel != null }
-        awaitUntil { hostTransport.opened > 0 }
-        hostTransport.ready(canonical = canonical)
-        awaitUntil {
-            val state = viewModel.state.value
-            state.hostAttached && state.hostSessionId == "session-1" &&
-                state.hostSessionRevision == resumeRevision && state.hostSessionGeneration == resumeGeneration
+        if (attachOnLoad) {
+            awaitUntil { hostTransport.opened > 0 }
+            hostTransport.ready(canonical = canonical)
+            awaitUntil {
+                val state = viewModel.state.value
+                state.hostAttached && state.hostSessionId == "session-1" &&
+                    state.hostSessionRevision == resumeRevision && state.hostSessionGeneration == resumeGeneration
+            }
         }
         return Harness(viewModel, configTransport, hostTransport, writes)
     }

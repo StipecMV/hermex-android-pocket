@@ -41,18 +41,25 @@ enum class HermesSlashRoute {
  * always queued — the choice between Steer/Queue/Interrupt only applies to text.
  */
 object StreamingSendRouter {
+    /**
+     * [stagedFilesDropSteer] is [ChatSendChoicePolicy.stagedFilesDropSteer] (#665): on a canonical
+     * host with staged files a Steer queues instead — `session.steer` carries no attachments, so
+     * the files ride with the queued prompt rather than being left behind (iOS
+     * `submitHermesStreamingMessage`: `behavior == .steer && !pendingAttachments.isEmpty ? .queue`).
+     */
     fun route(
         text: String,
         attachmentCount: Int,
         isStreaming: Boolean,
         behavior: StreamingSendBehavior,
+        stagedFilesDropSteer: Boolean = false,
     ): StreamingSendRoute {
         val hasText = text.isNotBlank()
         if (!hasText && attachmentCount == 0) return StreamingSendRoute.Ignore
         if (!isStreaming) return StreamingSendRoute.Send
         if (!hasText) return StreamingSendRoute.QueueOnly
         return when (behavior) {
-            StreamingSendBehavior.Steer -> StreamingSendRoute.Steer
+            StreamingSendBehavior.Steer -> if (stagedFilesDropSteer) StreamingSendRoute.Queue else StreamingSendRoute.Steer
             StreamingSendBehavior.Queue -> StreamingSendRoute.Queue
             StreamingSendBehavior.Interrupt -> StreamingSendRoute.Interrupt
         }
