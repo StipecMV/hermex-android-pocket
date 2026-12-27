@@ -155,4 +155,72 @@ class HermesComposerCapabilitiesTest {
             snapshot.models.any { it.id == "secret" },
         )
     }
+
+    @Test
+    fun userDefinedProvidersAreReportedAsCustomProviders() = runTest {
+        // #669: Saved Custom lists the Profile's own provider combos (OmniRoute), so the catalog
+        // read has to say which providers are user-defined (`model.options.providers[].is_user_defined`).
+        val transport = FakeChatHostTransport()
+        transport.answer = { method, id ->
+            when (method) {
+                HermesMethod.ProfilesList -> HermesServerFrame.Response(
+                    id = id,
+                    result = buildJsonObject { put("profiles", JsonArray(emptyList())) },
+                )
+                HermesMethod.ProjectsTree -> HermesServerFrame.Response(
+                    id = id,
+                    result = buildJsonObject { put("projects", JsonArray(emptyList())) },
+                )
+                HermesMethod.CommandsCatalog -> HermesServerFrame.Response(
+                    id = id,
+                    result = buildJsonObject { put("pairs", JsonArray(emptyList())) },
+                )
+                HermesMethod.ModelOptions -> HermesServerFrame.Response(
+                    id = id,
+                    result = buildJsonObject {
+                        put("model", "personal-go")
+                        put("provider", "omniroute")
+                        put(
+                            "providers",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("slug", "opencode-go")
+                                        put("authenticated", true)
+                                        put("is_user_defined", false)
+                                        put("models", JsonArray(listOf(JsonPrimitive("deepseek-v4.1-flash"))))
+                                    },
+                                    buildJsonObject {
+                                        put("slug", "omniroute")
+                                        put("authenticated", true)
+                                        put("is_user_defined", true)
+                                        put(
+                                            "models",
+                                            JsonArray(
+                                                listOf(
+                                                    JsonPrimitive("personal-go"),
+                                                    JsonPrimitive("memory-stable"),
+                                                ),
+                                            ),
+                                        )
+                                    },
+                                ),
+                            ),
+                        )
+                    },
+                )
+                else -> null
+            }
+        }
+        val config = HermesSocketChatConfig(openTransport = { transport })
+        val read = async(start = CoroutineStart.UNDISPATCHED) {
+            config.read(profileHint = "personal", sessionId = "session-1")
+        }
+        assertTrue("the config socket opened", transport.listeners.isNotEmpty())
+        transport.ready(canonical = true)
+        val snapshot = read.await()
+
+        assertEquals(setOf("omniroute"), snapshot.customProviders)
+        assertTrue("a catalog provider is not a custom provider", "opencode-go" !in snapshot.customProviders)
+    }
 }

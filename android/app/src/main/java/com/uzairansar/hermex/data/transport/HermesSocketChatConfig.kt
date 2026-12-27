@@ -59,6 +59,12 @@ data class HermesComposerSnapshot(
      * for a host that names none or does not answer `model.options`.
      */
     val capabilities: Map<ModelFavoriteKey, ModelCapabilities> = emptyMap(),
+    /**
+     * `model.options` provider slugs the Profile defines itself (`is_user_defined: true`) — the
+     * OmniRoute combos and other custom providers (#669). The composer's Saved Custom group lists
+     * only these; empty for a host that names no user-defined provider.
+     */
+    val customProviders: Set<String> = emptySet(),
 )
 
 /**
@@ -174,6 +180,7 @@ class HermesSocketChatConfig(
                     skills = skills,
                     defaultModel = defaultModel,
                     capabilities = capabilities,
+                    customProviders = catalog?.customProviders.orEmpty(),
                 )
             } finally {
                 transport.close(CLOSE_REASON)
@@ -251,6 +258,7 @@ class HermesSocketChatConfig(
     private data class ModelCatalog(
         val models: List<ModelSummary>,
         val capabilities: Map<ModelFavoriteKey, ModelCapabilities>,
+        val customProviders: Set<String>,
     )
 
     /**
@@ -260,13 +268,17 @@ class HermesSocketChatConfig(
      * capability entries leave the flag null (allowed), so an older host never hides a control.
      */
     private fun parseCatalog(reply: JsonObject): ModelCatalog {
-        val providers = reply["providers"] as? JsonArray ?: return ModelCatalog(emptyList(), emptyMap())
+        val providers = reply["providers"] as? JsonArray ?: return ModelCatalog(emptyList(), emptyMap(), emptySet())
         val seen = mutableSetOf<String>()
         val models = mutableListOf<ModelSummary>()
         val capabilities = linkedMapOf<ModelFavoriteKey, ModelCapabilities>()
+        val customProviders = linkedSetOf<String>()
         for (element in providers) {
             val row = element as? JsonObject ?: continue
             val slug = row.text("slug") ?: continue
+            if (row["is_user_defined"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true) {
+                customProviders += slug
+            }
             if (row["authenticated"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == false) continue
             val unavailable = (row["unavailable_models"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
@@ -286,7 +298,7 @@ class HermesSocketChatConfig(
                 }
             }
         }
-        return ModelCatalog(models, capabilities)
+        return ModelCatalog(models, capabilities, customProviders)
     }
 
     /** One `capabilities[modelId]` object, read tolerantly (iOS `BotJSON.flag`). */
