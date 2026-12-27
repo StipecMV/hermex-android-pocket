@@ -1,0 +1,1 @@
+Hermex 2.6.0.18: Saved Custom obsahuje iba custom provider (OmniRoute) kombinácie; iné pripnuté katalógové modely už tam nepribúdajú.

@@ -2805,3 +2805,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #665: Attach (`+`) is enabled while a response runs; a Steer with staged files on a canonical host queues the prompt with its attachments (`StreamingSendRouter.route` `stagedFilesDropSteer`, iOS `submitHermesStreamingMessage`), and the pill names Queue for that send.
 - #666: Edit and Regenerate on a Hermes host are the iOS rewind — fenced `session.mutate {operation: "rewind", payload: {target_message_id}}` at the nearest user prompt row (`HermesTranscriptRewind.promptRowId`, steer rows skipped) + `prompt.submit` (`HermesTurnRewind`); refused cut = no change + reason (4018 → "This message can’t be changed any more."), cut-but-not-sent = text stays in the composer; webui keeps `truncateSessionSnapshot`.
 
+### F15: 2.6.0.18 Saved Custom = custom-provider combos only (row 144)
+
+- #669: Saved Custom on a Hermes host lists only models of a `model.options` provider with `is_user_defined: true` (OmniRoute) — stored `custom:<slug>` or the catalog slug both qualify, and a custom-provider model stays pinned even when the host catalog lists it; pinned catalog-provider recents stay in their provider group (or Favorites when starred). No user-defined provider named → fall back to the webui `custom:` spelling. Favorites and webui unchanged.
+
