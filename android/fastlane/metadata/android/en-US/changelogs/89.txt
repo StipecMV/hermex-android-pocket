@@ -1,0 +1,1 @@
+Hermex 2.6.0.20: katalog modelov v novom chate (#675), odoslanie volnej odpovede na clarify (#678), 'Input needed' po Stop (#679).

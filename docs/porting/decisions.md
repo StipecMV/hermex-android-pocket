@@ -2813,3 +2813,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #672: Choose Model's "Custom Model" block (exact model id + provider, "Use Custom", favorite star) is a webui-only affordance — `showsCustomModelEntry(isHermesHost)` shows it only when `!isHermesHost`; a Hermes host's `header` is null since `model.options` is authoritative and the typed pick could only resolve onto a catalog row. Webui untouched (Miroslav: iba host verzia sa mení).
 
+### F17: 2.6.0.20 picker catalog retry, clarify answer, input-needed clears (row 146)
+
+- #675: `model.options` gets `MODEL_OPTIONS_TIMEOUT_MILLIS = 15 s` (outer read 30 s); Choose Model re-reads the composer config when the Hermes catalog is empty and shows `Loading models...`.
+- #678: the clarify question card's Send row shows once free text is typed (`questionCardShowsSendRow`); IME Send wired; `Recommended` inline via `weight(1f)`.
+- #679: `clearServerRequest` matches on method (projected prompt id vs wire request id); `HostPromptSlot.withdraw` returns `Withdrawal(cleared, note)`.

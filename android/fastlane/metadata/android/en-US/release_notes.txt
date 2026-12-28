@@ -1,1 +1,1 @@
-Hermex 2.6.0.19: v Choose Model zmizol blok Custom Model (Use Custom a hviezdička) — na Hermes hoste bol zbytočný, katalóg modelov je záväzný.
+Hermex 2.6.0.20: Choose Model v novom chate znova natiahne katalog modelov, otazku s volnym textom sa da odoslat a 'Input needed' zmizne po Stop.
