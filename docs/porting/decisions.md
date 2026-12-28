@@ -2809,3 +2809,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #669: Saved Custom on a Hermes host lists only models of a `model.options` provider with `is_user_defined: true` (OmniRoute) — stored `custom:<slug>` or the catalog slug both qualify, and a custom-provider model stays pinned even when the host catalog lists it; pinned catalog-provider recents stay in their provider group (or Favorites when starred). No user-defined provider named → fall back to the webui `custom:` spelling. Favorites and webui unchanged.
 
+### F16: 2.6.0.19 Custom Model block hidden on a Hermes host (row 145)
+
+- #672: Choose Model's "Custom Model" block (exact model id + provider, "Use Custom", favorite star) is a webui-only affordance — `showsCustomModelEntry(isHermesHost)` shows it only when `!isHermesHost`; a Hermes host's `header` is null since `model.options` is authoritative and the typed pick could only resolve onto a catalog row. Webui untouched (Miroslav: iba host verzia sa mení).
+
