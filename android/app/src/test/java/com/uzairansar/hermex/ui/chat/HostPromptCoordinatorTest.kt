@@ -184,8 +184,10 @@ class HostPromptCoordinatorTest {
             ),
         )
 
-        val note = requireNotNull(slot.withdraw(cancel("approval", "timeout")))
+        val outcome = slot.withdraw(cancel("approval", "timeout"))
+        val note = requireNotNull(outcome.note)
 
+        assertTrue(outcome.cleared)
         assertNull(slot.pending)
         assertEquals(RequestWithdrawal.Family.Approval, note.family)
         assertEquals(RequestWithdrawal.Reason.Timeout, note.reason)
@@ -202,7 +204,9 @@ class HostPromptCoordinatorTest {
             ),
         )
 
-        assertNull(slot.withdraw(cancel("clarify", "timeout")))
+        val outcome = slot.withdraw(cancel("clarify", "timeout"))
+        assertFalse(outcome.cleared)
+        assertNull(outcome.note)
         assertEquals("p-1", slot.pending?.promptId)
         assertNull(slot.withdrawal)
     }
@@ -211,7 +215,9 @@ class HostPromptCoordinatorTest {
     fun aCancelWithNoCardOnScreenStaysSilent() {
         val slot = HostPromptSlot()
 
-        assertNull(slot.withdraw(cancel("approval", "timeout")))
+        val outcome = slot.withdraw(cancel("approval", "timeout"))
+        assertFalse(outcome.cleared)
+        assertNull(outcome.note)
         assertNull(slot.withdrawal)
     }
 
@@ -225,7 +231,12 @@ class HostPromptCoordinatorTest {
             ),
         )
 
-        assertNull(slot.withdraw(cancel("clarify", "interrupted"), isStoppingHere = true))
+        val outcome = slot.withdraw(cancel("clarify", "interrupted"), isStoppingHere = true)
+
+        // #679: the prompt is gone even though our own Stop leaves no note (the caller must
+        // still drop the card, not treat the missing note as "nothing happened").
+        assertTrue(outcome.cleared)
+        assertNull(outcome.note)
         assertNull(slot.pending)
         assertNull(slot.withdrawal)
     }
@@ -244,7 +255,7 @@ class HostPromptCoordinatorTest {
 
         // A cancel that matches no card on screen is not the note's business, so it stays
         // (iOS only writes the slot when the cancelled envelope was the one shown).
-        assertNull(slot.withdraw(cancel("approval", "resolved")))
+        assertNull(slot.withdraw(cancel("approval", "resolved")).note)
         assertEquals(RequestWithdrawal.Reason.Timeout, slot.withdrawal?.reason)
 
         slot.receive(

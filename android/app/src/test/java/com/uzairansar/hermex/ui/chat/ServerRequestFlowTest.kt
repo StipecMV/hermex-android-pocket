@@ -10,6 +10,7 @@ import com.uzairansar.hermex.data.preferences.AppThemeMode
 import com.uzairansar.hermex.data.repository.ChatRepository
 import com.uzairansar.hermex.data.repository.RecordingCacheDao
 import com.uzairansar.hermex.data.transport.FakeChatHostTransport
+import com.uzairansar.hermex.transport.HermesEvent
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.ui.bots.BotApprovalRequest
@@ -124,6 +125,65 @@ class ServerRequestFlowTest {
             val card = (pending as BotPendingRequest.Question).question
             assertEquals("clr-7", card.requestId)
             assertEquals("Which mailbox first?", card.questions.single().prompt)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
+     * #679: a question restored after a reconnect is keyed by its `prompt_id`, while the host's
+     * `request.cancel` names the wire request (`srq-…`) — the cancel still clears the card
+     * instead of leaving "Input needed" hanging after a Stop.
+     */
+    @Test
+    fun aWireIdCancelClearsAQuestionRestoredByPromptId() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(
+                clarify(
+                    id = "prompt-42",
+                    params = """{"session_id":"session-1","question":"Which branch?","choices":["main","dev"]}""",
+                ),
+            )
+            assertTrue(harness.viewModel.state.value.pendingServerRequest?.pending is BotPendingRequest.Question)
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.RequestCancel(
+                    id = "srq-abc123",
+                    method = "clarify",
+                    reason = "interrupted",
+                    payload = buildJsonObject { },
+                ),
+            )
+
+            assertNull("the question card leaves on the host's cancel", harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** A cancel of another method (or a card of another kind) is not this card's cancel. */
+    @Test
+    fun aCancelOfAnotherMethodLeavesTheCard() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = false)
+            harness.viewModel.applyHostServerRequest(approval())
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.RequestCancel(
+                    id = "queue-1",
+                    method = "clarify",
+                    reason = "interrupted",
+                    payload = buildJsonObject { },
+                ),
+            )
+
+            assertTrue(
+                "an approval card is not cleared by a clarify cancel",
+                harness.viewModel.state.value.pendingServerRequest?.pending is BotPendingRequest.Approval,
+            )
         } finally {
             harness.close()
         }

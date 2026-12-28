@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -318,7 +319,13 @@ private fun BotQuestionBody(
                                 RadioButton(selected = isPicked, onClick = null, enabled = isEnabled)
                             }
                         }
-                        Text(localizedString(choice.label), style = MaterialTheme.typography.bodyMedium)
+                        // #678: the label gives way to the "Recommended" tag — unweighted it took
+                        // the whole width and squeezed the tag into a one-letter column.
+                        Text(
+                            localizedString(choice.label),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                         if (choice.isRecommended) {
                             Text(
                                 localizedString("Recommended"),
@@ -337,17 +344,38 @@ private fun BotQuestionBody(
                     singleLine = false,
                     maxLines = 5,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    // #678: the keyboard's Send answers a typed response when tapping a choice
+                    // is not the only path (it never was for the field).
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (submitsOnTap && isEnabled && !isAnswering) {
+                                val typedAnswer = typed[item.key()].orEmpty()
+                                if (typedAnswer.isNotBlank()) onAnswer(answers(question, picked, typed))
+                            }
+                        },
+                    ),
                 )
             }
         }
     }
-    if (!submitsOnTap) {
+    // #678: a lone single-select question answers on a tap of a choice, so the old card showed
+    // no Send at all — yet it still offered the free-text field, and a typed answer (an "Other"
+    // reply, or a steer when the choices do not fit) could not be sent from anywhere. The field
+    // gets a Send of its own whenever something is typed.
+    val typedAnswerReady = question.questions.any { item ->
+        !item.isAnswered && typed[item.key()].orEmpty().isNotBlank()
+    }
+    if (questionCardShowsSendRow(submitsOnTap, typedAnswerReady)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { onAnswer(answers(question, picked, typed)) },
                 enabled = canSubmit,
                 modifier = Modifier.weight(1f).testTag("bot_question_send"),
-            ) { Text(localizedString("Send answers")) }
+            ) {
+                // Catalog keys picked by name, never an inline expression (#678).
+                val sendLabel = if (submitsOnTap) "Send answer" else "Send answers"
+                Text(localizedString(sendLabel))
+            }
             OutlinedButton(
                 onClick = onSkip,
                 enabled = isEnabled && !isAnswering,
@@ -604,6 +632,15 @@ private fun toggle(
  * One answer per question the host has not already locked. A blank one is a deliberate skip
  * for that question, which is what the host's tool reads it as.
  */
+/**
+ * Whether the question card offers its own Send row (#678): a batch or multi-select card
+ * always does; a lone single-select question answers on a tap of a choice, so it only shows
+ * the row once a free-text answer is typed — the field is the only place an "Other" reply
+ * goes, and without the row (or a tap) it could not be sent at all.
+ */
+internal fun questionCardShowsSendRow(submitsOnTap: Boolean, typedAnswerReady: Boolean): Boolean =
+    !submitsOnTap || typedAnswerReady
+
 private fun answers(
     question: BotQuestionRequest,
     picked: Map<String, Set<Int>>,
