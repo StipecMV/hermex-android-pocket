@@ -5311,18 +5311,25 @@ private fun ModelPickerDialog(
             errorMessage = errorMessage,
             isSelected = { model -> ModelPickerSelection.isSelected(model, selected) },
             onSelect = onSelect,
-            header = {
-                CustomModelEntry(
-                    modelId = customModelId,
-                    providerId = customProviderId,
-                    providerChoices = providerChoices,
-                    customOption = customOption,
-                    isFavorite = customOption?.savedFavoriteKeyAliases()?.any { it in favoriteKeys } == true,
-                    onModelIdChange = { customModelId = it },
-                    onProviderIdChange = { customProviderId = it },
-                    onUseCustom = { option -> onSelect(option) },
-                    onToggleFavorite = { option -> onToggleFavorite(option) },
-                )
+            // #672: on a Hermes host the catalog is authoritative, so a typed id + provider can
+            // only resolve onto a catalog row — the Custom Model block (Use Custom + the
+            // favourite star) is dead weight there and hidden; a webui keeps it.
+            header = if (showsCustomModelEntry(isHermesHost)) {
+                {
+                    CustomModelEntry(
+                        modelId = customModelId,
+                        providerId = customProviderId,
+                        providerChoices = providerChoices,
+                        customOption = customOption,
+                        isFavorite = customOption?.savedFavoriteKeyAliases()?.any { it in favoriteKeys } == true,
+                        onModelIdChange = { customModelId = it },
+                        onProviderIdChange = { customProviderId = it },
+                        onUseCustom = { option -> onSelect(option) },
+                        onToggleFavorite = { option -> onToggleFavorite(option) },
+                    )
+                }
+            } else {
+                null
             },
             rowTrailing = { model, allowsDelete ->
                 val isFavorite = model.savedFavoriteKeyAliases().any { it in favoriteKeys }
@@ -5358,6 +5365,16 @@ private fun ModelPickerDialog(
         )
     }
 }
+
+/**
+ * Whether Choose Model draws the "Custom Model" block — the exact-id + provider fields, the
+ * "Use Custom" button and its favourite star (#672). A webui host keeps it (its
+ * `POST /api/session/update` accepts any model id + provider from `config.yaml`); a Hermes host
+ * hides it: `model.options` is authoritative there, so a typed pick can only resolve onto a
+ * catalog row — "Use Custom" would answer "The host could not resolve that model." for anything
+ * else, and the star would only make a "Not available" Favorites row or duplicate a catalog row.
+ */
+internal fun showsCustomModelEntry(isHermesHost: Boolean): Boolean = !isHermesHost
 
 @Composable
 private fun CustomModelEntry(
