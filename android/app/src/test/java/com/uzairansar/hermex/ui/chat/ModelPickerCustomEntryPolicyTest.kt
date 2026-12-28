@@ -21,4 +21,29 @@ class ModelPickerCustomEntryPolicyTest {
     fun aWebuiHostKeepsTheCustomModelBlock() {
         assertTrue("webui host keeps Use Custom and its star", showsCustomModelEntry(isHermesHost = false))
     }
+
+    /**
+     * Issue #675: a Hermes chat whose composer-config read came back without a catalog (the
+     * `model.options` call timed out) re-reads it when Choose Model is opened, so the picker is
+     * never stuck on Favorites alone.
+     */
+    @Test
+    fun openingThePickerReloadsAnEmptyHermesCatalogOnce() {
+        assertTrue(
+            "Hermes host, empty catalog, nothing in flight -> reload",
+            shouldReloadModelCatalogOnPickerOpen(isHermesHost = true, catalogModelCount = 0, isLoadingCatalog = false),
+        )
+        assertFalse(
+            "a read already in flight is not doubled",
+            shouldReloadModelCatalogOnPickerOpen(isHermesHost = true, catalogModelCount = 0, isLoadingCatalog = true),
+        )
+        assertFalse(
+            "a filled catalog is not reloaded on every open",
+            shouldReloadModelCatalogOnPickerOpen(isHermesHost = true, catalogModelCount = 8, isLoadingCatalog = false),
+        )
+        assertFalse(
+            "a webui keeps its own composer-config path",
+            shouldReloadModelCatalogOnPickerOpen(isHermesHost = false, catalogModelCount = 0, isLoadingCatalog = false),
+        )
+    }
 }

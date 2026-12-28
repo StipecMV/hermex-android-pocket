@@ -89,6 +89,8 @@ class HermesSocketChatConfig(
     private val openTransport: () -> ChatHostTransport,
     private val timeoutMillis: Long = READ_TIMEOUT_MILLIS,
     private val callTimeoutMillis: Long = CALL_TIMEOUT_MILLIS,
+    /** `model.options` is the heavy call (every provider, the whole OmniRoute catalog): #675. */
+    private val modelOptionsTimeoutMillis: Long = MODEL_OPTIONS_TIMEOUT_MILLIS,
 ) : HermesChatConfigWire {
 
     override suspend fun read(profileHint: String?, sessionId: String): HermesComposerSnapshot =
@@ -156,6 +158,10 @@ class HermesSocketChatConfig(
                 }.orEmpty()
 
                 val modelsReply = if (sessionId.isNotBlank()) {
+                    // #675: `model.options` builds every provider's catalog (11 providers, 3313
+                    // OmniRoute rows — ~2.5 s on this host): the short per-call timeout cut it
+                    // off on a busy host and left the picker with an empty catalog (Favorites
+                    // only, all "Not available"), so it gets its own, longer bound.
                     call(
                         transport,
                         HermesMethod.ModelOptions,
@@ -163,6 +169,7 @@ class HermesSocketChatConfig(
                             put("session_id", sessionId)
                             put("profile", profile)
                         },
+                        timeoutMillis = modelOptionsTimeoutMillis,
                     ) as? JsonObject
                 } else {
                     null
@@ -192,7 +199,8 @@ class HermesSocketChatConfig(
         transport: ChatHostTransport,
         method: String,
         params: JsonObject,
-    ): JsonElement? = withTimeoutOrNull(callTimeoutMillis) {
+        timeoutMillis: Long = callTimeoutMillis,
+    ): JsonElement? = withTimeoutOrNull(timeoutMillis) {
         val pending = CompletableDeferred<JsonElement?>()
         val sent = transport.send(method, params) { frame ->
             when (frame) {
@@ -326,7 +334,10 @@ class HermesSocketChatConfig(
 
     private companion object {
         const val CLOSE_REASON = "chat config read finished"
-        const val READ_TIMEOUT_MILLIS = 10_000L
+        const val READ_TIMEOUT_MILLIS = 30_000L
         const val CALL_TIMEOUT_MILLIS = 3_000L
+
+        /** `model.options` builds the whole provider catalog; the light calls keep 3 s. */
+        const val MODEL_OPTIONS_TIMEOUT_MILLIS = 15_000L
     }
 }

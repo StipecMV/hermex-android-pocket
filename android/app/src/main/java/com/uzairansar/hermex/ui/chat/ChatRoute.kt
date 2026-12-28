@@ -2146,6 +2146,17 @@ fun ChatRoute(
                                 modelPickerError = null
                                 modelPickerPendingModel = null
                                 showsModelPicker = true
+                                // #675: a composer config whose `model.options` was cut short
+                                // leaves the catalog empty (Favorites only, "Not available") —
+                                // opening the picker re-reads it instead of staying stuck.
+                                if (shouldReloadModelCatalogOnPickerOpen(
+                                        isHermesHost = repository.isHermesHost,
+                                        catalogModelCount = state.modelOptions.size,
+                                        isLoadingCatalog = state.isLoadingComposerConfig,
+                                    )
+                                ) {
+                                    viewModel.loadComposerConfig()
+                                }
                             },
                             onOpenProfilePicker = { showsProfilePicker = true },
                             onOpenReasoningPicker = { showsReasoningPicker = true },
@@ -2469,6 +2480,7 @@ fun ChatRoute(
             recentKeys = recentModelKeys,
             isHermesHost = repository.isHermesHost,
             customProviders = state.customModelProviders,
+            isLoadingModels = state.isLoadingComposerConfig && state.modelOptions.isEmpty(),
             errorMessage = modelPickerError,
             onDismiss = {
                 showsModelPicker = false
@@ -5259,6 +5271,7 @@ private fun ModelPickerDialog(
     recentKeys: List<ModelFavoriteKey>,
     isHermesHost: Boolean,
     customProviders: Set<String> = emptySet(),
+    isLoadingModels: Boolean = false,
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSelect: (ModelSummary) -> Unit,
@@ -5309,6 +5322,9 @@ private fun ModelPickerDialog(
             groups = modelGroups,
             hasCatalogModels = models.isNotEmpty(),
             errorMessage = errorMessage,
+            // #675: while the catalog read is still in flight the sheet says so instead of
+            // leaving the favourites as a wall of "Not available".
+            loadingLabel = if (isLoadingModels) "Loading models..." else null,
             isSelected = { model -> ModelPickerSelection.isSelected(model, selected) },
             onSelect = onSelect,
             // #672: on a Hermes host the catalog is authoritative, so a typed id + provider can
@@ -5375,6 +5391,18 @@ private fun ModelPickerDialog(
  * else, and the star would only make a "Not available" Favorites row or duplicate a catalog row.
  */
 internal fun showsCustomModelEntry(isHermesHost: Boolean): Boolean = !isHermesHost
+
+/**
+ * Whether opening Choose Model should re-read the composer config (#675): a Hermes host whose
+ * catalog came back empty (the `model.options` read timed out, or the host was busy) and no
+ * read is in flight yet — without the retry the picker stays on Favorites alone for the life of
+ * the view model.
+ */
+internal fun shouldReloadModelCatalogOnPickerOpen(
+    isHermesHost: Boolean,
+    catalogModelCount: Int,
+    isLoadingCatalog: Boolean,
+): Boolean = isHermesHost && catalogModelCount == 0 && !isLoadingCatalog
 
 @Composable
 private fun CustomModelEntry(
