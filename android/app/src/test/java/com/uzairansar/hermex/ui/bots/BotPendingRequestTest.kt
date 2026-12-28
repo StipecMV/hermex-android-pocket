@@ -383,4 +383,17 @@ class BotPendingRequestTest {
         assertFalse(uncertain.blocksFurtherAnswers)
         assertEquals("req-1", uncertain.requestId)
     }
+
+    /**
+     * #678: a lone single-select question answers on a tap of a choice, so the card used to
+     * show no Send at all while still offering the free-text field — a typed answer (an
+     * "Other" reply) could not be sent. The Send row appears as soon as text is typed.
+     */
+    @Test
+    fun aSingleSelectQuestionGetsASendRowOnceTextIsTyped() {
+        assertFalse("no Send while nothing is typed: a tap on a choice answers", questionCardShowsSendRow(submitsOnTap = true, typedAnswerReady = false))
+        assertTrue("typed text needs its own Send", questionCardShowsSendRow(submitsOnTap = true, typedAnswerReady = true))
+        assertTrue("a batch/multi-select card always has the Send row", questionCardShowsSendRow(submitsOnTap = false, typedAnswerReady = false))
+        assertTrue(questionCardShowsSendRow(submitsOnTap = false, typedAnswerReady = true))
+    }
 }

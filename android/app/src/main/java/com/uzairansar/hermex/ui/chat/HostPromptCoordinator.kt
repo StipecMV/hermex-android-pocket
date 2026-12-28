@@ -216,6 +216,13 @@ class HostPromptSlot {
     }
 
     /**
+     * What one [withdraw] call did: [cleared] tells whether the cancel took the prompt on
+     * screen (so the caller may drop the card), [note] is the withdrawal note, if any — a
+     * cancel can clear a prompt without leaving a note (a Stop made here stays silent).
+     */
+    data class Withdrawal(val cleared: Boolean, val note: RequestWithdrawal?)
+
+    /**
      * `request.cancel` withdrew the card on screen (iOS `HermesChatRequests.cancel(_:)`):
      * only that card leaves a note, and only while it held the slot. A cancel for another
      * kind is a request this phone never showed, so it stays silent.
@@ -227,19 +234,19 @@ class HostPromptSlot {
      * @param isStoppingHere true while this phone's own Stop is in flight: the note a
      *   stop causes would tell the person what they just did.
      */
-    fun withdraw(event: HermesEvent.RequestCancel, isStoppingHere: Boolean = false): RequestWithdrawal? {
-        val prompt = pending ?: return null
+    fun withdraw(event: HermesEvent.RequestCancel, isStoppingHere: Boolean = false): Withdrawal {
+        val prompt = pending ?: return Withdrawal(cleared = false, note = null)
         val kind = when (event.method) {
             "approval" -> HostPromptKind.Approval
             "clarify" -> HostPromptKind.Clarify
-            else -> return null
+            else -> return Withdrawal(cleared = false, note = null)
         }
-        if (kind != prompt.kind) return null
+        if (kind != prompt.kind) return Withdrawal(cleared = false, note = null)
         pending = null
         val note = RequestWithdrawal.from(event.method, event.reason)
             ?.takeUnless { it.reason == RequestWithdrawal.Reason.Stopped && isStoppingHere }
         withdrawal = note
-        return note
+        return Withdrawal(cleared = true, note = note)
     }
 
     /** The host took a prompt's answer: the withdrawn card's note has served its turn. */

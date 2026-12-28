@@ -1833,9 +1833,13 @@ class ChatViewModel internal constructor(
      */
     private fun applyHostRequestCancel(event: HermesEvent.RequestCancel) {
         clearServerRequest(event)
-        val withdrawal = hostPrompts.withdraw(event, isStoppingHere = isStoppingHere) ?: return
+        // #679: the card leaves whenever the cancel took the prompt, even when no note is left
+        // (a Stop made here stays silent) — an early return on the missing note kept the
+        // "Input needed" card / approval on screen after Stop.
+        val withdrawn = hostPrompts.withdraw(event, isStoppingHere = isStoppingHere)
+        if (!withdrawn.cleared) return
         applyHostPrompt(null)
-        _state.update { it.copy(requestWithdrawal = withdrawal) }
+        _state.update { it.copy(requestWithdrawal = withdrawn.note) }
     }
 
     /**
@@ -2191,7 +2195,13 @@ class ChatViewModel internal constructor(
      */
     private fun clearServerRequest(event: HermesEvent.RequestCancel) {
         val request = _state.value.pendingServerRequest ?: return
-        if (request.id != event.id || request.method != event.method) return
+        if (request.method != event.method) return
+        // #679: the id is not compared. A prompt restored after a reconnect is projected from
+        // the canonical snapshot with its `prompt_id` as the envelope id
+        // (`HermesCanonicalPrompts.envelope`), while the host's `request.cancel` names the
+        // request by its wire id (`srq-…`) — the ids can never match, and the card ("Input
+        // needed") stayed on screen after a Stop or a timeout. A chat shows one server request
+        // at a time (the slot holds one card), so a cancel of the same method is that card.
         _state.update { it.copy(pendingServerRequest = null, answeringServerRequestId = null, serverRequestResolution = null) }
     }
 
