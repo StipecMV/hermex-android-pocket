@@ -1,1 +1,1 @@
-Hermex 2.6.0.18: Saved Custom ukazuje iba tvoje vlastné (custom) provider kombinácie — OmniRoute personal/memory modely; katalógové modely patria do svojej skupiny alebo do Favorites.
+Hermex 2.6.0.19: v Choose Model zmizol blok Custom Model (Use Custom a hviezdička) — na Hermes hoste bol zbytočný, katalóg modelov je záväzný.
