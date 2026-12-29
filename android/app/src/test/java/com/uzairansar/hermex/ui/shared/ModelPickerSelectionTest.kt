@@ -138,4 +138,16 @@ class ModelPickerSelectionTest {
         assertEquals(selected.favoriteKeyOrNull(), ModelPickerSelection.selectedRowKey(emptyList(), selected))
         assertNull(ModelPickerSelection.selectedRowKey(emptyList(), null))
     }
+
+    /** #690: a provider that names no catalog row (host alias) still marks one row. */
+    @Test
+    fun anUnmatchedProviderStillMarksOneRow() {
+        val models = listOf(
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-zen"),
+        )
+        val selected = ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode")
+
+        assertEquals(models.first().favoriteKeyOrNull(), ModelPickerSelection.selectedRowKey(models, selected))
+    }
 }
