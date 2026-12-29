@@ -1,1 +1,1 @@
-Hermex 2.6.0.21: Choose Model oznacuje iba jeden riadok (ziadne dvojite fajky pri rovnakom nazve modela) a chat si z hosta vezme vlastny model + provider.
+Hermex 2.6.0.22: schvalenie prikazov na Hermes hoste sa uz odosle spravne (Allow once uz nespraví 'Answer outcome unknown') a Edit/Regenerate na skompaktovanej sprave ukaze normalnu hlasku miesto host detailu.

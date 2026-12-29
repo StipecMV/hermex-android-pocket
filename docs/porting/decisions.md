@@ -2822,3 +2822,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F18: 2.6.0.21 one picker checkmark, chat model from session.info (row 147)
 
 - #676: `applyHostSessionModelInfo` applies `session.info`'s `model`/`provider`; `selectedRowKey` resolves a selection to exactly one row (a provider-less target no longer checks every same-named provider row, and no longer resolves to an arbitrary catalog candidate).
+
+### F19: 2.6.0.22 canonical approval answer, rewind refusal copy (row 148)
+
+- #684: canonical approvals answer `approval.respond` with `prompt_id` + `execution_generation` and read the `status` verdict; `HostPrompt` carries the event's `execution_generation`.
+- #685: `TurnRetryRewind.failureMessage` uses the iOS `hermesHistoryFailure` mapping instead of the host detail for structured 4001/4009/4033 refusals.
