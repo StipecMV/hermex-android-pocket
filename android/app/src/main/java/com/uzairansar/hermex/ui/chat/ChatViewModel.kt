@@ -1603,6 +1603,7 @@ class ChatViewModel internal constructor(
                 applyHostQueueHeld(event.payload)
                 applyPromptCache(event.payload)
                 applyHostInfoTitle(event.payload)
+                applyHostSessionModelInfo(event.payload)
                 _state.update { current ->
                     current.withHostFences(event.payload).let { next ->
                         val fast = event.payload.flag("fast")
@@ -1661,6 +1662,34 @@ class ChatViewModel internal constructor(
         val raw = info?.text("title") ?: return
         val title = HermesReferences.title(raw) ?: return
         _state.update { current -> if (current.sessionTitle == title) current else current.copy(sessionTitle = title) }
+    }
+
+    /**
+     * The chat's own model as the host reports it (`session.info`'s `model` / `provider`, #676):
+     * a Hermes host carries no model in the transcript, so a reopened chat used to fall back to
+     * the profile's default model with no provider — the picker then checked every same-named
+     * catalog row (two ✓ for deepseek-v4.1-flash across opencode-go / opencode-zen) or, once
+     * the catalog arrived, resolved against the first arbitrary candidate and checked none of
+     * the Favorites rows.
+     */
+    private fun applyHostSessionModelInfo(info: JsonObject?) {
+        val model = info?.text("model")?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val provider = info.text("provider")?.trim()?.takeIf { it.isNotBlank() }
+        _state.update { current ->
+            if (current.pendingExplicitModelPick) return@update current
+            if (current.sessionModel == model && current.sessionModelProvider == provider) return@update current
+            val selection = current.modelOptions.firstMatchingCatalogModel(model, provider)
+            current.copy(
+                sessionModel = model,
+                sessionModelProvider = provider,
+                selectedModel = selection ?: ModelSummary(
+                    id = model,
+                    name = model,
+                    label = model,
+                    provider = provider ?: current.selectedModel?.provider,
+                ),
+            )
+        }
     }
 
     /** Whether [id] names this chat: its key, the attached runtime id or the resume's stored id. */

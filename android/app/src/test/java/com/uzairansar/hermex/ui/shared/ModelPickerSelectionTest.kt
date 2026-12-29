@@ -1,6 +1,7 @@
 package com.uzairansar.hermex.ui.shared
 
 import com.uzairansar.hermex.core.model.ModelSummary
+import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProviderSummary
 import org.junit.Assert.assertEquals
@@ -100,5 +101,41 @@ class ModelPickerSelectionTest {
         assertFalse(ProfilePickerSelection.isSelected(profiles.first(), "work"))
         assertFalse(ProfilePickerSelection.isSelected(ProfileSummary(displayName = "No name"), "default"))
         assertEquals("default", ProfilePickerSelection.serverDefault(profiles)?.name)
+    }
+
+    /** #676: a provider-less target used to check every same-named provider row (two ✓). */
+    @Test
+    fun aProviderLessSelectionMarksOneRowOnlyNotEverySameNamedProvider() {
+        val duplicates = listOf(
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-zen"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "omniroute"),
+        )
+        val selected = ModelSummary(id = "deepseek-v4.1-flash", provider = null)
+
+        val key = ModelPickerSelection.selectedRowKey(duplicates, selected)
+
+        assertEquals(duplicates.first().favoriteKeyOrNull(), key)
+        assertEquals(1, duplicates.count { it.favoriteKeyOrNull() == key })
+    }
+
+    @Test
+    fun aSelectionWithAProviderMarksOnlyThatProvidersRow() {
+        val duplicates = listOf(
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-zen"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "omniroute"),
+        )
+        val selected = ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-zen")
+
+        assertEquals(duplicates[1].favoriteKeyOrNull(), ModelPickerSelection.selectedRowKey(duplicates, selected))
+    }
+
+    @Test
+    fun aSelectionStillMarksItsOwnRowWhileTheCatalogIsEmpty() {
+        val selected = ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go")
+
+        assertEquals(selected.favoriteKeyOrNull(), ModelPickerSelection.selectedRowKey(emptyList(), selected))
+        assertNull(ModelPickerSelection.selectedRowKey(emptyList(), null))
     }
 }
