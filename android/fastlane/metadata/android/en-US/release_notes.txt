@@ -1,1 +1,1 @@
-Hermex 2.6.0.20: Choose Model v novom chate znova natiahne katalog modelov, otazku s volnym textom sa da odoslat a 'Input needed' zmizne po Stop.
+Hermex 2.6.0.21: Choose Model oznacuje iba jeden riadok (ziadne dvojite fajky pri rovnakom nazve modela) a chat si z hosta vezme vlastny model + provider.

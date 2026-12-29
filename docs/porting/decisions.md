@@ -2818,3 +2818,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #675: `model.options` gets `MODEL_OPTIONS_TIMEOUT_MILLIS = 15 s` (outer read 30 s); Choose Model re-reads the composer config when the Hermes catalog is empty and shows `Loading models...`.
 - #678: the clarify question card's Send row shows once free text is typed (`questionCardShowsSendRow`); IME Send wired; `Recommended` inline via `weight(1f)`.
 - #679: `clearServerRequest` matches on method (projected prompt id vs wire request id); `HostPromptSlot.withdraw` returns `Withdrawal(cleared, note)`.
+
+### F18: 2.6.0.21 one picker checkmark, chat model from session.info (row 147)
+
+- #676: `applyHostSessionModelInfo` applies `session.info`'s `model`/`provider`; `selectedRowKey` resolves a selection to exactly one row (a provider-less target no longer checks every same-named provider row, and no longer resolves to an arbitrary catalog candidate).
