@@ -131,6 +131,36 @@ class ServerRequestFlowTest {
     }
 
     /**
+     * #676: the host's `session.info` names the chat's own model and provider. A reopened
+     * Hermes chat carries no model in the transcript, so without this the picker fell back to
+     * the profile default without a provider — checking every same-named catalog row.
+     */
+    @Test
+    fun theHostInfoSetsTheChatsOwnModelAndProvider() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.SessionInfo(
+                    payload = buildJsonObject {
+                        put("model", "deepseek-v4.1-flash")
+                        put("provider", "opencode-go")
+                    },
+                ),
+            )
+
+            val state = harness.viewModel.state.value
+            assertEquals("deepseek-v4.1-flash", state.sessionModel)
+            assertEquals("opencode-go", state.sessionModelProvider)
+            assertEquals("deepseek-v4.1-flash", state.selectedModel?.id)
+            assertEquals("opencode-go", state.selectedModel?.provider)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
      * #679: a question restored after a reconnect is keyed by its `prompt_id`, while the host's
      * `request.cancel` names the wire request (`srq-…`) — the cancel still clears the card
      * instead of leaving "Input needed" hanging after a Stop.

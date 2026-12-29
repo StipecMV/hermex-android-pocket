@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uzairansar.hermex.data.preferences.ModelFavoriteKey
+import com.uzairansar.hermex.data.preferences.favoriteKeyOrNull
 import com.uzairansar.hermex.core.model.ModelSummary
 import com.uzairansar.hermex.core.model.ProfileSummary
 import com.uzairansar.hermex.core.model.ProviderSummary
@@ -105,6 +107,21 @@ object ModelPickerSelection {
      *  model is missing from the list (bare custom ID, stale value). */
     fun resolveSelected(models: List<ModelSummary>, modelId: String?, providerId: String?): ModelSummary? =
         models.firstOrNull { isSelected(it, modelId, providerId) }
+
+    /**
+     * The one row a selection marks (#676). A target that names a provider marks only that
+     * provider's row; a target without one (a bare model id) marks the first catalog row with
+     * that identifier — never every same-named provider row, which showed two ✓ for one model
+     * name across opencode-go / opencode-zen. Falls back to the target's own key so a favorite
+     * row still carries the ✓ while the catalog is still loading.
+     */
+    fun selectedRowKey(models: List<ModelSummary>, selected: ModelSummary?): ModelFavoriteKey? {
+        selected ?: return null
+        val targetId = selected.modelIdentifier ?: return null
+        val targetProvider = selected.normalizedProvider
+        val row = models.firstOrNull { model -> isSelected(model, targetId, targetProvider) }
+        return row?.favoriteKeyOrNull() ?: selected.favoriteKeyOrNull()
+    }
 
     fun providerDisplayNames(providers: List<ProviderSummary>): Map<String, String> =
         providers.mapNotNull { provider ->

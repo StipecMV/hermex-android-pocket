@@ -5294,6 +5294,12 @@ private fun ModelPickerDialog(
             null
         }
     }
+    // #676: one row carries the ✓ — a selected model without a provider used to check every
+    // same-named catalog row (two ✓ for deepseek-v4.1-flash in Favorites), and a selection the
+    // catalog resolved against a wrong provider checked none of them.
+    val selectedRowKey = remember(models, selected) {
+        ModelPickerSelection.selectedRowKey(models, selected)
+    }
     val modelGroups = remember(models, selected, favoriteKeys, recentKeys, query, isHermesHost, customProviders) {
         customModelGroups(
             catalogModels = models,
@@ -5325,7 +5331,7 @@ private fun ModelPickerDialog(
             // #675: while the catalog read is still in flight the sheet says so instead of
             // leaving the favourites as a wall of "Not available".
             loadingLabel = if (isLoadingModels) "Loading models..." else null,
-            isSelected = { model -> ModelPickerSelection.isSelected(model, selected) },
+            isSelected = { model -> selectedRowKey != null && model.favoriteKeyOrNull() == selectedRowKey },
             onSelect = onSelect,
             // #672: on a Hermes host the catalog is authoritative, so a typed id + provider can
             // only resolve onto a catalog row — the Custom Model block (Use Custom + the
