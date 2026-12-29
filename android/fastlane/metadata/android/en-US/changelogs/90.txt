@@ -1,0 +1,1 @@
+Hermex 2.6.0.21: jedna fajka v Choose Model + model/provider chatu zo session.info (#676).
