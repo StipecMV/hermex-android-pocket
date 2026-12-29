@@ -68,7 +68,11 @@ class HermesGatewayRestartTest {
                 setOf("personal", "work"),
                 fixture.socketProfiles.drop(2).toSet(),
             )
-            assertTrue("the saved relay answer follows the restart", fixture.registry.activeServer()!!.relaysSessions)
+            // The saved relay answer is written back by the re-read's own coroutine, so it
+            // follows the reconnected sockets rather than landing before them: await it.
+            fixture.awaitUntil("the saved relay answer follows the restart") {
+                fixture.registry.activeServer()?.relaysSessions == true
+            }
             assertEquals("one shape re-read after the drop", 2, fixture.statusReads.get())
             assertEquals("the changed shape signs in again", 2, fixture.logins.get())
 
