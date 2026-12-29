@@ -1,1 +1,1 @@
-Hermex 2.6.0.23: schvalovacia karta zmizne po odoslani odpovede, interne notifikacie gatewaya sa nezobrazuju ako spravy a Choose Model spravne oznacuje model v existujucom chate.
+Hermex 2.6.0.24: banner 'needs you' sa uz nekresli pod status bar a ma ikonu zvončeka.
