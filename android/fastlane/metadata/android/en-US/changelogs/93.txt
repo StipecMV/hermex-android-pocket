@@ -1,0 +1,1 @@
+Hermex 2.6.0.24: 'needs you' banner ma odstup od status baru + ikonu (#693).

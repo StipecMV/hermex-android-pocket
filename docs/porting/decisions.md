@@ -2833,3 +2833,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 - #688: the server-request card leaves on an `Answered` verdict (no cancel arrives in the canonical approval flow).
 - #689: gateway machinery `display_kind`s (`hidden`, `process_complete`, `internal_notification`) are not transcript rows.
 - #690: host provider aliases resolve to catalog slugs (`opencode` → `opencode-zen`); a provider that names no row still marks one row in the picker.
+
+### F21: 2.6.0.24 needs-you banner inset (row 150)
+
+- #693: the cross-chat banner is an overlay in the full-screen chat Box; it needs `statusBarsPadding()` or it draws under the status bar (iOS draws it inside the safe area with `bell.badge.fill`).
