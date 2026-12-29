@@ -50,7 +50,17 @@ internal object TurnRetryRewind {
      * anything else keeps the host's own words.
      */
     fun failureMessage(code: Int?, reason: String?, detail: String?): String = when {
+        // #685: a canonical host's structured refusal, aligned with iOS `hermesHistoryFailure`:
+        // 4001 `invalid_params` is the row that can never be cut (a message that was summarized
+        // when the session was compacted answers `detail: "compacted: …"` — the host's own
+        // sentence is not the person's copy), 4001 `session_busy`/4009 ask to wait, 4033 the
+        // fence moved.
+        code == 4001 && reason == "invalid_params" -> "This message can’t be changed any more."
+        code == 4001 && reason == "session_busy" -> "Wait for the current reply to finish."
+        code == 4009 -> "Wait for the current reply to finish."
         code == 4018 -> "This message can’t be changed any more."
+        code == 4033 -> "This chat changed on the server. Reopen it and try again."
+        reason == "session_busy" -> "Wait for the current reply to finish."
         reason in CHANGED_REASONS -> "This chat changed on the server. Reopen it and try again."
         !detail.isNullOrBlank() -> detail.trim()
         else -> "Reconnect to the server to retry messages."

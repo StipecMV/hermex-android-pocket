@@ -41,6 +41,8 @@ class HostPromptCoordinatorTest {
         assertNull(params["request_id"])
         assertEquals(JsonPrimitive("once"), params["choice"])
         assertEquals(JsonPrimitive("s-1"), params["session_id"])
+        // #684: the canonical answer carries the prompt's execution generation.
+        assertEquals(JsonPrimitive(2), params["execution_generation"])
     }
 
     @Test
@@ -88,7 +90,7 @@ class HostPromptCoordinatorTest {
             HostPrompts.request(
                 request(
                     HermesEvent.PromptRequest.Kind.Clarify,
-                    """{"prompt_id":"c-1","question":"Which branch?","choices":["main","dev"]}""",
+                    """{"prompt_id":"c-1","execution_generation":3,"question":"Which branch?","choices":["main","dev"]}""",
                 ),
             ),
         )
@@ -100,6 +102,7 @@ class HostPromptCoordinatorTest {
         assertEquals(JsonPrimitive("dev"), params["answer"])
         assertEquals(JsonPrimitive("s-1"), params["session_id"])
         assertNull(params["request_id"])
+        assertEquals(JsonPrimitive(3), params["execution_generation"])
     }
 
     @Test
