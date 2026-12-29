@@ -39,6 +39,12 @@ data class HostPrompt(
     val command: String?,
     val choices: List<String>,
     val pendingCount: Int,
+    /**
+     * The host's `execution_generation` on a canonical prompt (#684): `approval.respond` and
+     * `clarify.respond` take it as the fence — the canonical handler refuses any other key set
+     * (4001 `invalid_params`), so a prompt answered without it read as "outcome unknown".
+     */
+    val executionGeneration: Int? = null,
     /** What Allow session and Always allow cover, as the host sent them. */
     val patternKeys: List<String> = emptyList(),
     val toolName: String? = null,
@@ -128,6 +134,7 @@ object HostPrompts {
                 if (target == null) offered else offered.filter { it != "session" }
             },
             pendingCount = (payload["pending_count"]?.jsonPrimitive?.intOrNull ?: 1).coerceAtLeast(1),
+            executionGeneration = payload["execution_generation"]?.jsonPrimitive?.intOrNull,
             patternKeys = payload.list("pattern_keys").ifEmpty { listOfNotNull(payload.text("pattern_key")) },
             toolName = payload.text("tool_name"),
             workingDirectory = payload.text("cwd"),
@@ -151,13 +158,20 @@ object HostPrompts {
      * `approval.respond`: `prompt_id` on a canonical host, the legacy `request_id` otherwise.
      * `HermesCalls.approvalRespond` writes exactly one of the two, never both.
      */
-    fun approvalParams(sessionId: String, prompt: HostPrompt, choice: ApprovalChoice): JsonObject =
-        HermesCalls.approvalRespond(
+    fun approvalParams(sessionId: String, prompt: HostPrompt, choice: ApprovalChoice): JsonObject {
+        val params = HermesCalls.approvalRespond(
             sessionId = sessionId,
             requestId = prompt.promptId,
             choice = choiceWire(choice),
             promptId = prompt.promptId.takeIf { prompt.canonical },
         )
+        if (!prompt.canonical) return params
+        // #684: the canonical handler's key set is exactly {session_id, execution_generation,
+        // prompt_id, choice} — a prompt answered without its generation is refused.
+        return prompt.executionGeneration?.let { generation ->
+            JsonObject(params + ("execution_generation" to JsonPrimitive(generation)))
+        } ?: params
+    }
 
     /**
      * `clarify.respond`: `{session_id, prompt_id, answer}` (iOS `HermesCall.clarifyRespond`).
@@ -171,6 +185,8 @@ object HostPrompts {
             put("session_id", sessionId)
             put("prompt_id", prompt.promptId)
             put("answer", trimmed)
+            // #684: same canonical key set as approval.respond — the generation rides along.
+            prompt.executionGeneration?.let { put("execution_generation", it) }
         }
     }
 

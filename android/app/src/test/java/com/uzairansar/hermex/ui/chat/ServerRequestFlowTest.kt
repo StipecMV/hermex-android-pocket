@@ -131,6 +131,71 @@ class ServerRequestFlowTest {
     }
 
     /**
+     * #684: an approval the canonical host projected into a server-request envelope (after a
+     * resume/reconnect) carries its execution generation: it is answered by `prompt_id`
+     * (`approval.respond {session_id, prompt_id, choice, execution_generation}`), never the
+     * dashboard's `request_id` shape — the canonical handler refuses any other key set — and
+     * its reply names `status` ("resolved"/"already_resolved") instead of `resolved`.
+     */
+    @Test
+    fun aCanonicalApprovalAnswersWithPromptIdAndReadsTheStatusVerdict() = runTest {
+        val harness = harness(approvalStatus = "resolved")
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(
+                HermesServerFrame.ServerRequest(
+                    id = "prompt-42",
+                    method = "approval",
+                    params = Json.parseToJsonElement(
+                        """{"session_id":"session-1","prompt_id":"prompt-42","request_id":"prompt-42",
+                           "execution_generation":7,"command":"rm -rf build",
+                           "choices":["once","session","always","deny"]}""",
+                    ).jsonObject,
+                    executionGeneration = 7,
+                ),
+            )
+
+            harness.viewModel.approveServerRequest(BotApprovalRequest.Choice.Once)
+            val outcome = harness.awaitOutcome()
+
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.ApprovalRespond))
+            assertEquals(JsonPrimitive("prompt-42"), sent.params["prompt_id"])
+            assertNull("a canonical host needs prompt_id, not request_id", sent.params["request_id"])
+            assertEquals(JsonPrimitive("once"), sent.params["choice"])
+            assertEquals("the fence rides the canonical answer", JsonPrimitive(7), sent.params["execution_generation"])
+            assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** A canonical `already_resolved` verdict is the host saying the prompt is gone. */
+    @Test
+    fun aCanonicalApprovalAlreadyResolvedReadsTheStatusVerdict() = runTest {
+        val harness = harness(approvalStatus = "already_resolved")
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(
+                HermesServerFrame.ServerRequest(
+                    id = "prompt-43",
+                    method = "approval",
+                    params = Json.parseToJsonElement(
+                        """{"session_id":"session-1","prompt_id":"prompt-43","request_id":"prompt-43",
+                           "execution_generation":8,"command":"rm -rf build","choices":["once","deny"]}""",
+                    ).jsonObject,
+                    executionGeneration = 8,
+                ),
+            )
+
+            harness.viewModel.approveServerRequest(BotApprovalRequest.Choice.Once)
+
+            assertEquals(BotRequestResolution.Outcome.AlreadyResolved, harness.awaitOutcome())
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
      * #676: the host's `session.info` names the chat's own model and provider. A reopened
      * Hermes chat carries no model in the transcript, so without this the picker fell back to
      * the profile default without a provider — checking every same-named catalog row.
@@ -537,6 +602,8 @@ class ServerRequestFlowTest {
 
     private fun harness(
         resolved: Int? = null,
+        /** A canonical host's `approval.respond` verdict (`status`), instead of `resolved`. */
+        approvalStatus: String? = null,
         answerStatus: String = "ok",
         /** The `remaining` qids a `clarify.lock` reply carries, one reply per call. */
         remaining: () -> String? = { null },
@@ -576,7 +643,9 @@ class ServerRequestFlowTest {
 
                     HermesMethod.ApprovalRespond -> HermesServerFrame.Response(
                         id = id,
-                        result = buildJsonObject { if (resolved != null) put("resolved", resolved) },
+                        result = buildJsonObject {
+                            if (approvalStatus != null) put("status", approvalStatus) else if (resolved != null) put("resolved", resolved)
+                        },
                     )
 
                     HermesMethod.RequestAnswer, HermesMethod.ClarifyLock -> HermesServerFrame.Response(

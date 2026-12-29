@@ -86,4 +86,38 @@ class TurnRetryRewindTest {
             TurnRetryRewind.failureMessage(code = null, reason = null, detail = null),
         )
     }
+
+    /**
+     * #685: a canonical host's structured refusal, aligned with iOS `hermesHistoryFailure` —
+     * an edit/regenerate on a message that was summarized when the session was compacted
+     * answers 4001 `invalid_params` with `detail: "compacted: …"` and must not show the host's
+     * own sentence.
+     */
+    @Test
+    fun aStructuredRefusalUsesTheFriendlyCopyNotTheHostDetail() {
+        assertEquals(
+            "This message can’t be changed any more.",
+            TurnRetryRewind.failureMessage(
+                code = 4001,
+                reason = "invalid_params",
+                detail = "compacted: target user message was summarized when the session was compressed",
+            ),
+        )
+        assertEquals(
+            "Wait for the current reply to finish.",
+            TurnRetryRewind.failureMessage(code = 4001, reason = "session_busy", detail = null),
+        )
+        assertEquals(
+            "Wait for the current reply to finish.",
+            TurnRetryRewind.failureMessage(code = 4009, reason = null, detail = null),
+        )
+        assertEquals(
+            "This chat changed on the server. Reopen it and try again.",
+            TurnRetryRewind.failureMessage(code = 4033, reason = null, detail = null),
+        )
+        assertEquals(
+            "host said no",
+            TurnRetryRewind.failureMessage(code = 4001, reason = "something_else", detail = " host said no "),
+        )
+    }
 }

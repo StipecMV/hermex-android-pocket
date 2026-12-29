@@ -2048,6 +2048,14 @@ class ChatViewModel internal constructor(
     fun approveServerRequest(choice: BotApprovalRequest.Choice) {
         val request = _state.value.pendingServerRequest ?: return
         val approval = (request.pending as? BotPendingRequest.Approval)?.approval ?: return
+        // #684: an approval the canonical host projected into a server-request envelope (after a
+        // resume/reconnect) carries its execution generation: it is answered by prompt_id
+        // (`approval.respond {session_id, prompt_id, choice, execution_generation}`), never the
+        // dashboard's `request_id` shape — the canonical handler refuses any other key set
+        // (4001 invalid_params), which read as "Answer outcome unknown". Its reply names
+        // `status` ("resolved"/"already_resolved") instead of the dashboard's `resolved` count
+        // (iOS `HermesConversation.answer` / `promptOutcome`).
+        val canonical = request.executionGeneration != null
         answerServerRequestCard(request) {
             val reply = repository.answerHostServerRequest(
                 HermesMethod.ApprovalRespond,
@@ -2055,15 +2063,33 @@ class ChatViewModel internal constructor(
                     sessionId = sessionId,
                     requestId = approval.requestId,
                     choice = choice.wire,
+                    promptId = request.id.takeIf { canonical },
                     fence = serverRequestFence(request),
                 ),
             )
-            val resolved = reply.resultOrNull()?.int("resolved")
-            when {
-                resolved == null || resolved < 0 -> BotRequestResolution.Outcome.Uncertain
-                resolved > 0 -> BotRequestResolution.Outcome.Answered
-                else -> BotRequestResolution.Outcome.AlreadyResolved
+            approvalAnswerOutcome(reply, canonical)
+        }
+    }
+
+    /**
+     * The verdict an `approval.respond` reply names (#684): a canonical host answers
+     * `{status: "resolved" | "already_resolved", prompt_id}` (iOS `promptOutcome`), a dashboard
+     * `{resolved: n}` with n > 0 answered and 0 already gone; anything else is no verdict.
+     */
+    internal fun approvalAnswerOutcome(reply: ServerRequestReply, canonical: Boolean): BotRequestResolution.Outcome {
+        val result = reply.resultOrNull() ?: return BotRequestResolution.Outcome.Uncertain
+        if (canonical) {
+            return when (result.text("status")) {
+                "resolved" -> BotRequestResolution.Outcome.Answered
+                "already_resolved" -> BotRequestResolution.Outcome.AlreadyResolved
+                else -> BotRequestResolution.Outcome.Uncertain
             }
+        }
+        val resolved = result.int("resolved")
+        return when {
+            resolved == null || resolved < 0 -> BotRequestResolution.Outcome.Uncertain
+            resolved > 0 -> BotRequestResolution.Outcome.Answered
+            else -> BotRequestResolution.Outcome.AlreadyResolved
         }
     }
 
