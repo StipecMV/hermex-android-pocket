@@ -397,6 +397,7 @@ fun transcriptMessages(
     val rows = mutableListOf<TranscriptMessage>()
     messages.forEachIndexed { loadedIndex, message ->
         if (message.role == "tool") return@forEachIndexed
+        if (message.isGatewayMachineryNotice()) return@forEachIndexed
         if (TranscriptTurnClassifier.isToolResultOnlyMessage(message)) return@forEachIndexed
         if (hidingStreamingAssistantID != null && message.messageId == hidingStreamingAssistantID) {
             return@forEachIndexed
@@ -418,3 +419,14 @@ fun transcriptMessages(
     }
     return rows
 }
+
+/**
+ * A Hermes gateway machinery row (#689): a process-completion / internal notification the host
+ * persists with `display_kind` `process_complete` / `internal_notification` (or `hidden`). They
+ * are model-facing notices, never a person's turn, so they stay out of the transcript (the
+ * loaded index is untouched, so rewind and row ids keep working).
+ */
+internal fun ChatMessage.isGatewayMachineryNotice(): Boolean =
+    displayKind?.trim()?.lowercase() in GATEWAY_MACHINERY_DISPLAY_KINDS
+
+private val GATEWAY_MACHINERY_DISPLAY_KINDS = setOf("hidden", "process_complete", "internal_notification")

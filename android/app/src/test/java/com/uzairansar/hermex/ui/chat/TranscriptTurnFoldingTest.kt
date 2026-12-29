@@ -394,4 +394,24 @@ class TranscriptTurnFoldingTest {
         messageId = id,
         toolCalls = listOf(ToolCall(id = "call-$id", name = "terminal")),
     )
+
+    /**
+     * #689: a Hermes gateway machinery row (`display_kind` process_complete / internal_notification
+     * / hidden) is a model-facing notice, never a person's bubble.
+     */
+    @Test
+    fun gatewayMachineryNoticesStayOutOfTheTranscript() {
+        val messages = listOf(
+            ChatMessage(id = "1", role = "user", content = "[IMPORTANT: Background process proc_1 completed]", displayKind = "process_complete"),
+            user("u1", timestamp = 100.0),
+            ChatMessage(id = "3", role = "user", content = "internal", displayKind = "internal_notification"),
+            ChatMessage(id = "4", role = "user", content = "hidden", displayKind = "hidden"),
+            ChatMessage(id = "5", role = "delegation_completion", content = "subagents finished", displayKind = "async_delegation_complete"),
+        )
+
+        val rows = transcriptMessages(messages = messages, messageOffset = 0)
+
+        assertEquals(listOf("u1", "5"), rows.map { it.message.messageId ?: it.message.id })
+        assertEquals(listOf(1, 4), rows.map { it.loadedIndex })
+    }
 }

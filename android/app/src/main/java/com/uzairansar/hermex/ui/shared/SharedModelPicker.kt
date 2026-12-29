@@ -119,7 +119,10 @@ object ModelPickerSelection {
         selected ?: return null
         val targetId = selected.modelIdentifier ?: return null
         val targetProvider = selected.normalizedProvider
+        // #690: a provider that names no catalog row (a host alias like `opencode`, a renamed
+        // provider) still marks one row — the first with that identifier — instead of none.
         val row = models.firstOrNull { model -> isSelected(model, targetId, targetProvider) }
+            ?: models.firstOrNull { model -> isSelected(model, targetId, null) }
         return row?.favoriteKeyOrNull() ?: selected.favoriteKeyOrNull()
     }
 

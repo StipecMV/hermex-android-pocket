@@ -2155,10 +2155,19 @@ class ChatViewModel internal constructor(
             val outcome = runSuspendCatching { answer() }
                 .getOrElse { BotRequestResolution.Outcome.Uncertain }
             _state.update { current ->
+                val sameRequest = current.pendingServerRequest?.pending?.requestId == pending.requestId
                 current.copy(
                     answeringServerRequestId = null,
+                    // #688: the host confirmed the answer (`resolved`) — the card has served its
+                    // turn and goes now instead of lingering with "Answer sent." until a cancel
+                    // this flow never sends (a canonical approval settles with `approval.settled`).
+                    pendingServerRequest = if (sameRequest && outcome == BotRequestResolution.Outcome.Answered) {
+                        null
+                    } else {
+                        current.pendingServerRequest
+                    },
                     serverRequestResolution = outcome
-                        ?.takeIf { current.pendingServerRequest?.pending?.requestId == pending.requestId }
+                        ?.takeIf { sameRequest }
                         ?.let { BotRequestResolution(pending.requestId, it) },
                 )
             }
@@ -2984,6 +2993,9 @@ class ChatViewModel internal constructor(
                     (projected["info"] as? JsonObject)?.let { info ->
                         applyPromptCache(info)
                         applyHostInfoTitle(info)
+                        // #690: the resume reply carries the chat's own model + provider; without it
+                        // a chat opened from the list had none until a later session.info event.
+                        applyHostSessionModelInfo(info)
                     }
                     // The resume reply carries the stored transcript unless the host was asked to
                     // omit it (iOS reads the REST page then); apply it when this chat has no rows

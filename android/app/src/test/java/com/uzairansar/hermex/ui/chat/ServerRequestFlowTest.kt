@@ -131,6 +131,57 @@ class ServerRequestFlowTest {
     }
 
     /**
+     * #688: once the host confirms the answer (`resolved`), the server-request card has served
+     * its turn and leaves — it used to stay with "Answer sent." until a cancel the canonical
+     * approval flow never sends.
+     */
+    @Test
+    fun anAnsweredApprovalClearsTheCard() = runTest {
+        val harness = harness(resolved = 1)
+        try {
+            harness.attach(canonical = false)
+            harness.viewModel.applyHostServerRequest(approval())
+            assertTrue(harness.viewModel.state.value.pendingServerRequest?.pending is BotPendingRequest.Approval)
+
+            harness.viewModel.approveServerRequest(BotApprovalRequest.Choice.Once)
+
+            assertEquals(BotRequestResolution.Outcome.Answered, harness.awaitOutcome())
+            assertNull("the card leaves once the host confirmed the answer", harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
+     * #690: the resume reply's `info` carries the chat's own model and provider — a chat opened
+     * from the list used to have none until a later `session.info` event.
+     */
+    @Test
+    fun theResumeReplysInfoGivesTheChatItsModelAndProvider() = runTest {
+        val harness = harness(
+            resumeInfo = buildJsonObject {
+                put("model", "deepseek-v4.1-flash")
+                put("provider", "opencode")
+            },
+        )
+        try {
+            harness.attach(canonical = true)
+
+            val deadline = System.currentTimeMillis() + 5_000
+            while (harness.viewModel.state.value.sessionModel == null && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10)
+            }
+            val state = harness.viewModel.state.value
+            assertEquals("deepseek-v4.1-flash", state.sessionModel)
+            assertEquals("opencode", state.sessionModelProvider)
+            assertEquals("deepseek-v4.1-flash", state.selectedModel?.id)
+            assertEquals("opencode", state.selectedModel?.provider)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /**
      * #684: an approval the canonical host projected into a server-request envelope (after a
      * resume/reconnect) carries its execution generation: it is answered by `prompt_id`
      * (`approval.respond {session_id, prompt_id, choice, execution_generation}`), never the
@@ -604,6 +655,8 @@ class ServerRequestFlowTest {
         resolved: Int? = null,
         /** A canonical host's `approval.respond` verdict (`status`), instead of `resolved`. */
         approvalStatus: String? = null,
+        /** The `info` object the resume reply carries (the chat's model/provider, #690). */
+        resumeInfo: JsonObject? = null,
         answerStatus: String = "ok",
         /** The `remaining` qids a `clarify.lock` reply carries, one reply per call. */
         remaining: () -> String? = { null },
@@ -638,6 +691,7 @@ class ServerRequestFlowTest {
                         result = buildJsonObject {
                             put("session_id", "session-1")
                             put("subscription_id", "sub-1")
+                            resumeInfo?.let { put("info", it) }
                         },
                     )
 

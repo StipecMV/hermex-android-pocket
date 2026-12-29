@@ -40,4 +40,28 @@ class ModelCatalogSelectionTest {
 
         assertNull(models.firstMatchingCatalogModel("shared-model", "unknown-provider"))
     }
+
+    /** #690: the host reports a provider alias (`opencode`) for a catalog slug (`opencode-zen`). */
+    @Test
+    fun aHostProviderAliasResolvesToItsCatalogSlug() {
+        val models = listOf(
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-zen"),
+            ModelSummary(id = "deepseek-v4.1-flash", provider = "opencode-go"),
+        )
+
+        assertEquals(
+            models[0],
+            models.firstMatchingCatalogModel("deepseek-v4.1-flash", "opencode"),
+        )
+    }
+
+    @Test
+    fun aProviderFamilyStillDisambiguatesByTheAliasNotJustThePrefix() {
+        val models = listOf(
+            ModelSummary(id = "glm-5.3-fast", provider = "opencode-zen"),
+            ModelSummary(id = "glm-5.3-fast", provider = "opencode-go"),
+        )
+
+        assertEquals(models[1], models.firstMatchingCatalogModel("glm-5.3-fast", "go"))
+    }
 }
