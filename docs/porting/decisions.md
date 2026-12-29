@@ -2827,3 +2827,9 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #684: canonical approvals answer `approval.respond` with `prompt_id` + `execution_generation` and read the `status` verdict; `HostPrompt` carries the event's `execution_generation`.
 - #685: `TurnRetryRewind.failureMessage` uses the iOS `hermesHistoryFailure` mapping instead of the host detail for structured 4001/4009/4033 refusals.
+
+### F20: 2.6.0.23 answered approval card, gateway notices, provider aliases (row 149)
+
+- #688: the server-request card leaves on an `Answered` verdict (no cancel arrives in the canonical approval flow).
+- #689: gateway machinery `display_kind`s (`hidden`, `process_complete`, `internal_notification`) are not transcript rows.
+- #690: host provider aliases resolve to catalog slugs (`opencode` → `opencode-zen`); a provider that names no row still marks one row in the picker.

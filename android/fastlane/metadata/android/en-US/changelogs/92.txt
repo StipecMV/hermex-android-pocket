@@ -1,0 +1,1 @@
+Hermex 2.6.0.23: approval karta po 'Answer sent.' zmizne (#688), interne gateway notifikacie mimo transkriptu (#689), fajka modelu v existujucom chate (#690).

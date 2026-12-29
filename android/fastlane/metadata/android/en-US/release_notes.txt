@@ -1,1 +1,1 @@
-Hermex 2.6.0.22: schvalenie prikazov na Hermes hoste sa uz odosle spravne (Allow once uz nespraví 'Answer outcome unknown') a Edit/Regenerate na skompaktovanej sprave ukaze normalnu hlasku miesto host detailu.
+Hermex 2.6.0.23: schvalovacia karta zmizne po odoslani odpovede, interne notifikacie gatewaya sa nezobrazuju ako spravy a Choose Model spravne oznacuje model v existujucom chate.
