@@ -424,6 +424,66 @@ class ServerRequestFlowTest {
         }
     }
 
+    /**
+     * #703: Stop also withdraws the question card — the host's Stop leaves a clarify waiting, so
+     * the app settles it with an empty answer (Skip) and the card leaves.
+     */
+    @Test
+    fun aStopWithdrawsTheQuestionCardWithAnEmptyAnswer() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(
+                clarify(
+                    id = "prompt-9",
+                    params = """{"session_id":"session-1","prompt_id":"prompt-9","question":"Which branch?"}""",
+                ),
+            )
+
+            harness.viewModel.cancel()
+            val outcome = harness.awaitOutcome()
+
+            val answer = harness.transport.responses.single { it.requestId == "prompt-9" }
+            assertEquals("""{"answer":""}""", answer.result.toString())
+            assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+            assertNull("the card leaves with the withdrawal", harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** #703: Stop withdraws an approval card by denying it. */
+    @Test
+    fun aStopWithdrawsTheApprovalCardByDenying() = runTest {
+        val harness = harness(approvalStatus = "resolved")
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(
+                HermesServerFrame.ServerRequest(
+                    id = "prompt-44",
+                    method = "approval",
+                    params = Json.parseToJsonElement(
+                        """{"session_id":"session-1","prompt_id":"prompt-44","request_id":"prompt-44",
+                           "execution_generation":9,"command":"rm -rf build",
+                           "choices":["once","session","always","deny"]}""",
+                    ).jsonObject,
+                    executionGeneration = 9,
+                ),
+            )
+
+            harness.viewModel.cancel()
+            val outcome = harness.awaitOutcome()
+
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.ApprovalRespond))
+            assertEquals(JsonPrimitive("deny"), sent.params["choice"])
+            assertEquals(JsonPrimitive("prompt-44"), sent.params["prompt_id"])
+            assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+            assertNull(harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
     /** iOS `.questions` for the single unkeyed shape: one `request.answer` carrying the text. */
     @Test
     fun aSingleQuestionAnswersThroughRequestAnswer() = runTest {

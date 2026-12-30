@@ -4,6 +4,8 @@ import com.uzairansar.hermex.core.model.ApprovalChoice
 import com.uzairansar.hermex.transport.HermesEvent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -284,5 +286,34 @@ class HostPromptCoordinatorTest {
         slot.promptAccepted()
 
         assertNull(slot.withdrawal)
+    }
+
+    /** #703: a skipped clarify keeps the canonical envelope with an empty answer. */
+    @Test
+    fun clarifySkipParamsCarriesAnEmptyAnswerAndTheGeneration() {
+        val prompt = HostPrompt(
+            promptId = "prompt-7",
+            kind = HostPromptKind.Clarify,
+            canonical = true,
+            title = null,
+            body = "Which branch?",
+            command = null,
+            choices = emptyList(),
+            pendingCount = 1,
+            executionGeneration = 4,
+        )
+
+        val params = HostPrompts.clarifySkipParams("session-1", prompt)
+
+        assertEquals(
+            buildJsonObject {
+                put("session_id", "session-1")
+                put("prompt_id", "prompt-7")
+                put("answer", "")
+                put("execution_generation", 4)
+            },
+            params,
+        )
+        assertNull("a non-canonical prompt has no canonical envelope to skip", HostPrompts.clarifySkipParams("session-1", prompt.copy(canonical = false)))
     }
 }

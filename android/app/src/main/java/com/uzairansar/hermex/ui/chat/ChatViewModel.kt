@@ -6638,6 +6638,32 @@ class ChatViewModel internal constructor(
     fun cancel() {
         viewModelScope.launch {
             cancelActiveStream()
+            withdrawPendingPromptsForStop()
+        }
+    }
+
+    /**
+     * #703: Stop also withdraws the prompt this chat shows. A Hermes host's Stop flags the turn
+     * but leaves a pending clarify waiting (measured: 490 s until an answer came, `Input` all
+     * over the app and the dashboard, no `request.cancel`): the prompt is settled from here
+     * instead — an approval denied, a question or credential skipped (empty answer).
+     */
+    private fun withdrawPendingPromptsForStop() {
+        val state = _state.value
+        if (!state.isHostSessionCanonical) return
+        when (state.hostPrompt?.kind) {
+            HostPromptKind.Approval -> respondApproval(ApprovalChoice.Deny)
+            HostPromptKind.Clarify -> state.hostPrompt?.let { prompt ->
+                HostPrompts.clarifySkipParams(sessionId, prompt)?.let { params ->
+                    answerHostPrompt(HermesMethod.ClarifyRespond, params)
+                }
+            }
+            null -> Unit
+        }
+        when (state.pendingServerRequest?.pending) {
+            is BotPendingRequest.Approval -> approveServerRequest(BotApprovalRequest.Choice.Deny)
+            is BotPendingRequest.Question, is BotPendingRequest.Credential -> skipServerRequest()
+            is BotPendingRequest.DesktopTask, is BotPendingRequest.Connection, null -> Unit
         }
     }
 
