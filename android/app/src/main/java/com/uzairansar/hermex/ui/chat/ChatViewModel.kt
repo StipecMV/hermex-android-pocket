@@ -2101,7 +2101,7 @@ class ChatViewModel internal constructor(
         val request = _state.value.pendingServerRequest ?: return
         val question = (request.pending as? BotPendingRequest.Question)?.question ?: return
         if (!question.accepts(answers)) return
-        answerServerRequestCard(request) { deliverQuestionAnswers(question, answers) }
+        answerServerRequestCard(request) { deliverQuestionAnswers(request, question, answers) }
     }
 
     /**
@@ -2124,7 +2124,7 @@ class ChatViewModel internal constructor(
                     listOf(BotQuestionAnswer(null, ""))
                 }
                 if (answers.isEmpty()) return
-                answerServerRequestCard(request) { deliverQuestionAnswers(question, answers) }
+                answerServerRequestCard(request) { deliverQuestionAnswers(request, question, answers) }
             }
 
             else -> Unit
@@ -2201,9 +2201,32 @@ class ChatViewModel internal constructor(
      * batch the host still holds questions of returns no verdict.
      */
     private suspend fun deliverQuestionAnswers(
+        request: BotServerRequest,
         question: BotQuestionRequest,
         answers: List<BotQuestionAnswer>,
     ): BotRequestResolution.Outcome? {
+        // #706: a prompt the canonical host projected carries its generation — the host keys the
+        // answer by `prompt_id` (`clarify.respond`), and a bare response frame for it settles
+        // nothing (it only matches the host's server-request ids). iOS `answer(.questions)` sends
+        // clarify.respond with the fence; an empty answer is the host's skip.
+        if (request.executionGeneration != null) {
+            val single = answers.singleOrNull()?.takeIf { it.questionId == null }
+                ?: return BotRequestResolution.Outcome.Uncertain
+            val reply = repository.answerHostServerRequest(
+                HermesMethod.ClarifyRespond,
+                HermesCalls.clarifyRespond(
+                    sessionId = request.sessionId,
+                    promptId = request.id,
+                    answer = single.text,
+                    fence = serverRequestFence(request),
+                ),
+            )
+            return when (reply.resultOrNull()?.text("status")) {
+                "resolved" -> BotRequestResolution.Outcome.Answered
+                "already_resolved" -> BotRequestResolution.Outcome.AlreadyResolved
+                else -> BotRequestResolution.Outcome.Uncertain
+            }
+        }
         for (answer in answers) {
             val questionId = answer.questionId
             val reply = if (questionId != null) {

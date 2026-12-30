@@ -664,6 +664,26 @@ object HermesCalls {
     }
 
     /**
+     * `clarify.respond`: the canonical answer to a prompt the host projected for this viewer
+     * (iOS `HermesCall.clarifyRespond(sessionID:promptID:answer:fence:)`): `{session_id, prompt_id,
+     * answer}` + the fence's `execution_generation` (the canonical handler refuses any other key
+     * set; an empty `answer` is the host's documented skip).
+     */
+    fun clarifyRespond(
+        sessionId: String,
+        promptId: String,
+        answer: String,
+        fence: HermesFence? = null,
+    ): JsonObject {
+        val params = buildJsonObject {
+            put("session_id", sessionId)
+            put("prompt_id", promptId)
+            put("answer", answer)
+        }
+        return fenceWith(params, fence)
+    }
+
+    /**
      * `clarify.lock`: one question of a batch, `{request_id, question_id, answer}` (iOS
      * `HermesCall.clarifyLock(requestID:questionID:answer:)`). The unkeyed shape is answered
      * with `request.answer` instead.

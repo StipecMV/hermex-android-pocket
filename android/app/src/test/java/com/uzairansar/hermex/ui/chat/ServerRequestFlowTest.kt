@@ -425,26 +425,69 @@ class ServerRequestFlowTest {
     }
 
     /**
-     * #703: Stop also withdraws the question card — the host's Stop leaves a clarify waiting, so
-     * the app settles it with an empty answer (Skip) and the card leaves.
+     * #706: a clarify prompt the canonical host projected carries its generation and is answered
+     * by `clarify.respond` (prompt_id + fence), exactly as iOS `answer(.questions)` does — a bare
+     * response frame settles nothing on the host.
      */
+    @Test
+    fun aCanonicalClarifyAnswersThroughClarifyRespond() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(projectedClarify())
+
+            harness.viewModel.answerServerRequestQuestions(listOf(BotQuestionAnswer(questionId = null, text = "main")))
+            val outcome = harness.awaitOutcome()
+
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.ClarifyRespond))
+            assertEquals(JsonPrimitive("prompt-9"), sent.params["prompt_id"])
+            assertEquals(JsonPrimitive("main"), sent.params["answer"])
+            assertEquals(JsonPrimitive(7), sent.params["execution_generation"])
+            assertEquals(JsonPrimitive("session-1"), sent.params["session_id"])
+            assertTrue("no bare response frame for a projected prompt", harness.transport.responses.none { it.requestId == "prompt-9" })
+            assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+            assertNull("the card leaves with the answer", harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** #706: the card's Skip sends an empty `clarify.respond` answer (the host's documented skip). */
+    @Test
+    fun aCanonicalClarifySkipSendsAnEmptyAnswerThroughClarifyRespond() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(projectedClarify())
+
+            harness.viewModel.skipServerRequest()
+            val outcome = harness.awaitOutcome()
+
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.ClarifyRespond))
+            assertEquals(JsonPrimitive("prompt-9"), sent.params["prompt_id"])
+            assertEquals(JsonPrimitive(""), sent.params["answer"])
+            assertEquals(JsonPrimitive(7), sent.params["execution_generation"])
+            assertEquals(BotRequestResolution.Outcome.Answered, outcome)
+            assertNull(harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** #703/#706: Stop withdraws the projected clarify card — an empty `clarify.respond` answer. */
     @Test
     fun aStopWithdrawsTheQuestionCardWithAnEmptyAnswer() = runTest {
         val harness = harness()
         try {
             harness.attach(canonical = true)
-            harness.viewModel.applyHostServerRequest(
-                clarify(
-                    id = "prompt-9",
-                    params = """{"session_id":"session-1","prompt_id":"prompt-9","question":"Which branch?"}""",
-                ),
-            )
+            harness.viewModel.applyHostServerRequest(projectedClarify())
 
             harness.viewModel.cancel()
             val outcome = harness.awaitOutcome()
 
-            val answer = harness.transport.responses.single { it.requestId == "prompt-9" }
-            assertEquals("""{"answer":""}""", answer.result.toString())
+            val sent = requireNotNull(harness.transport.sentOf(HermesMethod.ClarifyRespond))
+            assertEquals(JsonPrimitive("prompt-9"), sent.params["prompt_id"])
+            assertEquals(JsonPrimitive(""), sent.params["answer"])
             assertEquals(BotRequestResolution.Outcome.Answered, outcome)
             assertNull("the card leaves with the withdrawal", harness.viewModel.state.value.pendingServerRequest)
         } finally {
@@ -715,6 +758,8 @@ class ServerRequestFlowTest {
         resolved: Int? = null,
         /** A canonical host's `approval.respond` verdict (`status`), instead of `resolved`. */
         approvalStatus: String? = null,
+        /** A canonical host's `clarify.respond` verdict (`status`), instead of `answerStatus`. */
+        clarifyStatus: String = "resolved",
         /** The `info` object the resume reply carries (the chat's model/provider, #690). */
         resumeInfo: JsonObject? = null,
         answerStatus: String = "ok",
@@ -762,6 +807,11 @@ class ServerRequestFlowTest {
                         },
                     )
 
+                    HermesMethod.ClarifyRespond -> HermesServerFrame.Response(
+                        id = id,
+                        result = buildJsonObject { put("status", clarifyStatus) },
+                    )
+
                     HermesMethod.RequestAnswer, HermesMethod.ClarifyLock -> HermesServerFrame.Response(
                         id = id,
                         result = buildJsonObject {
@@ -785,6 +835,20 @@ class ServerRequestFlowTest {
             .also { mainDispatcherRule.trackViewModel(it) }
         return Harness(viewModel = viewModel, transport = transport, server = server)
     }
+
+    /** A clarify prompt as the canonical host projects it into `open_requests` (#706). */
+    private fun projectedClarify(
+        id: String = "prompt-9",
+        generation: Int = 7,
+    ) = HermesServerFrame.ServerRequest(
+        id = id,
+        method = "clarify",
+        params = Json.parseToJsonElement(
+            """{"session_id":"session-1","prompt_id":"$id","execution_generation":$generation,
+               "question":"Which branch?","choices":["main","dev"],"multi_select":false}""",
+        ).jsonObject,
+        executionGeneration = generation,
+    )
 
     private fun approval(
         id: String = "env-1",
