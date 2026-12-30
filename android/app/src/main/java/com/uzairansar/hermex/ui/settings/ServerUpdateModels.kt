@@ -1,9 +1,18 @@
 package com.uzairansar.hermex.ui.settings
 
 import com.uzairansar.hermex.core.model.HermesUpdateCheck
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.model.HermesUpdateOffer
 import com.uzairansar.hermex.core.model.UpdatesApplyResponse
 import com.uzairansar.hermex.core.model.UpdatesCheckResponse
+
+/**
+ * Whether the webui-style update row ("Up to date" / "Check for updates" and its forced-check
+ * dialog) belongs on this server (#700). A Hermes host has its own update card above
+ * (`HermesUpdateSection`, iOS `SettingsServerPage.swift:141`); showing both put two independent
+ * checks on one screen and they contradicted each other. `WebuiServerSettings` is the webui page.
+ */
+fun showsServerUpdateControls(kind: ServerKind?): Boolean = kind == ServerKind.Webui
 
 sealed interface WebUiUpdateState {
     data object UpToDate : WebUiUpdateState

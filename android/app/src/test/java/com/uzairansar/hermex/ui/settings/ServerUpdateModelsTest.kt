@@ -2,10 +2,13 @@ package com.uzairansar.hermex.ui.settings
 
 import com.uzairansar.hermex.core.model.HermesUpdateCheck
 import com.uzairansar.hermex.core.model.HermesUpdateOffer
+import com.uzairansar.hermex.core.model.ServerKind
 import com.uzairansar.hermex.core.model.UpdateTargetInfo
 import com.uzairansar.hermex.core.model.UpdatesApplyResponse
 import com.uzairansar.hermex.core.model.UpdatesCheckResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerUpdateModelsTest {
@@ -137,5 +140,13 @@ class ServerUpdateModelsTest {
             "Server said no",
             UpdatesApplyResponse(message = " Server said no ").displayMessage("Fallback"),
         )
+    }
+
+    /** #700: only a webui server gets the webui update row; a Hermes host has its own card. */
+    @Test
+    fun onlyAWebuiServerShowsTheWebuiUpdateRow() {
+        assertTrue(showsServerUpdateControls(ServerKind.Webui))
+        assertFalse(showsServerUpdateControls(ServerKind.Dashboard))
+        assertFalse(showsServerUpdateControls(null))
     }
 }
