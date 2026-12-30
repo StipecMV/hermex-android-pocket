@@ -836,7 +836,11 @@ fun SettingsRoute(
                                 onUpdated = viewModel::recordHostUpdateVersion,
                             )
                             state.serverSettings?.botName?.takeIf { it.isNotBlank() }?.let { DetailLine(localizedString("Bot Name"), it) }
-                            ServerUpdateControls(state, viewModel)
+                            // #700: a Hermes host keeps only its own card above; the webui row
+                            // ("Up to date" / "Check for updates") contradicted it.
+                            if (showsServerUpdateControls(activeAccount?.kind)) {
+                                ServerUpdateControls(state, viewModel)
+                            }
                             if (activeAccount?.kind == ServerKind.Dashboard) {
                                 SettingsDivider()
                                 // iOS's "Bot Screen (beta)" switch (#1567, #376): per-server, off by
@@ -1090,7 +1094,7 @@ fun SettingsRoute(
             }
         }
         }
-        SettingsDialogs(state, viewModel)
+        SettingsDialogs(state, viewModel, showsServerUpdateRow = showsServerUpdateControls(activeAccount?.kind))
     }
     if (showProviders) {
         ProvidersDialog(state = state, onDismiss = { showProviders = false })
@@ -2014,6 +2018,7 @@ private fun ProfileServingRow(
 private fun SettingsDialogs(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
+    showsServerUpdateRow: Boolean = true,
 ) {
     val browserPresenter = rememberBrowserSignInPresenter()
     if (state.showDefaultModelPicker) {
@@ -2055,7 +2060,8 @@ private fun SettingsDialogs(
         )
     }
 
-    if (state.showForcedUpdateCheckResult) {
+    // #700: the forced-check dialog belongs to the webui update row; a Hermes host has its card.
+    if (state.showForcedUpdateCheckResult && showsServerUpdateRow) {
         val outcome = state.forcedUpdateCheckOutcome
         AlertDialog(
             modifier = Modifier.settingsDialogChrome(),
