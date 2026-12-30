@@ -1,0 +1,1 @@
+Hermex 2.6.0.25: clarify Skip (#696), swipe na 'needs you' banner (#697).

@@ -1,1 +1,1 @@
-Hermex 2.6.0.24: banner 'needs you' sa uz nekresli pod status bar a ma ikonu zvončeka.
+Hermex 2.6.0.25: clarify karta má vždy Skip a 'needs you' banner sa dá odsunúť do strany.
