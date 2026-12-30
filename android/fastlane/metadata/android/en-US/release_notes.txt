@@ -1,1 +1,1 @@
-Hermex 2.6.0.25: clarify karta má vždy Skip a 'needs you' banner sa dá odsunúť do strany.
+Hermex 2.6.0.26: v Settings je na Hermes hoste uz len karta aktualizacie hosta (ziadne duplicitne 'Up to date' / 'Check for updates').

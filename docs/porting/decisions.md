@@ -2842,3 +2842,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 
 - #696: iOS keeps Skip on the question card always; a tap-to-answer clarify had no exit without answering — `showSkip = true` while Send follows #678.
 - #697: swipe-to-dismiss is tied to the need episode (new prompt / other chat), not permanent.
+
+### F23: 2.6.0.26 one update card on a Hermes host (row 152)
+
+- #700: the webui-style update row and its forced-check dialog belong to a webui server; a Hermes host's HermesUpdateSection is the only control (user chose iOS parity).
