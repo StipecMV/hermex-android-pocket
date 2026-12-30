@@ -2846,3 +2846,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F23: 2.6.0.26 one update card on a Hermes host (row 152)
 
 - #700: the webui-style update row and its forced-check dialog belong to a webui server; a Hermes host's HermesUpdateSection is the only control (user chose iOS parity).
+
+### F24: 2.6.0.27 Stop withdraws the pending prompt (row 153)
+
+- #703: a Hermes host's Stop leaves a pending clarify open; the app settles it on Stop — approval deny, question/credential skip (empty answer) — so the card leaves and the session list drops "Input" (user approved option 1).
