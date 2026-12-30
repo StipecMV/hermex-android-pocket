@@ -2837,3 +2837,8 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F21: 2.6.0.24 needs-you banner inset (row 150)
 
 - #693: the cross-chat banner is an overlay in the full-screen chat Box; it needs `statusBarsPadding()` or it draws under the status bar (iOS draws it inside the safe area with `bell.badge.fill`).
+
+### F22: 2.6.0.25 clarify Skip always, banner swipe dismiss (row 151)
+
+- #696: iOS keeps Skip on the question card always; a tap-to-answer clarify had no exit without answering — `showSkip = true` while Send follows #678.
+- #697: swipe-to-dismiss is tied to the need episode (new prompt / other chat), not permanent.
