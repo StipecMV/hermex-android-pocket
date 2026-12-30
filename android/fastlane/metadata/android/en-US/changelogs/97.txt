@@ -1,0 +1,1 @@
+Hermex 2.6.0.28: canonical clarify.respond; Skip/Stop settle the prompt (#706).

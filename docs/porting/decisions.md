@@ -2850,3 +2850,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F24: 2.6.0.27 Stop withdraws the pending prompt (row 153)
 
 - #703: a Hermes host's Stop leaves a pending clarify open; the app settles it on Stop — approval deny, question/credential skip (empty answer) — so the card leaves and the session list drops "Input" (user approved option 1).
+
+### F25: 2.6.0.28 canonical clarify.respond (row 154)
+
+- #706: a projected canonical clarify prompt must be answered by `clarify.respond` with prompt_id + execution_generation (iOS parity); the bare response frame silently settled nothing on the host.
