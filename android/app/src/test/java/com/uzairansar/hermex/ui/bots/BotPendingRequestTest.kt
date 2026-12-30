@@ -396,4 +396,15 @@ class BotPendingRequestTest {
         assertTrue("a batch/multi-select card always has the Send row", questionCardShowsSendRow(submitsOnTap = false, typedAnswerReady = false))
         assertTrue(questionCardShowsSendRow(submitsOnTap = false, typedAnswerReady = true))
     }
+
+    /**
+     * #696: iOS keeps Skip on the question card always — a tap-to-answer question (no Send row
+     * while nothing is typed) had no way out without answering.
+     */
+    @Test
+    fun theSkipButtonIsAlwaysOnTheQuestionCard() {
+        assertEquals(QuestionCardButtons(showSend = false, showSkip = true), questionCardButtons(submitsOnTap = true, typedAnswerReady = false))
+        assertEquals(QuestionCardButtons(showSend = true, showSkip = true), questionCardButtons(submitsOnTap = true, typedAnswerReady = true))
+        assertEquals(QuestionCardButtons(showSend = true, showSkip = true), questionCardButtons(submitsOnTap = false, typedAnswerReady = false))
+    }
 }

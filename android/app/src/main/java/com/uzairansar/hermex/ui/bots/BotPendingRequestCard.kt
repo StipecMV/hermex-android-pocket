@@ -365,8 +365,12 @@ private fun BotQuestionBody(
     val typedAnswerReady = question.questions.any { item ->
         !item.isAnswered && typed[item.key()].orEmpty().isNotBlank()
     }
-    if (questionCardShowsSendRow(submitsOnTap, typedAnswerReady)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // #696: iOS keeps Skip on the question card always (BotPendingRequestCard.swift:243-251);
+    // Android hid it together with the Send row, so a tap-to-answer question had no way out
+    // without answering. Send keeps the #678 policy, Skip is unconditional.
+    val buttons = questionCardButtons(submitsOnTap, typedAnswerReady)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (buttons.showSend) {
             Button(
                 onClick = { onAnswer(answers(question, picked, typed)) },
                 enabled = canSubmit,
@@ -376,6 +380,8 @@ private fun BotQuestionBody(
                 val sendLabel = if (submitsOnTap) "Send answer" else "Send answers"
                 Text(localizedString(sendLabel))
             }
+        }
+        if (buttons.showSkip) {
             OutlinedButton(
                 onClick = onSkip,
                 enabled = isEnabled && !isAnswering,
@@ -384,6 +390,15 @@ private fun BotQuestionBody(
         }
     }
 }
+
+/** Which action buttons a question card shows (#696): Send per #678, Skip always (iOS). */
+internal data class QuestionCardButtons(val showSend: Boolean, val showSkip: Boolean)
+
+internal fun questionCardButtons(submitsOnTap: Boolean, typedAnswerReady: Boolean): QuestionCardButtons =
+    QuestionCardButtons(
+        showSend = questionCardShowsSendRow(submitsOnTap, typedAnswerReady),
+        showSkip = true,
+    )
 
 @Composable
 private fun BotCredentialBody(
