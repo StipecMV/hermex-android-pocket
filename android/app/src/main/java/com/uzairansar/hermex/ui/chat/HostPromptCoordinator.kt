@@ -190,6 +190,21 @@ object HostPrompts {
         }
     }
 
+    /**
+     * `clarify.respond` for a skipped prompt (#703): the same canonical envelope with an empty
+     * `answer` — [clarifyParams] refuses empty text (it is the Send path), and a Stop needs the
+     * host to settle the prompt as skipped. Nil for a prompt that named no `prompt_id`.
+     */
+    fun clarifySkipParams(sessionId: String, prompt: HostPrompt): JsonObject? {
+        if (!prompt.canonical) return null
+        return buildJsonObject {
+            put("session_id", sessionId)
+            put("prompt_id", prompt.promptId)
+            put("answer", "")
+            prompt.executionGeneration?.let { put("execution_generation", it) }
+        }
+    }
+
     private fun JsonObject.text(key: String): String? =
         this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
 
