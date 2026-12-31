@@ -2854,3 +2854,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F25: 2.6.0.28 canonical clarify.respond (row 154)
 
 - #706: a projected canonical clarify prompt must be answered by `clarify.respond` with prompt_id + execution_generation (iOS parity); the bare response frame silently settled nothing on the host.
+
+### F26: 2.6.0.29 settled prompt clears every viewer (row 155)
+
+- #709: `clarify.settled`/`approval.settled` must clear the projected `pendingServerRequest` too (iOS parity); only `hostPrompt` was cleared, so Waydroid kept the card after the phone answered.
