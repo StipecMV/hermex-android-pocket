@@ -8300,6 +8300,18 @@ class ChatViewModel internal constructor(
         }
     }
 
+    /**
+     * #712: the live clarify card's Skip. The canonical host keys a clarify prompt by `prompt_id`
+     * and `clarify.respond` documents an empty `answer` as the skip `[HostPrompts.clarifySkipParams]`
+     * builds; the card offered Skip only after a reattach projected the prompt as a server-request
+     * card (`BotPendingRequestCard`).
+     */
+    fun skipPendingClarification() {
+        val hostPrompt = _state.value.hostPrompt?.takeIf { it.kind == HostPromptKind.Clarify } ?: return
+        val params = HostPrompts.clarifySkipParams(sessionId, hostPrompt) ?: return
+        answerHostPrompt(HermesMethod.ClarifyRespond, params)
+    }
+
     fun respondClarification(response: String = _state.value.clarificationDraft) {
         val hostPrompt = _state.value.hostPrompt?.takeIf { it.kind == HostPromptKind.Clarify }
         if (hostPrompt != null) {

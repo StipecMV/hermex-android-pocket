@@ -1992,6 +1992,7 @@ fun ChatRoute(
                     onClarificationDraftChange = viewModel::updateClarificationDraft,
                     onClarificationSubmit = viewModel::respondClarification,
                     onClarificationChoice = { choice -> viewModel.respondClarification(choice) },
+                    onClarificationSkip = viewModel::skipPendingClarification,
                     onServerRequestCredential = viewModel::answerServerRequest,
                     onServerRequestApprove = viewModel::approveServerRequest,
                     onServerRequestAnswer = viewModel::answerServerRequestQuestions,
@@ -3141,6 +3142,8 @@ private fun ChatStatusStack(
     onClarificationDraftChange: (String) -> Unit,
     onClarificationSubmit: () -> Unit,
     onClarificationChoice: (String) -> Unit,
+    /** #712: the live clarify card's Skip — an empty `clarify.respond` answer (canonical host). */
+    onClarificationSkip: () -> Unit,
     /** A sudo password or secret typed for a server request; empty is the host's skip. */
     onServerRequestCredential: (String) -> Unit,
     /** One of the approval's own choices, exactly as the host offered them. */
@@ -3247,6 +3250,8 @@ private fun ChatStatusStack(
                     onDraftChange = onClarificationDraftChange,
                     onSubmit = onClarificationSubmit,
                     onChoice = onClarificationChoice,
+                    canSkip = state.hostPrompt?.canonical == true,
+                    onSkip = onClarificationSkip,
                 )
             }
         }
@@ -6183,6 +6188,8 @@ private fun ClarificationCard(
     onDraftChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onChoice: (String) -> Unit,
+    canSkip: Boolean,
+    onSkip: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -6217,13 +6224,25 @@ private fun ClarificationCard(
             enabled = !isResponding,
             shape = HermexCardShape,
         )
-        HermexPillButton(
-            label = localizedString("Submit"),
-            onClick = onSubmit,
-            enabled = draft.isNotBlank() && !isResponding,
-            filled = true,
+        Row(
             modifier = Modifier.padding(top = 8.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HermexPillButton(
+                label = localizedString("Submit"),
+                onClick = onSubmit,
+                enabled = draft.isNotBlank() && !isResponding,
+                filled = true,
+            )
+            if (canSkip) {
+                HermexPillButton(
+                    label = localizedString("Skip"),
+                    onClick = onSkip,
+                    enabled = !isResponding,
+                    modifier = Modifier.testTag("clarification_skip"),
+                )
+            }
+        }
     }
 }
 
