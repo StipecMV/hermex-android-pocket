@@ -2858,3 +2858,7 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F26: 2.6.0.29 settled prompt clears every viewer (row 155)
 
 - #709: `clarify.settled`/`approval.settled` must clear the projected `pendingServerRequest` too (iOS parity); only `hostPrompt` was cleared, so Waydroid kept the card after the phone answered.
+
+### F27: 2.6.0.30 Skip on the live clarify card (row 156)
+
+- #712: live clarify prompts (hostPrompt → ClarificationCard) get Skip (canonical clarify.respond with empty answer); before, Skip came only from the reattach projection (BotPendingRequestCard).

@@ -1,1 +1,1 @@
-Hermex 2.6.0.29: clarify.settled/approval.settled zlozi kartu aj na druhom zariadeni.
+Hermex 2.6.0.30: tlacidlo Skip je aj na zivej clarify karte (bez odidenia z chatu).
