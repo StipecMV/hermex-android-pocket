@@ -1613,7 +1613,10 @@ class ChatViewModel internal constructor(
             }
             is HermesEvent.SessionTitle -> applyHostSessionTitle(event)
             is HermesEvent.PromptRequest -> applyHostPrompt(hostPrompts.receive(event))
-            is HermesEvent.PromptSettled -> if (hostPrompts.settle(event)) applyHostPrompt(null)
+            is HermesEvent.PromptSettled -> {
+                if (hostPrompts.settle(event)) applyHostPrompt(null)
+                clearSettledPrompt(event)
+            }
             is HermesEvent.RequestCancel -> applyHostRequestCancel(event)
             is HermesEvent.Other -> when (event.type) {
                 "session.usage" -> applyPromptCache(event.payload)
@@ -2274,6 +2277,27 @@ class ChatViewModel internal constructor(
 
     /** An integer the host answered, or null for anything that is not one. */
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+
+    /**
+     * #709: a prompt the host settled (`clarify.settled` / `approval.settled`, iOS
+     * `HermesChatTurnCoordinator` answering those events with `requests.cancel(id, method,
+     * reason: resolved)`): a card projected into the transcript from the snapshot's `prompts`
+     * leaves when the settled id and method name it. Without this a second viewer — or the
+     * same chat after a reconnect — kept showing a prompt another client had already answered.
+     */
+    private fun clearSettledPrompt(event: HermesEvent.PromptSettled) {
+        val request = _state.value.pendingServerRequest ?: return
+        val method = when (event.kind) {
+            HermesEvent.PromptSettled.Kind.Approval -> "approval"
+            HermesEvent.PromptSettled.Kind.Clarify -> "clarify"
+        }
+        if (request.method != method) return
+        val settledId = event.promptId ?: return
+        if (request.id != settledId) return
+        _state.update {
+            it.copy(pendingServerRequest = null, answeringServerRequestId = null, serverRequestResolution = null)
+        }
+    }
 
     /**
      * The host withdrew a request (`request.cancel`): a server-request card leaves only when

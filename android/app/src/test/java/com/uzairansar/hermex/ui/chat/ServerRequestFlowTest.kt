@@ -495,6 +495,65 @@ class ServerRequestFlowTest {
         }
     }
 
+    /**
+     * #709: the host's `clarify.settled` takes the projected card off screen — another viewer's
+     * answer (or the same chat after a reconnect) used to leave it up (iOS answers those events
+     * with `requests.cancel`).
+     */
+    @Test
+    fun aSettledPromptClearsTheProjectedCard() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(projectedClarify())
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.PromptSettled(
+                    HermesEvent.PromptSettled.Kind.Clarify,
+                    "prompt-9",
+                    buildJsonObject {
+                        put("prompt_id", "prompt-9")
+                        put("execution_generation", 7)
+                    },
+                ),
+            )
+
+            assertNull("the card leaves when the host settles it", harness.viewModel.state.value.pendingServerRequest)
+        } finally {
+            harness.close()
+        }
+    }
+
+    /** #709: a settle naming another prompt (or another kind) leaves the card. */
+    @Test
+    fun aSettleForAnotherPromptKeepsTheCard() = runTest {
+        val harness = harness()
+        try {
+            harness.attach(canonical = true)
+            harness.viewModel.applyHostServerRequest(projectedClarify())
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.PromptSettled(
+                    HermesEvent.PromptSettled.Kind.Clarify,
+                    "prompt-other",
+                    buildJsonObject { put("prompt_id", "prompt-other") },
+                ),
+            )
+            assertEquals("prompt-9", harness.viewModel.state.value.pendingServerRequest?.id)
+
+            harness.viewModel.applyHostEvent(
+                HermesEvent.PromptSettled(
+                    HermesEvent.PromptSettled.Kind.Approval,
+                    "prompt-9",
+                    buildJsonObject { put("prompt_id", "prompt-9") },
+                ),
+            )
+            assertEquals("prompt-9", harness.viewModel.state.value.pendingServerRequest?.id)
+        } finally {
+            harness.close()
+        }
+    }
+
     /** #703: Stop withdraws an approval card by denying it. */
     @Test
     fun aStopWithdrawsTheApprovalCardByDenying() = runTest {
