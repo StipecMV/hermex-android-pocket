@@ -1,1 +1,1 @@
-Hermex 2.6.0.28: Skip a Stop na Hermes hoste uzavru clarify prompt spravne (clarify.respond).
+Hermex 2.6.0.29: clarify.settled/approval.settled zlozi kartu aj na druhom zariadeni.

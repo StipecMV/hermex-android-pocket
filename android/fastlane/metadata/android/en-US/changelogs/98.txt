@@ -1,0 +1,1 @@
+Hermex 2.6.0.29: settled prompt clears the projected card on every viewer (#709).
