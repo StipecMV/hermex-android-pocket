@@ -245,6 +245,17 @@ data class BotAvatarColor(val hex: String, val label: String) {
         /** The palette entry for a stored hex, case-insensitively; null for a hex we don't offer. */
         fun resolve(hex: String?): BotAvatarColor? =
             hex?.trim()?.let { value -> palette.firstOrNull { it.hex.equals(value, ignoreCase = true) } }
+
+        /**
+         * The swatches the grid draws for [storedHex] (#718): the palette, plus the stored colour
+         * itself when Desktop (or an older build) wrote a hex outside it (e.g. `#8251d6`). That
+         * keeps one swatch selected and the grid in agreement with the preview.
+         */
+        fun paletteWithStored(storedHex: String?): List<BotAvatarColor> {
+            val value = storedHex?.trim()?.takeIf { it.isNotEmpty() } ?: return palette
+            if (palette.any { it.hex.equals(value, ignoreCase = true) }) return palette
+            return palette + BotAvatarColor(value, value)
+        }
     }
 }
 

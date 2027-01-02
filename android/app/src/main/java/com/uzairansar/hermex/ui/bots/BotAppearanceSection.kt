@@ -135,6 +135,7 @@ internal fun BotAppearanceSection(
 
         BotAppearanceColorGrid(
             selected = appearance.color,
+            colors = remember(appearance.color) { BotAvatarColor.paletteWithStored(appearance.color) },
             enabled = enabled,
             onColor = onColor,
         )
@@ -226,6 +227,7 @@ private fun BotAppearanceShapeRow(
 @Composable
 private fun BotAppearanceColorGrid(
     selected: String?,
+    colors: List<BotAvatarColor> = BotAvatarColor.palette,
     enabled: Boolean,
     onColor: (BotAvatarColor) -> Unit,
 ) {
@@ -236,7 +238,7 @@ private fun BotAppearanceColorGrid(
             .testTag("bot_appearance_colors"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        BotAvatarColor.palette.chunked(ColorColumns).forEach { row ->
+        colors.chunked(ColorColumns).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -792,8 +792,11 @@ fun SessionListRoute(
             // The roster row is a BotSummary (a look); the editor addresses the Profile, so its
             // look block and revision come from the same REST row the roster was drawn from.
             onEditBot = { bot ->
+                // #718: the editor previews the bot's stored photo from the roster's avatar
+                // cache (`profiles.get_asset`), so it opens showing the real face.
+                val photoDataUrl = rosterAvatars[bot.id]?.dataUrl()
                 state.profileOptions.firstOrNull { it.name == bot.id }
-                    ?.let(BotProfileSeed::from)
+                    ?.let { row -> BotProfileSeed.from(row, photoDataUrl = photoDataUrl) }
                     ?.let { seed -> editingBotSeed = seed }
             },
             rowActions = BotRowActionCallbacks(
