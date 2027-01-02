@@ -313,6 +313,12 @@ fun ChatRoute(
      * which keys exactly as a draft saved before the folder was recorded did.
      */
     startingFolder: String? = null,
+    /**
+     * The Profile the chat was opened under (#715): a bot's own chat carries the bot's Profile.
+     * A Hermes host scopes its transcript read to a Profile, so the active Profile would answer
+     * 404 ("Session not found") for another Profile's session.
+     */
+    initialProfile: String? = null,
     viewModelKey: String = "chat:$sessionId",
     repository: ChatRepository,
     gitRepository: GitRepository? = null,
@@ -371,6 +377,7 @@ fun ChatRoute(
                     repository.sendOnHostSocket(method, params)
                 },
                 startingFolder = startingFolder,
+                initialProfile = initialProfile,
                 appearanceStore = localSettingsRepository,
                 usageReports = usageReports,
                 modelPresets = SharedPreferencesModelPresetStore(context.applicationContext),

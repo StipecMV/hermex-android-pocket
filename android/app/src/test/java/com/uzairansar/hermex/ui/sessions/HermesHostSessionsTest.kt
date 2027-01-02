@@ -170,7 +170,7 @@ class HermesHostSessionsTest {
         assertEquals("session.create", sent.method)
         assertEquals("default", sent.params["profile"]?.jsonPrimitive?.contentOrNull)
         val event = withTimeout(1_000) { viewModel.events.first() }
-        assertEquals(SessionListEvent.OpenSession("key-1", SessionOpenDestination.Chat), event)
+        assertEquals(SessionListEvent.OpenSession("key-1", SessionOpenDestination.Chat, profile = "default"), event)
         assertFalse(requests.any { it.url.encodedPath == "/api/session/new" })
     }
 

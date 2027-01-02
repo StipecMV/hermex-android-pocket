@@ -248,7 +248,7 @@ fun SessionListRoute(
      * Opens a chat, threading the lane folder a fresh session starts in (#1683) beside the
      * other per-open flags, so the chat's draft keys by the folder it was opened from.
      */
-    onOpenChat: (String, String?) -> Unit,
+    onOpenChat: (String, String?, String?) -> Unit,
     onOpenVoiceChat: (String, String?) -> Unit,
     onOpenSharedDraft: (String, String?) -> Unit,
     onOpenPanels: () -> Unit,
@@ -614,7 +614,8 @@ fun SessionListRoute(
         viewModel.events.collect { event ->
             when (event) {
                 is SessionListEvent.OpenSession -> when (event.destination) {
-                    SessionOpenDestination.Chat -> latestOnOpenChat(event.sessionId, event.startingFolder)
+                    SessionOpenDestination.Chat ->
+                        latestOnOpenChat(event.sessionId, event.startingFolder, event.profile)
                     SessionOpenDestination.VoiceChat -> latestOnOpenVoiceChat(event.sessionId, event.startingFolder)
                     SessionOpenDestination.SharedDraft -> latestOnOpenSharedDraft(event.sessionId, event.startingFolder)
                 }
@@ -3003,7 +3004,7 @@ private fun MiniBadge(
 private fun SessionDialogs(
     state: SessionListUiState,
     viewModel: SessionListViewModel,
-    onOpenChat: (String, String?) -> Unit,
+    onOpenChat: (String, String?, String?) -> Unit,
 ) {
     state.renameSession?.let {
         AlertDialog(

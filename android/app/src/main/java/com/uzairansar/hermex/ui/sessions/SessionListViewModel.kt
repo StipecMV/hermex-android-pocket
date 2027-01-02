@@ -174,6 +174,13 @@ internal sealed interface SessionListEvent {
         val sessionId: String,
         val destination: SessionOpenDestination,
         val startingFolder: String? = null,
+        /**
+         * The Profile the session lives in on a Hermes host (#715): a bot's own chat carries
+         * the bot's Profile, a session row its `profile`. A Hermes host scopes
+         * `GET /api/sessions/{key}` to a Profile, so a chat opened without it reads under the
+         * active Profile and answers 404 for another Profile's session.
+         */
+        val profile: String? = null,
     ) : SessionListEvent
     data class ExportReady(val file: SessionExportFile) : SessionListEvent
     /** Mark All as Read confirmed this many chats on the host (#1767). */
@@ -2291,7 +2298,7 @@ class SessionListViewModel(
             _state.update { it.copy(error = null) }
             when (val open = resolveBotChat(bot, botCanonicalSessions)) {
                 is BotChatOpen.Session ->
-                    eventChannel.send(SessionListEvent.OpenSession(open.sessionId, destination))
+                    eventChannel.send(SessionListEvent.OpenSession(open.sessionId, destination, profile = bot.id))
                 BotChatOpen.MissingChat ->
                     _state.update { it.copy(error = BOT_MISSING_CHAT_MESSAGE) }
             }
@@ -2427,7 +2434,9 @@ class SessionListViewModel(
                     } else {
                         _state.update { it.copy(isMutating = false, notice = "Session created.") }
                         refresh(clearNotice = false)
-                        eventChannel.send(SessionListEvent.OpenSession(id, destination, startingFolder))
+                        eventChannel.send(
+                            SessionListEvent.OpenSession(id, destination, startingFolder, profile = targetProfile),
+                        )
                     }
                 }
 
@@ -2458,7 +2467,9 @@ class SessionListViewModel(
         viewModelScope.launch {
             val resolvedSession = sessionForOpening(session) ?: return@launch
             val sessionId = resolvedSession.sessionId?.takeIf { it.isNotBlank() } ?: return@launch
-            eventChannel.send(SessionListEvent.OpenSession(sessionId, destination))
+            eventChannel.send(
+                SessionListEvent.OpenSession(sessionId, destination, profile = resolvedSession.profile),
+            )
         }
     }
 
@@ -2850,7 +2861,7 @@ class SessionListViewModel(
         invalidateSessionOpening()
         val writes = sessionWrites
         if (isHermesHost && writes != null) {
-            branchHermesSession(id, title, writes)
+            branchHermesSession(id, title, writes, profile = session.profile)
             return
         }
         viewModelScope.launch {
@@ -2881,6 +2892,7 @@ class SessionListViewModel(
         sessionId: String,
         title: String?,
         writes: HermesSessionWriteWire,
+        profile: String? = null,
     ) {
         viewModelScope.launch {
             _state.update { it.copy(isMutating = true, error = null, notice = null) }
@@ -2904,7 +2916,9 @@ class SessionListViewModel(
                     } else {
                         _state.update { it.copy(isMutating = false, notice = "Session branched.") }
                         refresh(clearNotice = false)
-                        eventChannel.send(SessionListEvent.OpenSession(branchedId, SessionOpenDestination.Chat))
+                        eventChannel.send(
+                            SessionListEvent.OpenSession(branchedId, SessionOpenDestination.Chat, profile = profile),
+                        )
                     }
                 }
 
@@ -2958,7 +2972,13 @@ class SessionListViewModel(
                     }
                     refresh(clearNotice = false)
                     duplicatedSession.sessionId?.takeIf { it.isNotBlank() }?.let { sessionId ->
-                        eventChannel.send(SessionListEvent.OpenSession(sessionId, SessionOpenDestination.Chat))
+                        eventChannel.send(
+                            SessionListEvent.OpenSession(
+                                sessionId,
+                                SessionOpenDestination.Chat,
+                                profile = duplicatedSession.profile,
+                            ),
+                        )
                     }
                 }
                 .onFailure { error ->

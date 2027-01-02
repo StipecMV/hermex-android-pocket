@@ -345,7 +345,7 @@ class HermexUiFlowTest {
                     authState = AuthState.LoggedIn(mockServer.url("/"), account),
                     container = container,
                     selectedSessionId = "s1",
-                    onOpenChat = { sessionId, _ -> openedChat = sessionId },
+                    onOpenChat = { sessionId, _, _ -> openedChat = sessionId },
                     onOpenVoiceChat = { _, _ -> },
                     onOpenSharedDraft = { _, _ -> },
                     onOpenPanels = {},
@@ -472,7 +472,7 @@ class HermexUiFlowTest {
                 SessionListRoute(
                     authState = AuthState.LoggedIn(mockServer.url("/"), account),
                     container = container,
-                    onOpenChat = { _, _ -> },
+                    onOpenChat = { _, _, _ -> },
                     onOpenVoiceChat = { _, _ -> },
                     onOpenSharedDraft = { _, _ -> },
                     onOpenPanels = {},
@@ -547,7 +547,7 @@ class HermexUiFlowTest {
                 SessionListRoute(
                     authState = AuthState.LoggedIn(serverUrl, account),
                     container = container,
-                    onOpenChat = { _, _ -> },
+                    onOpenChat = { _, _, _ -> },
                     onOpenVoiceChat = { _, _ -> },
                     onOpenSharedDraft = { _, _ -> },
                     onOpenPanels = {},
@@ -617,7 +617,7 @@ class HermexUiFlowTest {
                     SessionListRoute(
                         authState = AuthState.LoggedIn(mockServer.url("/"), account),
                         container = container,
-                        onOpenChat = { _, _ -> },
+                        onOpenChat = { _, _, _ -> },
                         onOpenVoiceChat = { _, _ -> },
                         onOpenSharedDraft = { _, _ -> },
                         onOpenPanels = {},
