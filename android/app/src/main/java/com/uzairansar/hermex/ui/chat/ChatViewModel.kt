@@ -1181,6 +1181,12 @@ class ChatViewModel internal constructor(
      */
     private val startingFolder: String? = null,
     /**
+     * The Profile the chat was opened under (#715): the bot's own Profile for a Bot Chat, a
+     * session row's Profile otherwise. It seeds the first transcript read and the host attach
+     * before the host confirms `snapshot.profile`; null keeps the host's active Profile.
+     */
+    private val initialProfile: String? = null,
+    /**
      * Where `set_theme`'s `theme.apply` writes mode and accent (iOS Settings > Appearance,
      * #1727). Null keeps the host's theme requests answered without a local change.
      */
@@ -1203,7 +1209,12 @@ class ChatViewModel internal constructor(
     private val projectedPromptsTaken: MutableSet<String> = mutableSetOf()
     private val themeTakenLock = Any()
     private val registryKey = "${repository.serverUrl}\u0000$sessionId"
-    private val _state = MutableStateFlow(ChatUiState(isHermesWebapp = repository.isHermesWebapp))
+    private val _state = MutableStateFlow(
+        ChatUiState(
+            isHermesWebapp = repository.isHermesWebapp,
+            sessionProfile = initialProfile?.trim()?.takeIf { it.isNotEmpty() },
+        ),
+    )
     val state: StateFlow<ChatUiState> = _state
     private var streamJob: Job? = null
     private val hostTranscript = HostTranscriptStream()

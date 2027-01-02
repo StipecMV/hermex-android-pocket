@@ -464,6 +464,11 @@ fun HermexApp(
                     var selectedStartingFolder by rememberSaveable(activeServerKey) {
                         mutableStateOf<String?>(null)
                     }
+                    // The Profile a bot/session row was opened under (#715): a Hermes host scopes
+                    // its sessions to a Profile, so the chat must read under the same one.
+                    var selectedProfileHint by rememberSaveable(activeServerKey) {
+                        mutableStateOf<String?>(null)
+                    }
                     LaunchedEffect(usesRegularWidthLayout, initiallyOpenSessionId) {
                         if (!usesRegularWidthLayout && initiallyOpenSessionId != null) {
                             val suffix = when {
@@ -479,12 +484,25 @@ fun HermexApp(
                         selectedConsumesShare = consumeShare
                         selectedAutoStartsVoice = autoStartVoice
                         selectedStartingFolder = null
+                        selectedProfileHint = null
                     }
-                    val selectSessionWithFolder: (String, String?, Boolean, Boolean) -> Unit = { sessionId, startingFolder, consumeShare, autoStartVoice ->
+                    val selectSessionWithFolder: (String, String?, Boolean, Boolean, String?) -> Unit = { sessionId, startingFolder, consumeShare, autoStartVoice, profileHint ->
                         selectedSessionId = sessionId
                         selectedStartingFolder = startingFolder
                         selectedConsumesShare = consumeShare
                         selectedAutoStartsVoice = autoStartVoice
+                        selectedProfileHint = profileHint
+                    }
+                    val chatRoute: (String, String?, String?, Boolean, Boolean) -> String = { sessionId, startingFolder, profileHint, consumeShare, autoStartVoice ->
+                        val profile = profileHint?.trim()?.takeIf { it.isNotEmpty() }
+                        val folder = startingFolderQuery(startingFolder)
+                        val id = Uri.encode(sessionId)
+                        when {
+                            consumeShare -> "chat/$id?consumeShare=true$folder&profile=${Uri.encode(profile.orEmpty())}"
+                            autoStartVoice -> "chat/$id?autoStartVoice=true$folder&profile=${Uri.encode(profile.orEmpty())}"
+                            folder.isEmpty() -> "chat/$id?profile=${Uri.encode(profile.orEmpty())}"
+                            else -> "chat/$id$folder&profile=${Uri.encode(profile.orEmpty())}"
+                        }
                     }
                     val sessionList: @Composable () -> Unit = {
                         SessionListRoute(
@@ -497,16 +515,19 @@ fun HermexApp(
                             botDestination = entry.arguments?.getString("botDestination"),
                             initialArchived = entry.arguments?.getBoolean("showArchived") == true,
                             selectedSessionId = selectedSessionId.takeIf { usesRegularWidthLayout },
-                            onOpenChat = { sessionId, startingFolder ->
-                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, false, false)
-                                else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}${startingFolderQuery(startingFolder)}")
+                            onOpenChat = { sessionId, startingFolder, profileHint ->
+                                if (usesRegularWidthLayout) {
+                                    selectSessionWithFolder(sessionId, startingFolder, false, false, profileHint)
+                                } else {
+                                    navController.navigateSingleTop(chatRoute(sessionId, startingFolder, profileHint, false, false))
+                                }
                             },
                             onOpenVoiceChat = { sessionId, startingFolder ->
-                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, false, true)
+                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, false, true, null)
                                 else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}?autoStartVoice=true${startingFolderQuery(startingFolder)}")
                             },
                             onOpenSharedDraft = { sessionId, startingFolder ->
-                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, true, false)
+                                if (usesRegularWidthLayout) selectSessionWithFolder(sessionId, startingFolder, true, false, null)
                                 else navController.navigateSingleTop("chat/${Uri.encode(sessionId)}?consumeShare=true${startingFolderQuery(startingFolder)}")
                             },
                             onOpenPanels = { navController.navigateSingleTop("panels") },
@@ -569,6 +590,7 @@ fun HermexApp(
                                             autoStartVoice = selectedAutoStartsVoice,
                                             appLocked = appLockState.isLocked,
                                             startingFolder = selectedStartingFolder,
+                                            initialProfile = selectedProfileHint,
                                             pushSessionFor = pushSessionFor,
                                             onOpenNotificationSettings = {
                                                 navController.navigateSingleTop(
@@ -606,7 +628,7 @@ fun HermexApp(
                     }
                 }
                 composable(
-                    route = "chat/{sessionId}?consumeShare={consumeShare}&autoStartVoice={autoStartVoice}&startingFolder={startingFolder}",
+                    route = "chat/{sessionId}?consumeShare={consumeShare}&autoStartVoice={autoStartVoice}&startingFolder={startingFolder}&profile={profile}",
                     arguments = listOf(
                         navArgument("sessionId") { type = NavType.StringType },
                         navArgument("consumeShare") {
@@ -618,6 +640,10 @@ fun HermexApp(
                             defaultValue = false
                         },
                         navArgument("startingFolder") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("profile") {
                             type = NavType.StringType
                             defaultValue = ""
                         },
@@ -645,6 +671,7 @@ fun HermexApp(
                                 autoStartVoice = entry.arguments?.getBoolean("autoStartVoice") == true,
                                 appLocked = appLockState.isLocked,
                                 startingFolder = entry.arguments?.getString("startingFolder")?.takeIf { it.isNotEmpty() },
+                                initialProfile = entry.arguments?.getString("profile")?.takeIf { it.isNotEmpty() },
                                 pushSessionFor = pushSessionFor,
                                 onOpenNotificationSettings = {
                                     navController.navigateSingleTop(
