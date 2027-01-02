@@ -44,6 +44,12 @@ data class BotProfileSeed(
     val uiMeta: JsonElement? = null,
     /** `ui_meta_revisions["hermes-bots"]`; null reads as revision 0, as Desktop does. */
     val lookRevision: Int? = null,
+    /**
+     * The stored avatar asset the roster already fetched (`profiles.get_asset`), as a `data:`
+     * URL (#718): the editor previews the bot's real photo instead of the drawn face. Null when
+     * the host holds no asset or it has not loaded yet; a bot whose look is a drawn face ignores it.
+     */
+    val photoDataUrl: String? = null,
 ) {
     companion object {
         /**
@@ -51,7 +57,7 @@ data class BotProfileSeed(
          * The look and its revision travel with it so a title save is written at the revision the
          * user actually saw; a row without a name cannot seed an editor and yields null.
          */
-        fun from(row: ProfileSummary): BotProfileSeed? {
+        fun from(row: ProfileSummary, photoDataUrl: String? = null): BotProfileSeed? {
             val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             val identity = BotIdentity.resolve(
                 name = name,
@@ -65,6 +71,7 @@ data class BotProfileSeed(
                 title = identity.title,
                 uiMeta = row.uiMeta,
                 lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
+                photoDataUrl = photoDataUrl,
             )
         }
     }
@@ -235,12 +242,20 @@ class BotProfileEditorState(
         (HermesProfileLook.from(seed.uiMeta) ?: HermesProfileLook(JsonObject(emptyMap()), 0))
             .copy(revision = seed.lookRevision ?: 0)
 
+    /**
+     * The stored photo the editor opens with (#718): only a bot whose look is `imageKind: photo`
+     * shows it; a drawn face keeps the mark even if an old asset is still on disk.
+     */
+    private val storedPhotoDataUrl: String? =
+        seed.photoDataUrl?.takeIf { BotAppearance.read(look).imageKind == BotAppearance.PHOTO_KIND }
+
     /** The appearance the look held when the roster was read; null keys are Desktop's default. */
     private var draft = Draft(
         title = seed.title,
         description = "",
         instructions = "",
         appearance = BotAppearance.read(look),
+        photoDataUrl = storedPhotoDataUrl,
     )
     private var saved = draft
 
@@ -272,6 +287,7 @@ class BotProfileEditorState(
                         skills = details.skills,
                         toolsets = details.toolsets,
                         mcpServers = details.mcpServers,
+                        photoDataUrl = storedPhotoDataUrl,
                     )
                     saved = draft
                     _ui.update {
@@ -285,6 +301,7 @@ class BotProfileEditorState(
                             mcpServers = draft.mcpServers,
                             model = details.modelId,
                             modelProvider = details.modelProvider,
+                            photoDataUrl = draft.photoDataUrl,
                             status = Status.Loaded,
                             outcomes = emptyMap(),
                             isDirty = false,

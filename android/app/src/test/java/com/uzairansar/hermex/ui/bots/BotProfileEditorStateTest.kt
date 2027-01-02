@@ -44,12 +44,16 @@ class BotProfileEditorStateTest {
         title: String = "Reviewer",
         uiMeta: String? = """{"hermes-bots":{"title":"Reviewer","shape":"brain","custom":true}}""",
         lookRevision: Int? = 3,
+        photoDataUrl: String? = null,
     ) = BotProfileSeed(
         name = "review",
         title = title,
         uiMeta = uiMeta?.let { json.parseToJsonElement(it) },
         lookRevision = lookRevision,
+        photoDataUrl = photoDataUrl,
     )
+
+    private fun photoUrl() = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString("photo".toByteArray())
 
     private fun state(wire: BotProfileWire, seed: BotProfileSeed = seed()) =
         BotProfileEditorState(seed = seed, wire = wire)
@@ -561,4 +565,48 @@ class BotProfileEditorStateTest {
         assertEquals(setOf(BotProfileEditorState.Field.Avatar), editor.dirtyFields())
         assertEquals("data:image/png;base64,AAAA", editor.ui.value.photoDataUrl)
     }
+
+    @Test
+    fun aStoredPhotoIsPreviewedAndIsNotDirtyUntilChanged() = runBlocking {
+        // #718: a bot whose look is imageKind photo opens showing its stored asset, not the
+        // drawn blob, and saving an unrelated field does not rewrite the asset.
+        val photo = photoUrl()
+        val editor = state(
+            FakeWire(answered(describeBody)),
+            seed = seed(
+                uiMeta = """{"hermes-bots":{"title":"Reviewer","color":"#8251d6","custom":true,"imageKind":"photo"}}""",
+                photoDataUrl = photo,
+            ),
+        )
+
+        editor.load()
+
+        assertEquals(photo, editor.ui.value.photoDataUrl)
+        assertFalse(editor.ui.value.isDirty)
+        assertFalse(editor.canSave())
+    }
+
+    @Test
+    fun aDrawnFaceIgnoresALeftoverAssetPhoto() = runBlocking {
+        val editor = state(
+            FakeWire(answered(describeBody)),
+            seed = seed(photoDataUrl = photoUrl()),
+        )
+
+        editor.load()
+
+        assertEquals(null, editor.ui.value.photoDataUrl)
+    }
+
+    @Test
+    fun theSwatchGridShowsAStoredColorOutsideThePaletteAsSelected() {
+        // #718: Desktop stored #8251d6; the palette's purple is #8b5cf6, so no swatch matched.
+        val colors = BotAvatarColor.paletteWithStored("#8251d6")
+
+        assertTrue(colors.any { it.hex.equals("#8251d6", ignoreCase = true) })
+        assertEquals(BotAvatarColor.palette.size + 1, colors.size)
+        assertEquals(BotAvatarColor.palette.size, BotAvatarColor.paletteWithStored("#8b5cf6").size)
+        assertEquals(BotAvatarColor.palette.size, BotAvatarColor.paletteWithStored(null).size)
+    }
+
 }

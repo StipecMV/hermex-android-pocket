@@ -23,6 +23,9 @@ class BotAvatarStore(
 
     /** A `profiles.get_asset` payload, already validated by [BotAvatarPolicy.parseDataUrl]. */
     class Avatar(val mime: String, val bytes: ByteArray) {
+        /** The same asset as the `data:` URL `profiles.get_asset` and the editor carry (#718). */
+        fun dataUrl(): String = "data:$mime;base64," + Base64.getEncoder().encodeToString(bytes)
+
         override fun equals(other: Any?): Boolean =
             other is Avatar && mime == other.mime && bytes.contentEquals(other.bytes)
 
