@@ -3,6 +3,9 @@ package com.uzairansar.hermex.ui.bots
 import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfilesResponse
 import com.uzairansar.hermex.core.network.HermesJson
+import com.uzairansar.hermex.data.repository.BotGatewayRosterRow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -94,6 +97,38 @@ class BotRosterCanonicalTest {
         val bot = BotRoster.fromProfiles(BotRoster.withCanonicalChats(rest, canonical)).single()
 
         assertNull(bot.lastMessagePreview)
+    }
+
+    @Test
+    fun theGatewayOverlayCopiesTheLookRevisionAndAvatarFlag() {
+        // #717: the REST roster carries neither `ui_meta_revisions` nor `has_avatar`. Without
+        // the revision a look write sent expected revision 0 and the host answered a conflict
+        // ("This bot changed in Hermes Desktop"); without `has_avatar` shape-only bots were
+        // fetched for avatars.
+        val rest = restRoster(
+            """{"profiles":[
+              {"name":"default","display_name":"Hermes","ui_meta":{"hermes-bots":{"imageKind":"shape"}}},
+              {"name":"udrzbar","display_name":"Udrzbar","ui_meta":{"hermes-bots":{"imageKind":"photo"}}}
+            ]}""",
+        )
+        val gateway = mapOf(
+            "default" to BotGatewayRosterRow(hasAvatar = false),
+            "udrzbar" to BotGatewayRosterRow(
+                hasAvatar = true,
+                uiMeta = Json.parseToJsonElement("""{"hermes-bots":{"title":"Udrzbar","color":"#8251d6","imageKind":"photo"}}""").jsonObject,
+                uiMetaRevisions = Json.parseToJsonElement("""{"hermes-bots":1}""").jsonObject,
+            ),
+            "ghost" to BotGatewayRosterRow(hasAvatar = true),
+        )
+
+        val bots = BotRoster.fromProfiles(BotRoster.withGatewayRoster(rest, gateway))
+
+        assertEquals(listOf("default", "udrzbar"), bots.map { it.id })
+        assertEquals(1, bots[1].lookRevision)
+        assertEquals(true, bots[1].hasAvatar)
+        assertEquals(false, bots[0].hasAvatar)
+        assertNull(bots[0].lookRevision)
+        assertEquals("#8251d6", bots[1].look["color"]?.toString()?.trim('"'))
     }
 
     private fun restRoster(payload: String) =

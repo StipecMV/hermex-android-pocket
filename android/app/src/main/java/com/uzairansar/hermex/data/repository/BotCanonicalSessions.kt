@@ -1,6 +1,22 @@
 package com.uzairansar.hermex.data.repository
 
 import com.uzairansar.hermex.core.model.CanonicalSessionSummary
+import kotlinx.serialization.json.JsonElement
+
+/**
+ * The gateway `profiles.list` fields the REST `/api/profiles` roster lacks (#717): the canonical
+ * Bot Chat, the look block and its compare-and-swap revision, and whether the host holds an
+ * avatar asset. Desktop and iOS both read the gateway rows for these; the REST row cannot
+ * answer a `profiles.configure` write's `ui_meta_expected_revisions` without the revision, so a
+ * look edit sent from a REST-only roster always conflicted ("This bot changed in Hermes
+ * Desktop").
+ */
+data class BotGatewayRosterRow(
+    val canonicalSession: CanonicalSessionSummary? = null,
+    val uiMeta: JsonElement? = null,
+    val uiMetaRevisions: JsonElement? = null,
+    val hasAvatar: Boolean? = null,
+)
 
 /**
  * Each Profile's canonical Bot Chat as the host's gateway reports it.
@@ -17,6 +33,13 @@ import com.uzairansar.hermex.core.model.CanonicalSessionSummary
  */
 interface BotCanonicalSessions {
     suspend fun canonicalSessions(): Map<String, CanonicalSessionSummary>
+
+    /**
+     * The gateway `profiles.list` roster rows keyed by Profile name (#717). Defaults to the
+     * canonical chats only, which is all a transport that cannot read the full row can offer.
+     */
+    suspend fun gatewayRoster(): Map<String, BotGatewayRosterRow> =
+        canonicalSessions().mapValues { (_, session) -> BotGatewayRosterRow(canonicalSession = session) }
 
     /**
      * The canonical Bot Chat `session.list{profile}` names for [profile], or null.

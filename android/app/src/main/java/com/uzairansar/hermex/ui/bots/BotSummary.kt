@@ -2,6 +2,7 @@ package com.uzairansar.hermex.ui.bots
 
 import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfileSummary
+import com.uzairansar.hermex.data.repository.BotGatewayRosterRow
 import com.uzairansar.hermex.transport.HermesProfileLook
 import kotlinx.serialization.json.JsonObject
 
@@ -120,11 +121,34 @@ object BotRoster {
     fun withCanonicalChats(
         rows: List<ProfileSummary>,
         canonical: Map<String, CanonicalSessionSummary>,
+    ): List<ProfileSummary> = withGatewayRoster(
+        rows,
+        canonical.mapValues { (_, session) -> BotGatewayRosterRow(canonicalSession = session) },
+    )
+
+    /**
+     * Overlays the gateway `profiles.list` roster row onto the REST `/api/profiles` row (#717).
+     *
+     * The REST roster never carries `ui_meta_revisions`, `has_avatar` or `canonical_session`;
+     * without them a look write sent expected revision 0 (host held 1/2 → `ui_meta_conflicts` →
+     * "This bot changed in Hermes Desktop") and every shape-only bot was fetched for an avatar.
+     * The gateway row is the same Profile's data, so its look block, revision and asset flag
+     * replace the REST row's; a field the gateway omits keeps the REST value.
+     */
+    fun withGatewayRoster(
+        rows: List<ProfileSummary>,
+        gateway: Map<String, BotGatewayRosterRow>,
     ): List<ProfileSummary> {
-        if (canonical.isEmpty()) return rows
+        if (gateway.isEmpty()) return rows
         return rows.map { row ->
-            val session = row.name?.trim()?.let(canonical::get) ?: return@map row
-            row.copy(canonicalSession = session)
+            val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@map row
+            val source = gateway[name] ?: return@map row
+            row.copy(
+                canonicalSession = source.canonicalSession ?: row.canonicalSession,
+                uiMeta = source.uiMeta ?: row.uiMeta,
+                uiMetaRevisions = source.uiMetaRevisions ?: row.uiMetaRevisions,
+                hasAvatar = source.hasAvatar ?: row.hasAvatar,
+            )
         }
     }
 
@@ -142,8 +166,9 @@ object BotRoster {
         val canonical = row.canonicalSession
         // The REST roster omits `has_avatar` (only gateway `profiles.list` rows carry it), so a
         // stored `imageKind` — `"shape"` for a drawn face, `"photo"` for an upload — is the
-        // signal that Desktop has a face to read, mirroring iOS `BotProfile.hasAvatar`. Without
-        // it the refresh gate would filter every REST row out and no avatar would ever be read.
+        // fallback signal that Desktop has a face to read, mirroring iOS `BotProfile.hasAvatar`.
+        // A gateway row that explicitly answers `has_avatar` is authoritative (#717): a drawn
+        // shape with no asset file must not be fetched (the host answers `found:false`).
         val imageKind = BotIdentity.text(look, HermesProfileLook.IMAGE_KIND_KEY)
         return BotSummary(
             id = id,
@@ -153,8 +178,8 @@ object BotRoster {
             provider = row.provider?.trim()?.takeIf { it.isNotEmpty() },
             isActive = row.isActive == true,
             isDefault = row.isDefault == true,
-            hasAvatar = row.hasAvatar == true ||
-                imageKind == BotAppearance.DRAWN_KIND || imageKind == BotAppearance.PHOTO_KIND,
+            hasAvatar = row.hasAvatar
+                ?: (imageKind == BotAppearance.DRAWN_KIND || imageKind == BotAppearance.PHOTO_KIND),
             lookRevision = BotIdentity.lookRevision(row.uiMetaRevisions),
             canonicalChatRoot = canonical?.id?.trim()?.takeIf { it.isNotEmpty() },
             canonicalChatTip = canonical?.resolvedId?.trim()?.takeIf { it.isNotEmpty() },
