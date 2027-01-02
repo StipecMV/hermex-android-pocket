@@ -4,6 +4,7 @@ import com.uzairansar.hermex.core.model.CanonicalSessionSummary
 import com.uzairansar.hermex.core.model.ProfilesResponse
 import com.uzairansar.hermex.core.network.HermesJson
 import com.uzairansar.hermex.data.repository.BotCanonicalSessions
+import com.uzairansar.hermex.data.repository.BotGatewayRosterRow
 import com.uzairansar.hermex.transport.HermesMethod
 import com.uzairansar.hermex.transport.HermesServerFrame
 import com.uzairansar.hermex.transport.HermesTransportState
@@ -34,6 +35,9 @@ class HermesSocketBotCanonicalSessions(
 ) : BotCanonicalSessions {
 
     override suspend fun canonicalSessions(): Map<String, CanonicalSessionSummary> =
+        gatewayRoster().mapNotNull { (name, row) -> row.canonicalSession?.let { name to it } }.toMap()
+
+    override suspend fun gatewayRoster(): Map<String, BotGatewayRosterRow> =
         withTimeoutOrNull(timeoutMillis) { read(HermesMethod.ProfilesList, INCLUDE_SESSIONS) }
             ?.let(::decodeRoster)
             .orEmpty()
@@ -79,19 +83,26 @@ class HermesSocketBotCanonicalSessions(
         }
     }
 
-    private fun decodeRoster(result: JsonElement): Map<String, CanonicalSessionSummary> {
+    private fun decodeRoster(result: JsonElement): Map<String, BotGatewayRosterRow> {
         val response = runCatching {
             HermesJson.decodeFromString<ProfilesResponse>(result.toString())
         }.getOrNull() ?: return emptyMap()
-        val sessions = LinkedHashMap<String, CanonicalSessionSummary>()
+        val rows = LinkedHashMap<String, BotGatewayRosterRow>()
         for (row in response.profiles.orEmpty()) {
             val name = row.name?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-            val canonical = row.canonicalSession ?: continue
             // A blank root identifies no chat: iOS `BotProfile.canonicalID` trims and drops it.
-            if (canonical.id.isNullOrBlank()) continue
-            sessions.putIfAbsent(name, canonical)
+            val canonical = row.canonicalSession?.takeIf { !it.id.isNullOrBlank() }
+            rows.putIfAbsent(
+                name,
+                BotGatewayRosterRow(
+                    canonicalSession = canonical,
+                    uiMeta = row.uiMeta,
+                    uiMetaRevisions = row.uiMetaRevisions,
+                    hasAvatar = row.hasAvatar,
+                ),
+            )
         }
-        return sessions
+        return rows
     }
 
     /**

@@ -1831,11 +1831,11 @@ class SessionListViewModel(
             // the socket call because the roster's return effect may clear it while this read
             // is in flight, and this read is the one that owns the refreshed activity.
             val returnedFrom = _state.value.returnedFromBotId
-            val canonical = runSuspendCatching { source.canonicalSessions() }
+            val gateway = runSuspendCatching { source.gatewayRoster() }
                 .getOrNull()
                 .orEmpty()
-            if (canonical.isEmpty()) return@launch
-            val rows = BotRoster.withCanonicalChats(_state.value.profileOptions, canonical)
+            if (gateway.isEmpty()) return@launch
+            val rows = BotRoster.withGatewayRoster(_state.value.profileOptions, gateway)
             val current = _state.value.botSeen
             // A `lastActiveAt` this roster reports is new only when no mark exists yet, so a
             // mark the user has already read past is never pulled forward over their unread dot.

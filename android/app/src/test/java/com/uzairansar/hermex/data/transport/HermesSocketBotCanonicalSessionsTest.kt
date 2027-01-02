@@ -106,6 +106,28 @@ class HermesSocketBotCanonicalSessionsTest {
     }
 
     @Test
+    fun `the gateway roster carries look revisions and has_avatar`() = runBlocking {
+        val transport = FakeTransport(
+            answer = Json.parseToJsonElement(
+                """
+                {"profiles":[
+                  {"name":"udrzbar","has_avatar":true,"ui_meta_revisions":{"hermes-bots":1},
+                   "ui_meta":{"hermes-bots":{"title":"Udrzbar","imageKind":"photo"}},
+                   "canonical_session":{"id":"root-1","resolved_id":"root-1"}}
+                ]}
+                """.trimIndent(),
+            ),
+        )
+
+        val rows = HermesSocketBotCanonicalSessions({ transport }).gatewayRoster()
+
+        assertEquals("root-1", rows["udrzbar"]?.canonicalSession?.id)
+        assertEquals(true, rows["udrzbar"]?.hasAvatar)
+        assertEquals("1", rows["udrzbar"]?.uiMetaRevisions?.let { (it as JsonObject)["hermes-bots"]?.toString() })
+        assertEquals(true, rows["udrzbar"]?.uiMeta?.let { (it as JsonObject)["hermes-bots"] != null })
+    }
+
+    @Test
     fun `a bot chat is found by session list and opens at its resolved tip`() = runBlocking {
         val transport = FakeTransport(
             answer = Json.parseToJsonElement(
