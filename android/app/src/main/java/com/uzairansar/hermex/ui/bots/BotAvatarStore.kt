@@ -7,6 +7,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Base64
 
 /**
+ * One `profiles.get_asset` answer as the avatar store needs it (#716): a usable `data:` URL, the
+ * host saying it holds no asset for that Profile (`found: false` — a shape-only bot), or a
+ * transport failure. iOS's `BotAvatarStore.refresh` (HermesMobile/Features/Bots/BotAvatarStore.swift)
+ * distinguishes them the same way: a reply without an asset drops that row and the pass goes on;
+ * only a failed call ends it.
+ */
+sealed interface BotAvatarFetch {
+    /** The host answered with a usable `data:image/…;base64,…` URL. */
+    data class Asset(val dataUrl: String) : BotAvatarFetch
+
+    /** The host answered, and it holds no avatar for this Profile (`found: false`). */
+    data object Missing : BotAvatarFetch
+
+    /** The call never landed (refused, timed out or failed to connect). */
+    data object Failed : BotAvatarFetch
+}
+
+/**
  * Desktop avatars for the Bots inbox (iOS `BotAvatarStore`, commit `492afe81`).
  *
  * The store keeps the asset's bytes, not a bitmap, so everything except the final
@@ -33,8 +51,8 @@ class BotAvatarStore(
 
     /** Where a roster row's avatar comes from; the gateway's `profiles.get_asset` in production. */
     fun interface Source {
-        /** Returns the asset's `data:` URL, or null when the host has none / the call failed. */
-        suspend fun avatar(profile: String): String?
+        /** Returns the host's answer: an asset URL, `Missing` (no asset) or `Failed` (no reply). */
+        suspend fun avatar(profile: String): BotAvatarFetch
     }
 
     private val lock = Any()
@@ -64,7 +82,7 @@ class BotAvatarStore(
 
     /** [refresh] with the fetch as a [Source], the shape a production caller holds. */
     suspend fun refresh(serverId: String, bots: List<BotSummary>, source: Source) {
-        refresh(serverId, bots) { profile -> source.avatar(profile) }
+        refreshWith(serverId, bots) { profile -> source.avatar(profile) }
     }
 
     /**
@@ -72,12 +90,24 @@ class BotAvatarStore(
      *
      * Rows that are no longer present or no longer flagged `hasAvatar` drop first; every image
      * whose look revision is unchanged is then kept and the rest are fetched one at a time,
-     * publishing after each decode so rows paint as their images arrive. The first failed call
-     * ends the pass silently — the roster never depends on an avatar. A corrupt or oversized
-     * payload removes that row's cached image and the pass carries on. Other servers keep their
-     * images (Android is multi-server; iOS's single inbox can drop them on every roster load).
+     * publishing after each decode so rows paint as their images arrive. A row the host has no
+     * asset for (`null` here, `found: false` in production) is dropped and skipped — the rest of
+     * the roster still loads (#716). A call that throws ends the pass silently — the roster never
+     * depends on an avatar. A corrupt or oversized payload removes that row's cached image and
+     * the pass carries on. Other servers keep their images (Android is multi-server; iOS's single
+     * inbox can drop them on every roster load).
      */
     suspend fun refresh(serverId: String, bots: List<BotSummary>, fetch: suspend (String) -> String?) {
+        refreshWith(serverId, bots) { profile ->
+            fetch(profile)?.let(BotAvatarFetch::Asset) ?: BotAvatarFetch.Missing
+        }
+    }
+
+    private suspend fun refreshWith(
+        serverId: String,
+        bots: List<BotSummary>,
+        fetch: suspend (String) -> BotAvatarFetch,
+    ) {
         val wanted = bots.filter { it.hasAvatar && it.id.isNotBlank() }.associateBy { it.id }
 
         synchronized(lock) {
@@ -92,27 +122,38 @@ class BotAvatarStore(
             val cached = synchronized(lock) { entries[key] }
             if (cached != null && BotAvatarPolicy.mayReuse(cached.revision, bot.lookRevision)) continue
 
-            val dataUrl = try {
+            val fetched = try {
                 fetch(profileId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 return
-            } ?: return
-
-            val avatar = BotAvatarPolicy.parseDataUrl(dataUrl)
-            synchronized(lock) {
-                if (avatar != null) {
-                    entries.remove(key)
-                    entries[key] = Entry(bot.lookRevision, avatar)
-                    while (entries.size > maxEntries) {
-                        val eldest = entries.keys.firstOrNull() ?: break
-                        entries.remove(eldest)
+            }
+            when (fetched) {
+                BotAvatarFetch.Failed -> return
+                BotAvatarFetch.Missing -> {
+                    synchronized(lock) {
+                        entries.remove(key)
+                        publishLocked()
                     }
-                } else {
-                    entries.remove(key)
+                    continue
                 }
-                publishLocked()
+                is BotAvatarFetch.Asset -> {
+                    val avatar = BotAvatarPolicy.parseDataUrl(fetched.dataUrl)
+                    synchronized(lock) {
+                        if (avatar != null) {
+                            entries.remove(key)
+                            entries[key] = Entry(bot.lookRevision, avatar)
+                            while (entries.size > maxEntries) {
+                                val eldest = entries.keys.firstOrNull() ?: break
+                                entries.remove(eldest)
+                            }
+                        } else {
+                            entries.remove(key)
+                        }
+                        publishLocked()
+                    }
+                }
             }
         }
     }
