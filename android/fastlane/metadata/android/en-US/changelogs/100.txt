@@ -1,0 +1,1 @@
+Hermex 2.6.0.31: bot chats open on the bot's own Profile (no 404), stored bot photos load in the roster and editor, look edits save without conflicts (#715-#718).

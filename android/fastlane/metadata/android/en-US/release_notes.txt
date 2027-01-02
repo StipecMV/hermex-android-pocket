@@ -1,1 +1,1 @@
-Hermex 2.6.0.30: tlacidlo Skip je aj na zivej clarify karte (bez odidenia z chatu).
+Hermex 2.6.0.31: bot chat sa otvara v profile bota (fix 404), fotky botov sa zobrazuju, uprava bota sa ulozi bez konfliktu.

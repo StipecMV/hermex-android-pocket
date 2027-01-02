@@ -2862,3 +2862,9 @@ iOS `startHermesStatusRead` parity: poll `session.active_list` after each Hermes
 ### F27: 2.6.0.30 Skip on the live clarify card (row 156)
 
 - #712: live clarify prompts (hostPrompt → ClarificationCard) get Skip (canonical clarify.respond with empty answer); before, Skip came only from the reattach projection (BotPendingRequestCard).
+
+### F28: 2.6.0.31 Bot Mode device fixes (row 157)
+
+- #715: a Hermes host scopes `/api/sessions/{key}` to a Profile; a bot chat must carry the bot's Profile from the roster tap through the route to `ChatViewModel`, never the active Profile (404 otherwise).
+- #716/#717: the gateway `profiles.list` row is authoritative for `ui_meta_revisions`, `has_avatar` and the look block; the REST roster only adds identity. A `found:false` asset skips one row; only a failed call ends the avatar pass.
+- #718: the editor opens with the roster's stored photo (unchanged until picked/removed) and renders a stored non-palette color as a selected swatch.
