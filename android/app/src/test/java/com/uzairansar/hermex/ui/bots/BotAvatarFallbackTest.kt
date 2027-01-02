@@ -103,7 +103,7 @@ class BotAvatarFallbackTest {
             listOf(bot("review", hasAvatar = true)),
             BotAvatarStore.Source { profile ->
                 asked += profile
-                dataUrl("via-source".toByteArray())
+                BotAvatarFetch.Asset(dataUrl("via-source".toByteArray()))
             },
         )
 

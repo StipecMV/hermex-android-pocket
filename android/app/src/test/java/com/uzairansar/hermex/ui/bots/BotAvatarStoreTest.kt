@@ -74,6 +74,54 @@ class BotAvatarStoreTest {
     }
 
     @Test
+    fun aRowWithoutAnAssetIsSkippedAndTheNextPhotoStillLoads() = runTest {
+        // #716: the host lists `default` (shape-only, `found: false`) before `udrzbar` (photo).
+        // A missing asset must drop only that row; the photo behind it still loads.
+        val store = BotAvatarStore()
+        val fetched = mutableListOf<String>()
+
+        store.refresh(
+            "server-1",
+            listOf(bot("default", hasAvatar = true), bot("udrzbar", hasAvatar = true)),
+        ) { profile ->
+            fetched += profile
+            if (profile == "udrzbar") dataUrl("photo".toByteArray()) else null
+        }
+
+        assertEquals(listOf("default", "udrzbar"), fetched)
+        assertEquals(setOf("udrzbar"), store.avatars("server-1").keys)
+        assertEquals("photo", String(store.avatars("server-1").getValue("udrzbar").bytes))
+    }
+
+    @Test
+    fun aHostMissingAnswerSkipsTheRowAndATransportFailureEndsThePass() = runTest {
+        val store = BotAvatarStore()
+        val fetched = mutableListOf<String>()
+        val source = BotAvatarStore.Source { profile ->
+            fetched += profile
+            when (profile) {
+                "shape" -> BotAvatarFetch.Missing
+                "photo" -> BotAvatarFetch.Asset(dataUrl("photo".toByteArray()))
+                else -> BotAvatarFetch.Failed
+            }
+        }
+
+        store.refresh(
+            "server-1",
+            listOf(
+                bot("shape", hasAvatar = true),
+                bot("photo", hasAvatar = true),
+                bot("offline", hasAvatar = true),
+                bot("after", hasAvatar = true),
+            ),
+            source,
+        )
+
+        assertEquals(listOf("shape", "photo", "offline"), fetched)
+        assertEquals(setOf("photo"), store.avatars("server-1").keys)
+    }
+
+    @Test
     fun aFailedCallSilentlyEndsThePass() = runTest {
         val store = BotAvatarStore()
         val fetched = mutableListOf<String>()
